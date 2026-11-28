@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { trackEvent } from '../utils/posthog';
-import ProChip from './ProChip';
 import MoreMenu from './MoreMenu';
 
 // Agenda, Timer, Report: the meeting's own order. The ids stay what NavTabs
@@ -12,9 +11,9 @@ export const TABS = Object.freeze([
 ]);
 
 /**
- * Design B's top row (the BTop board): the Agenda / Timer / Report switch, the
- * Pro chip and the ⋯ menu, on one line at 360px. The switch takes whatever the
- * chip and the menu leave, so nothing wraps.
+ * Design B's top row (the BTop board): the Agenda / Timer / Report switch and
+ * the ⋯ menu, on one line at 360px. The switch takes whatever the menu leaves,
+ * so nothing wraps. Pro lives in the footer's middle column (#160).
  *
  * @param {{
  *   activeTab: string,
@@ -52,7 +51,6 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
           );
         })}
       </nav>
-      <ProChip />
       <MoreMenu onClearVideo={onClearVideo} onOpenRules={onOpenRules} />
     </div>
   );
