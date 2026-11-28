@@ -114,6 +114,9 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 - Reviewed against #167's verify fixes: the Footer keeps the open Upgrade dialog's component
   until it closes, so `upgrade_prompt_shown` fires once per open even when the preload lands
   after the click (it fired twice). PL-02's evidence is unchanged.
+- Reviewed against the #160 implementation: the Upgrade to Pro column keeps the dot and the
+  preloaded dialog; Rate the app moved into the Feedback menu with the same events and the same
+  "only once the listing opened" rule. PL-01, PL-05 and PL-06 already say so.
 - The web timer: it has no Pro announcement. Its prompts are unchanged.
 - The 28-day end of the footer dot (`PRO_LAUNCH_BADGE_DAYS`): unit-tested with a pinned clock.
 - A link for club officers: there is no page about Pro on the website to point at yet.

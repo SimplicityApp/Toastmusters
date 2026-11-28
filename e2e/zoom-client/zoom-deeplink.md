@@ -77,3 +77,7 @@ Evidence: `appLinks.test.js`; curl 302.
   plain web link, not a deeplink; `new-look` NL-11 opens it.
 - The landing page's tutorial text. Reviewed against #168 (8a8ac2d): `Landing.jsx` changed only
   the "Name the speaker" step's copy; no deeplink step reads it.
+- The "Buy me a coffee" patron link (#160): reviewed against its implementation. `Landing.jsx`
+  gains one footer link to buymeacoffee.com, and `appLinks.js` gains `PATRON_URL` and
+  `PATRON_REDIRECT_URL`, plain web links rather than deeplinks; no step here reads them. The Zoom
+  app's coffee button is `new-look` NL-22.

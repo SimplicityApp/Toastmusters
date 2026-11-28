@@ -330,6 +330,10 @@ agenda' still chosen after ⋯ → Refresh app, Speaker options collapsed on ope
 The other new-look steps were not rerun. Log: test-runs/2026-11-26-168-on-the-spot-speakers-2/run.md.
 
 ## Not covered
+- Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
+  mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
+  closes on Escape, a press elsewhere or a choice. NL-01, NL-11, NL-17 and NL-22 already describe
+  it; no other step moves.
 - Reviewed against the #167 implementation: the Pro sheet's code field now reads "Already on Pro
   with your club?" (its accessible name still starts "Already on Pro through your club?"), the
   joined sheet reads "You're on Pro through <club>" with Leave behind an in-sheet confirm, and

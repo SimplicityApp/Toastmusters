@@ -71,6 +71,10 @@ Evidence: screenshot of the footer.
   Marketplace" (its visible "Review" is unchanged). No step here moves.
 - Reviewed against #167's verify fixes: the Footer keeps the open Upgrade dialog's component
   until it closes, so the preload landing later no longer remounts it. Nothing here moves.
+- Reviewed against the #160 implementation: the locked button is the footer's middle column,
+  its accessible name now its visible "Pro coming soon", and its card opens above it centred on the
+  column so it stays inside a 360 px panel. PC-01 and PC-04 already say so; PC-02 and PC-03 do not
+  move.
 
 Run 2026-11-19 (claude/redesign-b-p3 61de1d8 with dev c42fbbf merged locally (83fc093, not pushed)): PC-01, PC-02 and PC-03 passed with FLAGS_FORCE "0"; PC-04 passed
 with "1,new_look=0" on a Pro device (amber "Pro"; the device is personal Pro since it dropped
