@@ -26,6 +26,37 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
   all three; each question has its own "Time this" link; "Copy all" copies the
   numbered set; "Copy link" shares `?q=id1,id2,id3` (a single id still works).
   `SET_SIZE` lives in `src/templates/widget.mjs` and `src/generator.js`.
+- **Theme of the day (#166).** The home page has a "Theme of the day" box. The
+  page POSTs `{ theme }` to `/tabletopics/api/match` (`worker/tabletopics-match.js`),
+  which sends the whole bank as numbered lines plus the theme to a **free**
+  OpenRouter model and answers up to 15 question ids, best first, each with a
+  short reason. The page shows a shortlist of 8 with the reason under each
+  question (keyword matches say `mentions “…”`, fallbacks say `General pick`);
+  **Pick** marks questions for Copy all / Copy link, **Replace** swaps one, and
+  **More matches** refreshes everything not picked. The list draws from one queue,
+  `buildThemeQueue()` in `src/lib/themeMatch.js`: the model's picks, then an
+  offline keyword match on question text (stems + a small synonym list), then
+  general questions (the matches' category first, then contest-style,
+  icebreakers, storytelling, then everything). So the list is never empty, and
+  when the Worker answers anything but 200 (no key, quota spent, timeout, bad
+  answer) the page still works, with a note saying it used the keyword match.
+  Clearing the theme or clicking a category chip goes back to random sets.
+  `?theme=` in the URL runs the search on load (shared links carry it).
+  - **Models and limits.** Free models only: `DEFAULT_MODELS` in the Worker,
+    overridable with a `TT_MATCH_MODELS` var (comma-separated `:free` ids, at most
+    3, tried in order by OpenRouter's `models` fallback; the last default is the
+    `openrouter/free` router). OpenRouter allows 20 free requests a minute and
+    1,000 a day once the account has bought at least 10 credits (50 a day below
+    that). The Worker caches each theme's answer for a week (Cache API, keyed by
+    theme, bank size, models and prompt version) and limits each IP to 6
+    uncached searches a minute (`TT_MATCH_LIMITER`). One search sends about
+    20–30k input tokens; it costs nothing on a free model.
+  - **Setup.** Secret `OPENROUTER_API_KEY` (`wrangler secret put OPENROUTER_API_KEY`,
+    plus `--env dev`; `.dev.vars` locally). Without it the endpoint answers 503 and
+    the page uses the keyword match. Free models' providers may log prompts; the
+    prompt holds only the public bank and the typed theme. The OpenRouter
+    account's privacy settings must allow free endpoints, or every request fails
+    with "no endpoints found matching your data policy".
 - **Draw order.** The browser keeps a per-device list of shown ids in
   `localStorage` (`tt_seen_v1`) and draws unseen questions first; when a pool is
   exhausted it says so and starts a new cycle. Category pages show the first 40
@@ -33,7 +64,7 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
   link into the hidden part expands it).
 - **Static first, no framework.** `scripts/build.mjs` renders every page from
   the bank with the shared `packages/ui/content-pages.css` look, inlines
-  `src/lib/{rng,picker,links}.js` into one `generator.js` (imports stripped, no
+  `src/lib/{rng,picker,links,themeMatch}.js` into one `generator.js` (imports stripped, no
   bundler), substitutes the PostHog key/host and the timer URL, content-hashes
   the four assets, and writes `dist/`. `renderSite()` is pure and unit-tested.
 - **Deterministic randomness.** `src/lib/rng.js` (FNV-1a + mulberry32) drives
@@ -54,7 +85,11 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
   `VITE_PUBLIC_POSTHOG_*`). Events: `tt_set_shown {question_ids, category, source, count}`,
   `tt_question_shown {question_id, category, source, position}`, `tt_category_selected`, `tt_question_copied`,
   `tt_share_copied`, `tt_timer_deeplink_clicked`, `tt_print_clicked`,
-  `tt_today_viewed {date, swapped}`, `tt_list_expanded`. Clicks on any element
+  `tt_today_viewed {date, swapped}`, `tt_list_expanded`, and for the theme box
+  `tt_theme_searched {theme, via, ai_status, ai_model, ai_count, matched, fallback, ms}`
+  (the typed theme, lowercased, at most 60 characters), `tt_theme_question_picked`,
+  `tt_theme_question_replaced`, `tt_theme_more`, `tt_theme_cleared`; theme-mode
+  `tt_question_shown` events carry `source: theme_ai | theme_keyword | theme_general`. Clicks on any element
   with `data-cta` send `cta_clicked {cta, location, page}`, the same event as
   the timer site (see [TOASTMUSTERS_PATHS.md](TOASTMUSTERS_PATHS.md#calls-to-action-and-analytics)).
 
@@ -70,6 +105,7 @@ Paths are under `/tabletopics` on `www.toastmusters.com` (`/` below is
 | `/topics/<slug>/` | generator scoped to one category + full question list (the indexable pages) | Article, BreadcrumbList, ItemList |
 | `/today/` | ten questions for today | WebPage, BreadcrumbList |
 | `/questions.json` | the bank | — |
+| `/api/match` | POST `{ theme }` → `{ picks: [{ id, why }] }` (Worker, not a file) | — |
 | `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/404.html` | | |
 
 Every page also carries the `Organization` (`https://www.toastmusters.com/#organization`)
@@ -120,6 +156,12 @@ its path becomes the base path every page, asset and link is built under),
   - `VITE_PUBLIC_POSTHOG_KEY/HOST` are already build variables.
 
 ## Known trade-offs
+
+- Theme matching depends on free OpenRouter models, which come and go. When
+  the defaults disappear, requests fail over to `openrouter/free`, then to the
+  keyword match; update `TT_MATCH_MODELS` (or `DEFAULT_MODELS`) to current
+  `:free` ids. Each uncached search counts against the account's 1,000 free
+  requests a day; one visitor can use at most 6 a minute.
 
 - The generator's URL is hardcoded in `apps/web/index.html` and
   `apps/web/public/table-topics-timer.html` (static files); everything else

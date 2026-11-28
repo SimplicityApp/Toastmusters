@@ -18,7 +18,7 @@ export function indexPage(config, bank, initial) {
   const body = `
       <section class="static-card static-content tt-intro">
         <h1>Table Topics Question Generator</h1>
-        <p class="tt-lede">Random, open-ended Table Topics questions for your next Toastmasters meeting. Pick a category or take them all, hit <strong>New question</strong>, and time the answer with one click.</p>
+        <p class="tt-lede">Random, open-ended Table Topics questions for your next Toastmasters meeting. Type the meeting&rsquo;s theme for a matching shortlist, or pick a category and hit <strong>New set</strong>, then time each answer with one click.</p>
         <div class="answer-block">
           <p>A Table Topics question is an impromptu speaking prompt answered in <strong>1 to 2 minutes</strong>. This generator draws from <strong>${total} curated questions</strong> in ${bank.categories.length} categories. Every question is open-ended, free of politics and trivia, and answerable by anyone in the room.</p>
         </div>
@@ -43,7 +43,7 @@ ${widget(config, { categories: bank.categories, categorySlug: '', initial, showC
       <section class="static-card static-content">
         <h2>How to run a great Table Topics session</h2>
         <ol class="static-steps">
-          <li><strong>Prepare a theme, not a script.</strong> Pick one or two categories that fit the meeting theme and let the generator surprise you.</li>
+          <li><strong>Prepare a theme, not a script.</strong> Type the meeting&rsquo;s theme in the box above to get the best-matching questions, or pick one or two categories that fit it and let the generator surprise you.</li>
           <li><strong>Ask, then name.</strong> Read the question to the whole room first, then call on a speaker. Everyone gets a moment to think, and nobody tunes out.</li>
           <li><strong>Time every answer.</strong> Tap <em>Time this</em> to open the timer with the 1–2 minute Table Topics preset. Green at 1:00, yellow at 1:30, red at 2:00.</li>
           <li><strong>Favor guests and quiet members.</strong> Table Topics is the easiest way for a guest to speak for the first time. Keep an icebreaker question ready for them.</li>

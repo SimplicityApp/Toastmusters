@@ -9,6 +9,7 @@ import { handleMe } from './me.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
 import { ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
+import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { oldWebHostTarget } from './old-web-host.js';
 import { handleBilling } from './billing.js';
 import { handleClub } from './club.js';
@@ -309,6 +310,8 @@ export default {
     //     fallback or security headers below. Not on the zoom.<domain> host,
     //     which is the Zoom app.
     if (!host.startsWith('zoom.') && isTableTopicsPath(pathname)) {
+      // Its one dynamic route: rank the question bank against a theme (#166).
+      if (pathname === MATCH_PATH) return handleThemeMatch(request, env, ctx);
       return serveTableTopics(request, env, url);
     }
 

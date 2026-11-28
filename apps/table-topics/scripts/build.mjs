@@ -61,14 +61,14 @@ export function buildAssets({ posthogKey, posthogHost, timerAppUrl, basePath = '
   const read = (p) => readFileSync(p, 'utf8');
   const strip = (code) =>
     code
-      .replace(/^import\s[^\n]*\n/gm, '')
+      .replace(/^import\s[\s\S]*?\sfrom\s+['"][^'"]+['"];?[ \t]*\n/gm, '')
       .replace(/^export\s+(function|const|let|class)\s/gm, '$1 ')
       .replace(/^export\s*\{[^}]*\};?\s*$/gm, '');
-  const libs = ['rng.js', 'picker.js', 'links.js'].map((f) => strip(read(join(APP_ROOT, 'src/lib', f))));
+  const libs = ['rng.js', 'picker.js', 'links.js', 'themeMatch.js'].map((f) => strip(read(join(APP_ROOT, 'src/lib', f))));
   const gen = strip(read(join(APP_ROOT, 'src/generator.js')))
     .replace('__TIMER_APP_URL__', timerAppUrl)
     .replace('__BASE_PATH__', basePath);
-  const generator = `// Built from src/lib/{rng,picker,links}.js + src/generator.js\n${libs.join('\n')}\n${gen}`;
+  const generator = `// Built from src/lib/{rng,picker,links,themeMatch}.js + src/generator.js\n${libs.join('\n')}\n${gen}`;
   const analytics = read(join(APP_ROOT, 'src/analytics.js')).replace('__POSTHOG_KEY__', posthogKey || '').replace('__POSTHOG_HOST__', posthogHost || '');
   return {
     'generator.js': generator,

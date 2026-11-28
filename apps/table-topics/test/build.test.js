@@ -39,6 +39,15 @@ describe('renderSite', () => {
     expect(doc).not.toContain('<meta name="robots"');
   });
 
+  it('home: a theme-of-the-day box above the chips; category pages have none', () => {
+    const home = html('/index.html');
+    expect(home).toContain('data-tt-theme-form');
+    expect(home).toMatch(/<input id="tt-theme-input"[^>]*maxlength="60"[^>]*data-tt-theme-input/);
+    expect(home.indexOf('data-tt-theme-form')).toBeLessThan(home.indexOf('data-tt-chip='));
+    expect(home).toMatch(/data-tt-theme-clear hidden/);
+    expect(html('/topics/icebreakers/index.html')).not.toContain('data-tt-theme-form');
+  });
+
   it('category: Article + BreadcrumbList + ItemList, full list, escaped text, deep links', () => {
     const doc = html('/topics/icebreakers/index.html');
     expect(doc).toContain('<link rel="canonical" href="https://www.tabletopics.toastmusters.com/topics/icebreakers/" />');
@@ -127,8 +136,16 @@ describe('assets', () => {
     expect(js).toContain('function drawQuestion');
     expect(js).toContain('function todaySet');
     expect(js).toContain('function timerDeepLink');
+    expect(js).toContain('function buildThemeQueue');
+    expect(js).toContain('function fetchThemePicks');
     expect(js).toContain("'https://www.timer.toastmusters.com/app'");
     expect(js).not.toContain('__TIMER_APP_URL__');
+  });
+
+  it('calls the theme matcher under the base path', () => {
+    const js = buildAssets({ posthogKey: '', posthogHost: '', timerAppUrl: 'https://t/app', basePath: '/tabletopics' })['generator.js'];
+    expect(js).toContain("const BASE_PATH = '/tabletopics'");
+    expect(js).toContain('`${BASE_PATH}/api/match`');
   });
 
   it('substitutes PostHog placeholders', () => {
