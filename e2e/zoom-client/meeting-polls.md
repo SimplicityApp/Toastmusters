@@ -42,8 +42,8 @@ needs:
   - a scheduled (not instant) test meeting for MP-13, MP-14 and MP-18
   - the Debug Panel's SDK Status (as CC-00) shows sendMessageToChat, getMeetingContext, sendAppInvitationToAllParticipants, authorize, onAuthorized and promptAuthorize granted
   - ENTITLEMENT_ENFORCE "1" on dev for MP-01 only (ask first; revert after)
-verified_at: never
-verified_on: never
+verified_at: b93b0e1
+verified_on: 2026-11-28
 ---
 
 # Meeting polls (Best Table Topics Speaker, Best Speaker, Best Evaluator)
