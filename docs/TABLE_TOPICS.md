@@ -47,7 +47,7 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
     others get a turn. Tags live in `content/tags.json` (question id → 5–8
     lowercase tags; rules in `content/GENERATION_PROMPT.md`, "Theme tags") and
     are published as `/tags.json`, which the page fetches on the first search
-    only (about 22 KB gzipped at 919 questions). Abstract themes are where tags matter: on the
+    only (about 22 KB gzipped at 919 questions, 28 KB at 1,159). Abstract themes are where tags matter: on the
     919-question bank, text alone finds 4 of 8 for "gratitude" and none for
     "second chances"; with tags, 8 and 6. Multi-word themes stay weak ("risk
     taking", "new year resolutions" get 1–2 matches, then general picks).
