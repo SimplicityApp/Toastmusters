@@ -35,7 +35,7 @@ automated:
   - e2e/zoom.meeting-polls.spec.js
 needs:
   - dev deployed (this branch, `npm run cf:deploy:dev`)
-  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19, so `polls` and `polls_zoom` are on in today's panel; FLAGS_FORCE "1" for MP-20 (design B)
+  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19 and MP-21…MP-23, so `polls` (and `polls_zoom`, for MP-13) is on in today's panel; FLAGS_FORCE "1" for MP-20 (design B)
   - Zoom account A on Pro, host of the test meeting, an editor of a dev club (club-member record)
   - Zoom account B, a second participant on another computer, on the free plan
   - a guest device with `defaults write ZoomChat enableGuestModeTesting true`, Zoom restarted (MP-17)
@@ -127,15 +127,15 @@ Do: as a Pro account with no club, click "Save as my template"; open the app on 
 Expect: the second device's POLL tab starts from the saved categories.
 Evidence: `toastmaster_poll_template` in the `/api/profile` PUT body and on the second device.
 
-### MP-13 · human · "Create as Zoom poll" is the host's, and refuses an instant meeting
-Do: as A (host) in an instant meeting, open a poll and click "Create as Zoom poll"; approve Zoom's authorization prompt if shown. Then open the app as B.
-Expect: the button and Zoom's limits (host only, Zoom Pro with polling on, scheduled meetings only) show for A only; on the instant meeting the app says it cannot create a poll there.
-Evidence: `POST /api/polls/zoom` 4xx with the instant-meeting reason; no `POST /meetings/{id}/polls` in the Worker log.
+### MP-13 · auto · No native Zoom poll in the POLL tab
+Do: as A (host) with FLAGS_FORCE turning `polls_zoom` on, open a poll.
+Expect: no "Create as Zoom poll" button and no Zoom authorization prompt. (Retired 2026-11-28 after comparing with Polly: the native poll needed Zoom Pro, a scheduled meeting and in-client OAuth; voting stays in the app and on the link. The Worker code stays dark behind `polls_zoom`.)
+Evidence: no `POST /api/polls/zoom` in the Worker log; screenshot of the open poll.
 
-### MP-14 · human · On a scheduled meeting the native poll is created
-Do: repeat MP-13 in the scheduled test meeting; open Zoom's Polls window.
-Expect: one single-choice question per category, the candidates as answers; A can launch it from Zoom's window.
-Evidence: `zoom_poll_created` in PostHog; Worker log `POST /meetings/{id}/polls` 201; the refresh token appears in no log line.
+### MP-14 · auto · Retired: the native poll is no longer created
+Do: nothing; kept so run logs that name MP-14 still resolve.
+Expect: see MP-13. The native poll's Worker path is covered by `worker/polls-zoom.test.js` only.
+Evidence: none needed.
 
 ### MP-15 · human · The open poll is found in the meeting, and "Invite everyone" reaches B
 Do: as A, click "Invite everyone". The user confirms on B's machine that the invitation arrives and opens the app.
@@ -144,18 +144,18 @@ Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200.
 
 ### MP-16 · human · A second participant votes inside Zoom, once per account
 Do: on B, vote in one category; then try the same category again from B's account on another device.
-Expect: the first vote says "Thanks, your vote is in" with no counts; the second is refused. A's split counts it under "in Zoom".
-Evidence: Worker log votes 200 then 409; `poll_vote_cast` with `path: "zoom"`.
+Expect: the first vote says "Thanks, your vote is in" with no counts, then "The winners show here when the poll closes" (the default visibility); the second is refused. A's split counts it under "in Zoom".
+Evidence: Worker log votes 200 then 409, then `GET /api/polls/<id>/outcome` every 5 s; `poll_vote_cast` with `path: "zoom"`.
 
 ### MP-17 · human · A guest votes
 Do: on the guest device (Guest Mode Testing on), join the meeting as a guest and open the app.
 Expect: the guest finds the poll and votes; A's split counts it under "guest".
 Evidence: `poll_vote_cast` with `path: "guest"`.
 
-### MP-18 · human · The native poll's results arrive after the meeting
-Do: after MP-14, launch and answer the Zoom poll, end the scheduled meeting, wait 6 minutes, open the REPORT tab on A.
-Expect: the Report tab shows the Zoom poll's answer counts per question, and the club archive files them under the meeting the poll was closed in (not the next one "End meeting & share" started).
-Evidence: `zoom_poll_results_fetched` in PostHog; Worker log `GET /past_meetings/{uuid}/polls` 200 about 5 minutes after `meeting.ended`; `GET /api/club/meetings/<meetingId>` shows `zoom` under that poll.
+### MP-18 · auto · Retired: native poll results after the meeting
+Do: nothing; kept so run logs that name MP-18 still resolve.
+Expect: see MP-13. Fetching native results after `meeting.ended` is covered by `worker/polls-zoom.test.js` only.
+Evidence: none needed.
 
 ### MP-19 · auto · The report image and the shared page show the winners
 Do: on A (club device), after MP-07, use "End meeting & share", then open the `/r/` link and the downloaded image.
@@ -166,6 +166,21 @@ Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<toke
 Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B; open a poll as A.
 Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
+
+### MP-21 · human · Voters see the winners when A closes (default visibility)
+Do: with "Who sees the results" left at "Everyone, once you close the poll", A opens a poll; B votes in Zoom and a phone votes on the link; A clicks Close poll.
+Expect: within about 5 s B's POLL tab shows "Winners" with each category's names (no counts), B's banner reads "The poll results are in" if B is on another tab, and the phone's `/vote/<id>` page shows the winners after its vote and on reload.
+Evidence: B's and the phone's `GET /api/polls/<id>/outcome` 200 with `winners`; no `counts` in them.
+
+### MP-22 · human · Live and private visibility
+Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both.
+Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll.
+Evidence: `GET /api/polls/<id>/outcome` bodies: `counts` for live, neither `counts` nor `winners` for private.
+
+### MP-23 · auto · The POLL tab points at Zoom's Share button
+Do: as A, open a poll.
+Expect: under the buttons, "People who don't see the poll can open it from Zoom's Share button at the top of this panel → All participants". If "Invite everyone" fails, the toast names the Share button too.
+Evidence: screenshot of the open poll.
 
 ## Not covered
 - Deliberate double voting through the web link from several browsers: one vote per device is documented as not proof against it, and the per-poll-and-address limit (120 a minute, link and guest votes) is proven by unit tests only. So is the refusal of a ballot that names one category twice ("0" and "00").

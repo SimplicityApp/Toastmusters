@@ -499,43 +499,31 @@ describe('opening the poll', () => {
     expect(getStageWinners()).toBeNull();
   });
 
-  // AC-13
-  describe('as a native Zoom poll', () => {
-    it('is offered only to the host with polls_zoom on, with Zoom\'s limits spelled out', async () => {
-      setFlags({ pro: true, polls: true, polls_zoom: true });
-      await openPoll();
+  // AC-13, revised after the Polly comparison: the native Zoom poll needs Zoom
+  // Pro, a scheduled meeting and in-client OAuth, so the POLL tab no longer
+  // offers it. Voting stays in the app and on the link, as Polly does.
+  it('does not offer "Create as Zoom poll", even to the host with polls_zoom on', async () => {
+    setFlags({ pro: true, polls: true, polls_zoom: true });
+    await openPoll();
+    expect(screen.queryByRole('button', { name: /create as zoom poll/i })).not.toBeInTheDocument();
+    expect(zoomSdk.requestZoomAuthorizeCode).not.toHaveBeenCalled();
+  });
 
-      expect(await screen.findByRole('button', { name: /create as zoom poll/i })).toBeInTheDocument();
-      expect(screen.getAllByText(/scheduled meeting/i).length).toBeGreaterThan(0);
-    });
+  it('points at Zoom\'s Share button for people who do not see the poll', async () => {
+    await openPoll();
+    expect(screen.getByTestId('share-hint')).toHaveTextContent(/Share.*All participants/);
+  });
 
-    it('is not offered to anyone but the host', async () => {
-      setFlags({ pro: true, polls: true, polls_zoom: true });
-      zoomSdk.readZoomUserSummary.mockResolvedValue({ status: 'authorized', role: 'attendee' });
-      await openPoll();
-      await waitFor(() => expect(zoomSdk.readZoomUserSummary).toHaveBeenCalled());
-      expect(screen.queryByRole('button', { name: /create as zoom poll/i })).not.toBeInTheDocument();
-    });
+  // Results visibility, as Polly's: who sees the results, sent when the poll opens.
+  it('opens with "Everyone, once you close the poll" unless another choice is made', async () => {
+    const user = renderTab();
+    await setupReady();
+    expect(screen.getByRole('combobox', { name: /who sees the results/i })).toHaveValue('after_close');
 
-    it('is not offered with polls_zoom off', async () => {
-      await openPoll();
-      expect(screen.queryByRole('button', { name: /create as zoom poll/i })).not.toBeInTheDocument();
-    });
-
-    it('asks Zoom for a code, sends it with the meeting number and the poll, and says why an instant meeting cannot have one', async () => {
-      setFlags({ pro: true, polls: true, polls_zoom: true });
-      routes['POST /api/polls/zoom'] = () => json({ error: 'instant_meeting' }, 409);
-      const user = await openPoll();
-
-      await user.click(await screen.findByRole('button', { name: /create as zoom poll/i }));
-
-      await waitFor(() => expect(callsTo('POST', '/api/polls/zoom')).toHaveLength(1));
-      expect(zoomSdk.requestZoomAuthorizeCode).toHaveBeenCalled();
-      const { body } = callsTo('POST', '/api/polls/zoom')[0];
-      expect(body).toMatchObject({ code: 'auth-code', meetingId: '123456789', pollId: POLL_ID });
-      expect(body.codeVerifier ?? body.verifier).toBe('ver-1');
-      await waitFor(() => expect(screen.getAllByText(/instant meeting/i).length).toBeGreaterThan(0));
-    });
+    await user.selectOptions(screen.getByRole('combobox', { name: /who sees the results/i }), 'live');
+    await user.click(screen.getByRole('button', { name: /open poll/i }));
+    await waitFor(() => expect(callsTo('POST', '/api/polls')).toHaveLength(1));
+    expect(callsTo('POST', '/api/polls')[0].body.visibility).toBe('live');
   });
 });
 
@@ -565,6 +553,35 @@ describe('voting in a poll opened in this meeting (AC-14)', () => {
     expect(body.context).toBe('ctx-voter');
     expect((await screen.findAllByText(/thanks, your vote is in/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/\b\d+ votes?\b/i)).not.toBeInTheDocument();
+  });
+
+  it('after voting, shows the winners once the owner closes a poll that shares them', async () => {
+    let closed = false;
+    routes[`GET /api/polls/${VOTE_ID}/outcome`] = () =>
+      json(
+        closed
+          ? { id: VOTE_ID, status: 'closed', visibility: 'after_close', categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'], winners: ['Bob'] }] }
+          : { id: VOTE_ID, status: 'open', visibility: 'after_close' }
+      );
+    setEntitlement(FREE);
+    const user = renderTab();
+    await user.click(await screen.findByRole('radio', { name: 'Bob' }));
+    await user.click(screen.getByRole('button', { name: /submit vote/i }));
+
+    expect(await screen.findByText(/winners show here when the poll closes/i)).toBeInTheDocument();
+    closed = true;
+    await waitFor(() => expect(screen.getByTestId('poll-outcome')).toHaveTextContent(/Winners.*Best Speaker.*Bob/), { timeout: 7000 });
+  }, 15000);
+
+  it('shows live counts to voters when the poll shares them live', async () => {
+    routes[`GET /api/polls/${VOTE_ID}/outcome`] = () =>
+      json({ id: VOTE_ID, status: 'open', visibility: 'live', categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'], counts: [2, 3] }] });
+    setEntitlement(FREE);
+    const user = renderTab();
+    await user.click(await screen.findByRole('radio', { name: 'Bob' }));
+    await user.click(screen.getByRole('button', { name: /submit vote/i }));
+
+    await waitFor(() => expect(screen.getByTestId('poll-outcome')).toHaveTextContent(/Live results.*Alice: 2.*Bob: 3/));
   });
 
   it('shows the same ballot to a Pro user who did not open the poll', async () => {

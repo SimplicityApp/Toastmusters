@@ -8,6 +8,7 @@ import { isShareToken, mintShareToken } from './club-share.js';
 import { decryptAppContext } from './zoom-context.js';
 import { capturePostHogEvent } from './posthog.js';
 import { handleZoomPollCreate } from './polls-zoom.js';
+import { VISIBILITIES, DEFAULT_VISIBILITY } from './poll-room.js';
 
 /**
  * Meeting polls (#80): Best Table Topics Speaker, Best Speaker, Best Evaluator.
@@ -15,6 +16,7 @@ import { handleZoomPollCreate } from './polls-zoom.js';
  *   POST /api/polls                 session + Pro: open a poll   → 201 {id, url, ballot}
  *   POST /api/polls/current         public: {context} → the open poll of that meeting
  *   GET  /api/polls/<id>/ballot     public: names and labels, never a count
+ *   GET  /api/polls/<id>/outcome    public: what the poll's visibility lets a voter see
  *   POST /api/polls/<id>/votes      public: {choices, context?, device?}
  *   GET  /api/polls/<id>/results    owner only: {status, counts, byPath, zoom}
  *   POST /api/polls/<id>/close      owner only: {counts, byPath, winners}
@@ -140,6 +142,7 @@ async function createPoll(request, env, ctx) {
     ballot,
     ownerHash: ownerHashFor(env, id, session.uid),
     midHash,
+    visibility: VISIBILITIES.includes(body?.visibility) ? body.visibility : DEFAULT_VISIBILITY,
     expiresAt: Date.now() + expiryHours * HOUR,
   });
   if (created.status !== 201) return json({ error: 'create_failed' }, 503);
@@ -150,7 +153,7 @@ async function createPoll(request, env, ctx) {
   }
 
   track(env, ctx, 'poll_opened', { categories: ballot.categories.length, in_meeting: Boolean(midHash) });
-  return json({ id, url: `${webOrigin(request, env)}/vote/${id}`, ballot }, 201);
+  return json({ id, url: `${webOrigin(request, env)}/vote/${id}`, ballot, visibility: created.body?.visibility ?? null }, 201);
 }
 
 /** POST /api/polls/current — the open poll of the caller's meeting. */
@@ -269,6 +272,11 @@ export function handlePolls(request, url, env, ctx) {
     return readBallot(env, id).then((poll) => (poll ? json(poll) : notFound()));
   }
   if (tail === 'votes') return castVote(request, env, ctx, id);
+  if (tail === 'outcome') {
+    if (request.method !== 'GET') return methodNotAllowed();
+    if (!env.POLL_ROOM) return notFound();
+    return askRoom(roomFor(env, id), { op: 'outcome' }).then(({ status, body }) => json(body, status));
+  }
   if (tail === 'results' || tail === 'close') return ownerCommand(request, env, ctx, id, tail);
   return notFound();
 }
@@ -341,6 +349,38 @@ const VOTE_SCRIPT = (id) => `<script>
   } catch (e) {
     device = String(Math.random()).slice(2) + Date.now();
   }
+  // What the poll's visibility lets a voter see: live counts, then the winners
+  // at Close. Text only, never markup.
+  var results = document.getElementById('results');
+  var timer = null;
+  function show(outcome) {
+    if (!results || !outcome || !outcome.categories) return;
+    results.textContent = '';
+    var heading = document.createElement('h2');
+    heading.textContent = outcome.status === 'closed' ? 'Winners' : 'Live results';
+    results.appendChild(heading);
+    outcome.categories.forEach(function (c) {
+      var p = document.createElement('p');
+      var title = document.createElement('strong');
+      title.textContent = (c.label || c.role) + ': ';
+      p.appendChild(title);
+      var text = c.winners
+        ? (c.winners.length ? c.winners.join(', ') : 'No votes')
+        : c.candidates.map(function (name, j) { return name + ' ' + ((c.counts && c.counts[j]) || 0); }).join(' · ');
+      p.appendChild(document.createTextNode(text));
+      results.appendChild(p);
+    });
+  }
+  function follow() {
+    fetch('/api/polls/${id}/outcome').then(function (res) { return res.ok ? res.json() : null; }).then(function (outcome) {
+      if (!outcome) return;
+      if (outcome.visibility === 'private') { clearInterval(timer); return; }
+      show(outcome);
+      if (outcome.status === 'closed') clearInterval(timer);
+      else if (outcome.visibility === 'after_close' && results && !results.textContent) results.textContent = 'The winners show here when the poll closes.';
+    }, function () {});
+  }
+  function startFollowing() { follow(); timer = setInterval(follow, 5000); }
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     var choices = {};
@@ -353,8 +393,8 @@ const VOTE_SCRIPT = (id) => `<script>
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ choices: choices, device: device })
     }).then(function (res) {
-      if (res.ok) { form.remove(); message.textContent = 'Thanks, your vote is in.'; return; }
-      if (res.status === 409) { message.textContent = 'You already voted from this device.'; return; }
+      if (res.ok) { form.remove(); message.textContent = 'Thanks, your vote is in.'; startFollowing(); return; }
+      if (res.status === 409) { form.remove(); message.textContent = 'You already voted from this device.'; startFollowing(); return; }
       if (res.status === 410) { form.remove(); message.textContent = 'This poll is closed.'; return; }
       if (res.status === 429) { message.textContent = 'Too many votes from this network right now. Try again in a minute.'; return; }
       message.textContent = 'That did not go through. Try again.';
@@ -373,6 +413,15 @@ export async function handleVotePage(request, url, env) {
   if (!poll) return notFoundPage();
 
   if (poll.status !== 'open') {
+    // The winners, when the poll's visibility shares them with voters.
+    const { body: outcome } = await askRoom(roomFor(env, id), { op: 'outcome' }).catch(() => ({ body: null }));
+    const winners = (outcome?.categories ?? []).filter((c) => Array.isArray(c.winners));
+    if (winners.length) {
+      const rows = winners
+        .map((c) => `<p><strong>${escapeHtml(c.label || c.role)}:</strong> ${c.winners.length ? escapeHtml(c.winners.join(', ')) : 'No votes'}</p>`)
+        .join('\n');
+      return page('Poll results', `<h1>This poll is closed</h1>\n<h2>Winners</h2>\n${rows}`);
+    }
     return page('Poll closed', '<h1>This poll is closed</h1><p>Voting has ended. The results are with whoever ran the poll.</p>');
   }
 
@@ -397,6 +446,7 @@ ${fieldsets}
 <button type="submit">Submit vote</button>
 </form>
 <p id="message" role="status"></p>
+<div id="results" aria-live="polite"></div>
 <p class="note">One vote per device. That stops a vote being counted twice by accident; it is no proof against someone determined to vote twice.</p>
 ${VOTE_SCRIPT(poll.id)}`
   );

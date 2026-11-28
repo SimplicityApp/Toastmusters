@@ -63,12 +63,17 @@ fallback applies.
 `polls` gates meeting polls: the Zoom app's **POLL** tab and `POST /api/polls`
 (after the session check, so no session is still 401). Voting, the vote page
 `/vote/<id>` and the club poll template are not gated: with the flag off no
-poll can be opened to vote in. `polls_zoom` gates the native Zoom poll on top
-of it (**Create as Zoom poll**, `POST /api/polls/zoom`). It stays off in
-production until Zoom has reviewed the scopes `meeting:write:poll`,
-`meeting:read:meeting` and `meeting:read:list_poll_results`, and the SDK APIs
-`sendMessageToChat`, `sendAppInvitationToAllParticipants` and
-`getMeetingContext` are in the production app.
+poll can be opened to vote in. Each poll carries a results visibility chosen
+by its owner (`private`, `after_close`, the default, or `live`) that decides
+what `GET /api/polls/<id>/outcome` shows voters; it is not a flag.
+
+`polls_zoom` gates the native Zoom poll's Worker route (`POST /api/polls/zoom`)
+only. The POLL tab stopped offering **Create as Zoom poll** on 2026-11-28,
+after comparing with Polly: it needed Zoom Pro, a scheduled meeting and
+in-client OAuth, and voting in the app or on the link already covers the
+meeting. With the flag on, nothing in the app reaches the route. Keep it off in
+production; turning the button back on would also need Zoom's review of
+`meeting:write:poll`, `meeting:read:meeting` and `meeting:read:list_poll_results`.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

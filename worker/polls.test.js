@@ -411,6 +411,69 @@ describe('one ballot counts once (review of #80)', () => {
   });
 });
 
+// Results visibility (as Polly's): what a voter may read from GET /api/polls/<id>/outcome.
+describe('GET /api/polls/<id>/outcome — what voters see', () => {
+  beforeEach(() => makePro('owner-uid'));
+
+  async function pollWith(visibility) {
+    const res = await call('POST', '/api/polls', {
+      uid: 'owner-uid',
+      body: { ballot: BALLOT, context: contextFor('owner-uid'), ...(visibility ? { visibility } : {}) },
+    });
+    return (await readJson(res)).id;
+  }
+  const outcome = async (id) => readJson(await call('GET', `/api/polls/${id}/outcome`));
+  const close = (id) => call('POST', `/api/polls/${id}/close`, { uid: 'owner-uid' });
+
+  it('defaults to after_close: nothing while open, then the winners and never a count', async () => {
+    const id = await pollWith();
+    await vote(id, { 0: 1 }, { device: 'd1' });
+    expect(await outcome(id)).toEqual({ id, status: 'open', visibility: 'after_close' });
+
+    await close(id);
+    const after = await outcome(id);
+    expect(after.status).toBe('closed');
+    expect(after.categories[0]).toMatchObject({ label: 'Best Table Topics Speaker', winners: ['Bob'] });
+    expect(after.categories[0].counts).toBeUndefined();
+  });
+
+  it('shares live counts with voters when the owner chose live, then the winners', async () => {
+    const id = await pollWith('live');
+    await vote(id, { 0: 2 }, { device: 'd1' });
+    expect((await outcome(id)).categories[0]).toMatchObject({ counts: [0, 0, 1] });
+    expect((await outcome(id)).categories[0].winners).toBeUndefined();
+
+    await close(id);
+    expect((await outcome(id)).categories[0]).toMatchObject({ counts: [0, 0, 1], winners: ['Carol'] });
+  });
+
+  it('shares nothing when the owner keeps the results private, even after Close', async () => {
+    const id = await pollWith('private');
+    await vote(id, { 0: 0 }, { device: 'd1' });
+    await close(id);
+    expect(await outcome(id)).toEqual({ id, status: 'closed', visibility: 'private' });
+  });
+
+  it('treats an unknown visibility as after_close, and an unknown poll as a 404', async () => {
+    const id = await pollWith('everyone-forever');
+    expect((await outcome(id)).visibility).toBe('after_close');
+    expect((await call('GET', '/api/polls/ABCDEFGHJKMNPQRS/outcome')).status).toBe(404);
+  });
+
+  it('shows the winners on the closed /vote/<id> page when they are shared, escaped', async () => {
+    const id = await pollWith();
+    await vote(id, { 1: 0 }, { device: 'd1' });
+    await close(id);
+    const html = await (await call('GET', `/vote/${id}`, { host: WWW_HOST })).text();
+    expect(html).toContain('Winners');
+    expect(html).toContain('Dan');
+
+    const hidden = await pollWith('private');
+    await close(hidden);
+    expect(await (await call('GET', `/vote/${hidden}`, { host: WWW_HOST })).text()).not.toContain('Winners');
+  });
+});
+
 describe('POST /api/polls/<id>/votes — inside Zoom', () => {
   beforeEach(() => makePro('owner-uid'));
 

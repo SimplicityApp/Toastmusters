@@ -26,7 +26,12 @@ export const POLL_RESULTS_STORAGE_KEY = 'toastmaster_poll_results';
 
 export const DEFAULT_POLL_ROLES = ['Table Topics Speech', 'Standard Speech', 'Table Topics Evaluation'];
 export const DEFAULT_POLL_SLOTS = 3;
-export const DEFAULT_POLL_OPTIONS = Object.freeze({ postToChat: true, showOnStage: false, expiryHours: 24 });
+export const DEFAULT_POLL_OPTIONS = Object.freeze({ postToChat: true, showOnStage: false, expiryHours: 24, visibility: 'after_close' });
+/**
+ * Who sees a poll's results (worker/poll-room.js): the owner only, every voter
+ * once it closes, or every voter live.
+ */
+export const POLL_VISIBILITIES = Object.freeze(['private', 'after_close', 'live']);
 const MAX_SLOTS = 20;
 
 /** The template a club with nothing saved gets: the three usual votes. */
@@ -52,7 +57,8 @@ const clampSlots = (value) => {
  *
  * @param {Object} raw
  * @returns {{categories: Array<{role: string, label?: string, slots: number}>,
- *   options: {postToChat: boolean, showOnStage: boolean, expiryHours: number}}}
+ *   options: {postToChat: boolean, showOnStage: boolean, expiryHours: number,
+ *     visibility: 'private'|'after_close'|'live'}}}
  */
 export function normalizeTemplate(raw) {
   const categories = (Array.isArray(raw?.categories) ? raw.categories : [])
@@ -70,6 +76,7 @@ export function normalizeTemplate(raw) {
       postToChat: typeof options.postToChat === 'boolean' ? options.postToChat : DEFAULT_POLL_OPTIONS.postToChat,
       showOnStage: typeof options.showOnStage === 'boolean' ? options.showOnStage : DEFAULT_POLL_OPTIONS.showOnStage,
       expiryHours: Number.isFinite(hours) && hours > 0 ? Math.min(24, hours) : DEFAULT_POLL_OPTIONS.expiryHours,
+      visibility: POLL_VISIBILITIES.includes(options.visibility) ? options.visibility : DEFAULT_POLL_OPTIONS.visibility,
     },
   };
 }

@@ -29,9 +29,6 @@ import { useFlag } from '../hooks/useFlag';
 import {
   inviteAllParticipants,
   readAppContext,
-  readMeetingContext,
-  readZoomUserSummary,
-  requestZoomAuthorizeCode,
   sendChatMessage,
 } from '../utils/zoomSdk';
 import { getSessionToken } from '../utils/zoomIdentity';
@@ -54,6 +51,18 @@ const UpgradeModal = lazy(() => import('./UpgradeModal'));
  */
 
 const NEW_ROLE = '__new_role__';
+
+/** Who sees a poll's results (Polly's "Results visibility"). */
+const VISIBILITY_LABELS = {
+  after_close: 'Everyone, once you close the poll',
+  live: 'Everyone, live while voting',
+  private: 'Only you',
+};
+const VISIBILITY_NOTES = {
+  after_close: 'Voters see the winners in their app as soon as you close the poll.',
+  live: 'Voters see the counts while they vote, and the winners when you close the poll.',
+  private: 'Only you see the results. Share them with Show on Stage or the report.',
+};
 const POLL_INTERVAL_MS = 5000;
 
 const authHeaders = () => {
@@ -107,7 +116,6 @@ export default function PollTab() {
   const { showToast } = useToast();
   const { isPro, known } = useEntitlement();
   const { enabled: proReleased } = useFlag('pro');
-  const { enabled: zoomPollsOn } = useFlag('polls_zoom');
 
   const [template] = useState(() => activePollTemplate());
   const [options, setOptions] = useState(() => template.options);
@@ -122,8 +130,6 @@ export default function PollTab() {
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(null);
   const [closed, setClosed] = useState(null);
-  const [isHost, setIsHost] = useState(false);
-  const [zoomPollNote, setZoomPollNote] = useState(null);
 
   const poll = draft.poll ?? null;
   const onStage = useSyncExternalStore(subscribeStageWinners, getStageWinners, getStageWinners);
@@ -139,14 +145,6 @@ export default function PollTab() {
     setLive(null);
     showToast('That poll has expired. Its votes are gone; open a new one.', 'warning', 6000);
   };
-
-  useEffect(() => {
-    let alive = true;
-    readZoomUserSummary().then((summary) => alive && setIsHost(summary?.role === 'host'));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // Counts every five seconds while the poll is open and this tab is showing.
   useEffect(() => {
@@ -230,7 +228,7 @@ export default function PollTab() {
     setBusy(true);
     const ballot = ballotToSend(draft);
     const context = await readAppContext();
-    const res = await api('POST', '/api/polls', { ballot, expiryHours: options.expiryHours, context });
+    const res = await api('POST', '/api/polls', { ballot, expiryHours: options.expiryHours, visibility: options.visibility, context });
     setBusy(false);
     if (!res.ok || !res.body?.id) {
       showToast(res.status === 402 ? 'Running a poll needs Pro.' : 'Could not open the poll. Try again.', 'error');
@@ -238,7 +236,7 @@ export default function PollTab() {
     }
     // The ballot as the Worker stored it (names cut to length, the extra
     // candidates dropped), so the counts' indexes always match its names.
-    const opened = { id: res.body.id, url: res.body.url, ballot: res.body.ballot ?? ballot };
+    const opened = { id: res.body.id, url: res.body.url, ballot: res.body.ballot ?? ballot, visibility: res.body.visibility ?? options.visibility };
     setStageWinners(null);
     update({ ...draft, poll: opened });
     setClosed(null);
@@ -263,31 +261,7 @@ export default function PollTab() {
       showToast('Invitation sent.', 'success');
       trackEvent('poll_invite_sent', {});
     } else {
-      showToast('Could not send the invitation. Copy the link and share it instead.', 'warning', 6000);
-    }
-  };
-
-  const createZoomPoll = async () => {
-    setZoomPollNote(null);
-    const auth = await requestZoomAuthorizeCode();
-    if (auth.status !== 'code') {
-      setZoomPollNote('Zoom did not approve the request, so no Zoom poll was created.');
-      return;
-    }
-    const { meetingID } = await readMeetingContext();
-    const res = await api('POST', '/api/polls/zoom', {
-      code: auth.code,
-      codeVerifier: auth.codeVerifier,
-      meetingId: meetingID,
-      pollId: poll.id,
-    });
-    if (res.ok) {
-      update({ ...draft, poll: { ...poll, zoomPoll: true } });
-      setZoomPollNote('Zoom poll created. Launch it from Zoom\'s Polls window; its results show here after the meeting.');
-    } else if (/instant/i.test(JSON.stringify(res.body ?? ''))) {
-      setZoomPollNote('Zoom polls only work on a scheduled meeting, and this is an instant meeting.');
-    } else {
-      setZoomPollNote('Zoom could not create the poll. Check that polling is on for your account.');
+      showToast('Could not send the invitation. Use Zoom\'s Share button at the top of this panel, or copy the link.', 'warning', 6000);
     }
   };
 
@@ -440,6 +414,19 @@ export default function PollTab() {
           <input type="checkbox" checked={options.showOnStage} onChange={(e) => setOptions({ ...options, showOnStage: e.target.checked })} />
           Put the winners on the Stage when the poll closes
         </label>
+        <label className="flex flex-col gap-1 pt-1">
+          Who sees the results
+          <select
+            aria-label="Who sees the results"
+            value={options.visibility ?? 'after_close'}
+            onChange={(e) => setOptions({ ...options, visibility: e.target.value })}
+            className="rounded border border-gray-300 px-2 py-1 text-sm"
+          >
+            {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -480,6 +467,11 @@ export default function PollTab() {
           Close poll
         </button>
       </div>
+      <p className="text-xs text-gray-600" data-testid="share-hint">
+        People who don&apos;t see the poll can open it from Zoom&apos;s <strong>Share</strong> button at the top of
+        this panel → <strong>All participants</strong>. Anyone else can vote with the link.
+      </p>
+      <p className="text-xs text-gray-600">{VISIBILITY_NOTES[poll.visibility ?? options.visibility ?? 'after_close']}</p>
       {poll.ballot.categories.map((category, i) => (
         <div key={i}>
           <h3 className="text-sm font-medium text-gray-800">{categoryTitle(category)}</h3>
@@ -491,19 +483,6 @@ export default function PollTab() {
           <PathSplit byPath={live?.byPath} cat={i} />
         </div>
       ))}
-      {zoomPollsOn && isHost && (
-        <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-          <p className="text-xs text-gray-600">
-            Only the host can create a Zoom poll. It needs Zoom Pro with polling turned on and works only on a
-            scheduled meeting. You launch it and share its results in Zoom&apos;s own Polls window; the results show
-            here after the meeting.
-          </p>
-          <button type="button" onClick={createZoomPoll} className="px-3 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50">
-            Create as Zoom poll
-          </button>
-          {zoomPollNote && <p className="text-sm text-gray-700">{zoomPollNote}</p>}
-        </div>
-      )}
     </div>
   );
 

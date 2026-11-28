@@ -3,13 +3,14 @@ import { entitlementStore } from './entitlements.js';
 import { clubPollTemplateKey } from './club-admin.js';
 import { bumpVer, requirePublisher } from './club-cards.js';
 import { capturePostHogEvent } from './posthog.js';
+import { VISIBILITIES, DEFAULT_VISIBILITY } from './poll-room.js';
 
 /**
  * The club's meeting poll template (#80): the ballot setup an admin or editor
  * publishes once, which every club device then sets its polls up from.
  *
  *   PUT /api/club/poll-template   {categories: [{role, label?, slots}],
- *                                  options: {postToChat, showOnStage, expiryHours}}
+ *                                  options: {postToChat, showOnStage, expiryHours, visibility}}
  *
  * Stored at `club-poll-template:<clubId>`; publishing bumps `club:<clubId>.ver`,
  * so devices replace their copy on the next refresh, the way presets and card
@@ -49,6 +50,7 @@ export function normalizePollTemplate(raw) {
       postToChat: typeof options.postToChat === 'boolean' ? options.postToChat : true,
       showOnStage: typeof options.showOnStage === 'boolean' ? options.showOnStage : false,
       expiryHours: Number.isFinite(hours) && hours > 0 ? Math.min(24, hours) : 24,
+      visibility: VISIBILITIES.includes(options.visibility) ? options.visibility : DEFAULT_VISIBILITY,
     },
   };
 }

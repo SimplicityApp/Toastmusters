@@ -13,7 +13,7 @@ import { decryptRefreshToken, encryptRefreshToken, fetchPastPollAnswers, refresh
  * and hands this object hashes only; it never sees a uid or a device token.
  * Its storage, key-value API only:
  *
- *   poll          { id, ballot, ownerHash, midHash, createdAt, voteUntil, expiresAt, status, closedAt }
+ *   poll          { id, ballot, ownerHash, midHash, visibility, createdAt, voteUntil, expiresAt, status, closedAt }
  *   tally         { counts, byPath: {zoom, guest, link} }   counts[cat][cand]
  *   v:<voterHash> [catIndex, …]                             the categories that key voted in
  *   zoom          { token, numericId, uuid, tokenDeadline, fetchAt, attempt }
@@ -28,6 +28,15 @@ import { decryptRefreshToken, encryptRefreshToken, fetchPastPollAnswers, refresh
  */
 
 export const PATHS = Object.freeze(['zoom', 'guest', 'link']);
+
+/**
+ * Who sees the results (as Polly's "Results visibility"):
+ *  - private:     the owner only, until they reveal them (Stage, Report, archive)
+ *  - after_close: every voter sees the winners once the owner closes the poll
+ *  - live:        every voter sees the counts while voting, and the winners at Close
+ */
+export const VISIBILITIES = Object.freeze(['private', 'after_close', 'live']);
+export const DEFAULT_VISIBILITY = 'after_close';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -77,6 +86,8 @@ export class PollRoom {
     switch (command.op) {
       case 'ballot':
         return answer({ id: poll.id, ballot: poll.ballot, status: poll.status, midHash: poll.midHash });
+      case 'outcome':
+        return this.outcome(poll);
       case 'vote':
         return this.vote(poll, command, now);
       case 'results':
@@ -96,12 +107,23 @@ export class PollRoom {
     }
   }
 
-  async create({ id, ballot, ownerHash, midHash, expiresAt }, now) {
+  async create({ id, ballot, ownerHash, midHash, visibility, expiresAt }, now) {
     if (await this.storage.get('poll')) return answer({ error: 'exists' }, 409);
-    const poll = { id, ballot, ownerHash, midHash: midHash ?? null, createdAt: now, voteUntil: expiresAt, expiresAt, status: 'open', closedAt: null };
+    const poll = {
+      id,
+      ballot,
+      ownerHash,
+      midHash: midHash ?? null,
+      visibility: VISIBILITIES.includes(visibility) ? visibility : DEFAULT_VISIBILITY,
+      createdAt: now,
+      voteUntil: expiresAt,
+      expiresAt,
+      status: 'open',
+      closedAt: null,
+    };
     await this.storage.put({ poll, tally: { counts: zeros(ballot), byPath: Object.fromEntries(PATHS.map((p) => [p, zeros(ballot)])) } });
     await this.schedule();
-    return answer({ ok: true }, 201);
+    return answer({ ok: true, visibility: poll.visibility }, 201);
   }
 
   ownerOnly(poll, { ownerHash }, run) {
@@ -152,6 +174,30 @@ export class PollRoom {
   async results(poll) {
     const [tally, zoom] = await Promise.all([this.storage.get('tally'), this.storage.get('zoomResults')]);
     return { status: poll.status, counts: tally.counts, byPath: tally.byPath, zoom: zoom ?? null };
+  }
+
+  /**
+   * What a voter may see, per the poll's visibility. Never names a voter: only
+   * the totals (live) and the winners (after Close).
+   */
+  async outcome(poll) {
+    const visibility = poll.visibility ?? 'private';
+    const closed = poll.status === 'closed';
+    const showCounts = visibility === 'live';
+    const showWinners = closed && visibility !== 'private';
+    const base = { id: poll.id, status: poll.status, visibility };
+    if (!showCounts && !showWinners) return answer(base);
+    const { counts } = await this.storage.get('tally');
+    return answer({
+      ...base,
+      categories: poll.ballot.categories.map((c, i) => ({
+        role: c.role,
+        ...(c.label ? { label: c.label } : {}),
+        candidates: c.candidates,
+        ...(showCounts ? { counts: counts[i] } : {}),
+        ...(showWinners ? { winners: topNames(c.candidates, counts[i]) } : {}),
+      })),
+    });
   }
 
   async close(poll, now) {
