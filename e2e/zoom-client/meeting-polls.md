@@ -9,6 +9,8 @@ covers:
   - apps/zoom-app/src/components/PollVote.jsx
   - apps/zoom-app/src/components/ReportTab.jsx
   - apps/zoom-app/src/components/TimerStage.jsx
+  - apps/zoom-app/src/hooks/useLiveTimer.js
+  - apps/zoom-app/src/hooks/useReportView.js
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/club.js
   - packages/shared/clubArchive.js
@@ -31,7 +33,7 @@ automated:
   - e2e/zoom.meeting-polls.spec.js
 needs:
   - dev deployed (this branch, `npm run cf:deploy:dev`)
-  - FLAGS_FORCE "1" on dev, so `polls` and `polls_zoom` are on
+  - FLAGS_FORCE "1,new_look=0" on dev, so `polls` and `polls_zoom` are on in today's panel (design B, `new_look`, has no POLL tab yet)
   - Zoom account A on Pro, host of the test meeting, an editor of a dev club (club-member record)
   - Zoom account B, a second participant on another computer, on the free plan
   - a guest device with `defaults write ZoomChat enableGuestModeTesting true`, Zoom restarted (MP-17)
