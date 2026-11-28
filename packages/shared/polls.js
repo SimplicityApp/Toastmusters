@@ -221,10 +221,11 @@ export function clearPollMeeting() {
  * @param {{counts: number[][], byPath?: Object, winners?: string[][]}} closed
  * @param {number} [closedAt]
  */
-export function closedPollResult(pollId, ballot, closed, closedAt = Date.now()) {
+export function closedPollResult(pollId, ballot, closed, closedAt = Date.now(), meetingId = null) {
   return {
     pollId,
     closedAt,
+    ...(meetingId ? { meetingId } : {}),
     categories: (ballot?.categories ?? []).map((category, i) => {
       const candidates = category.candidates ?? [];
       const counts = candidates.map((_, j) => Number(closed?.counts?.[i]?.[j] ?? 0));

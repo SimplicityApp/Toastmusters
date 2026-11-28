@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Lock, Plus, Trash2, X } from 'lucide-react';
 import {
   BREAK_ROLE,
@@ -9,6 +9,9 @@ import {
   categoryTitle,
   clubPresetsLive,
   closedPollResult,
+  deriveMeetingId,
+  getStageWinners,
+  subscribeStageWinners,
   ensureForked,
   loadClub,
   loadPollDraft,
@@ -123,6 +126,19 @@ export default function PollTab() {
   const [zoomPollNote, setZoomPollNote] = useState(null);
 
   const poll = draft.poll ?? null;
+  const onStage = useSyncExternalStore(subscribeStageWinners, getStageWinners, getStageWinners);
+
+  // The room is gone (expired): back to setup, so the owner is never left
+  // with a Close button that can only fail.
+  const forgetExpired = () => {
+    setDraft((current) => {
+      const { poll: _gone, ...rest } = current;
+      savePollDraft(rest);
+      return rest;
+    });
+    setLive(null);
+    showToast('That poll has expired. Its votes are gone; open a new one.', 'warning', 6000);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -138,7 +154,9 @@ export default function PollTab() {
     let alive = true;
     const read = async () => {
       const res = await api('GET', `/api/polls/${poll.id}/results`);
-      if (alive && res.ok) setLive(res.body);
+      if (!alive) return;
+      if (res.ok) setLive(res.body);
+      else if (res.status === 404) forgetExpired();
     };
     read();
     const timer = setInterval(read, POLL_INTERVAL_MS);
@@ -218,7 +236,10 @@ export default function PollTab() {
       showToast(res.status === 402 ? 'Running a poll needs Pro.' : 'Could not open the poll. Try again.', 'error');
       return;
     }
-    const opened = { id: res.body.id, url: res.body.url, ballot };
+    // The ballot as the Worker stored it (names cut to length, the extra
+    // candidates dropped), so the counts' indexes always match its names.
+    const opened = { id: res.body.id, url: res.body.url, ballot: res.body.ballot ?? ballot };
+    setStageWinners(null);
     update({ ...draft, poll: opened });
     setClosed(null);
     if (options.postToChat) {
@@ -274,11 +295,20 @@ export default function PollTab() {
     setBusy(true);
     const res = await api('POST', `/api/polls/${poll.id}/close`);
     setBusy(false);
+    if (res.status === 404) {
+      forgetExpired();
+      return;
+    }
     if (!res.ok) {
       showToast('Could not close the poll. Try again.', 'error');
       return;
     }
-    const result = { ...closedPollResult(poll.id, poll.ballot, res.body), ...(poll.zoomPoll ? { zoomPoll: true } : {}) };
+    // Filed under the meeting it was closed in, even when the native poll's
+    // answers are archived after the meeting has ended.
+    const result = {
+      ...closedPollResult(poll.id, poll.ballot, res.body, Date.now(), deriveMeetingId()),
+      ...(poll.zoomPoll ? { zoomPoll: true } : {}),
+    };
     savePollResult(result);
     recordPollResults(result, { getToken: getSessionToken });
     // The results live on (Report tab, archive); the draft goes back to setup.
@@ -291,12 +321,15 @@ export default function PollTab() {
   const newPoll = () => {
     setClosed(null);
     setLive(null);
+    setStageWinners(null);
   };
 
   const showOnStage = () => {
     setStageWinners(closed.categories);
     showToast('The winners are on the Stage. Switch the LIVE tab to Stage to show them.', 'success', 6000);
   };
+
+  const hideFromStage = () => setStageWinners(null);
 
   const roles = (current) => [...new Set([...roleOptions.filter((r) => r !== BREAK_ROLE), current])];
 
@@ -486,9 +519,15 @@ export default function PollTab() {
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={showOnStage} className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
-          Show on Stage
-        </button>
+        {onStage ? (
+          <button type="button" onClick={hideFromStage} className="px-4 py-2 rounded-lg text-sm font-medium border border-gray-300 hover:bg-gray-50">
+            Hide from Stage
+          </button>
+        ) : (
+          <button type="button" onClick={showOnStage} className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
+            Show on Stage
+          </button>
+        )}
         <button type="button" onClick={newPoll} className="px-3 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50">
           New poll
         </button>

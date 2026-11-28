@@ -86,3 +86,6 @@ Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally): GP-01 an
   through the same outbox and the same gate as speeches (`recordPollResults` checks
   `clubFeaturesOn`), and the Report tab's poll winners come from `useReportView`. Reviewed: no
   step moves; the polls themselves are in [meeting-polls](meeting-polls.md).
+- Meeting polls review fixes (#80): a queued poll keeps the meeting it was closed in and sends
+  only its id (the Worker reads the counts from the poll's room); Clear on the Report tab also
+  takes poll winners off the Stage. The gate itself (`clubFeaturesOn`) is unchanged. No step moves.

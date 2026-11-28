@@ -13,11 +13,15 @@ import { decryptRefreshToken, encryptRefreshToken, fetchPastPollAnswers, refresh
  * and hands this object hashes only; it never sees a uid or a device token.
  * Its storage, key-value API only:
  *
- *   poll          { id, ballot, ownerHash, midHash, createdAt, expiresAt, status, closedAt }
+ *   poll          { id, ballot, ownerHash, midHash, createdAt, voteUntil, expiresAt, status, closedAt }
  *   tally         { counts, byPath: {zoom, guest, link} }   counts[cat][cand]
  *   v:<voterHash> [catIndex, …]                             the categories that key voted in
  *   zoom          { token, numericId, uuid, tokenDeadline, fetchAt, attempt }
  *   zoomResults   { fetchedAt, questions: [{name, answers: {name: count}}] }
+ *
+ * `voteUntil` is when voting stops if nobody closes the poll; `expiresAt` is
+ * when the room is deleted, later for a native poll whose results come in
+ * after the meeting.
  *
  * One alarm per object, so it is always set to the earliest of the poll's
  * expiry, the refresh token's deadline and the next results fetch.
@@ -74,11 +78,15 @@ export class PollRoom {
       case 'ballot':
         return answer({ id: poll.id, ballot: poll.ballot, status: poll.status, midHash: poll.midHash });
       case 'vote':
-        return this.vote(poll, command);
+        return this.vote(poll, command, now);
       case 'results':
         return this.ownerOnly(poll, command, async () => answer(await this.results(poll)));
       case 'close':
         return this.ownerOnly(poll, command, () => this.close(poll, now));
+      case 'archive':
+        return this.ownerOnly(poll, command, () => this.archive(poll));
+      case 'forgetZoom':
+        return this.ownerOnly(poll, command, () => this.forgetZoom());
       case 'zoomAttach':
         return this.ownerOnly(poll, command, () => this.zoomAttach(poll, command, now));
       case 'meetingEnded':
@@ -90,7 +98,7 @@ export class PollRoom {
 
   async create({ id, ballot, ownerHash, midHash, expiresAt }, now) {
     if (await this.storage.get('poll')) return answer({ error: 'exists' }, 409);
-    const poll = { id, ballot, ownerHash, midHash: midHash ?? null, createdAt: now, expiresAt, status: 'open', closedAt: null };
+    const poll = { id, ballot, ownerHash, midHash: midHash ?? null, createdAt: now, voteUntil: expiresAt, expiresAt, status: 'open', closedAt: null };
     await this.storage.put({ poll, tally: { counts: zeros(ballot), byPath: Object.fromEntries(PATHS.map((p) => [p, zeros(ballot)])) } });
     await this.schedule();
     return answer({ ok: true }, 201);
@@ -105,8 +113,10 @@ export class PollRoom {
    * second vote in any category it already voted in is a 409 and changes
    * nothing.
    */
-  async vote(poll, { choices, voterHash, path, midHash }) {
-    if (poll.status !== 'open') return answer({ error: 'closed' }, 410);
+  async vote(poll, { choices, voterHash, path, midHash }, now = Date.now()) {
+    // A poll nobody closed stops taking votes at its own expiry, even when a
+    // native poll keeps the room around for its results.
+    if (poll.status !== 'open' || now >= (poll.voteUntil ?? poll.expiresAt)) return answer({ error: 'closed' }, 410);
     // An in-Zoom vote must come from the meeting the poll was opened in.
     if (path !== 'link' && (!poll.midHash || midHash !== poll.midHash)) {
       return answer({ error: 'wrong_meeting' }, 403);
@@ -117,7 +127,9 @@ export class PollRoom {
       const c = Number(cat);
       const j = Number(cand);
       const candidates = poll.ballot.categories[c]?.candidates;
-      if (!Number.isInteger(c) || !Number.isInteger(j) || !candidates || j < 0 || j >= candidates.length) {
+      // Only the plain form of an index: "00", "-0" or "0.0" would name category
+      // 0 a second time in the same ballot and count twice.
+      if (String(c) !== cat || !Number.isInteger(c) || !Number.isInteger(j) || !candidates || j < 0 || j >= candidates.length) {
         return answer({ error: 'invalid_choice' }, 400);
       }
       picks.push([c, j]);
@@ -149,6 +161,31 @@ export class PollRoom {
     const { counts, byPath } = await this.storage.get('tally');
     const winners = poll.ballot.categories.map((c, i) => topNames(c.candidates, counts[i]));
     return answer({ counts, byPath, winners, midHash: poll.midHash, firstClose: poll.status === 'open' });
+  }
+
+  /**
+   * A closed poll as the club archive keeps it: the room's own counts, never
+   * the client's, so nobody can file other winners under this poll's id.
+   */
+  async archive(poll) {
+    if (poll.status !== 'closed') return answer({ error: 'not_closed' }, 409);
+    const [{ counts, byPath }, zoom] = await Promise.all([this.storage.get('tally'), this.storage.get('zoomResults')]);
+    const categories = poll.ballot.categories.map((c, i) => ({
+      role: c.role,
+      ...(c.label ? { label: c.label } : {}),
+      candidates: c.candidates,
+      counts: counts[i],
+      byPath: Object.fromEntries(PATHS.map((p) => [p, byPath[p][i]])),
+      winners: topNames(c.candidates, counts[i]),
+    }));
+    return answer({ pollId: poll.id, closedAt: poll.closedAt, categories, ...(zoom ? { zoom } : {}) });
+  }
+
+  /** The app was removed: drop the refresh token now rather than at its deadline. */
+  async forgetZoom() {
+    await this.storage.delete('zoom');
+    await this.schedule();
+    return answer({ ok: true });
   }
 
   /** The native Zoom poll was created: hold its (encrypted) refresh token until the meeting ends. */

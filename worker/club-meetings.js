@@ -3,6 +3,7 @@ import { json, methodNotAllowed, unauthorized } from './http.js';
 import { entitlementStore, resolveAccess } from './entitlements.js';
 import { memberClub } from './club-admin.js';
 import { shareMeeting, isShareToken } from './club-share.js';
+import { askRoom, ownerHashFor, roomFor } from './polls.js';
 
 /**
  * The club's archive: every finished speech, as it happens.
@@ -240,7 +241,23 @@ function normalizePollResult(raw) {
     closedAt: typeof raw?.closedAt === 'number' ? raw.closedAt : 0,
     categories,
     // The native Zoom poll's answers, when they came in after the meeting.
-    ...(raw?.zoom && typeof raw.zoom === 'object' ? { zoom: raw.zoom } : {}),
+    ...(normalizeZoomResults(raw?.zoom) ? { zoom: normalizeZoomResults(raw.zoom) } : {}),
+  };
+}
+
+/** The native poll's answers, cut to the same bounds as the ballot. */
+function normalizeZoomResults(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.questions)) return null;
+  return {
+    fetchedAt: typeof raw.fetchedAt === 'number' ? raw.fetchedAt : 0,
+    questions: raw.questions.slice(0, MAX_POLL_CATEGORIES).map((q) => ({
+      name: pollText(q?.name),
+      answers: Object.fromEntries(
+        Object.entries(q?.answers && typeof q.answers === 'object' ? q.answers : {})
+          .slice(0, MAX_POLL_CANDIDATES)
+          .map(([answer, n]) => [pollText(answer), Number.isFinite(Number(n)) ? Math.max(0, Number(n)) : 0])
+      ),
+    })),
   };
 }
 
@@ -261,6 +278,10 @@ export async function readMeetingPolls(env, clubId, meetingId) {
  * POST /api/club/meetings/<meetingId>/polls — a closed poll's results arrive,
  * through the same outbox as speeches. Keyed by pollId, so a retry rewrites
  * the same key.
+ *
+ * The body names the poll and nothing else that counts: the counts and the
+ * winners are read from the poll's own room, and only its owner may file it.
+ * A member's client cannot put other names under a real poll's id.
  */
 export async function appendPollResults(request, env, meetingId) {
   if (request.method !== 'POST') return methodNotAllowed();
@@ -285,7 +306,15 @@ export async function appendPollResults(request, env, meetingId) {
   }
   if (!isShareToken(body?.pollId)) return json({ error: 'invalid_poll_id' }, 400);
 
-  const poll = normalizePollResult(body);
+  const room = roomFor(env, body.pollId);
+  if (!room) return json({ error: 'Poll storage is not configured' }, 503);
+  const session = readSession(request, env);
+  const { status, body: closed } = await askRoom(room, { op: 'archive', ownerHash: ownerHashFor(env, body.pollId, session.uid) });
+  // Gone (expired) is final for the outbox; not closed yet or not the owner too.
+  if (status === 404) return json({ error: 'poll_not_found' }, 410);
+  if (status !== 200) return json({ error: closed?.error || 'forbidden' }, status === 409 ? 409 : 403);
+
+  const poll = normalizePollResult({ ...closed, pollId: body.pollId });
   await store.put(pollKey(clubId, meetingId, poll.pollId), JSON.stringify(poll));
   return json({ ok: true, meetingId, pollId: poll.pollId });
 }

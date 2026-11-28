@@ -429,6 +429,24 @@ describe('the results, after the meeting ends', () => {
     expect((await call('GET', `/api/polls/${pollId}/results`, { uid: 'host-uid' })).status).toBe(200);
   });
 
+  // The app is gone: no room keeps the token until its 24-hour deadline (review of #80).
+  it('drops the token when the host removes the app, whatever the retention choice', async () => {
+    await nativePoll();
+    const res = await signedWebhook({
+      event: 'app_deauthorized',
+      event_ts: Date.now(),
+      payload: { account_id: 'acct-1', user_id: 'host-uid', user_data_retention: 'true', deauthorization_time: new Date().toISOString() },
+    });
+    expect(res.status).toBe(200);
+    await ctx.settle();
+    await env.POLL_ROOM.settle();
+    expect(env.POLL_ROOM.allStorage().some((data) => data.has('zoom'))).toBe(false);
+
+    await meetingEnded();
+    await advanceTo(Date.now() + 10 * MINUTE);
+    expect(zoom.tokenCalls('refresh_token')).toHaveLength(0);
+  });
+
   // Zoom's rule for meeting UUIDs in a path: double-encode one that starts
   // with "/" or contains "//".
   it('double-encodes a meeting UUID that starts with a slash or contains a double slash', async () => {

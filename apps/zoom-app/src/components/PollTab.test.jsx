@@ -10,6 +10,7 @@ import {
   CLUB_PRESETS_STORAGE_KEY,
   PRESET_SOURCE_STORAGE_KEY,
   DEFAULT_CUSTOM_RULES,
+  getStageWinners,
   loadRoleRules,
   onLocalWrite,
   resetClubForTests,
@@ -136,7 +137,7 @@ function joinClub({ role = null, entitled = true } = {}) {
   localStorage.setItem(
     CLUB_STORAGE_KEY,
     JSON.stringify({
-      clubToken: 'tok.sig',
+      uid: 'member-uid',
       lastRefreshAt: Date.now(),
       ver: 3,
       club: { id: 'club-1', name: 'Downtown Speakers' },
@@ -470,6 +471,32 @@ describe('opening the poll', () => {
 
     await waitFor(() => expect(callsTo('POST', /^\/api\/club\/meetings\/[^/]+\/polls$/)).toHaveLength(1));
     expect(callsTo('POST', /^\/api\/club\/meetings\/[^/]+\/polls$/)[0].body).toMatchObject({ pollId: POLL_ID });
+  });
+
+  // Review of #80: the owner is never left with a Close button that can only fail.
+  it('goes back to setup when the poll has expired', async () => {
+    const user = await openPoll();
+    routes[`POST /api/polls/${POLL_ID}/close`] = () => json({ error: 'not_found' }, 404);
+
+    await user.click(screen.getByRole('button', { name: /close poll/i }));
+
+    expect(await screen.findByRole('button', { name: /open poll/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close poll/i })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('toastmaster_poll_draft'))?.poll).toBeUndefined();
+  });
+
+  it('takes the winners off the Stage again, and a new poll starts with none up', async () => {
+    const user = await openPoll();
+    await user.click(screen.getByRole('button', { name: /close poll/i }));
+    await user.click(await screen.findByRole('button', { name: /show on stage/i }));
+    expect(getStageWinners()).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /hide from stage/i }));
+    expect(getStageWinners()).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /show on stage/i }));
+    await user.click(screen.getByRole('button', { name: /new poll/i }));
+    expect(getStageWinners()).toBeNull();
   });
 
   // AC-13

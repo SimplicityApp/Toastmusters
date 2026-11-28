@@ -361,14 +361,53 @@ describe('POST /api/polls/<id>/votes — the web link', () => {
       expect(count(await results(id), 0, 0)).toBe(1);
     });
 
-    it('never applies to a vote cast inside Zoom', async () => {
+    it('never applies to a signed-in Zoom account\'s vote', async () => {
       env.POLL_VOTE_LIMITER = makeLimiter(0);
       const id = await createPoll();
 
       expect((await vote(id, { 0: 0 }, { context: contextFor('voter-uid') })).ok).toBe(true);
-      expect((await vote(id, { 0: 1 }, { context: contextFor(null), device: 'guest-device' })).ok).toBe(true);
       expect(env.POLL_VOTE_LIMITER.limit).not.toHaveBeenCalled();
     });
+
+    // A guest is keyed by a device token the client makes up, as on the link,
+    // so a replayed guest context must not mint unlimited voters (review of #80).
+    it('applies to a guest\'s vote inside Zoom, like the link', async () => {
+      env.POLL_VOTE_LIMITER = makeLimiter(0);
+      const id = await createPoll();
+
+      expect((await vote(id, { 0: 1 }, { context: contextFor(null), device: 'guest-device' })).status).toBe(429);
+      expect(env.POLL_VOTE_LIMITER.limit).toHaveBeenCalled();
+      expect(count(await results(id), 0, 1)).toBe(0);
+    });
+  });
+});
+
+describe('one ballot counts once (review of #80)', () => {
+  beforeEach(() => makePro('owner-uid'));
+
+  it('refuses a category named twice in one ballot under another spelling', async () => {
+    const id = await createPoll();
+    for (const choices of [{ 0: 0, '00': 0 }, { '-0': 0 }, { '0.0': 0 }, { ' 0': 0 }, { '0e0': 0 }]) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await vote(id, choices, { device: `device-${JSON.stringify(choices)}` });
+      expect(res.status, JSON.stringify(choices)).toBe(400);
+    }
+    expect(total((await results(id)).counts)).toBe(0);
+  });
+
+  it('stops taking votes at the poll\'s own expiry, even with a native poll keeping the room', async () => {
+    const id = await createPoll({ expiryHours: 2 });
+    const room = env.POLL_ROOM.get(env.POLL_ROOM.idFromName(id));
+    const { ownerHashFor } = await import('./polls.js');
+    await room.fetch('https://poll-room/', {
+      method: 'POST',
+      body: JSON.stringify({ op: 'zoomAttach', ownerHash: ownerHashFor(env, id, 'owner-uid'), token: 'sealed', numericId: '123', uuid: null }),
+    });
+
+    vi.setSystemTime(START + 3 * HOUR);
+    expect((await vote(id, { 0: 0 }, { device: 'late-device' })).status).toBe(410);
+    // The room itself is still there for the native poll's results.
+    expect((await results(id)).status).toBe('open');
   });
 });
 

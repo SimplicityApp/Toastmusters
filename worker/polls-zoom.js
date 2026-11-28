@@ -28,6 +28,8 @@ const HKDF_INFO = 'toastmusters/zoom-poll-refresh/v1';
 const DAY_SECONDS = 24 * 60 * 60;
 
 export const zoomPollByMeetingKey = (numericId) => `zoom-poll-by-meeting:${numericId}`;
+/** The polls whose room holds this account's refresh token, so uninstalling can drop them. */
+export const zoomPollsOfKey = (uid) => `zoom-polls-of:${uid}`;
 
 // ---------------------------------------------------------------------------
 // The refresh token at rest
@@ -206,6 +208,10 @@ export async function handleZoomPollCreate(request, env, ctx) {
       uuid: typeof meeting?.uuid === 'string' ? meeting.uuid : null,
     });
     await env.PROFILES?.put(zoomPollByMeetingKey(meetingId), pollId, { expirationTtl: DAY_SECONDS });
+    // As long as the token itself: no room holds one for longer than a day.
+    const held = await env.PROFILES?.get(zoomPollsOfKey(session.uid), 'json').catch(() => null);
+    const ids = [...new Set([...(Array.isArray(held) ? held : []), pollId])].slice(-20);
+    await env.PROFILES?.put(zoomPollsOfKey(session.uid), JSON.stringify(ids), { expirationTtl: DAY_SECONDS });
   }
 
   const capture = capturePostHogEvent(env, 'zoom_poll_created', {
@@ -228,4 +234,30 @@ export async function notifyMeetingEnded(env, object) {
   const pollId = await env.PROFILES.get(zoomPollByMeetingKey(numericId)).catch(() => null);
   if (!isShareToken(pollId)) return;
   await askRoom(roomFor(env, pollId), { op: 'meetingEnded', uuid: typeof object?.uuid === 'string' ? object.uuid : null });
+}
+
+/**
+ * app_deauthorized, from zoom-webhook.js: the account removed the app, so no
+ * room keeps its refresh token until the 24-hour deadline. Never throws.
+ */
+export async function forgetZoomPolls(env, uid) {
+  if (!uid || !env.PROFILES || !env.POLL_ROOM) return 0;
+  let ids;
+  try {
+    ids = await env.PROFILES.get(zoomPollsOfKey(uid), 'json');
+  } catch {
+    return 0;
+  }
+  let forgotten = 0;
+  for (const pollId of Array.isArray(ids) ? ids.filter(isShareToken) : []) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const { status } = await askRoom(roomFor(env, pollId), { op: 'forgetZoom', ownerHash: ownerHashFor(env, pollId, uid) });
+      if (status === 200) forgotten += 1;
+    } catch {
+      // The token's own deadline still deletes it.
+    }
+  }
+  await env.PROFILES.delete(zoomPollsOfKey(uid)).catch(() => {});
+  return forgotten;
 }

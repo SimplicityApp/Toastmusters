@@ -35,7 +35,8 @@ export function ClassicShell() {
       <ClubStatusBanner />
       <AnnouncementBanner />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
-      {/* A poll someone opened in this meeting: one tap to the ballot. */}
+      {/* A poll someone opened in this meeting: one tap to the ballot. Design B
+          mounts the same banner and tab (b/NewLookShell.jsx). */}
       {pollsOn && activeTab !== 'poll' && <PollVoteBanner onOpen={() => setActiveTab('poll')} />}
 
       <Suspense fallback={

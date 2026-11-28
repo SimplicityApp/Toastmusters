@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { CLUB_STORAGE_KEY, CLUB_PRESETS_STORAGE_KEY, refreshClub, resetClubForTests } from '../club.js';
 import { resetEntitlementForTests } from '../entitlement.js';
+import { setFlags } from '../flags.js';
 
 /**
  * Meeting polls (#80): the pure half, in packages/shared/polls.js.
@@ -28,6 +29,11 @@ const POLLS_MODULE = '../polls.js';
 let polls = {};
 beforeAll(async () => {
   polls = await import(/* @vite-ignore */ POLLS_MODULE).catch(() => ({}));
+});
+
+// Club features need Pro released (#167's club-pro-gate); the club template is one.
+beforeEach(() => {
+  setFlags({ pro: true });
 });
 
 const fn = (name) => {
@@ -168,7 +174,7 @@ describe('activePollTemplate', () => {
     localStorage.setItem(
       CLUB_STORAGE_KEY,
       JSON.stringify({
-        clubToken: 'tok.sig',
+        uid: 'member-uid',
         ver: 2,
         lastRefreshAt: Date.now(),
         club: { id: 'club-1', name: 'Downtown Speakers' },
@@ -194,7 +200,7 @@ describe('activePollTemplate', () => {
     expect(fn('activePollTemplate')()).toMatchObject(PERSONAL);
   });
 
-  it('is the club\'s template on a club device, ahead of the personal one', () => {
+  it('is the club\'s template for a club member, ahead of the personal one', () => {
     localStorage.setItem('toastmaster_poll_template', JSON.stringify(PERSONAL));
     joinClub();
     expect(fn('activePollTemplate')()).toMatchObject(CLUB);
@@ -235,7 +241,7 @@ describe('the club template reaches a member on refresh', () => {
   const respondWith = (body) => vi.fn(async () => ({ ok: true, status: 200, json: async () => body }));
 
   beforeEach(() => {
-    localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify({ clubToken: 'tok.sig', lastRefreshAt: 0, ...state() }));
+    localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify({ uid: 'member-uid', lastRefreshAt: 0, ...state() }));
     resetClubForTests();
   });
 

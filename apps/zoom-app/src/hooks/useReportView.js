@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { clubFeaturesOn, fetchHistory, fetchMeeting, endMeetingAndShare, copyReportImage, loadPollResults, savePollResult, recordPollResults } from '@toastmaster-timer/shared';
+import { clubFeaturesOn, fetchHistory, fetchMeeting, endMeetingAndShare, copyReportImage, loadPollResults, savePollResult, recordPollResults, setStageWinners } from '@toastmaster-timer/shared';
 import { useClub, useOutboxPending } from './useClub';
 import { getSessionToken } from '../utils/zoomIdentity';
 import { trackEvent } from '../utils/posthog';
@@ -187,6 +187,8 @@ export function useReportView() {
   const handleConfirmClear = () => {
     clearAllReports();
     setPolls([]);
+    // The winners belonged to the meeting just cleared.
+    setStageWinners(null);
     setShowClearConfirm(false);
   };
 

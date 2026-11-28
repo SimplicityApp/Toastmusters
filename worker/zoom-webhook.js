@@ -1,7 +1,7 @@
 import { verifyZoomSignature, generateCrcResponse } from './zoom-verify.js';
 import { purgeUserData } from './user-data.js';
 import { capturePostHogEvent } from './posthog.js';
-import { notifyMeetingEnded } from './polls-zoom.js';
+import { notifyMeetingEnded, forgetZoomPolls } from './polls-zoom.js';
 
 /** JSON Response helper. */
 function json(data, status = 200) {
@@ -115,6 +115,13 @@ export async function handleZoomWebhook(request, env, ctx) {
     // name go; the Stripe customer link and any subscription record stay
     // (billing history).
     const retain = String(payload?.user_data_retention ?? 'true') !== 'false';
+    // A native meeting poll's refresh token goes whatever the retention
+    // choice: it is a credential, not user data, and the app is gone.
+    if (userId) {
+      ctx.waitUntil(
+        forgetZoomPolls(env, userId).catch((err) => console.error('Poll token cleanup error:', err?.message || err))
+      );
+    }
     if (!retain && userId) {
       ctx.waitUntil(
         purgeUserData(env, userId)

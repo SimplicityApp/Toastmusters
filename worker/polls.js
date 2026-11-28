@@ -28,7 +28,8 @@ import { handleZoomPollCreate } from './polls-zoom.js';
  * Who a vote counts as is decided here, never by the client:
  *  - a Zoom app context with a uid, from the poll's meeting → that Zoom account (`zoom`)
  *  - a context with no uid (a guest), from the poll's meeting → the device token (`guest`)
- *  - no context (the web link) → the device token (`link`), behind a per-poll-and-address limiter
+ *  - no context (the web link) → the device token (`link`)
+ * Both device-token paths sit behind a per-poll-and-address limiter.
  * Only hashes reach the room, keyed per poll so two polls cannot be joined.
  */
 
@@ -208,6 +209,9 @@ async function castVote(request, env, ctx, id) {
       if (!device) return json({ error: 'device_required' }, 400);
       path = 'guest';
       key = `device:${device}`;
+      // A guest's device token is the client's own, as on the link, so it gets
+      // the same limiter: a replayed context must not mint unlimited voters.
+      if (await linkLimited(request, env, id)) return json({ error: 'rate_limited' }, 429);
     }
   } else {
     if (!device) return json({ error: 'device_required' }, 400);

@@ -922,22 +922,33 @@ describe('queueing a closed poll', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('posts the results to the meeting\'s polls route with the club header', async () => {
+  it('posts the poll to the meeting\'s polls route with the session, naming the poll and nothing else', async () => {
     joinClub();
     const fetchImpl = vi.fn(async () => ok());
 
-    record(closed(), { fetchImpl, now: EVENING });
-    await drainOutbox({ fetchImpl });
+    record(closed(), { fetchImpl, now: EVENING, getToken: () => 'session.tok' });
+    await drainOutbox({ fetchImpl, getToken: () => 'session.tok' });
 
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe('/api/club/meetings/20260929/polls');
     expect(init.method).toBe('POST');
-    expect(init.headers['X-Club']).toBe('club.tok');
-    expect(JSON.parse(init.body)).toMatchObject({
-      pollId: 'ABCDEFGHJKMNPQRS',
-      categories: [{ role: 'Table Topics Speech', label: 'Best Table Topics Speaker', winners: ['Alice'] }],
-    });
+    expect(init.headers.Authorization).toBe('Bearer session.tok');
+    expect(init.headers['X-Club']).toBeUndefined();
+    // The Worker reads the counts and winners from the poll's own room.
+    expect(JSON.parse(init.body)).toEqual({ pollId: 'ABCDEFGHJKMNPQRS' });
     expect(readOutbox()).toEqual([]);
+  });
+
+  // A native poll's answers are archived after "End meeting & share" has moved
+  // on to the next meeting; they belong beside the votes (review of #80).
+  it('files the poll under the meeting it was closed in, not the one running when it is queued', async () => {
+    joinClub();
+    const fetchImpl = vi.fn(async () => ok());
+
+    record(closed({ meetingId: '20260929' }), { fetchImpl, now: EVENING + 2 * 24 * 60 * 60 * 1000 });
+    await drainOutbox({ fetchImpl });
+
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/club/meetings/20260929/polls');
   });
 
   it('still holds the results after a reload when the network was down, and sends them next time', async () => {

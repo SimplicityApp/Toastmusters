@@ -100,3 +100,4 @@ would give one). Log: test-runs/2026-11-19-design-b-stack-final/run.md.
   and the poll vote banner under the tabs, both behind the `polls` flag; the announcement
   banner keeps its place above the tabs. Reviewed: no step moves. See
   [meeting-polls](meeting-polls.md).
+- Meeting polls review fixes (#80): `App.jsx` only gained a comment. No step moves.

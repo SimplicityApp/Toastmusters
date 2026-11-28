@@ -11,6 +11,8 @@ covers:
   - apps/zoom-app/src/components/TimerStage.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/hooks/useReportView.js
+  - apps/zoom-app/src/b/NewLookShell.jsx
+  - apps/zoom-app/src/b/TopBar.jsx
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/club.js
   - packages/shared/clubArchive.js
@@ -33,7 +35,7 @@ automated:
   - e2e/zoom.meeting-polls.spec.js
 needs:
   - dev deployed (this branch, `npm run cf:deploy:dev`)
-  - FLAGS_FORCE "1,new_look=0" on dev, so `polls` and `polls_zoom` are on in today's panel (design B, `new_look`, has no POLL tab yet)
+  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19, so `polls` and `polls_zoom` are on in today's panel; FLAGS_FORCE "1" for MP-20 (design B)
   - Zoom account A on Pro, host of the test meeting, an editor of a dev club (club-member record)
   - Zoom account B, a second participant on another computer, on the free plan
   - a guest device with `defaults write ZoomChat enableGuestModeTesting true`, Zoom restarted (MP-17)
@@ -101,14 +103,14 @@ Expect: each category shows only its winners; a tie shows every tied name; a cat
 Evidence: `POST /api/polls/<id>/close` 200; `poll_closed` in PostHog; `toastmaster_poll_results` in localStorage holds the winners.
 
 ### MP-08 · auto · The winners on the shared Stage
-Do: as A, click "Show on Stage", switch to Stage mode and share it to the meeting.
-Expect: the shared Stage shows the winners panel over the artwork, as seen from B's screen; nobody else's Stage changes.
+Do: as A, click "Show on Stage", switch to Stage mode and share it to the meeting; then click "Hide from Stage", and later "New poll".
+Expect: the shared Stage shows the winners panel over the artwork, as seen from B's screen; nobody else's Stage changes. "Hide from Stage" takes the panel off at once, and a new poll starts with no winners up.
 Evidence: screenshot from B's machine, or from A's share preview.
 
 ### MP-09 · auto · Results on the Report tab and in the club archive
 Do: on A (a club device), open the REPORT tab after MP-07; then read the meeting from the club archive.
 Expect: the Report tab shows a results card with each category's winners; `GET /api/club/meetings/<meetingId>` returns them under `polls`, before and after the meeting is compacted.
-Evidence: Worker log `POST /api/club/meetings/<meetingId>/polls` 200; KV key `poll:<clubId>:<meetingId>:<pollId>`.
+Evidence: Worker log `POST /api/club/meetings/<meetingId>/polls` 200, its body only `{pollId}` (the Worker reads the counts from the poll's room); KV key `poll:<clubId>:<meetingId>:<pollId>`. The same POST with B's session answers 403.
 
 ### MP-10 · auto · An editor publishes the ballot setup to the club
 Do: as A (editor), click "Publish to club"; on a member device of the same club, reopen the app so the club refreshes.
@@ -152,14 +154,21 @@ Evidence: `poll_vote_cast` with `path: "guest"`.
 
 ### MP-18 · human · The native poll's results arrive after the meeting
 Do: after MP-14, launch and answer the Zoom poll, end the scheduled meeting, wait 6 minutes, open the REPORT tab on A.
-Expect: the Report tab shows the Zoom poll's answer counts per question.
-Evidence: `zoom_poll_results_fetched` in PostHog; Worker log `GET /past_meetings/{uuid}/polls` 200 about 5 minutes after `meeting.ended`.
+Expect: the Report tab shows the Zoom poll's answer counts per question, and the club archive files them under the meeting the poll was closed in (not the next one "End meeting & share" started).
+Evidence: `zoom_poll_results_fetched` in PostHog; Worker log `GET /past_meetings/{uuid}/polls` 200 about 5 minutes after `meeting.ended`; `GET /api/club/meetings/<meetingId>` shows `zoom` under that poll.
 
 ### MP-19 · auto · The report image and the shared page show the winners
 Do: on A (club device), after MP-07, use "End meeting & share", then open the `/r/` link and the downloaded image.
 Expect: both list each category with its winners (ties joined, "No votes" for an empty one); a meeting without a poll looks as before.
 Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<token>-full.png`.
 
+### MP-20 · auto · Design B has the same POLL tab and vote banner
+Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B; open a poll as A.
+Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
+Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
+
 ## Not covered
-- Deliberate double voting through the web link from several browsers: one vote per device is documented as not proof against it, and the per-poll-and-address limit (120 a minute) is proven by unit tests only.
+- Deliberate double voting through the web link from several browsers: one vote per device is documented as not proof against it, and the per-poll-and-address limit (120 a minute, link and guest votes) is proven by unit tests only. So is the refusal of a ballot that names one category twice ("0" and "00").
+- A poll that expires while still open: voting stops at its expiry even when a native poll keeps the room longer, and the owner's POLL tab goes back to setup. Unit tests only (`worker/polls.test.js`, `PollTab.test.jsx`): a real run would wait 2 to 24 hours.
+- Removing the app drops a native poll's refresh token at once (`app_deauthorized`): unit test only, since uninstalling would take the test device out of its club.
 - The 24-hour deletion of the stored refresh token when no meeting.ended arrives, and the +15/+60 minute retries: unit tests (`worker/polls-zoom.test.js`) only.

@@ -334,7 +334,13 @@ export function recordPollResults(results, { getToken, fetchImpl, now = Date.now
     // Whose archive it belongs in, as for a speech (see `drainOutbox`).
     clubId: club.club.id,
     pollId: String(results.pollId),
-    meetingId: deriveMeetingId({ now, timezone: club.timezone ?? null }),
+    // The meeting the poll was closed in. A native poll's answers come back
+    // after "End meeting & share" has moved on to the next meeting, and must
+    // land beside the votes they belong to.
+    meetingId:
+      typeof results.meetingId === 'string' && results.meetingId
+        ? results.meetingId
+        : deriveMeetingId({ now, timezone: club.timezone ?? null }),
     closedAt: typeof results.closedAt === 'number' ? results.closedAt : now,
     categories: Array.isArray(results.categories) ? results.categories : [],
   };
@@ -400,7 +406,9 @@ async function uploadOne(entry, { getToken, fetchImpl }) {
     credentials: 'same-origin',
     cache: 'no-store',
     ...(controller ? { signal: controller.signal } : {}),
-    body: JSON.stringify(isPoll ? { pollId: entry.pollId, closedAt: entry.closedAt, categories: entry.categories } : {
+    // A poll's counts and winners are read from its room by the Worker; the id
+    // is all it needs from here.
+    body: JSON.stringify(isPoll ? { pollId: entry.pollId } : {
       speechId: entry.speechId,
       name: entry.name,
       role: entry.role,
