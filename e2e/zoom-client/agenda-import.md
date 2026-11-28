@@ -6,6 +6,7 @@ covers:
   - packages/shared/simpleFormatParser.js
   - apps/zoom-app/src/context/TimerContext.jsx
   - apps/zoom-app/src/components/AgendaTab.jsx
+  - apps/zoom-app/src/hooks/useAgendaEditor.js
 automated:
   - packages/shared/__tests__/simpleFormatParser.test.js
   - apps/zoom-app/src/context/TimerContext.test.jsx
@@ -17,8 +18,10 @@ needs:
   - club presets not live on this device (not in a club, or "Mine" in Edit Timing Rules)
   - no custom role on the device shares a name with a role or bracket text below (note the device's custom roles in the run log; leave the rest, they are the user's own list)
   - built-in roles not hidden on this device (Standard Speech, Ice Breaker and Table Topics Speech in the role dropdown); a hidden one is highlighted as "not one of your roles" in IM-02, IM-05 and IM-06. Then IM-03, IM-05 and IM-06 use a listed role with the same thresholds where possible in its place (see the 2026-11-13 run under IM-06)
-verified_at: b029a29
-verified_on: 2026-11-13 (Zoom 7.2.5, macOS 26.7.2, dev a249d5d7)
+  - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
+    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
+verified_at: 7e05b9a
+verified_on: 2026-11-16 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0")
 ---
 
 # Simple Format import takes exact role names and asks for the rest in the Zoom client
@@ -163,6 +166,10 @@ and 1-2min Role for Bob; IM-05 used "Tim Timer (Tech Tip)" (Live tab: Tech Tip, 
 IM-06 used "David Kim (1-2min Role)" (1:00/1:30/2:00) and picked 1-2min Role for Alex and
 1min Role for Bob, so `agenda_role_picked` carried `is_custom: true`. Inspector off: on-screen
 rows stood in for the page script. Log: test-runs/2026-11-13-91-zoom-specs/run.md.
+Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally; FLAGS_FORCE "1,new_look=0"): IM-01…IM-06 passed on today's panel
+with the 11-13 substitutions (the device still runs its copy of the club list, built-ins
+hidden). Lines were typed with `cliclick`, not pasted, to leave the clipboard alone.
+Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
@@ -179,3 +186,21 @@ rows stood in for the page script. Log: test-runs/2026-11-13-91-zoom-specs/run.m
 - The web app (`apps/web`) runs the same shared parser. Unit tests cover it in
   `apps/web/src/context/TimerContext.test.jsx`, and `e2e/web.agenda-flow.spec.js` runs this
   import (IM-01, IM-02) in a plain browser.
+- Adding a speaker from the Live tab (#168, timer-core TC-14). Reviewed against 12c85ee:
+  `addToAgenda` gains an `insertAfter` id that only the Live tab's add panel passes; imports and
+  the Agenda tab's form still append, so no step here moves. Not rerun.
+- Reviewed against #168's verify fixes (review round 1): the speaker controls keep a staged
+  edit and the row let go of for a quick timing in the timer context across tab switches, and
+  hide "Back to agenda" while a quick timing runs; imports and the Agenda tab's form are
+  untouched. Not rerun.
+- Reviewed against #168's order fix (be25a33): the timer context also remembers the speakers the
+  Live tab added behind a running speech, so the next one goes behind them; imports and the Agenda
+  tab's form pass no `insertAfter` and still append. No step here moves. Not rerun.
+- FINISH and RESET clearing the current speaker, and an idle speaker taking edited role
+  rules (`TimerContext.jsx`, 2026-11-21). Reviewed: it touches `finishCurrentSpeech` and the
+  current speaker's rules, not `importBulkSpeakers` or the rows it makes. See
+  [timer-core](timer-core.md) TC-15. Not rerun for it.
+- RESET letting go of the agenda row and taking the role's current rules (`TimerContext.jsx`
+  `releaseSpeaker`, 2026-11-25). Reviewed: it clears `activeSpeakerId` and the current speaker,
+  not the rows the import made; no step here presses RESET. See [timer-core](timer-core.md)
+  TC-15. Not rerun for it.

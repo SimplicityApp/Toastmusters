@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { setFlags } from '../flags.js';
 import {
   drawClubBadge,
   clubBadgeRect,
+  badgeCentre,
   badgeUnchanged,
   normalizeBadgePlacement,
   clampBadgeScale,
@@ -23,7 +25,7 @@ import {
   hasClubBadgeOverride,
   warmClubLogo,
   getClubLogoImage,
-  leaveClub,
+  forgetClub,
   resetClubForTests,
 } from '../club.js';
 
@@ -66,6 +68,9 @@ const KIT = { name: 'Downtown Speakers', primaryColor: '#772432', showOnCards: t
 const PLACE = { x: 0.8, y: 0.12, scale: 0.12, visible: true };
 
 beforeEach(() => {
+  // Club features need Pro released (clubFeaturesOn); the gate itself is
+  // tested in club.test.js.
+  setFlags({ pro: true });
   localStorage.clear();
   resetClubForTests();
 });
@@ -208,6 +213,21 @@ describe('placement arithmetic', () => {
     });
   });
 
+  it('centres the badge on its placement, pulled in to stay inside the 4% inset', () => {
+    expect(badgeCentre(1280, 720, { x: 0.8, y: 0.12 }, 200, 86)).toEqual({ cx: 1024, cy: 86 });
+    // Dragged into the corner: the right and bottom edges stop 29px (4% of 720) short.
+    expect(badgeCentre(1280, 720, { x: 1, y: 1 }, 200, 86)).toEqual({ cx: 1280 - 29 - 100, cy: 720 - 29 - 43 });
+    expect(badgeCentre(1280, 720, { x: 0, y: 0 }, 200, 86)).toEqual({ cx: 29 + 100, cy: 29 + 43 });
+  });
+
+  it('is the centre drawClubBadge draws at', () => {
+    const { ctx } = stubContext();
+    const rect = clubBadgeRect(ctx, FRAME.width, FRAME.height, KIT, { ...PLACE, x: 0.95, y: 0.9 });
+    const { cx, cy } = badgeCentre(FRAME.width, FRAME.height, { x: 0.95, y: 0.9 }, rect.width, rect.height);
+    expect(rect.x).toBe(Math.round(cx - rect.width / 2));
+    expect(rect.y).toBe(Math.round(cy - rect.height / 2));
+  });
+
   it('ellipsizes against the context that will draw the text', () => {
     const { ctx } = stubContext({ charWidth: 10 });
     expect(ellipsizeText(ctx, 'Downtown', 1000)).toBe('Downtown');
@@ -247,7 +267,7 @@ function seedClub(over = {}) {
   localStorage.setItem(
     CLUB_STORAGE_KEY,
     JSON.stringify({
-      clubToken: 'tok',
+      uid: 'u-1',
       ver: 3,
       club: { id: 'club-1', name: 'Downtown Speakers' },
       kit: { name: 'Downtown Speakers', logoUrl: null, primaryColor: '#123456', showOnCards: true, showOnReports: true },
@@ -338,7 +358,7 @@ describe('the badge placement on this device', () => {
     seedClub();
     saveClubBadgeOverride({ x: 0.2 });
 
-    leaveClub();
+    forgetClub();
 
     expect(localStorage.getItem(CLUB_BADGE_STORAGE_KEY)).toBeNull();
     expect(clubBadgeState()).toBeNull();

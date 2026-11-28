@@ -8,7 +8,9 @@ covers:
   - packages/shared/cardImages.js
   - packages/shared/club.js
   - apps/zoom-app/src/components/CardImagesModal.jsx
+  - apps/zoom-app/src/components/CardSetsPanel.jsx
   - apps/zoom-app/src/components/LiveTab.jsx
+  - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/main.jsx
 automated:
   - worker/club-cards.test.js
@@ -16,11 +18,17 @@ automated:
   - apps/zoom-app/src/components/CardImagesModal.test.jsx
 needs:
   - dev deployed
-  - FLAGS_FORCE "1" on dev (the club doors are behind `pro`)
+  - FLAGS_FORCE "1" on dev (the club doors are behind `pro`, and since 2026-11-14 every club
+    feature is too: with `pro` off the club set is not listed; see club-pro-gate)
   - a dev club with a code, made with `node scripts/club-cli.mjs create --env dev`
   - Zoom account A, an admin or editor of that club (club-member record)
-  - a second computer or browser profile, B, with no cards of its own
+  - Zoom account B, a second Zoom account that is a member of the club (since #167 a club
+    belongs to accounts, not devices), signed in on a second computer or in the web app in a
+    browser profile, with no cards of its own; without a second account, CC-03 and the steps
+    that use B are ⏭ with the reason
   - ENTITLEMENT_ENFORCE "1" on dev for CC-08 only (ask first; revert after)
+  - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
+    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: 905d8d1
 verified_on: 2026-11-13 (Zoom 7.2.5, macOS 26.7.2, dev 3ce801a6)
 ---
@@ -28,7 +36,7 @@ verified_on: 2026-11-13 (Zoom 7.2.5, macOS 26.7.2, dev 3ce801a6)
 # Club card sets (share card artwork with the club)
 
 Phase 1 of `docs/plans/10-pro-is-the-club-plan.md`. An admin or editor publishes one of
-their own custom card sets to the club; every device holding the club code downloads it
+their own custom card sets to the club; every account in the club downloads it
 and shows it on real video. Unit tests prove the server checks, the switch logic and the
 download. Only the real client proves that a club image pushed through the SDK bridge
 looks the same as a personal one, and that the image arrives on a second machine.
@@ -55,12 +63,14 @@ Evidence: `wrangler tail --env dev` shows two `PUT /api/club/cards/<hash>` → 2
 went up by 1. R2 has `club-card/<clubId>/<hash>` for each, and nothing under `club/<clubId>/`.
 
 ### CC-03 · human · B joins the club and gets the set
-Do: on B (no cards of its own), open the app in Zoom and enter the club code (or open
-`/pro/<CODE>` first). Start the timer in Timer + Camera mode with video on.
+Do: on B (no cards of its own), signed in to Zoom as account B with the app approved, open the
+app in Zoom and enter the club code (or open `/pro/<CODE>` on the web signed in as B; it then
+needs no code in Zoom). Start the timer in Timer + Camera mode with video on.
 Expect: within a few seconds B's picker lists the club's set, selected. The blue card on B's
 video is A's blue image; green and yellow are the Classic cards (the set skips them).
-Evidence: tail shows `GET /api/club/cards/<hash>` → 200 from B, once per image. B's
-localStorage has `toastmaster_club_cards`; `toastmaster_card_source` is absent (derived).
+Evidence: tail shows `GET /api/club/cards/<hash>` → 200 from B, once per image, with B's
+session and no `x-club` header. B's localStorage has `toastmaster_club_cards`;
+`toastmaster_card_source` is absent (derived).
 
 ### CC-04 · auto · The club card reaches red on real video
 Do: on B, run a speech past red.
@@ -75,23 +85,23 @@ the club's set shows it; choosing Modern again goes back.
 Evidence: `toastmaster_card_source` is `club`, then `own`.
 
 ### CC-06 · auto · Members cannot publish
-Do: on a device signed in as a club member (not editor or admin), open Card Images.
+Do: as account B, a club member (not editor or admin), open Card Images.
 Expect: no **Share with my club** button on any custom set.
-Evidence: a forced `PUT /api/club/cards` from that device returns 403. From a guest club device
-with no Zoom session (the web app as B), the same request returns 401 before the role check.
+Evidence: a forced `PUT /api/club/cards` with B's session returns 403. The same request with no
+session at all returns 401 before the role check (there are no guest club devices any more).
 
 ### CC-07 · human · An admin removes the set from the console
 Do: on the web, open `/club/admin` as the club admin. Under Card set, press **Remove card set**.
-Expect: the section says there is no card set. On B's next club refresh, the club's set leaves
-the picker and B shows its own choice (Classic on a device that never chose). A club refresh runs at app start only when the last one is
-over 24 h old (`CLUB_REFRESH_INTERVAL_MS`); to see it now, set `lastRefreshAt` to 0 in B's
-`toastmaster_club` and reload.
+Expect: the section says there is no card set. The next time B opens the timer, the club's set
+leaves the picker and B shows its own choice (Classic on a device that never chose). Since #167
+the club is re-read on every open once the session exists (no 24 h wait), so closing and
+reopening the app as B is enough.
 Evidence: tail shows `DELETE /api/club/cards` → 200; KV `club-cards:<clubId>` is gone and
 `ver` went up by 1.
 
 ### CC-08 · human · A lapsed club stops showing its set
 Do: with ENTITLEMENT_ENFORCE "1", republish a set from A, then set the club record to
-`canceled` with `currentPeriodEnd` in the past. Force B's refresh (`lastRefreshAt` 0) and reload.
+`canceled` with `currentPeriodEnd` in the past. Close and reopen the app as B.
 Expect: B shows its own choice (Classic) and the picker no longer lists the club's set. A's
 **Share with my club** is gone. Revert the club record and ENTITLEMENT_ENFORCE afterwards.
 Evidence: `GET /api/club` returns `entitled: false`; B's `toastmaster_club_cards` remains.
@@ -99,23 +109,70 @@ Evidence: `GET /api/club` returns `entitled: false`; B's `toastmaster_club_cards
 ### CC-09 · auto · A republishes; the old image is pruned
 Do: on A, add a second custom set and press **Share with my club** on it, at least 15 minutes
 after the first share.
-Expect: the club row at the top of A's picker shows the new set. Another club device keeps the
-previous set until its next club refresh (see CC-07).
+Expect: the club row at the top of A's picker shows the new set. B keeps the previous set until
+it next opens the timer (see CC-07).
 Evidence: `PUT /api/club/cards` → 200; KV `club-cards:<clubId>` names only the new hashes and
-`ver` went up by 1; `GET /api/club/cards/<old hash>` with a club token → 404 (pruned).
+`ver` went up by 1; `GET /api/club/cards/<old hash>` with B's session → 404 (pruned).
+
+Run 2026-11-24 (factory/167 9d094d6, dev fd826c9b with FLAGS_FORCE "1,new_look=0", then c5175c33 with "1" for
+CC-09 in the new look's Cards sheet, which has the same Share rows): CC-01, CC-02, CC-05 (on A's device) and
+CC-09 passed — the republish pruned both old images (404) and the club set was then re-shared from Custom 1, so
+Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 and CC-08 need account B and
+were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Reviewed against the #167 implementation: card downloads and publishes carry the session
+  (Bearer in Zoom, the cookie on the web) and wait for it, and the club comes from the account,
+  as CC-03, CC-06 and CC-07 now say. No step moves.
+- Reviewed against #167's verify fixes: the card-set sync now starts once the club sync after
+  the session has settled (not at module load), and a copy of another club is forgotten before
+  the new club's set lands. CC-03's evidence (B's downloads carry B's session) is unchanged.
+- Joining, leaving and removal themselves (#167): see [club-membership](club-membership.md).
 - Meeting polls (#80): `club.js` also stores the club's poll template, `club-cards.js` shares its
   publisher check with it, and `LiveTab.jsx` passes poll winners to the Stage. Reviewed
   2026-11-15: the card set flow is unchanged; see [meeting-polls](meeting-polls.md). Rerun pending.
 - Sharing from the web timer: same shared module and endpoints, proven by unit tests.
 - Two publishers racing: the prune grace window and the client's retry are unit-tested.
 - Card sets are one per club for now (open question 2 in the plan).
+- The club set while `pro` is off (`clubFeaturesOn` in `club.js`, used by `cardImages.js`,
+  `clubCards.js` and `CardImagesModal.jsx`): it is not listed and the device shows its own
+  cards. See [club-pro-gate](club-pro-gate.md).
+- The renewal reminder's 60-day window (`clubGraceReminder` in `club.js`, PR #147). Reviewed
+  2026-11-14: it changes when the amber renewal line shows, not card sets; see
+  [club-renewal-reminder](club-renewal-reminder.md). Not rerun for it.
 - The Live tab refusing an agenda row that needs a role (#91, `LiveTab.jsx`). Reviewed
   2026-11-13: it changes which speaker loads, not the card artwork or its push; no step here
   loads an agenda row. See [timer-core](timer-core.md) TC-13.
+- The Live tab's speaker controls (#168, timer-core TC-14). Reviewed against 20fe27c:
+  `LiveTab.jsx` and `useLiveTimer.js` changed only the speaker controls; no card-set step moves.
+  Not rerun.
+- Reviewed against #168's verify fixes (review round 1): the speaker controls keep a staged
+  edit and the row let go of for a quick timing in the timer context across tab switches, and
+  hide "Back to agenda" while a quick timing runs; no card-set step moves. Not rerun.
+- Reviewed against #168's order fix (be25a33): speakers added during one speech now keep the order
+  added (the Live tab's add controls only); no card-set step moves. Not rerun.
+- RESET clearing the speaker's name in the shared timer state too (`useLiveTimer.js`,
+  2026-11-21). Reviewed: a name-only update, which pushes nothing to the video; no step here
+  depends on the name. See [timer-core](timer-core.md) TC-15. Not rerun for it.
+- RESET also letting go of the agenda row and taking the role's current rules
+  (`useLiveTimer.js`, 2026-11-25). Reviewed: state only, nothing pushed to the video; no step
+  here presses RESET on an agenda row. See [timer-core](timer-core.md) TC-15. Not rerun for it.
 
 Run 2026-11-13 (dev tip 905d8d1, dev 3ce801a6, A = Zoom desktop, B = web app in a browser
 profile): CC-01…CC-05 and CC-09 passed; CC-02 now labels the set "<club> cards" (null label in
 KV). CC-06 only from B, a guest with no Zoom session: 401, not the member 403. CC-07 (console
 sign-in) and CC-08 (lapsing the club) not run. Log: test-runs/2026-11-13-pre-master-specs/run.md.
+
+Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally; FLAGS_FORCE "1,new_look=0", A = Zoom desktop): CC-05
+passed. CC-01 added and selected "Custom 1" but showed no **Share with my club**: A's cached
+club role was null although its member row says admin. Its last refresh went out before the
+Zoom session existed (`refreshClub` at module load in `main.jsx`), so the server could not
+name the caller; tracked separately. CC-02 and CC-09 blocked by that; the set was deleted
+again. CC-03, CC-04, CC-06 to CC-08 need B, a member device or the console and were not run;
+CC-10 passed on #145's run the same day. Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
+
+Not run 2026-11-19 (claude/redesign-b-p3 61de1d8 with dev c42fbbf merged locally (83fc093, not pushed)): the test device was no longer in Claude Test Club. The daily run
+earlier that day saw GET /api/club → 401 and POST /api/club/leave at start-up (the club token
+was past 24 h; `refreshClub` calls `leaveClub()` on a 401), and the app offers a personal-Pro
+device no code field to rejoin. Rerun once the device is back in the club (or after #167).
+Log: test-runs/2026-11-19-design-b-stack-final/run.md.

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { readSession, readClub } from './auth.js';
+import { readSession } from './auth.js';
+import { memberClub } from './club-admin.js';
 import { json, methodNotAllowed, notConfigured, notFound, unauthorized } from './http.js';
 import { resolveAccess } from './entitlements.js';
 import { flagEnabled } from './flags.js';
@@ -114,9 +115,9 @@ async function createPoll(request, env, ctx) {
   if (!session?.uid) return unauthorized();
   if (!(await flagEnabled(env, 'polls', { uid: session.uid }, ctx))) return notFound();
 
-  // A club device's club plan counts too, as everywhere else.
-  const clubId = readClub(request, env)?.clubId ?? null;
-  const access = await resolveAccess(env, { uid: session.uid, clubId });
+  // A club member's club plan counts too, as everywhere else.
+  const membership = await memberClub(env, session.uid);
+  const access = await resolveAccess(env, { uid: session.uid, clubId: membership?.clubId ?? null, club: membership?.club ?? null });
   if (!access.entitled) return json({ error: 'upgrade_required', entitlement: access }, 402);
 
   const body = await readBody(request);

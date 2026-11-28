@@ -7,7 +7,6 @@ import {
   ballotFromTemplate,
   canPublishPresets,
   categoryTitle,
-  clubHeaders,
   clubPresetsLive,
   closedPollResult,
   ensureForked,
@@ -56,8 +55,8 @@ const POLL_INTERVAL_MS = 5000;
 
 const authHeaders = () => {
   const token = getSessionToken();
-  // The club header too: on a club device the club's plan is what makes this Pro.
-  return { 'Content-Type': 'application/json', ...clubHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  // The session alone: the Worker finds the account's club, whose plan counts too.
+  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 };
 
 async function api(method, path, body) {

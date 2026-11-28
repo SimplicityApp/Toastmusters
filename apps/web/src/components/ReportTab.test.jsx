@@ -8,6 +8,7 @@ import {
   resetClubForTests,
   resetClubArchiveForTests,
   resetEntitlementForTests,
+  setFlags,
 } from '@toastmaster-timer/shared';
 import { TimerProvider, useTimer } from '../context/TimerContext';
 import { ToastProvider } from '../context/ToastContext';
@@ -19,7 +20,7 @@ import { trackEvent } from '../utils/posthog';
 
 /** A club this device has joined, as the cache holds it. */
 const cachedClub = (over = {}) => ({
-  clubToken: 'club.tok',
+  uid: 'u-1',
   ver: 1,
   club: { id: 'club-1', name: 'Downtown Speakers' },
   kit: { name: 'Downtown Speakers', logoUrl: null, primaryColor: '#772432', showOnCards: true, showOnReports: true },
@@ -47,6 +48,8 @@ beforeEach(() => {
   resetClubForTests();
   resetClubArchiveForTests();
   resetEntitlementForTests();
+  // Club features need Pro released (clubFeaturesOn).
+  setFlags({ pro: true });
   global.fetch = vi.fn();
 });
 
@@ -243,6 +246,15 @@ describe('ReportTab', () => {
       expect(screen.getByTestId('club-archive-indicator')).toHaveTextContent('Saved to Downtown Speakers');
     });
 
+    // Club features are off until Pro is released: no strip, no History.
+    it('says nothing about the club while pro is off', () => {
+      setFlags({ pro: false });
+      joinClub();
+      renderWithProviders(<ReportTab />);
+      expect(screen.queryByTestId('club-archive-indicator')).toBeNull();
+      expect(screen.queryByRole('button', { name: /history/i })).toBeNull();
+    });
+
     // The indicator reads outbox emptiness, so a device that lost the network
     // mid-meeting shows work pending rather than claiming success.
     it('shows work pending while speeches are still queued', () => {
@@ -279,7 +291,9 @@ describe('ReportTab', () => {
       expect(screen.getByText('Contest night')).toBeInTheDocument();
       expect(screen.getByText(/2 meetings · 10 speeches/)).toBeInTheDocument();
       expect(global.fetch.mock.calls[0][0]).toBe('/api/club/meetings');
-      expect(global.fetch.mock.calls[0][1].headers['X-Club']).toBe('club.tok');
+      // The web's session is its cookie: nothing club-shaped rides along.
+      expect(global.fetch.mock.calls[0][1].credentials).toBe('same-origin');
+      expect(global.fetch.mock.calls[0][1].headers).not.toHaveProperty('X-Club');
       expect(trackEvent).toHaveBeenCalledWith('report_history_viewed', { meetings: 2, surface: 'web' });
     });
 

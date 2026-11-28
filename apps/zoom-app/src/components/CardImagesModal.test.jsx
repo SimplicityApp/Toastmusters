@@ -10,6 +10,7 @@ import {
 } from '@toastmaster-timer/shared';
 import { publishCardSet } from '@toastmaster-timer/shared';
 import CardImagesModal from './CardImagesModal';
+import CardSetsPanel from './CardSetsPanel';
 import { ToastProvider } from '../context/ToastContext';
 
 // Stubbed rather than imported: the real module pulls in @zoom/appssdk, which
@@ -62,7 +63,7 @@ beforeEach(() => {
 function joinClub({ role = null, cards = { label: null, images: { blue: 'a'.repeat(64) } } } = {}) {
   localStorage.setItem(
     'toastmaster_club',
-    JSON.stringify({ clubToken: 'club-token', ver: 2, club: { id: 'c1', name: 'Downtown Speakers' }, kit: null, entitled: true, plan: 'pro', role })
+    JSON.stringify({ uid: 'u-1', ver: 2, club: { id: 'c1', name: 'Downtown Speakers' }, kit: null, entitled: true, plan: 'pro', role })
   );
   if (cards) localStorage.setItem('toastmaster_club_cards', JSON.stringify(cards));
   resetClubForTests();
@@ -73,12 +74,24 @@ function joinClub({ role = null, cards = { label: null, images: { blue: 'a'.repe
  * by default on a device that never chose cards of its own.
  */
 describe('the club card set', () => {
+  // Club features need Pro released (clubFeaturesOn).
+  beforeEach(() => setFlags({ pro: true }));
+
   it('is listed, and selected, on a device with no cards of its own', async () => {
     joinClub();
     await renderModal();
     const row = screen.getByRole('radio', { name: /Downtown Speakers cards/ });
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: /Classic/ })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  // Club features are off until Pro is released; the device's own cards show.
+  it('is not listed while pro is off', async () => {
+    setFlags({ pro: false });
+    joinClub();
+    await renderModal();
+    expect(screen.queryByRole('radio', { name: /Downtown Speakers cards/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /Classic/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('is not listed when the club has not published one', async () => {
@@ -178,5 +191,22 @@ describe('the card images storage note', () => {
     expect(screen.getByText(/stored only in this browser/)).toBeInTheDocument();
     expect(screen.queryByText(/backed up and follow you/)).toBeNull();
     expect(upgradeLink()).toBeNull();
+  });
+});
+
+// The dialog's card picker on its own, as design B's Cards sheet shows it: the
+// sets only, with the own-background picker left to its own sheet.
+describe('the card set panel', () => {
+  it('shows the sets and the storage note, and nothing about the background', async () => {
+    render(
+      <ToastProvider>
+        <CardSetsPanel />
+      </ToastProvider>
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByRole('radiogroup', { name: 'Card set' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /classic/i })).toBeInTheDocument();
+    expect(storageNote()).toBeInTheDocument();
+    expect(screen.queryByText(/background/i)).toBeNull();
   });
 });

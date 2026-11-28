@@ -1,7 +1,7 @@
 ---
 id: zoom-deeplink
 title: "Open in Zoom" deeplink launches the right app
-status: draft
+status: current
 covers:
   - packages/shared/appLinks.js
   - apps/web/src/pages/Landing.jsx
@@ -15,8 +15,8 @@ automated:
 needs:
   - dev deployed (VITE_ZOOM_OAUTH_REDIRECT is set by `npm run cf:deploy:dev`)
   - in a meeting, dev app closed in the panel before DL-02
-verified_at: never
-verified_on: never
+verified_at: 3955a0a
+verified_on: 2026-11-25
 ---
 
 # "Open in Zoom" deeplink launches the right app
@@ -43,6 +43,12 @@ changed, so no step changes.
 Reviewed 2026-11-02 against #94: `appLinks.js` gains `ZOOM_MANAGE_APPS_URL` and
 `ZOOM_SIGNIN_PERMISSION_HELP_URL` for the web sign-in failure actions; `zoomAppDeeplink()` is
 unchanged, so no step changes.
+Reviewed 2026-11-24 against the reconnect page's new ways home (header logo, header
+**Homepage**, all to `/?home`): "Approve in Zoom" and "Open in Zoom" are unchanged, so no step
+changes.
+Last run (2026-11-25, dev 3955a0a, PR #176): PASS. Landing: four "Add to Zoom" hrefs and the one in the
+demo dialog all carry `kgpoX2A6TY2BvdctzK9iw`; `/reconnect`'s "Approve in Zoom" and "Already
+approved? Open in Zoom" too; the production id appears nowhere on either page.
 
 ### DL-02 · auto · Zoom resolves the link
 Do: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' <deeplink>` for the page's link,
@@ -67,3 +73,7 @@ Evidence: `appLinks.test.js`; curl 302.
 - The "Open in Zoom" / "Open Zoom app" buttons on `/oauth/redirect` and `/billing/success` (they need a real
   install and a Stripe return); they share `zoomAppDeeplink()` with the landing page.
 - Where Zoom shows its "Open Zoom?" browser prompt, which depends on the browser.
+- `TUTORIALS_URL` in `packages/shared/appLinks.js` (added for design B's ⋯ menu, plan 13) is a
+  plain web link, not a deeplink; `new-look` NL-11 opens it.
+- The landing page's tutorial text. Reviewed against #168 (8a8ac2d): `Landing.jsx` changed only
+  the "Name the speaker" step's copy; no deeplink step reads it.

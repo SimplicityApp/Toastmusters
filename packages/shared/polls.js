@@ -1,5 +1,5 @@
 import { notifyLocalWrite } from './storageEvents.js';
-import { CLUB_POLL_TEMPLATE_STORAGE_KEY, loadClub, clubHeaders, rememberPublishedPollTemplate } from './club.js';
+import { CLUB_POLL_TEMPLATE_STORAGE_KEY, loadClub, rememberPublishedPollTemplate } from './club.js';
 import { clubPresetsAvailable } from './clubPresets.js';
 
 /**
@@ -162,7 +162,7 @@ export function activePollTemplate() {
  * @returns {Promise<{ok: true, ver: number}|{ok: false, error: string}>} never rejects
  */
 export async function publishPollTemplate(template, { getToken, fetchImpl } = {}) {
-  if (!loadClub()?.clubToken) return { ok: false, error: 'no_club' };
+  if (!loadClub()?.club?.id) return { ok: false, error: 'no_club' };
   const normalized = normalizeTemplate(template);
   let response;
   try {
@@ -171,7 +171,6 @@ export async function publishPollTemplate(template, { getToken, fetchImpl } = {}
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        ...clubHeaders(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       credentials: 'same-origin',

@@ -6,12 +6,14 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
+    "./AnnouncementBanner": "./AnnouncementBanner.jsx",
     "./BrandedReportHeader": "./BrandedReportHeader.jsx",
     "./ClubBadge": "./ClubBadge.jsx",
     "./ClubGraceBanner": "./ClubGraceBanner.jsx",
     "./ClubSetupCard": "./ClubSetupCard.jsx",
     "./ReportHistoryList": "./ReportHistoryList.jsx",
     "./ShareStep": "./ShareStep.jsx",
+    "./SpeakerEntry": "./SpeakerEntry.jsx",
     "./content-pages.css": "./content-pages.css"
   },
   "peerDependencies": {
