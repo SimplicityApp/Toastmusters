@@ -103,8 +103,8 @@ Expect: each category shows only its winners; a tie shows every tied name; a cat
 Evidence: `POST /api/polls/<id>/close` 200; `poll_closed` in PostHog; `toastmaster_poll_results` in localStorage holds the winners.
 
 ### MP-08 · auto · The winners on the shared Stage
-Do: as A, click "Show on Stage", switch to Stage mode and share it to the meeting; then click "Hide from Stage", and later "New poll".
-Expect: the shared Stage shows the winners panel over the artwork, as seen from B's screen; nobody else's Stage changes. "Hide from Stage" takes the panel off at once, and a new poll starts with no winners up.
+Do: as A, click "Show on Stage", switch the LIVE tab to Stage mode and share it to the meeting; then go back to the POLL tab and click "Hide from Stage"; show them again and click "New poll".
+Expect: the shared Stage shows the winners panel over the artwork, as seen from B's screen; nobody else's Stage changes. Back on the POLL tab (now at setup), a "The poll winners are on the Stage" bar offers "Hide from Stage", which takes the panel off at once; a new poll starts with no winners up.
 Evidence: screenshot from B's machine, or from A's share preview.
 
 ### MP-09 · auto · Results on the Report tab and in the club archive

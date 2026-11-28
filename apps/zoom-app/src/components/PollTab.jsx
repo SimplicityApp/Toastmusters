@@ -554,6 +554,16 @@ export default function PollTab() {
           </span>
         </div>
       )}
+      {/* The closed view goes when the tab does (the LIVE tab is where the
+          Stage is), so the winners can always be taken down from here. */}
+      {isPro && onStage && !closed && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          <span>The poll winners are on the Stage.</span>
+          <button type="button" onClick={hideFromStage} className="shrink-0 rounded border border-blue-300 bg-white px-2 py-1 text-sm font-medium hover:bg-blue-100">
+            Hide from Stage
+          </button>
+        </div>
+      )}
       {isPro && (reveal || open || setup)}
       <ConfirmModal
         isOpen={showForkConfirm}
