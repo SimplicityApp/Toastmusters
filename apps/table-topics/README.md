@@ -8,5 +8,6 @@ Static site + Cloudflare Worker. Full documentation: [`docs/TABLE_TOPICS.md`](..
 - Tests: `npx vitest run --root apps/table-topics`.
 - Deploy: deployed by the timer Workers' Cloudflare Workers Builds on `master`/`dev` (see `docs/TABLE_TOPICS.md`);
   manual: `npm run cf:deploy:dev` / `cf:deploy:prod`.
-- Theme of the day: `src/lib/themeMatch.js` (offline keyword match + shortlist queue) and the Worker's
+- Theme of the day: `src/lib/themeMatch.js` (offline quick match on `content/tags.json` and question text,
+  plus the shortlist queue) and the Worker's
   `/tabletopics/api/match` (`worker/tabletopics-match.js`, free OpenRouter models, secret `OPENROUTER_API_KEY`).

@@ -1,6 +1,7 @@
-// Table Topics: theme of the day (#166). The static site is built and served
-// by e2e/serve-tabletopics.mjs; the Worker's /tabletopics/api/match is mocked
-// here, and answers 503 (not configured) when a test does not mock it.
+// Table Topics: theme of the day (#166). The static site (with its theme tags,
+// /tabletopics/tags.json) is built and served by e2e/serve-tabletopics.mjs; the
+// Worker's /tabletopics/api/match is mocked here, and answers 503 (not
+// configured) when a test does not mock it.
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -43,8 +44,8 @@ test.describe('theme of the day', () => {
     await expect(items(page).nth(0).locator('[data-tt-why]')).toHaveText('your first job');
     await expect(items(page).nth(1).locator('[data-tt-text]')).toHaveText(FIRST_BOSS.text);
     await expect(items(page).nth(2).locator('[data-tt-why]')).toHaveText('starting a new job');
-    // After the AI picks, keyword matches and general picks fill the list.
-    await expect(items(page).nth(3).locator('[data-tt-why]')).toHaveText(/^(mentions “|General pick)/);
+    // After the AI picks, quick matches (tags, then text) and general picks fill the list.
+    await expect(items(page).nth(3).locator('[data-tt-why]')).toHaveText(/^(about “|mentions “|General pick)/);
     expect(calls).toEqual([{ theme: 'First jobs' }]);
     await expect(page).toHaveURL(/[?&]theme=First\+jobs/);
     await expect(page.getByRole('button', { name: 'More matches' })).toBeVisible();
@@ -83,8 +84,21 @@ test.describe('theme of the day', () => {
     await expect(page).toHaveURL(new RegExp(`[?&]q=${FIRST_JOB.id}(&|$)`));
   });
 
-  test('falls back to a keyword match when smart matching is unavailable', async ({ page }) => {
+  test('falls back to the quick match on theme tags when smart matching is unavailable', async ({ page }) => {
     // Not mocked: the e2e server answers 503, like a Worker without a key.
+    const tagRequests = [];
+    page.on('request', (r) => r.url().endsWith('/tabletopics/tags.json') && tagRequests.push(r.url()));
+    await page.goto(HOME);
+    expect(tagRequests).toEqual([]); // loaded only when someone searches
+    await search(page, 'gratitude');
+    await expect(items(page)).toHaveCount(8);
+    await expect(items(page).locator('[data-tt-why]')).toHaveText(Array(8).fill(/^about “/));
+    await expect(page.locator('[data-tt-theme-note]')).toHaveText('Quick match: smart matching is not available right now.');
+    expect(tagRequests).toHaveLength(1);
+  });
+
+  test('without the tags file the quick match still uses the question text', async ({ page }) => {
+    await page.route('**/tabletopics/tags.json', (route) => route.fulfill({ status: 404, body: 'Not found' }));
     await page.goto(HOME);
     await search(page, 'first jobs');
     await expect(items(page)).toHaveCount(8);

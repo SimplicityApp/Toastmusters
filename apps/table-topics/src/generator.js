@@ -60,6 +60,22 @@ function loadBank() {
   return bankPromise;
 }
 
+// Theme tags (question id -> tags) for the offline quick match. Fetched on the
+// first theme search only; without them the quick match uses question text.
+let tagsPromise = null;
+function loadTags() {
+  if (!tagsPromise) {
+    tagsPromise = fetch(`${BASE_PATH}/tags.json`, { cache: 'force-cache' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`tags.json ${r.status}`))))
+      .catch((err) => {
+        console.warn('Table Topics: could not load theme tags', err);
+        tagsPromise = null; // try again on the next search
+        return {};
+      });
+  }
+  return tagsPromise;
+}
+
 function randomSeed() {
   const buf = new Uint32Array(1);
   (window.crypto || window.msCrypto).getRandomValues(buf);
@@ -121,7 +137,7 @@ function renderThemeItem(q, index, picked) {
 const MATCH_TIMEOUT_MS = 30000;
 
 // Ask the Worker to rank the bank. Never throws: every failure comes back as
-// { picks: [], status } and the caller falls back to the offline keyword match.
+// { picks: [], status } and the caller falls back to the offline quick match.
 async function fetchThemePicks(theme) {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), MATCH_TIMEOUT_MS) : null;
@@ -279,7 +295,7 @@ function initGenerator(root) {
     if (themeSubmit) themeSubmit.disabled = true;
     setEl.classList.add('is-changing');
     setStatus(`Finding questions for “${theme}”…`, true);
-    const [bank, ai] = await Promise.all([loadBank(), fetchThemePicks(theme)]);
+    const [bank, ai, tags] = await Promise.all([loadBank(), fetchThemePicks(theme), loadTags()]);
     if (search !== themed.search) return; // a newer search or Clear won
     if (themeSubmit) themeSubmit.disabled = false;
     setEl.classList.remove('is-changing');
@@ -296,7 +312,7 @@ function initGenerator(root) {
     rebuildPool();
 
     themed.theme = theme;
-    themed.queue = buildThemeQueue(all, theme, ai.picks, randomSeed());
+    themed.queue = buildThemeQueue(all, theme, ai.picks, randomSeed(), tags);
     themed.picked = new Set();
     themed.used = new Set();
     const byId = new Map(themed.queue.map((q) => [q.id, q]));
@@ -310,7 +326,7 @@ function initGenerator(root) {
     const aiCount = themed.queue.filter((q) => q.source === 'ai').length;
     if (!matched) showThemeNote(`No close matches for “${theme}”. Here are versatile questions you can tie to the theme.`);
     else if (matched < SHORTLIST_SIZE) showThemeNote(`Only ${matched} question${matched === 1 ? '' : 's'} match “${theme}” closely; the rest are general picks.`);
-    else if (!aiCount) showThemeNote('Quick keyword match: smart matching is not available right now.');
+    else if (!aiCount) showThemeNote('Quick match: smart matching is not available right now.');
     else showThemeNote('');
     setStatus('');
     themeInput && (themeInput.value = theme);
@@ -320,6 +336,7 @@ function initGenerator(root) {
       ai_status: ai.status,
       ai_model: ai.model || null,
       ai_count: aiCount,
+      tag_count: themed.queue.filter((q) => q.source === 'tag').length,
       matched,
       fallback: matched === 0,
       ms: Date.now() - started,

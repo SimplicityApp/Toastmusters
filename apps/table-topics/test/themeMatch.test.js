@@ -20,6 +20,7 @@ import { fixtureBank } from './fixtures.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const realBank = JSON.parse(readFileSync(join(here, '../content/questions.json'), 'utf8'));
+const realTags = JSON.parse(readFileSync(join(here, '../content/tags.json'), 'utf8'));
 const real = flattenQuestions(realBank.categories);
 const fixture = flattenQuestions(fixtureBank().categories);
 
@@ -47,9 +48,10 @@ describe('keywordThemeMatch on the real bank', () => {
   it('finds the obvious first-job question first', () => {
     expect(top('first jobs', 1)[0]).toMatch(/first job/i);
   });
-  it('reaches synonyms: an ocean theme finds the sea', () => {
+  it('reaches synonyms: an ocean theme finds the sea, but not any mention of water', () => {
     const texts = keywordThemeMatch(real, 'the ocean').map((m) => m.q.text);
     expect(texts.some((t) => /\bsea\b/i.test(t))).toBe(true);
+    expect(texts.some((t) => /hot water/i.test(t))).toBe(false);
   });
   it('matches gratitude through "thanked" and "grateful"', () => {
     const texts = keywordThemeMatch(real, 'gratitude').map((m) => m.q.text);
@@ -63,6 +65,43 @@ describe('keywordThemeMatch on the real bank', () => {
   it('returns nothing for a theme the bank never mentions', () => {
     expect(keywordThemeMatch(real, 'zombies')).toEqual([]);
     expect(keywordThemeMatch(real, 'the of and')).toEqual([]);
+  });
+});
+
+describe('quick match with theme tags', () => {
+  const shortlist = (theme, tags = realTags) => buildThemeQueue(real, theme, [], 1, tags).slice(0, SHORTLIST_SIZE);
+
+  it('finds abstract themes the text rarely names: a full list for gratitude and second chances', () => {
+    expect(shortlist('gratitude', {}).filter((q) => q.source !== 'general').length).toBeLessThan(SHORTLIST_SIZE);
+    expect(shortlist('gratitude').every((q) => q.source === 'tag')).toBe(true);
+    expect(shortlist('second chances', {}).filter((q) => q.source !== 'general')).toEqual([]);
+    expect(shortlist('second chances').filter((q) => q.source === 'tag').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('says which tag matched', () => {
+    const [first] = shortlist('courage');
+    expect(first.source).toBe('tag');
+    expect(first.why).toBe('about “courage”');
+    expect(realTags[first.id]).toContain('courage');
+  });
+
+  it('ranks a tag that is exactly the typed phrase first', () => {
+    const [m] = keywordThemeMatch(real, 'first job', realTags);
+    expect(m.tag).toBe('first job');
+  });
+
+  it('mixes categories: no more than 3 from one category while others match', () => {
+    const counts = {};
+    for (const q of shortlist('friendship')) counts[q.category] = (counts[q.category] || 0) + 1;
+    expect(Math.max(...Object.values(counts))).toBeLessThanOrEqual(3);
+  });
+
+  it('a theme the tags never mention still falls back to general questions', () => {
+    expect(shortlist('zombies').every((q) => q.source === 'general')).toBe(true);
+  });
+
+  it('ignores tags for ids that are not in the pool, and a missing tag list', () => {
+    expect(() => buildThemeQueue(real, 'gratitude', [], 1, { 'nope-001': ['gratitude'], [real[0].id]: null })).not.toThrow();
   });
 });
 

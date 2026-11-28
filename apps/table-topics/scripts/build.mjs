@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Render the whole site from content/questions.json into ./dist.
+// Render the whole site from content/questions.json (and the theme tags in
+// content/tags.json) into ./dist.
 //
 //   node scripts/build.mjs            # uses content/questions.json
 //   SITE_ORIGIN=https://www.timer-dev.toastmusters.com/tabletopics node scripts/build.mjs
@@ -8,14 +9,14 @@
 // asset and root-relative link is prefixed, so www.toastmusters.com can serve
 // it at /tabletopics through the timer Worker.
 //
-// Env (all optional): SITE_ORIGIN, BUILD_DATE (YYYY-MM-DD), QUESTIONS_FILE,
+// Env (all optional): SITE_ORIGIN, BUILD_DATE (YYYY-MM-DD), QUESTIONS_FILE, TAGS_FILE,
 // VITE_PUBLIC_POSTHOG_KEY, VITE_PUBLIC_POSTHOG_HOST (fall back to the repo-root .env).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve, join, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLS, TIMER_APP_URL } from '@toastmaster-timer/shared/appLinks';
-import { validateBank } from '../src/lib/validate.js';
+import { validateBank, validateTags } from '../src/lib/validate.js';
 import { flattenQuestions, drawSet, todaySet, utcDateString } from '../src/lib/picker.js';
 import { SET_SIZE } from '../src/templates/widget.mjs';
 import { indexPage } from '../src/templates/index.mjs';
@@ -100,8 +101,8 @@ export function applyBasePath(out, basePath) {
   return moved;
 }
 
-/** Pure: bank + config -> Map of output path -> file contents. */
-export function renderSite(bank, config) {
+/** Pure: bank + config (+ theme tags by id) -> Map of output path -> file contents. */
+export function renderSite(bank, config, tags = {}) {
   const out = new Map();
   const pool = flattenQuestions(bank.categories);
   const seed = `home:${config.buildDate}`;
@@ -117,6 +118,10 @@ export function renderSite(bank, config) {
 
   // Machine-readable copies.
   out.set('/questions.json', JSON.stringify(bank));
+  // Theme tags for the offline theme match, fetched only when someone searches
+  // a theme. Only this bank's ids: tags.json may already hold questions that
+  // are on master but not on this branch.
+  out.set('/tags.json', JSON.stringify(Object.fromEntries(pool.filter((q) => Array.isArray(tags[q.id])).map((q) => [q.id, tags[q.id]]))));
 
   const urls = [
     { loc: '/', priority: '1.0', changefreq: 'weekly', lastmod: config.buildDate },
@@ -173,7 +178,7 @@ export function loadConfig(env = process.env) {
   };
 }
 
-export function build({ questionsFile, distDir, env = process.env } = {}) {
+export function build({ questionsFile, tagsFile, distDir, env = process.env } = {}) {
   const config = loadConfig(env);
   const file = questionsFile || env.QUESTIONS_FILE || join(APP_ROOT, 'content/questions.json');
   const dist = distDir || join(APP_ROOT, 'dist');
@@ -181,6 +186,13 @@ export function build({ questionsFile, distDir, env = process.env } = {}) {
   const problems = validateBank(bank);
   if (problems.length) {
     throw new Error(`questions.json has ${problems.length} problem(s):\n  - ${problems.join('\n  - ')}`);
+  }
+  // Untagged questions are fine (they match on text); malformed tags are not.
+  const tagPath = tagsFile || env.TAGS_FILE || join(APP_ROOT, 'content/tags.json');
+  const tags = existsSync(tagPath) ? JSON.parse(readFileSync(tagPath, 'utf8')) : {};
+  const tagProblems = validateTags(tags, bank).problems;
+  if (tagProblems.length) {
+    throw new Error(`tags.json has ${tagProblems.length} problem(s):\n  - ${tagProblems.join('\n  - ')}`);
   }
 
   const assets = buildAssets(config);
@@ -192,7 +204,7 @@ export function build({ questionsFile, distDir, env = process.env } = {}) {
   mkdirSync(join(dist, config.basePath, 'assets'), { recursive: true });
   for (const [name, content] of Object.entries(assets)) writeFileSync(join(dist, config.basePath, config.assets[name]), content);
 
-  const pages = renderSite(bank, config);
+  const pages = renderSite(bank, config, tags);
   for (const [path, content] of pages) {
     const target = join(dist, path);
     mkdirSync(dirname(target), { recursive: true });

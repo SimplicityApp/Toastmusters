@@ -3,9 +3,10 @@
  *
  * The page asks the Worker (POST /tabletopics/api/match) to rank the bank
  * against a theme with a free LLM. Everything here runs in the browser without
- * it: a keyword match on question text for when the Worker cannot answer, and
- * the queue that "Replace" and "More matches" draw from, which ends in general
- * questions so the shortlist is never empty while the bank has questions.
+ * it: a quick match on each question's theme tags (content/tags.json) and text
+ * for when the Worker cannot answer, and the queue that "Replace" and "More
+ * matches" draw from, which ends in general questions so the shortlist is
+ * never empty while the bank has questions.
  *
  * The build inlines this file into generator.js with imports and `export`
  * stripped, next to rng.js, picker.js and links.js, so every top-level name
@@ -32,7 +33,7 @@ const THEME_STOPWORDS = new Set(
 // A theme word also matches its group, at a lower weight.
 const THEME_SYNONYMS = [
   ['disaster', 'mishap', 'wrong', 'fiasco', 'mistake', 'fail', 'failure'],
-  ['ocean', 'sea', 'beach', 'coast', 'water', 'wave', 'island', 'shore'],
+  ['ocean', 'sea', 'beach', 'coast', 'wave', 'island', 'shore'],
   ['job', 'work', 'career', 'boss', 'colleague', 'office'],
   ['friend', 'friendship', 'companion'],
   ['travel', 'trip', 'journey', 'vacation', 'holiday'],
@@ -84,55 +85,105 @@ export function cleanThemeInput(raw) {
     .slice(0, THEME_MAX_LENGTH);
 }
 
+// Quick-match weights. A tag hit counts more than a word in the text: tags name
+// what the question is about, the text only what it happens to say.
+const TAG_WEIGHT = 1.3;
+const SYNONYM_WEIGHT = 0.7;
+const CATEGORY_WEIGHT = 0.8;
+const PHRASE_BONUS = 2; // a tag that is exactly the typed theme
+// At most this many quick matches per category before the others get a turn,
+// so a shortlist mixes categories.
+const MATCHES_PER_CATEGORY = 3;
+
+function bm25Term(tf, len, avgLen, idf) {
+  return (idf * (tf * 2.2)) / (tf + 1.2 * (0.5 + 0.5 * (len / avgLen)));
+}
+
 /**
- * Keyword match of `theme` against question text and category name.
- * Returns [{ q, score, words }] best first, only questions that match.
+ * Quick match of `theme` against each question's theme tags, text and
+ * category name, with no network. `tags` maps question id -> tag list
+ * (content/tags.json); without it only the text and category count.
+ * Returns [{ q, score, words, tag }] best first, only questions that match:
+ * `words` are the theme words it matched, `tag` the tag that matched (or null).
  */
-export function keywordThemeMatch(pool, theme) {
+export function keywordThemeMatch(pool, theme, tags = {}) {
   const base = [...new Set(themeTokens(theme))];
   if (!base.length || !pool.length) return [];
   const viaSynonym = new Map();
   for (const t of base) for (const s of THEME_SYNONYM_MAP.get(t) || []) if (!base.includes(s) && !viaSynonym.has(s)) viaSynonym.set(s, t);
   const terms = [...base, ...viaSynonym.keys()];
+  const phrase = base.join(' ');
 
-  const docs = pool.map((q) => ({ q, tokens: themeTokens(q.text), catTokens: themeTokens(q.categoryName || '') }));
+  const docs = pool.map((q) => {
+    const qTags = Array.isArray(tags && tags[q.id]) ? tags[q.id] : [];
+    const tagTokens = qTags.map((g) => themeTokens(g));
+    return { q, tokens: themeTokens(q.text), catTokens: themeTokens(q.categoryName || ''), qTags, tagTokens, tagFlat: tagTokens.flat() };
+  });
   const df = new Map();
-  for (const d of docs) for (const t of new Set(d.tokens)) df.set(t, (df.get(t) || 0) + 1);
-  const avgLen = docs.reduce((n, d) => n + d.tokens.length, 0) / docs.length || 1;
+  for (const d of docs) for (const t of new Set([...d.tokens, ...d.tagFlat])) df.set(t, (df.get(t) || 0) + 1);
   const N = docs.length;
+  const avgLen = docs.reduce((n, d) => n + d.tokens.length, 0) / N || 1;
+  const avgTagLen = docs.reduce((n, d) => n + d.tagFlat.length, 0) / N || 1;
 
   const scored = [];
   for (const d of docs) {
     let score = 0;
-    const words = [];
+    const words = new Set();
+    const tagHits = new Set();
     for (const t of terms) {
       const tf = d.tokens.filter((x) => x === t).length;
+      const tfTag = d.tagFlat.filter((x) => x === t).length;
       const inCategory = d.catTokens.includes(t);
-      if (!tf && !inCategory) continue;
-      const weight = viaSynonym.has(t) ? 0.7 : 1;
+      if (!tf && !tfTag && !inCategory) continue;
+      const weight = viaSynonym.has(t) ? SYNONYM_WEIGHT : 1;
       const idf = Math.log(1 + (N - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
-      if (tf) score += (weight * idf * (tf * 2.2)) / (tf + 1.2 * (0.5 + 0.5 * (d.tokens.length / avgLen)));
-      if (inCategory) score += weight * 0.8;
-      words.push(viaSynonym.get(t) || t);
+      if (tf) score += weight * bm25Term(tf, d.tokens.length, avgLen, idf);
+      if (tfTag) {
+        score += weight * TAG_WEIGHT * bm25Term(tfTag, d.tagFlat.length, avgTagLen, idf);
+        tagHits.add(t);
+      }
+      if (inCategory) score += weight * CATEGORY_WEIGHT;
+      words.add(viaSynonym.get(t) || t);
     }
     if (!score) continue;
-    const covered = new Set(words);
-    if (base.length > 1) score *= covered.size === base.length ? 1.5 : 0.5;
-    scored.push({ q: d.q, score, words: [...covered] });
+    if (base.length > 1) score *= words.size === base.length ? 1.5 : 0.5;
+    const exact = d.qTags.find((g, i) => d.tagTokens[i].join(' ') === phrase);
+    if (exact) score += PHRASE_BONUS;
+    // The tag to show as the reason: the exact one, else one with a theme word, else one with a synonym.
+    const tag =
+      exact ||
+      d.qTags.find((g, i) => d.tagTokens[i].some((t) => tagHits.has(t) && !viaSynonym.has(t))) ||
+      d.qTags.find((g, i) => d.tagTokens[i].some((t) => tagHits.has(t))) ||
+      null;
+    scored.push({ q: d.q, score, words: [...words], tag });
   }
   scored.sort((a, b) => b.score - a.score || (a.q.id < b.q.id ? -1 : 1));
   // Drop the weak tail: a partial match far below the best one is noise.
   const floor = scored.length ? scored[0].score * 0.25 : 0;
-  return scored.filter((s) => s.score >= floor);
+  return spreadCategories(scored.filter((s) => s.score >= floor));
+}
+
+/** Keep the order, but let no category take more than MATCHES_PER_CATEGORY places before the others have had theirs. */
+function spreadCategories(matches) {
+  const first = [];
+  const later = [];
+  const perCategory = new Map();
+  for (const m of matches) {
+    const n = perCategory.get(m.q.category) || 0;
+    perCategory.set(m.q.category, n + 1);
+    (n < MATCHES_PER_CATEGORY ? first : later).push(m);
+  }
+  return [...first, ...later];
 }
 
 /**
- * The ordered list the shortlist draws from: the LLM's picks, then keyword
- * matches, then general questions (the category the best matches come from
- * first, then GENERAL_CATEGORIES, then everything), shuffled with `seed`.
- * Each entry is { ...question, why, source } with source 'ai' | 'keyword' | 'general'.
+ * The ordered list the shortlist draws from: the LLM's picks, then quick
+ * matches (tags and text), then general questions (the category the best
+ * matches come from first, then GENERAL_CATEGORIES, then everything),
+ * shuffled with `seed`. Each entry is { ...question, why, source } with
+ * source 'ai' | 'tag' | 'keyword' | 'general'.
  */
-export function buildThemeQueue(pool, theme, aiPicks = [], seed = 1) {
+export function buildThemeQueue(pool, theme, aiPicks = [], seed = 1, tags = {}) {
   const byId = new Map(pool.map((q) => [q.id, q]));
   const out = [];
   const used = new Set();
@@ -142,8 +193,10 @@ export function buildThemeQueue(pool, theme, aiPicks = [], seed = 1) {
     out.push({ ...q, why, source });
   };
   for (const p of aiPicks) push(byId.get(p.id), p.why || '', 'ai');
-  const keyword = keywordThemeMatch(pool, theme);
-  for (const m of keyword) push(m.q, `mentions “${m.words.join(', ')}”`, 'keyword');
+  for (const m of keywordThemeMatch(pool, theme, tags)) {
+    if (m.tag) push(m.q, `about “${m.tag}”`, 'tag');
+    else push(m.q, `mentions “${m.words.join(', ')}”`, 'keyword');
+  }
 
   const rng = mulberry32(typeof seed === 'number' ? seed : hashSeed(String(seed)));
   const lead = out[0]?.category;

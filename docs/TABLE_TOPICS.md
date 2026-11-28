@@ -31,15 +31,30 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
   which sends the whole bank as numbered lines plus the theme to a **free**
   OpenRouter model and answers up to 15 question ids, best first, each with a
   short reason. The page shows a shortlist of 8 with the reason under each
-  question (keyword matches say `mentions “…”`, fallbacks say `General pick`);
+  question (tag matches say `about “…”`, text matches `mentions “…”`, fallbacks
+  `General pick`);
   **Pick** marks questions for Copy all / Copy link, **Replace** swaps one, and
   **More matches** refreshes everything not picked. The list draws from one queue,
   `buildThemeQueue()` in `src/lib/themeMatch.js`: the model's picks, then an
-  offline keyword match on question text (stems + a small synonym list), then
-  general questions (the matches' category first, then contest-style,
-  icebreakers, storytelling, then everything). So the list is never empty, and
-  when the Worker answers anything but 200 (no key, quota spent, timeout, bad
-  answer) the page still works, with a note saying it used the keyword match.
+  offline quick match, then general questions (the matches' category first,
+  then contest-style, icebreakers, storytelling, then everything). So the list
+  is never empty, and when the Worker answers anything but 200 (no key, quota
+  spent, timeout, bad answer) the page still works, with a note saying it used
+  the quick match. Nobody has to do anything extra when that happens.
+  - **Quick match (no network).** BM25 over each question's theme tags (weighted
+    1.3×) and text, with stems, a small synonym list, a bonus for a tag that is
+    exactly the typed theme, and at most 3 questions per category before the
+    others get a turn. Tags live in `content/tags.json` (question id → 5–8
+    lowercase tags; rules in `content/GENERATION_PROMPT.md`, "Theme tags") and
+    are published as `/tags.json`, which the page fetches on the first search
+    only (about 22 KB gzipped at 919 questions). Abstract themes are where tags matter: on the
+    919-question bank, text alone finds 4 of 8 for "gratitude" and none for
+    "second chances"; with tags, 8 and 6. Multi-word themes stay weak ("risk
+    taking", "new year resolutions" get 1–2 matches, then general picks).
+    Untagged questions still match on their text; the validator lists them as a
+    warning, and fails only on malformed tags. `tags.json` may hold ids that are
+    not in this branch's bank (questions already on master); the build drops
+    them.
   Clearing the theme or clicking a category chip goes back to random sets.
   `?theme=` in the URL runs the search on load (shared links carry it).
   - **Models and limits.** Free models only: `DEFAULT_MODELS` in the Worker,
@@ -53,7 +68,7 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
     20–30k input tokens; it costs nothing on a free model.
   - **Setup.** Secret `OPENROUTER_API_KEY` (`wrangler secret put OPENROUTER_API_KEY`,
     plus `--env dev`; `.dev.vars` locally). Without it the endpoint answers 503 and
-    the page uses the keyword match. Free models' providers may log prompts; the
+    the page uses the quick match. Free models' providers may log prompts; the
     prompt holds only the public bank and the typed theme. The OpenRouter
     account's privacy settings must allow free endpoints, or every request fails
     with "no endpoints found matching your data policy".
@@ -75,7 +90,7 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
 - **Worker.** `worker/index.js`: apex→www 301 (https-guarded for `wrangler
   dev`), assets, `/404.html` with a real 404, CSP without `unsafe-inline` for
   scripts, HSTS, `X-Robots-Tag: noindex` on `-dev.` hosts, immutable caching for
-  `/assets/*`, one hour for `/questions.json`.
+  `/assets/*`, one hour for `/questions.json` and `/tags.json`.
 - **Zoom pitch.** The home, Today and category pages carry one line,
   `zoomPitch()` in `src/templates/layout.mjs`, pointing Zoom meetings at the
   timer's Zoom app (`www.toastmusters.com/add-to-zoom`), the suite's main
@@ -86,10 +101,10 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
   `tt_question_shown {question_id, category, source, position}`, `tt_category_selected`, `tt_question_copied`,
   `tt_share_copied`, `tt_timer_deeplink_clicked`, `tt_print_clicked`,
   `tt_today_viewed {date, swapped}`, `tt_list_expanded`, and for the theme box
-  `tt_theme_searched {theme, via, ai_status, ai_model, ai_count, matched, fallback, ms}`
+  `tt_theme_searched {theme, via, ai_status, ai_model, ai_count, tag_count, matched, fallback, ms}`
   (the typed theme, lowercased, at most 60 characters), `tt_theme_question_picked`,
   `tt_theme_question_replaced`, `tt_theme_more`, `tt_theme_cleared`; theme-mode
-  `tt_question_shown` events carry `source: theme_ai | theme_keyword | theme_general`. Clicks on any element
+  `tt_question_shown` events carry `source: theme_ai | theme_tag | theme_keyword | theme_general`. Clicks on any element
   with `data-cta` send `cta_clicked {cta, location, page}`, the same event as
   the timer site (see [TOASTMUSTERS_PATHS.md](TOASTMUSTERS_PATHS.md#calls-to-action-and-analytics)).
 
@@ -105,6 +120,7 @@ Paths are under `/tabletopics` on `www.toastmusters.com` (`/` below is
 | `/topics/<slug>/` | generator scoped to one category + full question list (the indexable pages) | Article, BreadcrumbList, ItemList |
 | `/today/` | ten questions for today | WebPage, BreadcrumbList |
 | `/questions.json` | the bank | — |
+| `/tags.json` | theme tags by question id, for the theme box's quick match | — |
 | `/api/match` | POST `{ theme }` → `{ picks: [{ id, why }] }` (Worker, not a file) | — |
 | `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/404.html` | | |
 
@@ -159,7 +175,7 @@ its path becomes the base path every page, asset and link is built under),
 
 - Theme matching depends on free OpenRouter models, which come and go. When
   the defaults disappear, requests fail over to `openrouter/free`, then to the
-  keyword match; update `TT_MATCH_MODELS` (or `DEFAULT_MODELS`) to current
+  quick match; update `TT_MATCH_MODELS` (or `DEFAULT_MODELS`) to current
   `:free` ids. Each uncached search counts against the account's 1,000 free
   requests a day; one visitor can use at most 6 a minute.
 

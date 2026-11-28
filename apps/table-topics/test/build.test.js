@@ -21,7 +21,7 @@ describe('renderSite', () => {
 
   it('emits every expected path', () => {
     expect([...site.keys()].sort()).toEqual(
-      ['/404.html', '/index.html', '/llms.txt', '/questions.json', '/robots.txt', '/sitemap.xml', '/today/index.html', '/topics/icebreakers/index.html', '/topics/index.html', '/topics/leadership/index.html', '/topics/travel-places/index.html'].sort()
+      ['/404.html', '/index.html', '/llms.txt', '/questions.json', '/robots.txt', '/sitemap.xml', '/tags.json', '/today/index.html', '/topics/icebreakers/index.html', '/topics/index.html', '/topics/leadership/index.html', '/topics/travel-places/index.html'].sort()
     );
   });
 
@@ -37,6 +37,12 @@ describe('renderSite', () => {
     expect((doc.match(/data-tt-chip=/g) || []).length).toBe(4); // All + 3
     expect(doc).toContain('/topics/travel-places/');
     expect(doc).not.toContain('<meta name="robots"');
+  });
+
+  it('publishes theme tags for this bank only, so tags for questions on another branch stay out', () => {
+    const tags = { 'icebreakers-001': ['gratitude', 'joy', 'smile', 'happiness', 'this week'], 'humor-999': ['laughter', 'joke', 'fun', 'comedy', 'smile'] };
+    expect(JSON.parse(renderSite(bank, fixtureConfig, tags).get('/tags.json'))).toEqual({ 'icebreakers-001': tags['icebreakers-001'] });
+    expect(JSON.parse(html('/tags.json'))).toEqual({});
   });
 
   it('home: a theme-of-the-day box above the chips; category pages have none', () => {
@@ -170,7 +176,7 @@ describe('build (end to end into a temp dir)', () => {
     writeFileSync(q, JSON.stringify(bank));
     const dist = join(dir, 'dist');
     const r = build({ questionsFile: q, distDir: dist, env: { BUILD_DATE: '2026-09-02', VITE_PUBLIC_POSTHOG_KEY: '', SITE_ORIGIN: 'https://www.tabletopics-dev.toastmusters.com' } });
-    expect(r.pages).toBe(11);
+    expect(r.pages).toBe(12);
     expect(existsSync(join(dist, 'topics/humor'))).toBe(false);
     expect(existsSync(join(dist, 'topics/travel-places/index.html'))).toBe(true);
     const assetFiles = readdirSync(join(dist, 'assets'));
@@ -182,6 +188,20 @@ describe('build (end to end into a temp dir)', () => {
     bad.categories[0].questions[0].text = 'no question mark';
     writeFileSync(q, JSON.stringify(bad));
     expect(() => build({ questionsFile: q, distDir: dist, env: {} })).toThrow(/problem/);
+  });
+
+  it('serves the theme tags it is given, and rejects malformed ones', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tt-build-tags-'));
+    const q = join(dir, 'q.json');
+    const t = join(dir, 'tags.json');
+    writeFileSync(q, JSON.stringify(bank));
+    const id = bank.categories[0].questions[0].id;
+    writeFileSync(t, JSON.stringify({ [id]: ['gratitude', 'joy', 'smile', 'happiness', 'this week'] }));
+    const dist = join(dir, 'dist');
+    build({ questionsFile: q, tagsFile: t, distDir: dist, env: { BUILD_DATE: '2026-09-02', VITE_PUBLIC_POSTHOG_KEY: '', SITE_ORIGIN: 'https://www.tabletopics-dev.toastmusters.com' } });
+    expect(JSON.parse(readFileSync(join(dist, 'tags.json'), 'utf8'))).toEqual({ [id]: ['gratitude', 'joy', 'smile', 'happiness', 'this week'] });
+    writeFileSync(t, JSON.stringify({ [id]: ['Gratitude'] }));
+    expect(() => build({ questionsFile: q, tagsFile: t, distDir: dist, env: {} })).toThrow(/tags\.json has 2 problem/);
   });
 });
 
