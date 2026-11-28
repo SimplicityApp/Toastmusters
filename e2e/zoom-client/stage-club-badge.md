@@ -106,3 +106,7 @@ Evidence: snaps.
   keeps clear of the whole controls row (`topInset`), so no step moves; the add panel and the
   speaker list open over the stage, as the list always did. [timer-core](timer-core.md) TC-14
   step 7 uses them. Not rerun.
+- Meeting polls (#80), merged with dev in afe007d: `TimerStage.jsx` can show a winners panel
+  in the stage's empty middle after the POLL tab's "Show on Stage". The badge and the controls
+  are untouched; with no winners up the stage is as before. Reviewed: no step moves. See
+  [meeting-polls](meeting-polls.md).

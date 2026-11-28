@@ -353,3 +353,7 @@ The other new-look steps were not rerun. Log: test-runs/2026-11-26-168-on-the-sp
   [stage-club-badge](stage-club-badge.md). Reviewed against the dev merge that brought #165 in
   (9cb4e5f): design B's `TimerStage.jsx` change is only the share button's wording, so no step
   here moves.
+- Meeting polls (#80), merged with dev in afe007d: design B has no POLL tab or vote banner yet
+  (`App.jsx` mounts them in the classic shell only), so meeting-polls runs with `new_look=0`.
+  `b/TimerTab.jsx` passes the poll winners to the stage, which stays empty here because only
+  the POLL tab can put winners up. Reviewed: no step moves.

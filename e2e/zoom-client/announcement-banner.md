@@ -96,3 +96,7 @@ Run 2026-11-19 (claude/redesign-b-p3 61de1d8 with dev c42fbbf merged locally (83
 device closed the pre-launch notice long ago and the webview has no inspector to clear
 `toastmaster_announcements_dismissed` (`defaults write ZoomChat webview.context.menu true`
 would give one). Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+- Meeting polls (#80), merged with dev in afe007d: `App.jsx`'s classic shell adds the POLL tab
+  and the poll vote banner under the tabs, both behind the `polls` flag; the announcement
+  banner keeps its place above the tabs. Reviewed: no step moves. See
+  [meeting-polls](meeting-polls.md).
