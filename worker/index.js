@@ -7,7 +7,7 @@ import { handleProfile } from './profile.js';
 import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
-import { ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
+import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { oldWebHostTarget } from './old-web-host.js';
 import { handleBilling } from './billing.js';
@@ -356,6 +356,18 @@ export default {
       return new Response(null, {
         status: 302,
         headers: { Location: target, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+      });
+    }
+
+    // 4c. "Buy me a coffee" from the Zoom app (#160). zoomSdk.openUrl only
+    //     opens allow-listed domains, and buymeacoffee.com is not one, so the
+    //     app opens this path and it sends the browser on. A 302, so browsers
+    //     don't cache it and the target can change. Not on the zoom.<domain>
+    //     host, where every path is the sidebar app.
+    if (pathname === '/coffee' && !host.startsWith('zoom.')) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: PATRON_URL, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
       });
     }
 

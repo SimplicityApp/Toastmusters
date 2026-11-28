@@ -11,7 +11,7 @@ import {
   Play,
 } from 'lucide-react'
 import { trackEvent } from '../utils/posthog'
-import { TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
+import { PATRON_URL, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
 import DemoDialog from '../components/DemoDialog'
 import AccountMenu from '../components/AccountMenu'
 
@@ -1016,6 +1016,7 @@ export default function Landing() {
               <li><a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Add to Zoom</a></li>
               <li><Link to="/timer/app" onClick={trackCta('web_timer', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Web timer</Link></li>
               <li><a href={ZOOM_MARKETPLACE_LISTING_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('marketplace', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Zoom Marketplace</a></li>
+              <li><a href={PATRON_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('patron', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Buy me a coffee</a></li>
             </ul>
           </div>
           <div>

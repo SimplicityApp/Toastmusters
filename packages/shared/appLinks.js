@@ -32,6 +32,19 @@ export const TIMER_APP_URL = 'https://www.toastmusters.com/timer/app';
 export const TUTORIALS_URL = 'https://www.toastmusters.com/tutorials';
 
 /**
+ * The owner's Buy Me a Coffee page (#160): the "Buy me a coffee" link on the
+ * website. A thank-you only: it unlocks nothing and gates nothing.
+ */
+export const PATRON_URL = 'https://buymeacoffee.com/shuhao';
+
+/**
+ * What the Zoom app opens for "Buy me a coffee". zoomSdk.openUrl only opens
+ * domains on the Marketplace allow list, which has toastmusters.com but not
+ * buymeacoffee.com, so the Worker's /coffee route 302s on to PATRON_URL.
+ */
+export const PATRON_REDIRECT_URL = 'https://www.toastmusters.com/coffee';
+
+/**
  * Every tool in the Toastmusters suite, each a path on www.toastmusters.com. Footers and nav
  * render from this list so a new tool is one entry here. URLs have no
  * trailing slash.
