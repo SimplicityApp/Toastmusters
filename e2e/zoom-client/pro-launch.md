@@ -12,6 +12,7 @@ automated:
   - e2e/zoom.pro-launch.spec.js
   - apps/zoom-app/src/components/PeriodicPrompts.test.jsx
   - apps/zoom-app/src/components/Footer.test.jsx
+  - e2e/zoom.new-look.spec.js
   - packages/shared/__tests__/promptScheduler.test.js
 needs:
   - dev deployed with `VITE_ENABLE_DEBUG_PANEL=true` (PL-02, PL-03 use the debug panel's prompt controls)
@@ -38,9 +39,9 @@ Upgrade dialog in Zoom's webview.
 
 ### PL-01 · auto · Footer dot in the Zoom panel
 Do: open the app on a device that is not Pro, with the `pro` flag on.
-Expect: the footer reads "Send Us Feedback", "Review", "Upgrade" on one line where the panel is
-wide enough, and the sparkle icon on Upgrade carries a small red dot. On a Pro device the
-button reads "Pro" with no dot.
+Expect: the footer's three columns read "Feedback", "Upgrade to Pro" and "Buy me a coffee"
+(#160), each label in full on one line, and the sparkle icon on Upgrade to Pro carries a small
+red dot. On a Pro device the middle column reads "Pro" with no dot.
 Evidence: screenshot of the footer; for a Pro device, which plan the panel shows.
 
 ### PL-02 · auto · The window in the Zoom panel, and the hand-off to Upgrade
@@ -82,14 +83,23 @@ Run 2026-11-13 (eeaa840, Zoom on macOS, device Pro through its own subscription)
 PL-03 passed; PL-01 only its Pro half (no dot on "Pro"); PL-04 not run (needs a Free account).
 Log: test-runs/2026-11-13-pro-launch/run.md.
 
-### PL-05 · auto · On the new look: the dot is on the Pro chip, the window is a card
+### PL-05 · auto · On the new look: the dot is on the footer's Upgrade to Pro, the window is a card
 Do: with FLAGS_FORCE "1" on a free device (`new_look` and `pro` on), open the app; FINISH a speech.
-Expect: the red dot sits on the top row's Pro chip (there is no footer). 2.5 s after FINISH the
-window shows the four timing cards over "NEW · Pro for your club" with the same words as PL-02;
-"See what's in Pro" opens Upgrade as a sheet from the bottom edge.
+Expect: the red dot sits on the footer's "Upgrade to Pro" (#160: the top row has no Pro chip any
+more). 2.5 s after FINISH the window shows the four timing cards over "NEW · Pro for your club"
+with the same words as PL-02; "See what's in Pro" opens Upgrade as a sheet from the bottom edge.
 Evidence: screenshots; `pro_launch_learn_more` in PostHog.
 Not run 2026-11-16 (design B pass): the only test device is in Claude Test Club, so it has no
 free plan to show the window to.
+
+### PL-06 · auto · Rate the app from the footer's Feedback menu (#160)
+Do: with FLAGS_FORCE "1,new_look=0", press the footer's Feedback, then "Rate the app". Close the
+browser tab and come back to the panel.
+Expect: the menu closes and the browser opens the app's Zoom Marketplace listing. The periodic
+review ask is retired: `toastmaster_prompts` marks the review prompt answered. The footer still
+reads Feedback, the Pro slot and Buy me a coffee.
+Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
+`source: "footer"`; `toastmaster_prompts` before and after.
 
 ## Not covered
 - The footer while `pro` is off: since the merge with dev (2026-11-14) it shows the locked

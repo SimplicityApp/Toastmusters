@@ -11,8 +11,10 @@ test('before the launch, the Pro button is locked and lists what is coming', asy
   await session(page, { sounds: true, pro: false });
   await page.goto('/zoom/');
 
-  const pro = page.getByRole('button', { name: 'Pro (coming soon)' });
+  // #160: the footer's middle column, with its label in full.
+  const pro = page.locator('footer').getByRole('button', { name: /pro.*coming soon/i });
   await expect(pro).toBeVisible();
+  await expect(pro).toHaveText('Pro coming soon');
   await expect(page.locator('footer').getByRole('button', { name: /upgrade to pro/i })).toHaveCount(0);
 
   // Pointing at it opens the list; moving away closes it.
@@ -40,5 +42,7 @@ test('once Pro is released, the Pro button is the real one again', async ({ page
   // Scoped to the footer: the locked Sounds button's label also says "Upgrade to Pro".
   const footer = page.locator('footer');
   await expect(footer.getByRole('button', { name: /upgrade to pro/i })).toBeVisible();
-  await expect(footer.getByRole('button', { name: 'Pro (coming soon)' })).toHaveCount(0);
+  // #160: the full label, now that the footer has three equal columns.
+  await expect(footer.getByRole('button', { name: /upgrade to pro/i })).toContainText('Upgrade to Pro');
+  await expect(footer.getByRole('button', { name: /pro.*coming soon/i })).toHaveCount(0);
 });

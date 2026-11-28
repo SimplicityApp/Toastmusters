@@ -22,6 +22,44 @@ async function openPanel(page, { flags = PRODUCTION_TODAY, width = 400, entitlem
 const noSidewaysScroll = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
+// #160: one footer in both looks. Three equal columns, left to right: Feedback,
+// the Pro slot, Buy me a coffee. Each label in full, on one line.
+async function expectStackedFooter(page, proLabel) {
+  const footer = page.locator('footer');
+  await expect(footer).toBeVisible();
+  const columns = footer.getByRole('button');
+  await expect(columns).toHaveCount(3);
+  await expect(columns.nth(0)).toContainText('Feedback');
+  await expect(columns.nth(1)).toContainText(proLabel);
+  await expect(columns.nth(2)).toContainText('Buy me a coffee');
+
+  const boxes = await columns.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
+  // Left to right, side by side, and the same width.
+  expect(boxes[0].x).toBeLessThan(boxes[1].x);
+  expect(boxes[1].x).toBeLessThan(boxes[2].x);
+  const widths = boxes.map((box) => box.width);
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
+  const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+  for (const box of boxes) expect(box.x + box.width).toBeLessThanOrEqual(viewport + 0.5);
+
+  // Each label's text sits on one line: every visible piece of it shares one top.
+  const lineCounts = await columns.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const tops = new Set();
+      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim() || node.parentElement.closest('.sr-only')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) if (rect.width > 0) tops.add(Math.round(rect.top));
+      }
+      return tops.size;
+    })
+  );
+  expect(lineCounts).toEqual([1, 1, 1]);
+  expect(await noSidewaysScroll(page)).toBe(true);
+}
+
 test('with new_look off, the panel is the one shipped today', async ({ page }) => {
   await session(page, { new_look: false, pro: false, sounds: true });
   await page.goto('/zoom/');
@@ -31,18 +69,27 @@ test('with new_look off, the panel is the one shipped today', async ({ page }) =
 });
 
 for (const width of [360, 400]) {
-  test(`fits ${width}px: one top row, no footer, nothing scrolls sideways`, async ({ page }) => {
+  test(`the classic look's footer fits ${width}px: Feedback, Pro coming soon, Buy me a coffee`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await session(page, { new_look: false, pro: false, sounds: true });
+    await page.goto('/zoom/');
+    await expect(page.getByRole('button', { name: 'START' })).toBeVisible();
+    await expectStackedFooter(page, 'Pro coming soon');
+  });
+
+  test(`fits ${width}px: one top row, the three-column footer, nothing scrolls sideways`, async ({ page }) => {
     await openPanel(page, { width });
     const nav = page.getByRole('navigation', { name: 'Sections' });
     await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report']);
-    await expect(page.getByRole('button', { name: 'Pro (coming soon)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
-    await expect(page.locator('footer')).toHaveCount(0);
+    // #160: the Pro chip moved to the footer's middle column.
+    await expect(page.getByRole('button', { name: /pro.*coming soon/i })).toHaveCount(1);
+    await expect(page.locator('footer').getByRole('button', { name: /pro.*coming soon/i })).toBeVisible();
+    await expectStackedFooter(page, 'Pro coming soon');
 
-    // The switch, the chip and the menu share one line.
+    // The switch and the menu share one line.
     const boxes = await Promise.all([
       nav.boundingBox(),
-      page.getByRole('button', { name: 'Pro (coming soon)' }).boundingBox(),
       page.getByRole('button', { name: 'More' }).boundingBox(),
     ]);
     const tops = boxes.map((box) => Math.round(box.y + box.height / 2));
@@ -233,18 +280,50 @@ test('the club badge stays inside the preview, with its whole name, at either ed
   }
 });
 
-test('the ⋯ menu holds the footer\'s old buttons, and Pro once it is released', async ({ page }) => {
+test('the ⋯ menu holds the timer tools and Pro once it is released; feedback moved to the footer', async ({ page }) => {
   await openPanel(page, { flags: { new_look: true, pro: true, sounds: true } });
-  await expect(page.getByRole('button', { name: 'Upgrade to Pro' })).toBeVisible();
+  await expect(page.locator('footer').getByRole('button', { name: /upgrade to pro/i })).toBeVisible();
   await page.getByRole('button', { name: 'More' }).click();
   const menu = page.getByRole('menu', { name: 'More' });
   await expect(menu).toContainText('Your plan');
-  for (const item of ['Join my club with a code', 'Roles & timing rules', 'Clear the timer from my video', 'How-to videos', 'Send feedback', 'Rate the app']) {
+  for (const item of ['Join my club with a code', 'Roles & timing rules', 'Clear the timer from my video', 'How-to videos']) {
     await expect(menu.getByRole('menuitem', { name: item })).toBeVisible();
   }
-  await menu.getByRole('menuitem', { name: 'Send feedback' }).click();
+  await expect(menu.getByRole('menuitem', { name: 'Send feedback' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Rate the app' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });
+
+for (const width of [360, 400]) {
+  test(`at ${width}px the footer's Feedback opens a menu with Send feedback and Rate the app`, async ({ page }) => {
+    await openPanel(page, { width, flags: { new_look: true, pro: true, sounds: true } });
+    await expectStackedFooter(page, 'Upgrade to Pro');
+    await page.locator('footer').getByRole('button', { name: /feedback/i }).click();
+    const send = page.getByRole('menuitem', { name: 'Send feedback' });
+    const rate = page.getByRole('menuitem', { name: 'Rate the app' });
+    await expect(send).toBeVisible();
+    await expect(rate).toBeVisible();
+    // It opens above the footer, inside the panel.
+    const [sendBox, rateBox, footerBox] = await Promise.all([
+      send.boundingBox(),
+      rate.boundingBox(),
+      page.locator('footer').boundingBox(),
+    ]);
+    for (const box of [sendBox, rateBox]) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(footerBox.y + 0.5);
+    }
+    await page.keyboard.press('Escape');
+    await expect(send).toHaveCount(0);
+
+    await page.locator('footer').getByRole('button', { name: /feedback/i }).click();
+    await page.getByRole('menuitem', { name: 'Send feedback' }).click();
+    await expect(page.getByRole('heading', { name: 'Send Us Feedback' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Rate the app' })).toHaveCount(0);
+  });
+}
 
 // ── Phase 2: Agenda, Report, Roles & timing rules ─────────────────────────
 
@@ -327,9 +406,11 @@ test('the top note says the new look is here, while Pro is still coming', async 
   await expect(page.getByText('Coming soon:')).toHaveCount(0);
 });
 
-test('the Pro chip opens Upgrade as a sheet once Pro is released', async ({ page }) => {
+test('the footer\'s Upgrade to Pro opens Upgrade as a sheet once Pro is released', async ({ page }) => {
   await openPanel(page, { flags: { new_look: true, pro: true, sounds: true } });
-  await page.getByRole('button', { name: 'Upgrade to Pro' }).click();
+  const upgrade = page.locator('footer').getByRole('button', { name: /upgrade to pro/i });
+  await expect(upgrade).toBeVisible();
+  await upgrade.click();
   const sheet = page.getByRole('dialog', { name: 'One Pro account for your whole club' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText('Already on Pro with your club?')).toBeVisible();

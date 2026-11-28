@@ -15,6 +15,7 @@ covers:
   - apps/zoom-app/src/components/ProLaunchModal.jsx
   - apps/zoom-app/src/components/ClubSurveyModal.jsx
   - apps/zoom-app/src/components/UpgradeModal.jsx
+  - apps/zoom-app/src/components/Footer.jsx
 automated:
   - e2e/zoom.new-look.spec.js
   - apps/zoom-app/src/b/NewLookShell.test.jsx
@@ -26,6 +27,7 @@ automated:
   - apps/zoom-app/src/hooks/useNewLook.test.js
   - e2e/zoom.new-look.speakers.spec.js
   - apps/zoom-app/src/b/TimerTab.speakerEntry.test.jsx
+  - apps/zoom-app/src/components/Footer.test.jsx
 needs:
   - dev deployed
   - camera on, in a meeting
@@ -40,7 +42,8 @@ verified_on: never
 ## Purpose
 Plan 13 redraws the whole Zoom panel behind the `new_look` flag: one timer card whose
 colour is the meeting's, a 16:9 preview with the count-up chip and club badge to drag, a
-"Look & sound" section of sheets, the ⋯ menu, no footer. The plain-browser e2e proves the
+"Look & sound" section of sheets, the ⋯ menu, and (since #160) the same three-column footer as
+the classic look: Feedback, the Pro slot, Buy me a coffee. The plain-browser e2e proves the
 layout; this proves what only the real client shows: that the card's buttons still drive
 the colour on the organizer's real video, that a drag on the 16:9 preview lands where the
 preview says, that each sheet's setting reaches the video, and that the panel fits Zoom's
@@ -48,14 +51,18 @@ own width.
 
 ## Steps
 
-### NL-01 · auto · The new look appears, fits, and has no footer
-Do: deploy dev with FLAGS_FORCE "1,pro=0", open Toastmasters Timer from Apps.
-Expect: one top row: Agenda / Timer / Report, a grey "Pro" chip with a lock, and ⋯. No
-footer. The Timer tab shows the blue card with "Who's speaking?", the role, the rules line,
+### NL-01 · auto · The new look appears, fits, and has the three-column footer
+Do: deploy dev with FLAGS_FORCE "1,pro=0", open Toastmasters Timer from Apps. Look at the panel at
+Zoom's default width, then drag the panel narrower (about 360 px) and back.
+Expect: one top row: Agenda / Timer / Report and ⋯, with no Pro chip (#160: it moved to the
+footer). The Timer tab shows the blue card with "Who's speaking?", the role, the rules line,
 the preview, 00:00, "Ready · green at …", the four swatches, Start and Reset, then the four
-"Look & sound" rows. No horizontal scrollbar; Start is visible without scrolling. The one-time
-hint beside the chip ("Drag me to move. Point at me to resize or hide.") wraps inside the panel.
-Evidence: screenshot; `localStorage.toastmaster_new_look_last` is "1".
+"Look & sound" rows. At the bottom, always visible, a footer of three equal columns, each an
+icon above its label, left to right: "Feedback", a grey "Pro coming soon" with a lock, and
+"Buy me a coffee". At both widths every label shows in full on one line. No horizontal
+scrollbar; Start is visible without scrolling. The one-time hint beside the chip ("Drag me to
+move. Point at me to resize or hide.") wraps inside the panel.
+Evidence: screenshot at each width; `localStorage.toastmaster_new_look_last` is "1".
 
 ### NL-02 · auto · The card drives the colour on real video
 Do: open "Who's speaking?", type `NL Test` (with nobody loaded the name labels the timer; since
@@ -133,13 +140,18 @@ hover. On the preview the badge shows the club's whole name and stays inside the
 top right and at the far bottom left, where the video puts it.
 Evidence: screenshots; `toastmaster_club_badge`.
 
-### NL-11 · auto · The ⋯ menu's help items
-Do: ⋯ → How-to videos; ⋯ → Send feedback (close it); ⋯ → Rate the app.
-Expect: the browser opens www.toastmusters.com/tutorials; the feedback dialog opens in the
-panel; the browser opens the Marketplace listing. On the dev app Zoom stops How-to videos at
+### NL-11 · auto · The help items: ⋯ How-to videos, and the footer's Feedback menu
+Do: ⋯ → How-to videos. Then in the footer press Feedback, press Escape; press Feedback again,
+click on the timer card; press Feedback → Send feedback (close it); Feedback → Rate the app.
+Expect: ⋯ lists How-to videos but no "Send feedback" or "Rate the app" (#160: they moved into the
+footer). How-to videos opens www.toastmusters.com/tutorials in the browser. Feedback opens a
+small menu above it, inside the panel, with "Send feedback" and "Rate the app"; Escape and the
+click elsewhere each close it. Send feedback opens the feedback dialog in the panel; Rate the app
+opens the Marketplace listing in the browser. On the dev app Zoom stops How-to videos at
 "Accessing Untrusted Site": its Domain Allow List lacks www.toastmusters.com (the production
 app allows it). That stop is the pass on dev.
-Evidence: screenshots of the browser tabs.
+Evidence: screenshots of the menu and the browser tabs; PostHog `feedback_button_clicked` and
+`review_prompt_accepted` with `source: "footer"`.
 
 ### NL-12 · human · Video off
 Do: turn the camera off in Zoom.
@@ -185,13 +197,16 @@ green at 0:20. On the club device the strip reads "Using Claude Test Club's timi
 Test Club's"; each button switches to the other and back without losing the device's rules.
 Evidence: screenshots; `toastmaster_role_rules`.
 
-### NL-17 · auto · Pro chip and ⋯ once Pro is released
-Do: with FLAGS_FORCE "1" on a free device, look at the top row; press the Pro chip; close; ⋯.
-Expect: a blue "Pro" chip with the red launch dot; Upgrade opens as a sheet from the bottom edge
-with the PRO tag, the prices and the club code field; ⋯ starts with "Your plan · Free · See Pro"
-and "Join my club with a code". On the club Pro device the chip is amber; it opens the Pro sheet
-("You're on Pro through Claude Test Club", Manage billing; no "Leave" for the club's owner), and ⋯ starts with "Your plan ·
-Pro · Manage" with no "Join my club" row.
+### NL-17 · auto · The footer's Pro slot and ⋯ once Pro is released
+Do: with FLAGS_FORCE "1" on a free device, look at the top row and the footer; press the footer's
+Upgrade to Pro; close; ⋯.
+Expect: no Pro chip in the top row (#160). The footer's middle column reads "Upgrade to Pro" in
+blue with the red launch dot, Feedback on its left and Buy me a coffee on its right, all on one
+line each; Upgrade opens as a sheet from the bottom edge with the PRO tag, the prices and the
+club code field; ⋯ starts with "Your plan · Free · See Pro" and "Join my club with a code". On
+the club Pro device the middle column reads "Pro" in amber; it opens the Pro sheet ("You're on
+Pro through Claude Test Club", Manage billing; no "Leave" for the club's owner), and ⋯ starts
+with "Your plan · Pro · Manage" with no "Join my club" row.
 Evidence: screenshots.
 
 ### NL-18 · auto · The full-screen timer from its sheet
@@ -248,6 +263,19 @@ Expect:
 Evidence: screenshots; page script: `toastmaster_agenda` after steps 1, 2, 3 and 4, and
 `toastmaster_speaker_insert_position` = `end` after step 5. PostHog `speech_finished` for Dani.
 Then: delete the rows added here.
+
+### NL-22 · auto · Buy me a coffee opens the patron page (#160)
+Do: with FLAGS_FORCE "1,pro=0", press the footer's "Buy me a coffee". Then redeploy with "1" and
+press it again on the club Pro device.
+Expect: each time the browser opens www.toastmusters.com/coffee and lands on
+buymeacoffee.com/shuhao (the Worker's 302); Zoom shows no "Accessing Untrusted Site" stop on the
+production app (www.toastmusters.com is on its allow list). Nothing in the panel changes: no
+dialog, nothing unlocked, the plan unchanged. On the dev app, if Zoom stops at "Accessing
+Untrusted Site" (its allow list lacks www.toastmusters.com, as in NL-11), that stop naming
+www.toastmusters.com/coffee is the pass; then open that URL in a browser to check the redirect.
+If the browser does not open at all, a toast names buymeacoffee.com/shuhao.
+Evidence: screenshots of the browser tab; PostHog `cta_clicked` with `cta: "patron"`,
+`location: "zoom-footer"`, `look: "new"`.
 
 Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally; FLAGS_FORCE "1,pro=0", then
 "1" for NL-09's second half, NL-10, NL-15, NL-16's club half and NL-17): NL-01–NL-03, NL-05–NL-11,

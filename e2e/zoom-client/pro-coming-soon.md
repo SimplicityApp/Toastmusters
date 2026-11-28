@@ -1,7 +1,7 @@
 ---
 id: pro-coming-soon
 title: Footer Pro button before the launch (locked, "Pro is coming soon")
-status: current
+status: stale
 covers:
   - apps/zoom-app/src/components/ProComingSoon.jsx
   - apps/zoom-app/src/components/Footer.jsx
@@ -25,17 +25,19 @@ lock. Pointing at it, or clicking it, opens a short list of what Pro will bring.
 is on, it is the real Pro / Upgrade button again.
 
 ## Purpose
-Catches a footer that no longer fits on one line in the 400px panel, a list that opens off
+Catches a footer whose labels no longer fit on one line in the 360-400px panel, a list that opens off
 screen or under other content in the Zoom webview, a hover that never closes, and a locked
 button that survives the launch.
 
 ## Steps
 
 ### PC-01 · auto · A locked Pro button sits in the footer while `pro` is off
-Do: with FLAGS_FORCE "0" on dev, open the app from Apps and look at the footer.
-Expect: "Send Us Feedback", "Review" and a grey "Pro" with a lock in place of the sparkle, all
-on one line. No "Upgrade" anywhere in the footer.
-Evidence: screenshot of the footer.
+Do: with FLAGS_FORCE "0" on dev, open the app from Apps and look at the footer, at Zoom's default
+width and with the panel dragged narrower (about 360 px).
+Expect: three equal columns, each an icon above its label, left to right: "Feedback", a grey
+"Pro coming soon" with a lock in place of the sparkle, and "Buy me a coffee" (#160). Every label
+in full on one line at both widths; no horizontal scrollbar. No "Upgrade" anywhere in the footer.
+Evidence: screenshot of the footer at each width.
 
 ### PC-02 · auto · Pointing at it lists what is coming
 Do: point at the locked Pro button, then move the pointer away.
@@ -55,9 +57,10 @@ Evidence: screenshots; PostHog `pro_coming_soon_opened` with `trigger: "click"`.
 
 ### PC-04 · auto · The real Pro button is back once `pro` is on
 Do: set FLAGS_FORCE "1" on dev and reopen the app.
-Expect: no lock. A Pro device shows the amber "Pro" button; a free device shows "Upgrade",
-with a small red dot on it until the Pro announcement has been looked at (see
-[pro-launch](pro-launch.md); reviewed 2026-11-14 when #144 merged dev, not rerun for it).
+Expect: no lock. The middle column of the footer: a Pro device shows the amber "Pro"; a free
+device shows "Upgrade to Pro" in full, with a small red dot on it until the Pro announcement has
+been looked at (see [pro-launch](pro-launch.md); reviewed 2026-11-14 when #144 merged dev, not
+rerun for it). Feedback stays on its left and Buy me a coffee on its right.
 Evidence: screenshot of the footer.
 
 ## Not covered

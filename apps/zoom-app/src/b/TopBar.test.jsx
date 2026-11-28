@@ -55,40 +55,33 @@ describe('the section switch', () => {
   });
 });
 
-describe('the Pro chip', () => {
-  it('shows nothing until the flags are in', () => {
+// #160: the Pro chip left the top row for the footer's middle column, in both looks.
+describe('no Pro chip in the top row', () => {
+  it('has none while pro is off', () => {
+    setFlags({ pro: false });
     renderBar();
     expect(screen.queryByRole('button', { name: /pro/i })).toBeNull();
   });
 
-  it('is locked and says what is coming while pro is off', () => {
-    setFlags({ pro: false });
-    renderBar();
-    const chip = screen.getByRole('button', { name: 'Pro (coming soon)' });
-    fireEvent.click(chip);
-    expect(screen.getByRole('dialog', { name: 'Pro is coming soon' })).toBeInTheDocument();
-    expect(trackEvent).toHaveBeenCalledWith('pro_coming_soon_opened', { trigger: 'click', surface: 'pro_chip' });
-  });
-
-  it('offers the upgrade with the launch dot to a free plan once pro is on', () => {
+  it('has none for a free plan once pro is on', () => {
     setFlags({ pro: true });
     setEntitlement({ plan: 'free' });
     renderBar();
-    expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeInTheDocument();
-    expect(screen.getByTestId('pro-new-dot')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /upgrade to pro/i })).toBeNull();
+    expect(screen.queryByTestId('pro-new-dot')).toBeNull();
   });
 
-  it('manages the plan for Pro, without the dot', () => {
+  it('has none for a Pro plan', () => {
     setFlags({ pro: true });
     setEntitlement(PRO);
     renderBar();
-    expect(screen.getByRole('button', { name: 'Manage your Pro plan' })).toBeInTheDocument();
-    expect(screen.queryByTestId('pro-new-dot')).toBeNull();
+    expect(screen.queryByRole('button', { name: /manage your pro plan/i })).toBeNull();
   });
 });
 
 describe('the ⋯ menu', () => {
-  it('holds the timer tools and the help while pro is off', () => {
+  // #160: Send feedback and Rate the app moved into the footer's Feedback menu.
+  it('holds the timer tools and the how-to videos while pro is off', () => {
     setFlags({ pro: false });
     renderBar();
     openMore();
@@ -96,8 +89,6 @@ describe('the ⋯ menu', () => {
       'Roles & timing rules',
       'Clear the timer from my video',
       'How-to videos',
-      'Send feedback',
-      'Rate the app',
     ]);
   });
 
@@ -107,7 +98,17 @@ describe('the ⋯ menu', () => {
     renderBar();
     openMore();
     expect(screen.getByText('Your plan')).toBeInTheDocument();
-    expect(menuItems()).toEqual(expect.arrayContaining(['See Pro', 'Join my club with a code']));
+    expect(menuItems()).toEqual(
+      expect.arrayContaining([
+        'See Pro',
+        'Join my club with a code',
+        'Roles & timing rules',
+        'Clear the timer from my video',
+        'How-to videos',
+      ])
+    );
+    expect(menuItems()).not.toContain('Send feedback');
+    expect(menuItems()).not.toContain('Rate the app');
   });
 
   it('hands Clear and the rules to the shell, and closes', () => {
@@ -121,17 +122,20 @@ describe('the ⋯ menu', () => {
     expect(onOpenRules).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the tutorials and the Marketplace review in the browser', async () => {
+  it('opens the tutorials in the browser', async () => {
     renderBar();
     openMore();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'How-to videos' }));
-    expect(openExternalUrl).toHaveBeenCalledWith(TUTORIALS_URL);
-
-    openMore();
     await act(async () => {
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Rate the app' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'How-to videos' }));
     });
-    expect(openExternalUrl).toHaveBeenLastCalledWith(expect.stringContaining('marketplace.zoom.us'));
+    expect(openExternalUrl).toHaveBeenCalledWith(TUTORIALS_URL);
+  });
+
+  it('has no Send feedback or Rate the app: they live in the footer now', () => {
+    renderBar();
+    openMore();
+    expect(screen.queryByRole('menuitem', { name: 'Send feedback' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Rate the app' })).toBeNull();
   });
 
   it('moves between items with the arrow keys and closes on Escape', () => {

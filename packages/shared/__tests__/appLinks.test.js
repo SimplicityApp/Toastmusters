@@ -9,7 +9,10 @@ import {
   ZOOM_MANAGE_APPS_URL,
   ZOOM_SIGNIN_PERMISSION_HELP_URL,
   zoomAppDeeplink,
+  PATRON_URL,
+  PATRON_REDIRECT_URL,
 } from '../appLinks.js';
+import * as shared from '../index.js';
 
 describe('TOOLS registry', () => {
   it('lists at least the timer and the Table Topics generator', () => {
@@ -110,5 +113,24 @@ describe('ZOOM_SIGNIN_PERMISSION_HELP_URL', () => {
   // The two help links share a host, so a domain move cannot strand one of them.
   it('lives on the same host as the reconnect help', () => {
     expect(new URL(ZOOM_SIGNIN_PERMISSION_HELP_URL).origin).toBe(new URL(ZOOM_RECONNECT_HELP_URL).origin);
+  });
+});
+
+// #160: the "Buy me a coffee" patron link. A thank-you only: it unlocks nothing.
+describe('PATRON_URL and PATRON_REDIRECT_URL', () => {
+  it('points the web links at the owner\'s Buy Me a Coffee page', () => {
+    expect(PATRON_URL).toBe('https://buymeacoffee.com/shuhao');
+  });
+
+  // zoomSdk.openUrl only opens allow-listed domains; www.toastmusters.com is on
+  // the list, buymeacoffee.com is not, so the Zoom app goes through the redirect.
+  it('sends the Zoom app through the allow-listed toastmusters.com redirect', () => {
+    expect(PATRON_REDIRECT_URL).toBe('https://www.toastmusters.com/coffee');
+    expect(new URL(PATRON_REDIRECT_URL).origin).toBe(new URL(TIMER_APP_URL).origin);
+  });
+
+  it('exports both from @toastmaster-timer/shared', () => {
+    expect(shared.PATRON_URL).toBe('https://buymeacoffee.com/shuhao');
+    expect(shared.PATRON_REDIRECT_URL).toBe('https://www.toastmusters.com/coffee');
   });
 });
