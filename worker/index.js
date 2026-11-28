@@ -364,7 +364,7 @@ export default {
     //     app opens this path and it sends the browser on. A 302, so browsers
     //     don't cache it and the target can change. Not on the zoom.<domain>
     //     host, where every path is the sidebar app.
-    if (pathname === '/coffee' && !host.startsWith('zoom.')) {
+    if ((pathname === '/coffee' || pathname === '/coffee/') && !host.startsWith('zoom.')) {
       return new Response(null, {
         status: 302,
         headers: { Location: PATRON_URL, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },

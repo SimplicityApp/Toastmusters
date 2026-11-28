@@ -272,7 +272,8 @@ buymeacoffee.com/shuhao (the Worker's 302); Zoom shows no "Accessing Untrusted S
 production app (www.toastmusters.com is on its allow list). Nothing in the panel changes: no
 dialog, nothing unlocked, the plan unchanged. On the dev app, if Zoom stops at "Accessing
 Untrusted Site" (its allow list lacks www.toastmusters.com, as in NL-11), that stop naming
-www.toastmusters.com/coffee is the pass; then open that URL in a browser to check the redirect.
+www.toastmusters.com/coffee is the pass; then open www.timer-dev.simple-tech.app/coffee in a
+browser to check the redirect (production's /coffee exists only after the release).
 If the browser does not open at all, a toast names buymeacoffee.com/shuhao.
 Evidence: screenshots of the browser tab; PostHog `cta_clicked` with `cta: "patron"`,
 `location: "zoom-footer"`, `look: "new"`.
