@@ -110,12 +110,12 @@
       },
       // Table Topics theme search (worker/tabletopics-match.js): each uncached
       // search spends one of OpenRouter's 1,000 free requests a day, so one
-      // visitor gets a few a minute. Its own namespace_id, so the two limits
-      // never share a counter.
+      // visitor gets a few a minute. Each limiter has its own namespace_id, so
+      // no two of them share a counter.
       {
         "name": "TT_MATCH_LIMITER",
         "type": "ratelimit",
-        "namespace_id": "1002",
+        "namespace_id": "1003",
         "simple": { "limit": 6, "period": 60 }
       },
       // Votes through a meeting poll's web link (worker/polls.js), per poll and
@@ -241,9 +241,10 @@
           {
             "name": "TT_MATCH_LIMITER",
             "type": "ratelimit",
-            "namespace_id": "1002",
+            "namespace_id": "1003",
             "simple": { "limit": 6, "period": 60 }
           },
+          {
             "name": "POLL_VOTE_LIMITER",
             "type": "ratelimit",
             "namespace_id": "1002",
