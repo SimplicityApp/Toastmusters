@@ -1,8 +1,9 @@
 # Zoom Marketplace listing — Pro plan update
 
 Submit together with the `user:read:user` scope (web sign-in, and saving each
-user's Zoom email and name) and the `authorize` / `onAuthorized` SDK APIs. One
-re-review. The operator steps are in [Before submitting](#before-submitting).
+user's Zoom email and name), the `authorize` / `onAuthorized` SDK APIs and the
+meeting poll scopes (`meeting:read:meeting`, `meeting:write:poll`,
+`meeting:read:list_poll_results`). One re-review. The operator steps are in [Before submitting](#before-submitting).
 
 ## Pricing disclosure (listing → Pricing)
 
@@ -56,6 +57,32 @@ at checkout.
   fails is retried after a week, not on every open.
 - `onAuthorized` (Zoom Apps SDK) — receive the authorization code that
   `authorize` produces. Events whose `state` this page did not send are ignored.
+
+### Meeting polls (#80): the native Zoom poll
+
+Optional scopes, used only when a meeting host clicks **Create as Zoom poll**
+(behind the `polls_zoom` flag). The Marketplace "Scope description" field holds
+one text for every scope (2,000 characters); the full text submitted is the
+justification for each scope here plus `user:read:user` above and
+`zoomapp:inmeeting` ("runs the timer app in the meeting's side panel; no data
+is read through this scope").
+
+- `meeting:read:meeting` — `GET /v2/meetings/{meetingId}` once, to check that
+  the meeting is scheduled (Zoom polls do not work in instant meetings) and to
+  read its UUID, kept until the results are fetched, 24 hours at most.
+- `meeting:write:poll` — `POST /v2/meetings/{meetingId}/polls`: one
+  single-choice question per award (for example Best Speaker), with the
+  meeting's speakers as answers. Nothing from the response is stored.
+- `meeting:read:list_poll_results` — `GET /v2/past_meetings/{uuid}/polls`
+  about 5 minutes after `meeting.ended` (retried at +15 and +60 minutes). Only
+  the number of votes per answer is kept; who voted for whom is discarded. The
+  counts go to the host's meeting report and, for a club on Pro, the club's
+  archive (Cloudflare KV, encrypted at rest).
+- **Tokens:** the host's refresh token is stored encrypted (AES-256-GCM, key
+  derived with HKDF, the poll id as associated data) in that poll's Durable
+  Object, and deleted once the results are fetched, after 24 hours at the
+  latest, or on `app_deauthorized`. Access tokens are never stored. This is the
+  one exception to "we do not store Zoom access or refresh tokens" above.
 
 ## What is stored, for the data-handling questionnaire
 

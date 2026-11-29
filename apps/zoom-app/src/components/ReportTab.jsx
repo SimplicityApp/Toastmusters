@@ -3,6 +3,7 @@ import { Copy, Check, Trash2, X, History, CloudOff, ChevronLeft, Share2 } from '
 import BrandedReportHeader from '@toastmaster-timer/ui/BrandedReportHeader';
 import ReportHistoryList from '@toastmaster-timer/ui/ReportHistoryList';
 import ShareStep from '@toastmaster-timer/ui/ShareStep';
+import { categoryTitle } from '@toastmaster-timer/shared';
 import ConfirmModal from './ConfirmModal';
 import { useReportView } from '../hooks/useReportView';
 
@@ -48,6 +49,7 @@ export default memo(function ReportTab() {
     copyToClipboard,
     handleClear,
     handleConfirmClear,
+    polls,
   } = useReportView();
 
   const speechRows = (rows) => (
@@ -102,6 +104,30 @@ export default memo(function ReportTab() {
             <History className="h-4 w-4" />
             History
           </button>
+        </div>
+      )}
+
+      {polls.length > 0 && (
+        <div className="rounded-lg border border-gray-200 p-3 space-y-2" data-testid="poll-results">
+          <h2 className="text-sm font-semibold text-gray-900">Poll winners</h2>
+          {polls.flatMap((poll) => poll.categories ?? []).map((category, i) => (
+            <div key={i} className="flex justify-between gap-2 text-sm">
+              <span className="text-gray-600">{categoryTitle(category)}</span>
+              <span className="font-semibold text-gray-900 text-right">
+                {category.winners?.length ? category.winners.join(', ') : 'No votes'}
+              </span>
+            </div>
+          ))}
+          {polls.filter((poll) => poll.zoom).map((poll) => (
+            <div key={`zoom-${poll.pollId}`} className="text-xs text-gray-600">
+              <div className="font-semibold">Zoom poll</div>
+              {(poll.zoom.questions ?? []).map((question, i) => (
+                <div key={i}>
+                  {question.name}: {Object.entries(question.answers ?? {}).map(([answer, n]) => `${answer} ${n}`).join(', ')}
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       )}
 

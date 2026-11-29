@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   handleSharedReport,
+  renderSharePage,
   isShareToken,
   mintShareToken,
   shareKey,
@@ -15,6 +16,9 @@ import { mintSessionToken } from './session-token.js';
 import { clubKey } from './entitlements.js';
 import { seedMember } from './club-membership-helpers.js';
 import worker from './index.js';
+import { PollRoom } from './poll-room.js';
+import { askRoom, ownerHashFor, roomFor } from './polls.js';
+import { makeDurableObjectNamespace } from './durable-object-fake.js';
 
 /**
  * A meeting that travels: an image and a link.
@@ -434,5 +438,123 @@ describe('routing', () => {
 
     expect(res.status).toBe(301);
     expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/r/ZZZZZZZZZZZZZZZZ');
+  });
+});
+
+/**
+ * Poll winners on the shared page (#80, AC-17, Q6). Each category names its
+ * winners, ties included; a category nobody voted in says "No votes"; a
+ * meeting with no poll looks exactly as it did before polls existed.
+ */
+describe('poll winners on /r/<token>', () => {
+  const page = (token) => {
+    const url = new URL(`${ORIGIN}/r/${token}`);
+    return handleSharedReport(new Request(url), url, env);
+  };
+
+  const POLL_ID = 'ABCDEFGHJKMNPQRS';
+
+  beforeEach(() => {
+    env.POLL_ROOM = makeDurableObjectNamespace(PollRoom, () => env);
+  });
+
+  const pollReq = (uid) =>
+    new Request(`https://x/api/club/meetings/${MEETING}/polls`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...session(uid) },
+      body: JSON.stringify({ pollId: POLL_ID }),
+    });
+
+  /** A poll `owner` ran and closed; `votes[cat][cand]` link votes each. The archive reads it from the room. */
+  async function runPoll(owner, categories, votes) {
+    const room = roomFor(env, POLL_ID);
+    const ownerHash = ownerHashFor(env, POLL_ID, owner);
+    await askRoom(room, { op: 'create', id: POLL_ID, ownerHash, midHash: null, expiresAt: Date.now() + 60 * 60 * 1000, ballot: { categories } });
+    let voter = 0;
+    for (const [c, perCandidate] of votes.entries()) {
+      for (const [j, n] of perCandidate.entries()) {
+        for (let k = 0; k < n; k += 1) {
+          voter += 1;
+          // eslint-disable-next-line no-await-in-loop
+          await askRoom(room, { op: 'vote', choices: { [c]: j }, voterHash: `voter-${voter}`, path: 'link' });
+        }
+      }
+    }
+    await askRoom(room, { op: 'close', ownerHash });
+  }
+
+  /** A poll as the archive stores it, for the renderer on its own. */
+  const closedPoll = {
+    pollId: POLL_ID,
+    closedAt: NOW,
+    categories: [
+      { role: 'Table Topics Speech', label: 'Best Table Topics Speaker', candidates: ['Carol', 'Dmitri'], counts: [4, 4], winners: ['Carol', 'Dmitri'] },
+      { role: 'Standard Speech', label: 'Best Speaker', candidates: ['Eleanor'], counts: [5], winners: ['Eleanor'] },
+      { role: 'Table Topics Evaluation', candidates: ['Frank'], counts: [0], winners: [] },
+    ],
+  };
+
+  const CATEGORIES = [
+    { role: 'Table Topics Speech', label: 'Best Table Topics Speaker', candidates: ['Carol', 'Dmitri'] },
+    { role: 'Standard Speech', label: 'Best Speaker', candidates: ['Eleanor'] },
+    { role: 'Table Topics Evaluation', candidates: ['Frank'] },
+  ];
+
+  it('lists each category with its winners, ties included, and "No votes" for an empty one', async () => {
+    const { uid } = await activated();
+    await timedMeeting(uid);
+    await runPoll(uid, CATEGORIES, [[4, 4], [5], [0]]);
+    const posted = await handleClubMeetings(pollReq(uid), route(`/${MEETING}/polls`), env);
+    expect(posted.ok).toBe(true);
+    const { token } = await (await share(uid)).json();
+
+    const html = await (await page(token)).text();
+
+    expect(html).toContain('Best Table Topics Speaker');
+    expect(html).toContain('Carol');
+    expect(html).toContain('Dmitri');
+    expect(html).toContain('Best Speaker');
+    expect(html).toContain('Eleanor');
+    // No label: the role names the category.
+    expect(html).toContain('Table Topics Evaluation');
+    expect(html).toContain('No votes');
+  });
+
+  it('escapes a winner\'s name rather than letting it become markup', async () => {
+    const { uid } = await activated();
+    await timedMeeting(uid);
+    await runPoll(uid, [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['<script>x</script>'] }], [[1]]);
+    await handleClubMeetings(pollReq(uid), route(`/${MEETING}/polls`), env);
+    const { token } = await (await share(uid)).json();
+
+    const html = await (await page(token)).text();
+    expect(html).toContain('Best Speaker');
+    expect(html).not.toContain('<script>x</script>');
+    expect(html).toContain('&lt;script&gt;x&lt;/script&gt;');
+  });
+
+  it('renders a meeting with no poll exactly as before', () => {
+    const meeting = { date: '2026-09-29', title: null, speeches: [speech()] };
+    const base = { clubName: 'Downtown Speakers', primaryColor: '#772432', logoUrl: null, imageUrl: 'i', canonicalUrl: 'c', fullImageUrl: 'f' };
+
+    const without = renderSharePage({ ...base, meeting });
+    expect(renderSharePage({ ...base, meeting: { ...meeting, polls: [] } })).toBe(without);
+    expect(without).not.toContain('No votes');
+    expect(without).not.toMatch(/winner/i);
+  });
+
+  it('renders the winners straight from meeting.polls', () => {
+    const html = renderSharePage({
+      clubName: 'Downtown Speakers',
+      primaryColor: '#772432',
+      logoUrl: null,
+      imageUrl: 'i',
+      canonicalUrl: 'c',
+      fullImageUrl: 'f',
+      meeting: { date: '2026-09-29', title: null, speeches: [speech()], polls: [closedPoll] },
+    });
+    expect(html).toContain('Carol');
+    expect(html).toContain('Eleanor');
+    expect(html).toContain('No votes');
   });
 });

@@ -128,6 +128,9 @@ were not run. Use fresh images: re-uploading the fixtures already in the club se
   the session has settled (not at module load), and a copy of another club is forgotten before
   the new club's set lands. CC-03's evidence (B's downloads carry B's session) is unchanged.
 - Joining, leaving and removal themselves (#167): see [club-membership](club-membership.md).
+- Meeting polls (#80): `club.js` also stores the club's poll template, `club-cards.js` shares its
+  publisher check with it, and `LiveTab.jsx` passes poll winners to the Stage. Reviewed
+  2026-11-15: the card set flow is unchanged; see [meeting-polls](meeting-polls.md). Rerun pending.
 - Sharing from the web timer: same shared module and endpoints, proven by unit tests.
 - Two publishers racing: the prune grace window and the client's retry are unit-tested.
 - Card sets are one per club for now (open question 2 in the plan).

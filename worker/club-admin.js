@@ -142,6 +142,7 @@ export const clubByEmailKey = (email) => `club-by-email:${normalizeEmail(email)}
 export const clubMemberKey = (clubId, uid) => `club-member:${clubId}:zoom:${uid}`;
 export const clubPresetsKey = (clubId) => `club-presets:${clubId}`;
 export const clubCardsKey = (clubId) => `club-cards:${clubId}`;
+export const clubPollTemplateKey = (clubId) => `club-poll-template:${clubId}`;
 
 /**
  * The club an account is in, found from its uid alone: `{ clubId, at }`.

@@ -54,10 +54,26 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 
 ## The flags
 
-The flags are `pro`, `contact_capture`, `sounds` and `new_look`, declared in `FLAG_FALLBACKS`
-in `worker/flags.js`, each with a `removeBy` date in a comment. Both fallbacks
-are `false`: the safe value, not the current one. **Both must exist in PostHog
-before they can be turned on in production**; until then the fallback applies.
+The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls` and `polls_zoom`,
+declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+comment. Every fallback is `false`: the safe value, not the current one. **Each
+must exist in PostHog before it can be turned on in production**; until then the
+fallback applies.
+
+`polls` gates meeting polls: the Zoom app's **POLL** tab and `POST /api/polls`
+(after the session check, so no session is still 401). Voting, the vote page
+`/vote/<id>` and the club poll template are not gated: with the flag off no
+poll can be opened to vote in. Each poll carries a results visibility chosen
+by its owner (`private`, `after_close`, the default, or `live`) that decides
+what `GET /api/polls/<id>/outcome` shows voters; it is not a flag.
+
+`polls_zoom` gates the native Zoom poll's Worker route (`POST /api/polls/zoom`)
+only. The POLL tab stopped offering **Create as Zoom poll** on 2026-11-28,
+after comparing with Polly: it needed Zoom Pro, a scheduled meeting and
+in-client OAuth, and voting in the app or on the link already covers the
+meeting. With the flag on, nothing in the app reaches the route. Keep it off in
+production; turning the button back on would also need Zoom's review of
+`meeting:write:poll`, `meeting:read:meeting` and `meeting:read:list_poll_results`.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

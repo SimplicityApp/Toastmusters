@@ -234,3 +234,7 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   [club-card-sets](club-card-sets.md).
 - Replaces the `pro-club` plan's P4 (`docs/ZOOM_TEST_PLAN.md`); P1–P3 and P5–P7 are still
   not migrated.
+- Meeting polls (#80), merged with dev in afe007d: joining, refreshing and leaving also land or
+  clear the club's poll template (`club.js`, `buildClubState`'s `pollTemplate`), and the poll
+  endpoints find the club from the session like every other club route (`memberClub`,
+  `requireMember`; no `X-Club`). Reviewed: no step moves. See [meeting-polls](meeting-polls.md).

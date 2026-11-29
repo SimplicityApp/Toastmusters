@@ -6,11 +6,15 @@ import PeriodicPrompts from '../components/PeriodicPrompts';
 import TimerSounds from '../components/TimerSounds';
 import ContactCapture from '../components/ContactCapture';
 import TopBar from './TopBar';
+import { PollVoteBanner } from '../components/PollVote';
+import { useFlag } from '../hooks/useFlag';
 import { LookContext } from './LookContext';
 
 const TimerTab = lazy(() => import('./TimerTab'));
 const AgendaTabB = lazy(() => import('./AgendaTabB'));
 const ReportTabB = lazy(() => import('./ReportTabB'));
+// The same POLL tab as today's panel: meeting polls (#80) have no design B of their own yet.
+const PollTab = lazy(() => import('../components/PollTab'));
 const RulesSheet = lazy(() => import('./RulesSheet'));
 
 function TabFallback() {
@@ -34,6 +38,7 @@ export default function NewLookShell() {
   // Timer tab, which owns the video, so the menu switches there and the tab
   // runs it once for every bump of this counter.
   const [clearRequest, setClearRequest] = useState(0);
+  const { enabled: pollsOn } = useFlag('polls');
 
   const handleClearVideo = () => {
     setActiveTab('live');
@@ -52,6 +57,8 @@ export default function NewLookShell() {
         onClearVideo={handleClearVideo}
         onOpenRules={() => setShowRules(true)}
       />
+      {/* A poll someone opened in this meeting: one tap to the ballot. */}
+      {pollsOn && activeTab !== 'poll' && <PollVoteBanner onOpen={() => setActiveTab('poll')} />}
 
       <Suspense fallback={<TabFallback />}>
         <div className="flex-1 overflow-y-auto">
@@ -64,6 +71,7 @@ export default function NewLookShell() {
           )}
           {activeTab === 'agenda' && <AgendaTabB onSwitchToLive={() => setActiveTab('live')} />}
           {activeTab === 'report' && <ReportTabB onGoToTimer={() => setActiveTab('live')} />}
+          {activeTab === 'poll' && pollsOn && <PollTab />}
         </div>
       </Suspense>
 

@@ -1,4 +1,9 @@
+import { register } from 'node:module';
 import { defineConfig, devices } from '@playwright/test';
+
+// The Worker imports `cloudflare:workers` (worker/club-places.js); outside
+// workerd it resolves to the test stub, as in vitest.
+register('./e2e/support/cloudflare-workers-hooks.mjs', import.meta.url);
 
 export default defineConfig({
   testDir: './e2e',
