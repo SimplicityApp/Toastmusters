@@ -1,7 +1,7 @@
 ---
 id: pro-coming-soon
 title: Footer Pro button before the launch (locked, "Pro is coming soon")
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/components/ProComingSoon.jsx
   - apps/zoom-app/src/components/Footer.jsx
@@ -14,8 +14,8 @@ needs:
   - FLAGS_FORCE "0" on dev (`pro` off) for PC-01 to PC-03; "1" for PC-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 9d094d6
-verified_on: 2026-11-24 (Zoom on macOS, factory/167 9d094d6: dev 52af75ee with FLAGS_FORCE "0" for PC-01 to PC-03, 19f7a29c with "1,new_look=0" for PC-04)
+verified_at: c5fe7f9
+verified_on: 2026-11-28 (Zoom on macOS, factory/160 c5fe7f9: dev ee876d2d with FLAGS_FORCE "0" for PC-01 to PC-03, 1a4bf9e9 with "1,new_look=0" for PC-04)
 ---
 
 # Footer Pro button before the launch (locked, "Pro is coming soon")
@@ -80,3 +80,10 @@ Run 2026-11-19 (claude/redesign-b-p3 61de1d8 with dev c42fbbf merged locally (83
 with "1,new_look=0" on a Pro device (amber "Pro"; the device is personal Pro since it dropped
 out of its club). The free-device half of PC-04 (Upgrade with the dot) not run: no free device.
 Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+
+Run 2026-11-28 (factory/160 c5fe7f9, the three-column footer): PC-01, PC-02 and PC-03 passed with
+FLAGS_FORCE "0" (dev ee876d2d): Feedback, a grey "Pro coming soon" with a lock and Buy me a coffee,
+one line each at the panel's ~362 pt; the card opens above the middle column, inside the panel;
+PostHog `pro_coming_soon_opened` with `hover`, then `click`. PC-04 passed with "1,new_look=0" (1a4bf9e9)
+on the club Pro device: the amber "Pro" between Feedback and Buy me a coffee. The free-device half of
+PC-04 not run: no free device. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.

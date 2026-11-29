@@ -166,6 +166,10 @@ Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<toke
 Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B; open a poll as A.
 Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
+Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only): the top row read Agenda,
+Timer, Report, Poll on one line with no Pro chip, and A's Poll tab showed the setup above the three-column
+footer. B's half and opening a poll not run: a second computer, and Open poll posts in the meeting chat.
+Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
 
 ### MP-21 · human · Voters see the winners when A closes (default visibility)
 Do: with "Who sees the results" left at "Everyone, once you close the poll", A opens a poll; B votes in Zoom and a phone votes on the link; A clicks Close poll.

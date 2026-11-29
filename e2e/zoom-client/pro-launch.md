@@ -82,6 +82,13 @@ device; the second pass had none either). Log: test-runs/2026-11-24-167-club-acc
 Run 2026-11-13 (eeaa840, Zoom on macOS, device Pro through its own subscription): PL-02 and
 PL-03 passed; PL-01 only its Pro half (no dot on "Pro"); PL-04 not run (needs a Free account).
 Log: test-runs/2026-11-13-pro-launch/run.md.
+Run 2026-11-28 (factory/160 c5fe7f9, dev 1a4bf9e9 with FLAGS_FORCE "1,new_look=0" and the debug panel,
+club Pro device): PL-01's Pro half (Feedback, the amber "Pro" with no dot, Buy me a coffee), PL-02 (the
+window fits; hand-off to the device's own plan; "Pro launch: 0/1 asks, answered"; `pro_launch_learn_more`,
+`upgrade_prompt_shown` `pro_launch`), PL-03 (nothing 5.5 s after FINISH; "Pro launch: 0/1 asks · due", as
+before) and PL-06 (Rate the app from the Feedback menu: the listing in a new tab, "Review ask: 0/3 asks,
+answered", `review_prompt_accepted` `footer`) passed. PL-01's free half, PL-04 and PL-05 not run: no free
+device. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
 
 ### PL-05 · auto · On the new look: the dot is on the footer's Upgrade to Pro, the window is a card
 Do: with FLAGS_FORCE "1" on a free device (`new_look` and `pro` on), open the app; FINISH a speech.

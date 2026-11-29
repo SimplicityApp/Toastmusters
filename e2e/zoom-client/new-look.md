@@ -365,6 +365,18 @@ agenda' still chosen after ⋯ → Refresh app, Speaker options collapsed on ope
 01:08 · blue') and `toastmaster_speaker_insert_position` (webview inspector off; the UI after the refresh instead).
 The other new-look steps were not rerun. Log: test-runs/2026-11-26-168-on-the-spot-speakers-2/run.md.
 
+Run 2026-11-28 (factory/160 c5fe7f9, #160's steps; dev 623ff0a2 with FLAGS_FORCE "1,pro=0", then 337875ad
+with "1"; Zoom on macOS, device in Claude Test Club): NL-01, NL-11, NL-17's club Pro half and NL-23 (both
+halves) passed. The top row has no Pro chip; the footer reads Feedback, "Pro coming soon" with a lock (the
+amber "Pro" under "1") and Buy me a coffee, one line each at the panel's ~362 pt (Zoom would not let the
+panel be dragged wider; 360 and 400 px are in e2e). ⋯ has no Send feedback or Rate the app. The Feedback
+menu opens above its column and closes on Escape and on a click on the card; Send feedback opens the form
+in the panel, Rate the app the listing. Buy me a coffee stops at Zoom's "Accessing Untrusted Web Site"
+naming www.toastmusters.com/coffee on the dev app (the pass), and dev's `/coffee` answers 302 to
+buymeacoffee.com/shuhao. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twice,
+`feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-17's free half ⏭ (no free account). The
+other steps were not rerun: #160 does not touch them. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
+
 ## Not covered
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
