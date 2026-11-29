@@ -108,6 +108,16 @@
         "namespace_id": "1001",
         "simple": { "limit": 10, "period": 60 }
       },
+      // Table Topics theme search (worker/tabletopics-match.js): each uncached
+      // search spends one of OpenRouter's 1,000 free requests a day, so one
+      // visitor gets a few a minute. Each limiter has its own namespace_id, so
+      // no two of them share a counter.
+      {
+        "name": "TT_MATCH_LIMITER",
+        "type": "ratelimit",
+        "namespace_id": "1003",
+        "simple": { "limit": 6, "period": 60 }
+      },
       // Votes through a meeting poll's web link (worker/polls.js), per poll and
       // address. 120 a minute fits a hybrid club voting from one room's Wi-Fi;
       // votes cast inside Zoom are keyed by account and never counted here.
@@ -229,6 +239,12 @@
             "simple": { "limit": 10, "period": 60 }
           },
           {
+            "name": "TT_MATCH_LIMITER",
+            "type": "ratelimit",
+            "namespace_id": "1003",
+            "simple": { "limit": 6, "period": 60 }
+          },
+          {
             "name": "POLL_VOTE_LIMITER",
             "type": "ratelimit",
             "namespace_id": "1002",
@@ -275,6 +291,10 @@
   //     a Zoom credential and the two should rotate independently.)
   //   STRIPE_SECRET_KEY (sk_test_… on dev, sk_live_… on prod)
   //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at <WEB_ORIGIN>/api/stripe/webhook)
+  //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
+  //     models only; without it /tabletopics/api/match answers 503 and the page
+  //     falls back to its offline quick match. The models can be changed with an
+  //     optional TT_MATCH_MODELS var, comma-separated, ":free" ids only.)
   // Entitlement records live in the PROFILES namespace under entitlement:/grant:/stripe:
   // prefixes. Bind a namespace as ENTITLEMENTS to move them without a code change.
   //   prod: `wrangler secret put NAME`     dev: `wrangler secret put NAME --env dev`

@@ -28,3 +28,7 @@ STRIPE_SECRET_KEY=
 # Signing secret of the webhook endpoint (`stripe listen --forward-to localhost:8787/api/stripe/webhook`
 # prints one for local dev).
 STRIPE_WEBHOOK_SECRET=
+# Table Topics theme search (worker/tabletopics-match.js), free OpenRouter models
+# only. Empty: /tabletopics/api/match answers 503 and the page uses its offline
+# keyword match.
+OPENROUTER_API_KEY=

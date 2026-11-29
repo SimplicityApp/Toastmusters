@@ -26,6 +26,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3000' },
       testMatch: /zoom\..*\.spec\.js/,
     },
+    {
+      // The static Table Topics site, built under /tabletopics (e2e/serve-tabletopics.mjs).
+      name: 'tabletopics',
+      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3002' },
+      testMatch: /tabletopics\..*\.spec\.js/,
+    },
   ],
   webServer: [
     {
@@ -36,6 +42,11 @@ export default defineConfig({
     {
       command: 'npm run dev:zoom',
       url: 'http://localhost:3000',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'node e2e/serve-tabletopics.mjs 3002',
+      url: 'http://localhost:3002/tabletopics/',
       reuseExistingServer: !process.env.CI,
     },
   ],

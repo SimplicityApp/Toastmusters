@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateBank, nextId } from '../src/lib/validate.js';
+import { validateBank, validateTags, nextId } from '../src/lib/validate.js';
 import { normalizeText, tokenJaccard } from '../src/lib/normalize.js';
 
 function q(slug, n, text, added = '2026-09-02') {
@@ -65,5 +65,52 @@ describe('normalize', () => {
     expect(tokenJaccard('What is your favorite food?', 'what is your favourite food')).toBeLessThan(1);
     expect(tokenJaccard('a b c', 'a b c')).toBe(1);
     expect(tokenJaccard('apple pear', 'car train')).toBe(0);
+  });
+});
+
+describe('validateTags', () => {
+  const ok = ['gratitude', 'first job', 'self-care', 'role model', 'joy'];
+  const ids = good.categories.flatMap((c) => c.questions.map((x) => x.id));
+
+  it('accepts well-formed tags and lists untagged and unknown ids', () => {
+    const r = validateTags({ [ids[0]]: ok, 'gamma-001': ok }, good);
+    expect(r.problems).toEqual([]);
+    expect(r.untagged).toEqual(ids.slice(1));
+    expect(r.unknown).toEqual(['gamma-001']);
+  });
+
+  it('every real question is tagged, and the real tags are well formed', async () => {
+    const { readFileSync } = await import('node:fs');
+    const real = JSON.parse(readFileSync(new URL('../content/questions.json', import.meta.url), 'utf8'));
+    const tags = JSON.parse(readFileSync(new URL('../content/tags.json', import.meta.url), 'utf8'));
+    const r = validateTags(tags, real);
+    expect(r.problems).toEqual([]);
+    expect(r.untagged).toEqual([]);
+  });
+
+  it('flags the wrong count, bad characters, long and duplicate tags', () => {
+    const r = validateTags(
+      {
+        [ids[0]]: ['one', 'two'],
+        [ids[1]]: ['Gratitude', 'joy!', 'ok tag', 'x'.repeat(31), 'a  b'],
+        [ids[2]]: ['joy', 'joy', 'fun', 'smile', 'play'],
+        [ids[3]]: 'gratitude',
+      },
+      good
+    ).problems;
+    expect(r).toEqual([
+      `${ids[0]}: 2 tags, expected 5–8`,
+      `${ids[1]}: bad tag "Gratitude" (lowercase letters, spaces, hyphens; at most 30 chars)`,
+      `${ids[1]}: bad tag "joy!" (lowercase letters, spaces, hyphens; at most 30 chars)`,
+      `${ids[1]}: bad tag "${'x'.repeat(31)}" (lowercase letters, spaces, hyphens; at most 30 chars)`,
+      `${ids[1]}: bad tag "a  b" (lowercase letters, spaces, hyphens; at most 30 chars)`,
+      `${ids[2]}: duplicate tag "joy"`,
+      `${ids[3]}: tags must be an array`,
+    ]);
+  });
+
+  it('rejects a file that is not an object of lists', () => {
+    expect(validateTags([], good).problems).toEqual(['tags must be an object of id -> tag list']);
+    expect(validateTags(null, good).problems).toEqual(['tags must be an object of id -> tag list']);
   });
 });
