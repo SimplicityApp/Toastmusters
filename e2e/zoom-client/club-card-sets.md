@@ -128,6 +128,9 @@ were not run. Use fresh images: re-uploading the fixtures already in the club se
   the session has settled (not at module load), and a copy of another club is forgotten before
   the new club's set lands. CC-03's evidence (B's downloads carry B's session) is unchanged.
 - Joining, leaving and removal themselves (#167): see [club-membership](club-membership.md).
+- Meeting polls (#80): `club.js` also stores the club's poll template, `club-cards.js` shares its
+  publisher check with it, and `LiveTab.jsx` passes poll winners to the Stage. Reviewed
+  2026-11-15: the card set flow is unchanged; see [meeting-polls](meeting-polls.md). Rerun pending.
 - Sharing from the web timer: same shared module and endpoints, proven by unit tests.
 - Two publishers racing: the prune grace window and the client's retry are unit-tested.
 - Card sets are one per club for now (open question 2 in the plan).
@@ -148,6 +151,12 @@ were not run. Use fresh images: re-uploading the fixtures already in the club se
   hide "Back to agenda" while a quick timing runs; no card-set step moves. Not rerun.
 - Reviewed against #168's order fix (be25a33): speakers added during one speech now keep the order
   added (the Live tab's add controls only); no card-set step moves. Not rerun.
+- RESET clearing the speaker's name in the shared timer state too (`useLiveTimer.js`,
+  2026-11-21). Reviewed: a name-only update, which pushes nothing to the video; no step here
+  depends on the name. See [timer-core](timer-core.md) TC-15. Not rerun for it.
+- RESET also letting go of the agenda row and taking the role's current rules
+  (`useLiveTimer.js`, 2026-11-25). Reviewed: state only, nothing pushed to the video; no step
+  here presses RESET on an agenda row. See [timer-core](timer-core.md) TC-15. Not rerun for it.
 
 Run 2026-11-13 (dev tip 905d8d1, dev 3ce801a6, A = Zoom desktop, B = web app in a browser
 profile): CC-01…CC-05 and CC-09 passed; CC-02 now labels the set "<club> cards" (null label in

@@ -80,4 +80,4 @@ Evidence: `appLinks.test.js`; curl 302.
 - The "Buy me a coffee" patron link (#160): reviewed against its implementation. `Landing.jsx`
   gains one footer link to buymeacoffee.com, and `appLinks.js` gains `PATRON_URL` and
   `PATRON_REDIRECT_URL`, plain web links rather than deeplinks; no step here reads them. The Zoom
-  app's coffee button is `new-look` NL-22.
+  app's coffee button is `new-look` NL-23.

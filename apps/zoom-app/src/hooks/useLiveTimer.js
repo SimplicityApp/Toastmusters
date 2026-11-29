@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners } from '@toastmaster-timer/shared';
 import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
@@ -32,6 +32,7 @@ export function useLiveTimer() {
     resetTimer,
     setCurrentSpeaker,
     updateSpeakerName,
+    releaseSpeaker,
     clearActiveSpeaker,
     finishCurrentSpeech,
     roleRules,
@@ -156,6 +157,8 @@ export function useLiveTimer() {
   const { kit: clubKit } = useClub();
   const [badgePlacement, setBadgePlacement] = useState(getClubBadgePlacement);
   const badgeOnCards = Boolean(clubKit?.showOnCards);
+  // Winners the POLL tab's "Show on Stage" put up, for this device's stage only.
+  const pollWinners = useSyncExternalStore(subscribeStageWinners, getStageWinners, getStageWinners);
 
   /** Follow the drag live; hand the move to Zoom only on release. */
   const handleBadgePlacementChange = (position, { commit } = {}) => {
@@ -909,7 +912,12 @@ export function useLiveTimer() {
     // it: two removals in flight at once is a confirmation dialog for a
     // background that has already gone.
     resetTimer({ skipVideo: true });
+    // The shared speaker too, not just the field: both looks unmount the timer
+    // tab on a tab switch and seed the field from the shared speaker when it
+    // comes back, so a name left there reappeared and START timed them under it.
+    // Its agenda row goes with it, as on FINISH (see releaseSpeaker).
     setSpeakerName('');
+    releaseSpeaker();
     // Track timer reset
     (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_reset', {
       previous_elapsed_time: previousElapsedTime,
@@ -973,7 +981,8 @@ export function useLiveTimer() {
     // next speaker still waiting for a role. Clear the field rather than leaving
     // the speaker who just finished sitting there, which reads as though nothing
     // happened. On the stage this is all the organizer sees, so a stale name is
-    // the whole display being wrong.
+    // the whole display being wrong. finishCurrentSpeech has already cleared the
+    // shared speaker's name, which is what the field reads after a tab switch.
     setSpeakerName('');
   };
 
@@ -1221,6 +1230,7 @@ export function useLiveTimer() {
     clubKit,
     badgePlacement,
     badgeOnCards,
+    pollWinners,
     handleBadgePlacementChange,
     handleAdjustBadgeScale,
     handleToggleBadgeVisible,

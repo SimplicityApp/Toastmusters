@@ -68,6 +68,7 @@ export default memo(function LiveTab() {
     readoutVisible,
     clubKit,
     badgePlacement,
+    pollWinners,
     badgeOnCards,
     handleBadgePlacementChange,
     handleAdjustBadgeScale,
@@ -143,6 +144,7 @@ export default memo(function LiveTab() {
           speakerEntry={speakerEntry}
           clubKit={clubKit}
           badgePlacement={badgePlacement}
+          pollWinners={pollWinners}
         />
       )}
 
