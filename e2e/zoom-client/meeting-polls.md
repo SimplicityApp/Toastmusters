@@ -69,7 +69,7 @@ tab or the club archive, and a native poll whose results never come back after t
 
 ### MP-01 · auto · A free plan sees the setup locked, and can still vote
 Do: with ENTITLEMENT_ENFORCE "1", sign in as a free account, open the app, click the POLL tab.
-Expect: the POLL tab sits after REPORT; the setup is replaced by "Upgrade to Pro", which opens the upgrade modal. No "Open poll" button.
+Expect: the POLL tab sits after REPORT; the setup is replaced by "Upgrade to Pro", which opens the upgrade modal. No "Open poll" button. (That is the POLL tab's own button: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
 Evidence: `upgrade_prompt_shown` with `source: "polls"` in PostHog; a direct `POST /api/polls` with this session answers 402 `upgrade_required`.
 
 ### MP-02 · auto · The ballot is built from this meeting's timed speakers
@@ -187,3 +187,7 @@ Evidence: screenshot of the open poll.
 - A poll that expires while still open: voting stops at its expiry even when a native poll keeps the room longer, and the owner's POLL tab goes back to setup. Unit tests only (`worker/polls.test.js`, `PollTab.test.jsx`): a real run would wait 2 to 24 hours.
 - Removing the app drops a native poll's refresh token at once (`app_deauthorized`): unit test only, since uninstalling would take the test device out of its club.
 - The 24-hour deletion of the stored refresh token when no meeting.ended arrives, and the +15/+60 minute retries: unit tests (`worker/polls-zoom.test.js`) only.
+- Reviewed against #160 (merged with `dev` in 7fe87f8): the new look's top row lost the Pro chip, and
+  `NewLookShell.jsx` mounts the three-column footer (Feedback, the Pro slot, Buy me a coffee) under
+  every tab. MP-20's one-line Agenda, Timer, Report, Poll row only gains room. MP-01 now says which
+  "Upgrade to Pro" it means, since the footer's Pro slot reads the same. No other step moves.
