@@ -120,6 +120,11 @@ describe('buildThemeQueue', () => {
     expect(queue.some((q) => q.id === 'no-such-question-999')).toBe(false);
   });
 
+  it('gives an AI pick without a reason a neutral one, never "General pick"', () => {
+    const [first] = buildThemeQueue(real, 'gratitude', [{ id: real[5].id, why: '' }], 7);
+    expect([first.id, first.why, first.source]).toEqual([real[5].id, 'Fits the theme', 'ai']);
+  });
+
   it('follows with keyword matches, then general picks, and holds every question exactly once', () => {
     const queue = buildThemeQueue(real, 'first jobs', [], 7);
     expect(queue[0].source).toBe('keyword');

@@ -25,8 +25,17 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 // Tried in order by OpenRouter (its `models` fallback list takes at most 3).
 // Override with the TT_MATCH_MODELS var (comma-separated) without a deploy of
-// new code when a free model is retired.
-export const DEFAULT_MODELS = ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'];
+// new code when a free model is retired. Chosen from live runs on 2026-11-28
+// (9 themes each, reasoning off): Ernie answered 8 of 9 in about 2 s with the
+// best picks; Particle-1 is fast and good but its free pool was full on 5 of
+// 9; Nemotron Ultra answered 7 of 9 in 3-5 s, with weaker picks. Gemma 4's
+// free pool was full on every try, and openrouter/free picked a model that
+// listed so many questions its answer was cut off.
+export const DEFAULT_MODELS = [
+  'baidu/ernie-5.5-flash-preview:free',
+  'particle-ai/particle-1:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+];
 
 export const THEME_MIN = 2;
 export const THEME_MAX = 60;
@@ -86,20 +95,14 @@ export function buildMessages(items, theme) {
 /**
  * Pull the picks out of a model's reply. Free models wrap JSON in fences or
  * prose now and then, so take the outermost {...} and validate every pick:
- * numbers in range, no repeats, a short string reason.
+ * numbers in range, no repeats, a short string reason. A reply that is not
+ * valid JSON as a whole (cut off at max_tokens by a model that lists too
+ * many, or one pick with a stray quote) still holds whole picks: those are
+ * read one by one.
  */
 export function parsePicks(content, items) {
   if (typeof content !== 'string') return [];
-  const start = content.indexOf('{');
-  const end = content.lastIndexOf('}');
-  if (start < 0 || end <= start) return [];
-  let parsed;
-  try {
-    parsed = JSON.parse(content.slice(start, end + 1));
-  } catch {
-    return [];
-  }
-  const raw = Array.isArray(parsed?.picks) ? parsed.picks : [];
+  const raw = picksFromJson(content) || picksFromFragments(content);
   const seen = new Set();
   const out = [];
   for (const p of raw) {
@@ -111,6 +114,43 @@ export function parsePicks(content, items) {
     if (out.length >= MAX_PICKS) break;
   }
   return out;
+}
+
+function picksFromJson(content) {
+  const start = content.indexOf('{');
+  const end = content.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(content.slice(start, end + 1));
+    return Array.isArray(parsed?.picks) ? parsed.picks : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every innermost {...} that parses on its own and has an "n". */
+function picksFromFragments(content) {
+  const out = [];
+  for (const [fragment] of content.matchAll(/\{[^{}]*\}/g)) {
+    try {
+      const p = JSON.parse(fragment);
+      if (p && typeof p === 'object' && 'n' in p) out.push(p);
+    } catch {
+      // a broken pick: skip it, keep the rest
+    }
+  }
+  return out;
+}
+
+/**
+ * The model in `models` that OpenRouter calls "not a valid model ID". A
+ * retired id fails the whole request with that 400 rather than falling
+ * through to the next model (seen live), so the caller drops it and asks
+ * again with the rest.
+ */
+export function retiredModel(detail, models) {
+  const id = /"([^"\s]+) is not a valid model ID/.exec(String(detail))?.[1];
+  return id && models.includes(id) ? id : null;
 }
 
 let bankCache = null; // { size, items } per isolate; the bank only grows, so its size marks a new build
@@ -197,20 +237,32 @@ export async function handleThemeMatch(request, env, ctx, deps = {}) {
   if (await throttled(request, env)) return json({ error: 'Too many searches, try again in a minute' }, 429);
 
   const started = now();
+  const messages = buildMessages(items, theme);
+  let asked = models;
   let upstream;
-  try {
-    upstream = await doFetch(OPENROUTER_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ models, messages: buildMessages(items, theme), temperature: 0.2, max_tokens: 1200 }),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-  } catch (err) {
-    console.warn('tt-match: upstream unreachable', err?.name || err);
-    return json({ error: 'Matching is unavailable right now' }, 504);
-  }
-  if (!upstream.ok) {
+  for (;;) {
+    try {
+      upstream = await doFetch(OPENROUTER_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+        // Reasoning off: picking questions needs no chain of thought, and a free
+        // model that reasons spends the whole max_tokens on it and answers
+        // nothing (seen live: 1,200 of 1,200 tokens; effort "low" still 4,000 of 4,000).
+        body: JSON.stringify({ models: asked, messages, temperature: 0.2, max_tokens: 1200, reasoning: { enabled: false } }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+    } catch (err) {
+      console.warn('tt-match: upstream unreachable', err?.name || err);
+      return json({ error: 'Matching is unavailable right now' }, 504);
+    }
+    if (upstream.ok) break;
     const detail = await upstream.text().catch(() => '');
+    const retired = upstream.status === 400 && asked.length > 1 ? retiredModel(detail, asked) : null;
+    if (retired) {
+      console.warn('tt-match: model retired, update TT_MATCH_MODELS:', retired);
+      asked = asked.filter((m) => m !== retired);
+      continue;
+    }
     console.warn('tt-match: upstream', upstream.status, detail.slice(0, 300));
     // 429 = OpenRouter's free quota (per minute or per day); the page falls back either way.
     return json({ error: 'Matching is unavailable right now' }, upstream.status === 429 ? 429 : 502);

@@ -7,6 +7,7 @@ import {
   flattenBank,
   buildMessages,
   parsePicks,
+  retiredModel,
   resetBankCache,
   DEFAULT_MODELS,
   MAX_PICKS,
@@ -140,6 +141,29 @@ describe('parsePicks', () => {
     expect(parsePicks('{broken', ITEMS)).toEqual([]);
     expect(parsePicks(null, ITEMS)).toEqual([]);
   });
+  it('keeps the whole picks of a reply cut off at max_tokens', () => {
+    const reply = '{"picks":[{"n":3,"why":"trip gone wrong"},{"n":1,"why":"small joys"},{"n":2,"wh';
+    expect(parsePicks(reply, ITEMS)).toEqual([
+      { id: 'travel-places-001', why: 'trip gone wrong' },
+      { id: 'icebreakers-001', why: 'small joys' },
+    ]);
+  });
+  it('skips one broken pick and keeps the rest', () => {
+    const reply = '{"picks":[{"n":3,"why":"trip gone wrong"},{"n":2,"why":"a "great" teacher"},{"n":1,"why":"small joys"}]}';
+    expect(parsePicks(reply, ITEMS).map((p) => p.id)).toEqual(['travel-places-001', 'icebreakers-001']);
+  });
+});
+
+describe('retiredModel', () => {
+  const detail = '{"error":{"message":"baidu/ernie-5.5-flash-preview:free is not a valid model ID","code":400}}';
+  it('names the listed model OpenRouter no longer knows', () => {
+    expect(retiredModel(detail, DEFAULT_MODELS)).toBe('baidu/ernie-5.5-flash-preview:free');
+  });
+  it('ignores other errors and models that are not in the list', () => {
+    expect(retiredModel(detail, ['a/b:free'])).toBeNull();
+    expect(retiredModel('{"error":{"message":"Rate limit exceeded"}}', DEFAULT_MODELS)).toBeNull();
+    expect(retiredModel(undefined, DEFAULT_MODELS)).toBeNull();
+  });
 });
 
 describe('handleThemeMatch', () => {
@@ -157,6 +181,7 @@ describe('handleThemeMatch', () => {
     expect(sent.models).toEqual(DEFAULT_MODELS);
     expect(sent.model).toBeUndefined();
     expect(sent.messages[1].content).toBe('Theme: <theme>travel disasters</theme>');
+    expect(sent.reasoning).toEqual({ enabled: false });
   });
 
   it('serves a repeated theme from the cache without calling OpenRouter', async () => {
@@ -234,6 +259,26 @@ describe('handleThemeMatch', () => {
     expect((await handleThemeMatch(post({ theme: 'gratitude' }), makeEnv(), ctx, { fetch: down, cache: null })).status).toBe(504);
     const junk = upstreamReply('I cannot help with that.');
     expect((await handleThemeMatch(post({ theme: 'gratitude' }), makeEnv(), ctx, { fetch: junk, cache: null })).status).toBe(502);
+  });
+
+  it('drops a retired model and asks again with the rest', async () => {
+    const [gone, ...rest] = DEFAULT_MODELS;
+    const ok = { model: rest[0], choices: [{ message: { content: '{"picks":[{"n":3,"why":"trip gone wrong"}]}' } }] };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: `${gone} is not a valid model ID`, code: 400 } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(ok), { status: 200 }));
+    const res = await handleThemeMatch(post({ theme: 'gratitude' }), makeEnv(), ctx, { fetch, cache: null });
+    expect(res.status).toBe(200);
+    expect((await res.json()).picks).toEqual([{ id: 'travel-places-001', why: 'trip gone wrong' }]);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body).models)).toEqual([DEFAULT_MODELS, rest]);
+  });
+
+  it('gives up when the only model left is retired', async () => {
+    const fetch = vi.fn(async () => new Response('{"error":{"message":"a/b:free is not a valid model ID","code":400}}', { status: 400 }));
+    const res = await handleThemeMatch(post({ theme: 'gratitude' }), makeEnv({ TT_MATCH_MODELS: 'a/b:free' }), ctx, { fetch, cache: null });
+    expect(res.status).toBe(502);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('answers 503 when the bank cannot be read', async () => {

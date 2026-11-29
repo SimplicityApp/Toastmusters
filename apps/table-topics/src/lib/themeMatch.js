@@ -192,7 +192,8 @@ export function buildThemeQueue(pool, theme, aiPicks = [], seed = 1, tags = {}) 
     used.add(q.id);
     out.push({ ...q, why, source });
   };
-  for (const p of aiPicks) push(byId.get(p.id), p.why || '', 'ai');
+  // Free models leave a reason out now and then; the card must not call such a pick "General pick".
+  for (const p of aiPicks) push(byId.get(p.id), p.why || 'Fits the theme', 'ai');
   for (const m of keywordThemeMatch(pool, theme, tags)) {
     if (m.tag) push(m.q, `about “${m.tag}”`, 'tag');
     else push(m.q, `mentions “${m.words.join(', ')}”`, 'keyword');

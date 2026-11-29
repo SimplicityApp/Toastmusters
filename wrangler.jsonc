@@ -261,7 +261,7 @@
   //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at <WEB_ORIGIN>/api/stripe/webhook)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
-  //     falls back to its offline keyword match. The models can be changed with an
+  //     falls back to its offline quick match. The models can be changed with an
   //     optional TT_MATCH_MODELS var, comma-separated, ":free" ids only.)
   // Entitlement records live in the PROFILES namespace under entitlement:/grant:/stripe:
   // prefixes. Bind a namespace as ENTITLEMENTS to move them without a code change.

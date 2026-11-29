@@ -57,15 +57,23 @@ suite: one path per tool on `www.toastmusters.com`, cross-linked through
     them.
   Clearing the theme or clicking a category chip goes back to random sets.
   `?theme=` in the URL runs the search on load (shared links carry it).
-  - **Models and limits.** Free models only: `DEFAULT_MODELS` in the Worker,
-    overridable with a `TT_MATCH_MODELS` var (comma-separated `:free` ids, at most
-    3, tried in order by OpenRouter's `models` fallback; the last default is the
-    `openrouter/free` router). OpenRouter allows 20 free requests a minute and
-    1,000 a day once the account has bought at least 10 credits (50 a day below
-    that). The Worker caches each theme's answer for a week (Cache API, keyed by
-    theme, bank size, models and prompt version) and limits each IP to 6
-    uncached searches a minute (`TT_MATCH_LIMITER`). One search sends about
-    20–30k input tokens; it costs nothing on a free model.
+  - **Models and limits.** Free models only: `DEFAULT_MODELS` in the Worker
+    (Ernie 5.5 Flash, Particle-1, Nemotron 3 Ultra, picked from live runs on
+    2026-11-28), overridable with a `TT_MATCH_MODELS` var (comma-separated
+    `:free` ids or the `openrouter/free` router, at most 3). OpenRouter tries
+    them in order when one is busy (its shared free pools fill up). The
+    request switches reasoning off: a free model that reasons spends the whole
+    token budget thinking and answers nothing. A model OpenRouter has retired
+    fails the whole request ("not a valid model ID") instead of falling
+    through, so the Worker drops it, logs "update TT_MATCH_MODELS", and asks
+    again with the rest. OpenRouter allows 20 free requests a minute and 1,000 a
+    day once the account has bought at least 10 credits (50 a day below that);
+    `GET https://openrouter.ai/api/v1/key` shows it as
+    `free_model_daily_requests`. The Worker caches each theme's answer for a
+    week (Cache API, keyed by theme, bank size, models and prompt version) and
+    limits each IP to 6 uncached searches a minute (`TT_MATCH_LIMITER`). One
+    search sends about 15–17k input tokens at 919 questions and takes about
+    2 s; it costs nothing on a free model.
   - **Setup.** Secret `OPENROUTER_API_KEY` (`wrangler secret put OPENROUTER_API_KEY`,
     plus `--env dev`; `.dev.vars` locally). Without it the endpoint answers 503 and
     the page uses the quick match. Free models' providers may log prompts; the
@@ -173,11 +181,14 @@ its path becomes the base path every page, asset and link is built under),
 
 ## Known trade-offs
 
-- Theme matching depends on free OpenRouter models, which come and go. When
-  the defaults disappear, requests fail over to `openrouter/free`, then to the
-  quick match; update `TT_MATCH_MODELS` (or `DEFAULT_MODELS`) to current
-  `:free` ids. Each uncached search counts against the account's 1,000 free
-  requests a day; one visitor can use at most 6 a minute.
+- Theme matching depends on free OpenRouter models, which come and go, and
+  whose shared free pools are sometimes full (Gemma 4's was full on every try
+  on 2026-11-28). A busy model falls through to the next one, the Worker drops
+  a retired one, and when none answers the page uses the quick match. Replace
+  retired ids in `TT_MATCH_MODELS` (or `DEFAULT_MODELS`) with current `:free`
+  ids from `GET https://openrouter.ai/api/v1/models`, preferring models whose
+  `reasoning.mandatory` is false. Each uncached search counts against the
+  account's 1,000 free requests a day; one visitor can use at most 6 a minute.
 
 - The generator's URL is hardcoded in `apps/web/index.html` and
   `apps/web/public/table-topics-timer.html` (static files); everything else
