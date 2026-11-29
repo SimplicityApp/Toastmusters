@@ -11,6 +11,9 @@ import { createClubFromPending, clubMemberKey } from './club-admin.js';
 import { mintSessionToken } from './session-token.js';
 import { clubKey } from './entitlements.js';
 import { seedMember } from './club-membership-helpers.js';
+import { PollRoom } from './poll-room.js';
+import { askRoom, ownerHashFor, roomFor } from './polls.js';
+import { makeDurableObjectNamespace } from './durable-object-fake.js';
 
 /**
  * The archive, from the Worker's side.
@@ -395,3 +398,145 @@ describe('reading the archive back', () => {
     expect((await res.json()).meetings).toEqual([]);
   });
 });
+
+/**
+ * Closed poll results (#80, AC-9). They live under their own key,
+ * `poll:<clubId>:<meetingId>:<pollId>`, because compaction rewrites the
+ * meeting header from the fields it lists and would drop a `polls` field; the
+ * two reads merge them back in, before and after compaction.
+ */
+describe('poll results in the archive', () => {
+  const POLL_ID = 'ABCDEFGHJKMNPQRS';
+  const MID_HASH = 'mid-hash';
+
+  beforeEach(() => {
+    env.POLL_ROOM = makeDurableObjectNamespace(PollRoom, () => env);
+  });
+
+  const pollReq = (uid, meetingId, body) =>
+    new Request(`https://x/api/club/meetings/${meetingId}/polls`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...session(uid) },
+      body: JSON.stringify(body),
+    });
+
+  /**
+   * A poll `owner` ran and closed: Alice and Bob tie at 3 (in Zoom 2 + 1, a
+   * guest 0 + 1, the link 1 + 1), nobody voted for Dan.
+   */
+  async function closedPoll(owner, id = POLL_ID) {
+    const room = roomFor(env, id);
+    const ownerHash = ownerHashFor(env, id, owner);
+    await askRoom(room, {
+      op: 'create',
+      id,
+      ownerHash,
+      midHash: MID_HASH,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      ballot: {
+        categories: [
+          { role: 'Table Topics Speech', label: 'Best Table Topics Speaker', candidates: ['Alice', 'Bob'] },
+          { role: 'Standard Speech', label: 'Best Speaker', candidates: ['Dan'] },
+        ],
+      },
+    });
+    const votes = [['zoom', 0], ['zoom', 0], ['zoom', 1], ['guest', 1], ['link', 0], ['link', 1]];
+    for (const [i, [path, j]] of votes.entries()) {
+      // eslint-disable-next-line no-await-in-loop
+      await askRoom(room, { op: 'vote', choices: { 0: j }, voterHash: `voter-${i}`, path, midHash: MID_HASH });
+    }
+    await askRoom(room, { op: 'close', ownerHash });
+    return { id };
+  }
+
+  const postPoll = (uid, body = { pollId: POLL_ID }, meetingId = MEETING) =>
+    handleClubMeetings(pollReq(uid, meetingId, body), route(`/${meetingId}/polls`), env);
+
+  const readOne = async (uid) =>
+    (await (await handleClubMeetings(readReq(uid, `/${MEETING}`), route(`/${MEETING}`), env)).json()).meeting;
+
+  it('stores a closed poll under the meeting, and a live read returns it', async () => {
+    const { uid } = await activated();
+    await handleClubMeetings(appendReq(uid, MEETING, speech()), route(`/${MEETING}/speeches`), env);
+    await closedPoll(uid);
+
+    const res = await postPoll(uid);
+    expect(res.ok).toBe(true);
+
+    const meeting = await readOne(uid);
+    expect(meeting.polls).toHaveLength(1);
+    expect(meeting.polls[0]).toMatchObject({
+      pollId: POLL_ID,
+      categories: [
+        { role: 'Table Topics Speech', label: 'Best Table Topics Speaker', winners: ['Alice', 'Bob'] },
+        { role: 'Standard Speech', label: 'Best Speaker', winners: [] },
+      ],
+    });
+    // The path split travels with the totals.
+    expect(meeting.polls[0].categories[0].byPath).toEqual({ zoom: [2, 1], guest: [0, 1], link: [1, 1] });
+  });
+
+  it('still returns it after the meeting is compacted, and on the read after that', async () => {
+    const { uid } = await activated();
+    await handleClubMeetings(appendReq(uid, MEETING, speech()), route(`/${MEETING}/speeches`), env);
+    await closedPoll(uid);
+    await postPoll(uid);
+
+    vi.setSystemTime(SETTLED_NOW);
+    const compacted = await readOne(uid);
+    expect([...kv.store.keys()].filter((k) => k.startsWith('speech:'))).toHaveLength(0);
+    expect(compacted.polls?.[0]?.pollId).toBe(POLL_ID);
+
+    const again = await readOne(uid);
+    expect(again.polls?.[0]?.categories?.[0]?.winners).toEqual(['Alice', 'Bob']);
+  });
+
+  it('is safe to send twice: one poll, one entry', async () => {
+    const { uid } = await activated();
+    await handleClubMeetings(appendReq(uid, MEETING, speech()), route(`/${MEETING}/speeches`), env);
+    await closedPoll(uid);
+    await postPoll(uid);
+    await postPoll(uid);
+
+    expect((await readOne(uid)).polls).toHaveLength(1);
+  });
+
+  it('turns away a poll with no session, and one for a meetingId we never mint', async () => {
+    const { uid } = await activated();
+    await closedPoll(uid);
+    expect((await postPoll(null)).status).toBe(401);
+    expect((await postPoll(uid, { pollId: POLL_ID }, 'not-a-meeting')).status).toBe(400);
+  });
+
+  // The counts come from the poll's room, never from the request (review of #80).
+  it('files the room\'s own counts, whatever the request claims', async () => {
+    const { uid } = await activated();
+    await handleClubMeetings(appendReq(uid, MEETING, speech()), route(`/${MEETING}/speeches`), env);
+    await closedPoll(uid);
+
+    const forged = { pollId: POLL_ID, categories: [{ role: 'Standard Speech', candidates: ['Me'], counts: [99], winners: ['Me'] }] };
+    expect((await postPoll(uid, forged)).ok).toBe(true);
+    expect((await readOne(uid)).polls[0].categories[0].winners).toEqual(['Alice', 'Bob']);
+  });
+
+  it('refuses another member of the club, and a poll that is still open or never existed', async () => {
+    const { clubId, uid } = await activated();
+    await seedMember(env, clubId, 'other-uid');
+    await closedPoll(uid);
+    expect((await postPoll('other-uid')).status).toBe(403);
+
+    const room = roomFor(env, 'BCDEFGHJKMNPQRST');
+    await askRoom(room, {
+      op: 'create',
+      id: 'BCDEFGHJKMNPQRST',
+      ownerHash: ownerHashFor(env, 'BCDEFGHJKMNPQRST', uid),
+      midHash: MID_HASH,
+      expiresAt: Date.now() + 60 * 60 * 1000,
+      ballot: { categories: [{ role: 'Standard Speech', candidates: ['Dan'] }] },
+    });
+    expect((await postPoll(uid, { pollId: 'BCDEFGHJKMNPQRST' })).status).toBe(409);
+    expect((await postPoll(uid, { pollId: 'CDEFGHJKMNPQRSTV' })).status).toBe(410);
+    expect((await readOne(uid))?.polls ?? []).toEqual([]);
+  });
+});
+

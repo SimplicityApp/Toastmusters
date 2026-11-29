@@ -313,6 +313,48 @@ export function recordSpeech(speech, { getToken, fetchImpl, now = Date.now() } =
   return entry;
 }
 
+/**
+ * Queue a closed poll's results for the meeting this device is timing.
+ *
+ * The same outbox as speeches, so the results survive a reload and go out in
+ * the order things happened. The Worker keys them by `pollId`, so a retry
+ * rewrites the same record. Same rules as `recordSpeech`: no club, or a lapsed
+ * one, queues nothing.
+ *
+ * @param {{pollId: string, closedAt?: number, categories: Array}} results
+ * @param {{getToken?: () => string|null, fetchImpl?: typeof fetch, now?: number}} [options]
+ * @returns {Object|null} the queued entry, or null when there was no club
+ */
+export function recordPollResults(results, { getToken, fetchImpl, now = Date.now() } = {}) {
+  const club = loadClub();
+  if (!club?.club?.id || !clubFeaturesOn(club) || !results?.pollId) return null;
+
+  const entry = {
+    kind: 'poll',
+    // Whose archive it belongs in, as for a speech (see `drainOutbox`).
+    clubId: club.club.id,
+    pollId: String(results.pollId),
+    // The meeting the poll was closed in. A native poll's answers come back
+    // after "End meeting & share" has moved on to the next meeting, and must
+    // land beside the votes they belong to.
+    meetingId:
+      typeof results.meetingId === 'string' && results.meetingId
+        ? results.meetingId
+        : deriveMeetingId({ now, timezone: club.timezone ?? null }),
+    closedAt: typeof results.closedAt === 'number' ? results.closedAt : now,
+    categories: Array.isArray(results.categories) ? results.categories : [],
+  };
+
+  const queued = [...readOutbox(), entry];
+  writeOutbox(queued.length > MAX_OUTBOX_ENTRIES ? queued.slice(-MAX_OUTBOX_ENTRIES) : queued);
+  notify();
+  drainOutbox({ getToken, fetchImpl }).catch(() => {});
+  return entry;
+}
+
+/** What identifies an outbox entry: a speech by its id, a poll by its. */
+const entryKey = (entry) => (entry.kind === 'poll' ? `poll:${entry.pollId}` : entry.speechId);
+
 // One request in flight at a time, the same discipline the overlay queue and
 // the profile push already use. Concurrent callers share the running drain.
 let draining = null;
@@ -353,7 +395,9 @@ function withDeadline(promise, ms, controller) {
 async function uploadOne(entry, { getToken, fetchImpl }) {
   const token = getToken?.();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const request = (fetchImpl ?? fetch)(`${MEETINGS_ENDPOINT}/${encodeURIComponent(entry.meetingId)}/speeches`, {
+  const isPoll = entry.kind === 'poll';
+  const route = isPoll ? 'polls' : 'speeches';
+  const request = (fetchImpl ?? fetch)(`${MEETINGS_ENDPOINT}/${encodeURIComponent(entry.meetingId)}/${route}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -362,7 +406,9 @@ async function uploadOne(entry, { getToken, fetchImpl }) {
     credentials: 'same-origin',
     cache: 'no-store',
     ...(controller ? { signal: controller.signal } : {}),
-    body: JSON.stringify({
+    // A poll's counts and winners are read from its room by the Worker; the id
+    // is all it needs from here.
+    body: JSON.stringify(isPoll ? { pollId: entry.pollId } : {
       speechId: entry.speechId,
       name: entry.name,
       role: entry.role,
@@ -496,7 +542,7 @@ export function drainOutbox({ getToken, fetchImpl } = {}) {
       // in on this device. Sending it now would file it in this club's archive,
       // names and comments included, so it goes no further.
       if (entry.clubId && entry.clubId !== clubId) {
-        writeOutbox(readOutbox().filter((queued) => queued.speechId !== entry.speechId));
+        writeOutbox(readOutbox().filter((queued) => entryKey(queued) !== entryKey(entry)));
         notify();
         continue;
       }
@@ -527,7 +573,7 @@ export function drainOutbox({ getToken, fetchImpl } = {}) {
       }
       // Anything else — accepted, or refused in a way a retry cannot fix —
       // means this entry is done travelling.
-      const remaining = readOutbox().filter((queued) => queued.speechId !== entry.speechId);
+      const remaining = readOutbox().filter((queued) => entryKey(queued) !== entryKey(entry));
       writeOutbox(remaining);
       notify();
       if (response.ok) sent += 1;
@@ -748,7 +794,7 @@ function isRepeatShare(localIds, last) {
  *
  * @param {{title?: string|null, speeches?: Array<Object>, meetingId?: string,
  *   getToken?: () => string|null, fetchImpl?: typeof fetch, now?: number,
- *   createCanvas?: Function}} [options]
+ *   createCanvas?: Function, polls?: Array<Object>}} [options]
  * @returns {Promise<{meetingId: string, date: string|null, title: string|null,
  *   speeches: number, overtime: number, blob: Blob|null, filename: string,
  *   url: string|null, token: string|null, error: string|null}>}
@@ -761,6 +807,7 @@ export async function endMeetingAndShare({
   fetchImpl,
   now = Date.now(),
   createCanvas,
+  polls = [],
 } = {}) {
   const club = loadClub();
   const kit = clubKit();
@@ -810,7 +857,9 @@ export async function endMeetingAndShare({
   result.speeches = shown.length;
   result.overtime = shown.filter(isOvertime).length;
 
-  const report = { club, kit, meeting: { meetingId: id, date, title: cleanTitle }, speeches: shown };
+  // This device's closed polls draw the Winners block; the /r/ page reads the
+  // same results from the archive.
+  const report = { club, kit, meeting: { meetingId: id, date, title: cleanTitle }, speeches: shown, polls };
   const draw = { logo: getClubLogoImage(), ...(createCanvas ? { createCanvas } : {}) };
   let previewPng = null;
   try {

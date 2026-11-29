@@ -80,3 +80,5 @@ Evidence: screenshot.
   not rerun yet.
 - Other club behaviour in `club.js` (joining, refresh, lapse, card sets). See
   [club-membership](club-membership.md) and [club-card-sets](club-card-sets.md).
+- Meeting polls (#80), merged with dev in afe007d: `club.js` also stores and clears the club's
+  poll template. Reviewed: the renewal line is untouched, no step moves.

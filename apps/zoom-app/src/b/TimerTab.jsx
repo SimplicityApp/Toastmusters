@@ -181,6 +181,7 @@ export default function TimerTab({ clearRequest = 0, onGoToAgenda, onOpenRules }
           speakerEntry={t.speakerEntry}
           clubKit={t.clubKit}
           badgePlacement={t.badgePlacement}
+          pollWinners={t.pollWinners}
         />
       )}
 

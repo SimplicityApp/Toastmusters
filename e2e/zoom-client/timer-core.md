@@ -322,6 +322,9 @@ the merge, so `status: stale` until it is.
   (`e2e/web.speaker-entry.spec.js`) and `apps/web/src/components/LiveTab.speakerEntry.test.jsx`;
   the Zoom client does not host it. The two Speaker options syncing to another device:
   `profileMerge.test.js` (both keys in `SYNCED_KEYS`).
+- Meeting polls (#80): `LiveTab.jsx` passes the poll winners to the Stage, and `zoomSdk.js`
+  gained three optional APIs (chat, invite, meeting context). Reviewed 2026-11-15: no step here
+  changes; the winners panel and the APIs are in [meeting-polls](meeting-polls.md). Rerun pending.
 - Colour accuracy on every camera/background setting.
 - A second participant seeing the video (needs a second computer).
 - Choosing the background you return to between speeches. Its picker lives only in Card
