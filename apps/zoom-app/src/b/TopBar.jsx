@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { trackEvent } from '../utils/posthog';
+import { useFlag } from '../hooks/useFlag';
 import ProChip from './ProChip';
 import MoreMenu from './MoreMenu';
 
@@ -10,6 +11,9 @@ export const TABS = Object.freeze([
   { id: 'live', label: 'Timer' },
   { id: 'report', label: 'Report' },
 ]);
+
+/** Last, as in today's panel: the vote is taken at the end of the meeting. */
+const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll' });
 
 /**
  * Design B's top row (the BTop board): the Agenda / Timer / Report switch, the
@@ -24,6 +28,8 @@ export const TABS = Object.freeze([
  * }} props
  */
 export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOpenRules }) {
+  const { enabled: pollsOn } = useFlag('polls');
+  const tabs = pollsOn ? [...TABS, POLL_TAB] : TABS;
   const select = (id) => {
     if (id === activeTab) return;
     (window.requestIdleCallback || setTimeout)(() =>
@@ -35,7 +41,7 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
   return (
     <div className="flex items-center gap-1 px-3 py-2">
       <nav aria-label="Sections" className="flex min-w-0 flex-1 gap-0.5 rounded-[9px] bg-slate-100 p-[3px]">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = tab.id === activeTab;
           return (
             <button

@@ -51,8 +51,8 @@ own width.
 
 ### NL-01 · auto · The new look appears, fits, and has no footer
 Do: deploy dev with FLAGS_FORCE "1,pro=0", open Toastmasters Timer from Apps.
-Expect: one top row: Agenda / Timer / Report, a grey "Pro" chip with a lock, and ⋯. No
-footer. The Timer tab shows the blue card with "Who's speaking?", the role, the rules line,
+Expect: one top row: Agenda / Timer / Report (and Poll, since `polls` is on here: #80), a grey
+"Pro" chip with a lock, and ⋯, with nothing wrapping. No footer. The Timer tab shows the blue card with "Who's speaking?", the role, the rules line,
 the preview, 00:00, "Ready · green at …", the four swatches, Start and Reset, then the four
 "Look & sound" rows. No horizontal scrollbar; Start is visible without scrolling. The one-time
 hint beside the chip ("Drag me to move. Point at me to resize or hide.") wraps inside the panel.
@@ -353,3 +353,11 @@ The other new-look steps were not rerun. Log: test-runs/2026-11-26-168-on-the-sp
   [stage-club-badge](stage-club-badge.md). Reviewed against the dev merge that brought #165 in
   (9cb4e5f): design B's `TimerStage.jsx` change is only the share button's wording, so no step
   here moves.
+- Meeting polls (#80), merged with dev in afe007d: at the merge design B had no POLL tab or vote
+  banner (`App.jsx` mounted them in the classic shell only); the review fixes added both (below).
+  `b/TimerTab.jsx` passes the poll winners to the stage, which stays empty here because only
+  the POLL tab can put winners up. Reviewed: no step moves.
+- Meeting polls (#80): with `polls` on, design B's top row gains a fourth tab, Poll, and the
+  "Vote now" banner shows under it (`TopBar.jsx`, `NewLookShell.jsx`). With `polls` off, the row
+  is exactly as before. NL-01 now expects the fourth tab, since its FLAGS_FORCE turns `polls`
+  on; voting from design B is run in [meeting-polls](meeting-polls.md) MP-20.

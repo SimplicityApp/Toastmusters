@@ -10,6 +10,8 @@ import ZoomConnectionNotice from './components/ZoomConnectionNotice';
 import ClubStatusBanner from './components/ClubStatusBanner';
 import AnnouncementBanner from './components/AnnouncementBanner';
 import { useNewLook } from './hooks/useNewLook';
+import { PollVoteBanner } from './components/PollVote';
+import { useFlag } from './hooks/useFlag';
 import './App.css';
 
 const LiveTab = lazy(() => import('./components/LiveTab'));
@@ -17,10 +19,12 @@ const AgendaTab = lazy(() => import('./components/AgendaTab'));
 const ReportTab = lazy(() => import('./components/ReportTab'));
 // Design B. Its own chunk, so today's panel does not ship the new one's code.
 const NewLookShell = lazy(() => import('./b/NewLookShell'));
+const PollTab = lazy(() => import('./components/PollTab'));
 
 /** The panel shipped today: tabs, the Live tab, the footer. */
 export function ClassicShell() {
   const [activeTab, setActiveTab] = useState('live');
+  const { enabled: pollsOn } = useFlag('polls');
 
   return (
     <div className="app-container w-full h-screen flex flex-col bg-white">
@@ -31,6 +35,9 @@ export function ClassicShell() {
       <ClubStatusBanner />
       <AnnouncementBanner />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
+      {/* A poll someone opened in this meeting: one tap to the ballot. Design B
+          mounts the same banner and tab (b/NewLookShell.jsx). */}
+      {pollsOn && activeTab !== 'poll' && <PollVoteBanner onOpen={() => setActiveTab('poll')} />}
 
       <Suspense fallback={
         <div style={{display:'flex',alignItems:'center',justifyContent:'center',height:'100%',flex:1}}>
@@ -42,6 +49,7 @@ export function ClassicShell() {
           {activeTab === 'live' && <LiveTab />}
           {activeTab === 'agenda' && <AgendaTab onSwitchToLive={() => setActiveTab('live')} />}
           {activeTab === 'report' && <ReportTab />}
+          {activeTab === 'poll' && pollsOn && <PollTab />}
         </div>
       </Suspense>
 

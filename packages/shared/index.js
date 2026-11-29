@@ -22,3 +22,4 @@ export * from './reportImage.js';
 export * from './timerSounds.js';
 export * from './announcements.js';
 export * from './speakerEntry.js';
+export * from './polls.js';
