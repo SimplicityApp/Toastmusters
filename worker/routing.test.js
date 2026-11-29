@@ -51,10 +51,12 @@ function makeKv() {
   };
 }
 
-function get(url, { host, method = 'GET', cookie } = {}) {
+function get(url, { host, method = 'GET', cookie, visitor } = {}) {
   const parsed = new URL(url);
   const headers = { host: host ?? parsed.host };
   if (cookie) headers.cookie = cookie;
+  // Cloudflare's edge sends the visitor's scheme; wrangler dev does not.
+  if (visitor) headers['cf-visitor'] = JSON.stringify({ scheme: visitor });
   return new Request(url, { method, headers });
 }
 
@@ -218,7 +220,7 @@ describe('the old toastmusters.com timer hosts move to www.toastmusters.com', ()
     expect(res.status).not.toBe(301);
   });
 
-  it('does nothing without ROOT_ORIGIN (dev) or over http (wrangler dev)', async () => {
+  it('does nothing without ROOT_ORIGIN (dev) or over local http (wrangler dev, no CF-Visitor)', async () => {
     const dev = await worker.fetch(get('https://www.timer.toastmusters.com/'), makeEnv(['/index.html']), ctx);
     const local = await worker.fetch(get('http://www.timer.toastmusters.com/'), prod(), ctx);
 
@@ -376,12 +378,72 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     expect(res.status).not.toBe(301);
   });
 
-  it('does nothing without ROOT_ORIGIN (dev) or over http (wrangler dev)', async () => {
+  it('does nothing without ROOT_ORIGIN (dev) or over local http (wrangler dev, no CF-Visitor)', async () => {
     const noRoot = await worker.fetch(get('https://www.timer.simple-tech.app/'), makeEnv(['/index.html']), ctx);
     const local = await worker.fetch(get('http://www.timer.simple-tech.app/'), prod(), ctx);
 
     expect(noRoot.status).toBe(200);
     expect(local.status).toBe(200);
+  });
+});
+
+// Plain http that reached Cloudflare's edge (#149). Google's Change of Address
+// check tests http://timer.simple-tech.app/, and these used to answer 200. Each
+// now takes one hop, straight to its https target: never http -> https on the
+// old host -> the new site. Local wrangler dev traffic (no CF-Visitor) is
+// covered by 'does not redirect local wrangler dev traffic' above.
+describe('plain http through the edge 301s to https in one hop', () => {
+  const prod = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' });
+  const dev = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.timer-dev.toastmusters.com' });
+
+  it.each([
+    // The moved hosts land on the main site, as their https URLs do.
+    ['http://timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.simple-tech.app/toastmasters-timing-chart/?x=1', 'https://www.toastmusters.com/toastmasters-timing-chart?x=1', prod],
+    ['http://www.timer.simple-tech.app/tabletopics/', 'https://www.toastmusters.com/tabletopics/', prod],
+    ['http://timer.toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.toastmusters.com/app', 'https://www.toastmusters.com/timer/app', prod],
+    ['http://tabletopics.toastmusters.com/', 'https://www.toastmusters.com/tabletopics/', prod],
+    ['http://www.tabletopics.toastmusters.com/topics/x/', 'https://www.toastmusters.com/tabletopics/topics/x/', prod],
+    ['http://www.timer-dev.simple-tech.app/', 'https://www.timer-dev.toastmusters.com/', dev],
+    // The apex goes to https www in one hop.
+    ['http://toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://timer.simple-tech.app/timer/app', 'https://www.timer.simple-tech.app/timer/app', prod],
+    // Everything else on a web host goes to its own https address.
+    ['http://www.toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://www.toastmusters.com/tabletopics/?q=1', 'https://www.toastmusters.com/tabletopics/?q=1', prod],
+    ['http://www.timer.simple-tech.app/timer/app?role=x', 'https://www.timer.simple-tech.app/timer/app?role=x', prod],
+  ])('%s -> %s', async (from, to, makeEnvFor) => {
+    const env = makeEnvFor();
+    const res = await worker.fetch(get(from, { visitor: 'http' }), env, ctx);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(to);
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  it('upgrades even without ROOT_ORIGIN, keeping the host', async () => {
+    const res = await worker.fetch(get('http://www.timer.simple-tech.app/', { visitor: 'http' }), makeEnv(['/index.html']), ctx);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/');
+  });
+
+  // The Zoom client only loads zoom.<domain> over https; its hosts are left as they were.
+  it.each([
+    'http://zoom.timer.simple-tech.app/',
+    'http://zoom.timer.toastmusters.com/',
+  ])('leaves %s alone', async (url) => {
+    const res = await worker.fetch(get(url, { visitor: 'http' }), { ...makeEnv(['/zoom/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' }, ctx);
+
+    expect(res.status).not.toBe(301);
+  });
+
+  it('never redirects an API call, whose POST body a 301 would drop', async () => {
+    const res = await worker.fetch(get('http://www.timer.toastmusters.com/api/stats', { visitor: 'http' }), prod(), ctx);
+
+    expect(res.status).not.toBe(301);
   });
 });
 
