@@ -1,7 +1,38 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
+import { resetEntitlementForTests, resetFlagsForTests, setEntitlement, setFlags } from '@toastmaster-timer/shared';
 import AgendaTab from './AgendaTab';
 import { renderWithProviders } from '../test/helpers';
+
+/** Agenda tab -> Import Text, paste into the one box, press Import. */
+const openImport = (user) => user.click(screen.getByRole('button', { name: /import text/i }));
+const pasteAgenda = async (user, text) => {
+  await openImport(user);
+  await user.click(screen.getByRole('textbox', { name: 'Agenda text' }));
+  await user.paste(text);
+};
+const importPaste = async (user, text) => {
+  await pasteAgenda(user, text);
+  await user.click(screen.getByRole('button', { name: /^import$/i }));
+};
+const savedAgenda = () => JSON.parse(localStorage.getItem('toastmaster_agenda'));
+
+// A schedule in no format the app reads: clock times and free wording.
+const UNKNOWN_FORMAT = [
+  '6:30 PM  Call to order, Sergeant at Arms: Mike',
+  '6:40 PM  Speech 1: "My Journey" by John Smith, 5 to 7 minutes',
+  '6:50 PM  Evaluation of speech 1 by Mary Jones',
+].join('\n');
+
+beforeEach(() => {
+  resetFlagsForTests();
+  resetEntitlementForTests();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('AgendaTab', () => {
   describe('empty state', () => {
@@ -154,15 +185,8 @@ describe('AgendaTab', () => {
   });
 
   describe('roles that need picking (#91)', () => {
-    const importSimple = async (user, text) => {
-      await user.click(screen.getByRole('button', { name: /import text/i }));
-      await user.click(screen.getByRole('button', { name: 'Simple Format' }));
-      await user.click(screen.getByRole('textbox'));
-      await user.paste(text);
-      await user.click(screen.getByRole('button', { name: /^import$/i }));
-    };
+    const importSimple = importPaste;
     const row = (name) => screen.getByText(name, { selector: '.font-medium' }).closest('[data-needs-role], div.flex');
-    const savedAgenda = () => JSON.parse(localStorage.getItem('toastmaster_agenda'));
     const banner = () => screen.queryByText(/a role\. Nothing was guessed/);
 
     it('highlights lines whose role is not one of yours, and says how many', async () => {
@@ -272,6 +296,99 @@ describe('AgendaTab', () => {
       await user.click(screen.getByRole('button', { name: /^add$/i }));
 
       expect(row('Kai')).not.toHaveAttribute('data-needs-role');
+    });
+  });
+
+  describe('one paste box for every format (#111)', () => {
+    it('has one text box and no format tabs', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await openImport(user);
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Speakers' });
+      expect(within(dialog).getAllByRole('textbox')).toHaveLength(1);
+      expect(within(dialog).queryByRole('button', { name: 'EasySpeak Format' })).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Simple Format' })).not.toBeInTheDocument();
+    });
+
+    it('reads an EasySpeak agenda without being told the format', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, '1st Speaker\tSarah Chen\n1st Evaluator\tEmily Brown');
+      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 2 speakers found.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 2 speaker(s)')).toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role])).toEqual([
+        ['Sarah Chen', 'Standard Speech'],
+        ['Emily Brown', 'Speech Evaluation'],
+      ]);
+    });
+
+    it('adds nothing from a format it does not recognise, and offers each line as a speaker', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, UNKNOWN_FORMAT);
+
+      expect(screen.getByRole('status')).toHaveTextContent("We don't recognise this format.");
+      expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /upload a photo or file/i })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+      expect(await screen.findByText('Imported 3 speaker(s). 3 need a role')).toBeInTheDocument();
+    });
+  });
+
+  describe('AI import (#111)', () => {
+    const AI_ITEMS = [
+      { name: 'John Smith', role: 'Standard Speech', roleText: 'Speech 1' },
+      { name: 'Raj Patel', role: null, roleText: 'Word of the day' },
+    ];
+    const answer = (body, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+    it('reads a text no format matched with the cookie session, and adds it on confirm', async () => {
+      setFlags({ pro: true, agenda_ai: true });
+      setEntitlement({ plan: 'pro', entitled: true, source: 'subscription' });
+      const fetchMock = answer({ items: AI_ITEMS, via: 'ai', provider: 'openrouter' });
+      vi.stubGlobal('fetch', fetchMock);
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, UNKNOWN_FORMAT);
+      await user.click(screen.getByRole('button', { name: 'Read with AI' }));
+      expect(await screen.findByRole('list', { name: 'Speakers found' })).toBeInTheDocument();
+
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('/api/agenda/import');
+      // No bearer on the web: the session is the cookie.
+      expect(init.headers.Authorization).toBeUndefined();
+      expect(init.credentials).toBe('same-origin');
+
+      await user.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
+      expect(await screen.findByText('Imported 2 speaker(s). 1 needs a role')).toBeInTheDocument();
+      expect(savedAgenda()).toMatchObject([
+        { name: 'John Smith', role: 'Standard Speech' },
+        { name: 'Raj Patel', role: 'Word of the day' },
+      ]);
+    });
+
+    it('sends a free plan to the account page for the upgrade', async () => {
+      setFlags({ pro: true, agenda_ai: true });
+      setEntitlement({ plan: 'free', entitled: false });
+      const user = userEvent.setup();
+      renderWithProviders(
+        <Routes>
+          <Route path="/" element={<AgendaTab />} />
+          <Route path="/account" element={<p>Account page</p>} />
+        </Routes>
+      );
+      await openImport(user);
+
+      await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
+
+      expect(await screen.findByText('Account page')).toBeInTheDocument();
     });
   });
 

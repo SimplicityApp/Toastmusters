@@ -1,15 +1,18 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, lazy, Suspense } from 'react';
 import { AlertTriangle, Check, ClipboardList, GripVertical, Info, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DEFAULT_CUSTOM_RULES, parseEasySpeakText, parseSimpleFormatText, saveTimeInputMode } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
+import AgendaImportPanel from '@toastmaster-timer/ui/AgendaImport';
 import { useTimer } from '../context/TimerContext';
 import { useAgendaEditor } from '../hooks/useAgendaEditor';
 import ConfirmModal from '../components/ConfirmModal';
 import Sheet from './Sheet';
 import { CustomTimesPanel } from './TimerPanels';
 import { formatThreshold, thresholdsLine } from './format';
+
+const UpgradeModal = lazy(() => import('../components/UpgradeModal'));
 
 const PRIMARY = 'flex items-center justify-center gap-2 rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300';
 const SECONDARY = 'flex items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white font-semibold text-gray-900 hover:bg-slate-50';
@@ -104,22 +107,11 @@ function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, on
   );
 }
 
-/** How many speakers a paste will add, before it is added. */
-function countFound(tab, text, roleOptions) {
-  if (!text.trim()) return 0;
-  try {
-    const found = tab === 'easyspeak' ? parseEasySpeakText(text) : parseSimpleFormatText(text, roleOptions);
-    return Array.isArray(found) ? found.length : 0;
-  } catch {
-    return 0;
-  }
-}
-
 /**
  * Design B's Agenda tab (boards B-G01 to B-G04): the evening's speakers in
- * order, a paste sheet for EasySpeak or one name per line, and an add / edit
- * sheet. The same agenda, imports and rules as today's tab, from
- * useAgendaEditor; only the look is new.
+ * order, a paste sheet that reads the agenda whatever format it is in (#111),
+ * and an add / edit sheet. The same agenda, imports and rules as today's tab,
+ * from useAgendaEditor; only the look is new.
  */
 export default memo(function AgendaTabB({ onSwitchToLive }) {
   const a = useAgendaEditor({ onSwitchToLive });
@@ -132,18 +124,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
     return (item) => (item.completed ? byKey.get(`${item.name}\u0000${item.role}`) : null);
   }, [reports]);
 
-  const openImport = () => {
-    a.setImportTab('easyspeak');
-    a.setImportText('');
-    a.setEasySpeakText('');
-    a.setShowImportModal(true);
-  };
-  const closeImport = () => {
-    a.setShowImportModal(false);
-    a.setImportText('');
-    a.setEasySpeakText('');
-    a.setImportTab('easyspeak');
-  };
+  const { openImport, closeImport } = a;
   const openAdd = () => {
     a.setEditItem(null);
     a.setNewSpeakerName('');
@@ -159,8 +140,6 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
     a.setCustomRules({ ...DEFAULT_CUSTOM_RULES });
   };
 
-  const importText = a.importTab === 'easyspeak' ? a.easySpeakText : a.importText;
-  const found = countFound(a.importTab, importText, a.roleOptions);
   const addRules = a.newSpeakerRole && a.newSpeakerRole !== 'Custom' ? roleRules[a.newSpeakerRole] : null;
   const count = a.agenda.length;
 
@@ -196,7 +175,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           <div className="mt-2 flex w-full flex-col gap-2">
             <button type="button" onClick={openImport} className={`${PRIMARY} h-[46px] text-[15px]`}>
               <Upload className="h-4 w-4" aria-hidden="true" />
-              Paste from EasySpeak
+              Paste your agenda
             </button>
             <button type="button" onClick={openAdd} className={`${SECONDARY} h-[46px] text-[15px]`}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -255,63 +234,14 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
       )}
 
       <Sheet open={a.showImportModal} onClose={closeImport} title="Paste agenda">
-        <div role="tablist" aria-label="Agenda format" className="mb-3 flex gap-0.5 rounded-[9px] bg-slate-100 p-[3px]">
-          {[
-            ['easyspeak', 'From EasySpeak'],
-            ['simple', 'One per line'],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={a.importTab === id}
-              onClick={() => a.setImportTab(id)}
-              className={`flex-1 rounded-[7px] py-1.5 text-[13px] ${a.importTab === id ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {a.importTab === 'easyspeak' ? (
-          <ol className="mb-2.5 mt-0 list-decimal space-y-0.5 pl-5 text-[13px] text-slate-600">
-            <li>Open the meeting in EasySpeak.</li>
-            <li>Select the whole agenda and copy it.</li>
-            <li>Paste it below. Roles we know get their times.</li>
-          </ol>
-        ) : (
-          <p className="mb-2.5 mt-0 text-[13px] text-slate-600">
-            One speaker per line, with the role in brackets as your role list spells it: &ldquo;Sarah Smith (Standard Speech)&rdquo;. A row
-            whose role is not in the list stays red for you to pick.
-          </p>
-        )}
-        <textarea
-          aria-label={a.importTab === 'easyspeak' ? 'EasySpeak agenda' : 'One speaker per line'}
-          value={importText}
-          onChange={(event) =>
-            a.importTab === 'easyspeak' ? a.setEasySpeakText(event.target.value) : a.setImportText(event.target.value)
-          }
-          placeholder={a.importTab === 'easyspeak' ? 'Paste the EasySpeak agenda here…' : 'John Doe (Ice Breaker)\nSarah Smith (Standard Speech)'}
-          className="h-40 w-full rounded-xl border border-gray-300 p-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <p className="mb-0 mt-2 text-xs text-slate-500">
-          {found > 0
-            ? `Found ${found} ${found === 1 ? 'speaker' : 'speakers'}. Rows we can't match stay red for you to pick.`
-            : 'Nothing found yet.'}
-        </p>
-        <div className="mt-3 flex gap-2">
-          <button type="button" onClick={closeImport} className={`${SECONDARY} h-11 flex-1 text-sm`}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={!importText.trim()}
-            onClick={a.importTab === 'easyspeak' ? a.handleEasySpeakImport : a.handleSimpleImport}
-            className={`${PRIMARY} h-11 flex-1 text-sm`}
-          >
-            {found > 0 ? `Add ${found} ${found === 1 ? 'speaker' : 'speakers'}` : 'Add speakers'}
-          </button>
-        </div>
+        <AgendaImportPanel flow={a.importFlow} variant="sheet" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
       </Sheet>
+
+      {a.showUpgrade && (
+        <Suspense fallback={null}>
+          <UpgradeModal isOpen onClose={() => a.setShowUpgrade(false)} source="agenda_ai" />
+        </Suspense>
+      )}
 
       <Sheet open={a.showAddModal} onClose={closeAdd} title={a.editItem ? 'Edit speaker' : 'Add speaker'}>
         <div className="flex flex-col gap-3">

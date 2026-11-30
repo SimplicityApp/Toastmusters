@@ -1,4 +1,4 @@
-import { DEFAULT_ROLE_RULES } from './timingRules';
+import { DEFAULT_ROLE_RULES } from './timingRules.js';
 
 /**
  * Extracts the original short role name from EasySpeak role

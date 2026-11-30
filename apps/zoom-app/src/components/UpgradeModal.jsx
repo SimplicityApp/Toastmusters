@@ -147,6 +147,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
   // Sounds join the pitch only once released; while `sounds` is off they are
   // locked as "coming soon" even for Pro.
   const { enabled: soundsReleased } = useFlag('sounds');
+  const { enabled: agendaAiReleased } = useFlag('agenda_ai');
   const club = useClub();
   const [identity, setIdentity] = useState(null);
   const [phase, setPhase] = useState('choose'); // choose | opening | waiting | done | error
@@ -666,6 +667,9 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
           <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Every meeting saved to your club&apos;s archive</li>
           {soundsReleased && (
             <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> A chime when the card changes, and music during breaks</li>
+          )}
+          {agendaAiReleased && (
+            <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> AI reads any agenda: paste it, or upload a photo or a file</li>
           )}
           <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your settings backed up and synced across devices</li>
           <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> The timer itself stays free, always</li>

@@ -395,10 +395,11 @@ test('agenda: paste one per line, pick the missing role, then time from the agen
   await openPanel(page);
   await tab(page, 'Agenda').click();
   await expect(page.getByText('No speakers yet')).toBeVisible();
-  await page.getByRole('button', { name: 'Paste from EasySpeak' }).click();
-  await page.getByRole('tab', { name: 'One per line' }).click();
-  await page.getByRole('textbox', { name: 'One speaker per line' }).fill('Ana (Ice Breaker)\nAlex (Table Topics Master)');
-  await expect(page.getByText('Found 2 speakers.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Paste your agenda' }).click();
+  // One box for every format (#111): nothing to pick before pasting.
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Agenda text' }).fill('Ana (Ice Breaker)\nAlex (Table Topics Master)');
+  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText('Found 2 speakers, one per line. 1 needs a role');
   await page.getByRole('button', { name: 'Add 2 speakers' }).click();
 
   const list = page.getByRole('list', { name: 'Agenda' });
@@ -420,11 +421,46 @@ test('agenda: an EasySpeak paste fills the agenda', async ({ page }) => {
   const text = readFileSync(new URL('../demo-agenda-easyspeak.txt', import.meta.url), 'utf8');
   await openPanel(page);
   await tab(page, 'Agenda').click();
-  await page.getByRole('button', { name: 'Paste from EasySpeak' }).click();
-  await page.getByRole('textbox', { name: 'EasySpeak agenda' }).fill(text);
-  await expect(page.getByText(/Found \d+ speakers?\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Paste your agenda' }).click();
+  await page.getByRole('textbox', { name: 'Agenda text' }).fill(text);
+  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText(/EasySpeak agenda: \d+ speakers found\./);
   await page.getByRole('button', { name: /^Add \d+ speakers?$/ }).click();
   expect(await page.getByRole('list', { name: 'Agenda' }).getByRole('listitem').count()).toBeGreaterThan(2);
+  expect(await noSidewaysScroll(page)).toBe(true);
+});
+
+test('agenda: Pro reads a paste no format matched with AI, from the sheet, and adds it after the review (#111)', async ({ page }) => {
+  await page.route('**/api/agenda/import', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { name: 'John Smith', role: 'Standard Speech', roleText: 'Speech 1' },
+          { name: 'Raj Patel', role: null, roleText: 'Word of the day' },
+        ],
+        via: 'ai',
+        provider: 'workers-ai',
+      },
+    })
+  );
+  await openPanel(page, {
+    width: 360,
+    flags: { new_look: true, pro: true, sounds: true, agenda_ai: true },
+    entitlement: { plan: 'pro', status: 'active', entitled: true, source: 'subscription' },
+  });
+  await tab(page, 'Agenda').click();
+  await page.getByRole('button', { name: 'Paste your agenda' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Paste agenda' });
+  await expect(sheet.getByRole('button', { name: 'Upload a photo or file' })).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Agenda text' }).fill('6:40 PM  Speech 1 by John Smith, 5 to 7 minutes\n7:05 PM  Word of the day: Raj Patel');
+  await expect(sheet.getByRole('status')).toHaveText("We don't recognise this format.");
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  await sheet.getByRole('button', { name: 'Read with AI' }).click();
+  await expect(sheet.getByRole('list', { name: 'Speakers found' }).getByRole('listitem')).toHaveCount(2);
+  await sheet.getByRole('button', { name: 'Add 2 speakers' }).click();
+
+  await expect(page.getByRole('list', { name: 'Agenda' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByText('1 row needs a role', { exact: false })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 

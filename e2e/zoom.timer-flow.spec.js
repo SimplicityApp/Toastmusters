@@ -230,11 +230,10 @@ test.describe('Zoom App — Functional Checks', () => {
     await addCustomRoles(page, CUSTOM_ROLES);
     await expect(page.locator('select option')).toContainText(CUSTOM_ROLES.map((role) => role.name));
 
-    // Agenda tab -> Import Text; the modal opens on EasySpeak, so switch to Simple Format
+    // Agenda tab -> Import Text: one box, which reads "Name (Role)" lines by itself (#111)
     await page.getByRole('button', { name: /AGENDA/i }).click();
     await page.getByRole('button', { name: /Import Text/i }).click();
-    await page.getByRole('button', { name: 'Simple Format' }).click();
-    await page.getByPlaceholder('John Doe (Ice Breaker)').fill(SIMPLE_FORMAT_TEXT);
+    await page.getByRole('textbox', { name: 'Agenda text' }).fill(SIMPLE_FORMAT_TEXT);
     await page.getByRole('button', { name: 'Import', exact: true }).click();
 
     await expect(page.getByText('Imported 6 speaker(s). 3 need a role')).toBeVisible();
@@ -273,9 +272,8 @@ test.describe('Zoom App — Functional Checks', () => {
 
     await page.getByRole('button', { name: /AGENDA/i }).click();
     await page.getByRole('button', { name: /Import Text/i }).click();
-    await page.getByRole('button', { name: 'Simple Format' }).click();
     await page
-      .getByPlaceholder('John Doe (Ice Breaker)')
+      .getByRole('textbox', { name: 'Agenda text' })
       .fill('Tim Timer (Standard Speech)\nDominique - General Evaluation (Table Topics)');
     await page.getByRole('button', { name: 'Import', exact: true }).click();
 
@@ -295,8 +293,7 @@ test.describe('Zoom App — Functional Checks', () => {
 
     await page.getByRole('button', { name: /AGENDA/i }).click();
     await page.getByRole('button', { name: /Import Text/i }).click();
-    await page.getByRole('button', { name: 'Simple Format' }).click();
-    await page.getByPlaceholder('John Doe (Ice Breaker)').fill('David Kim (Table Topics Speech)\nAlex (Table Topics)');
+    await page.getByRole('textbox', { name: 'Agenda text' }).fill('David Kim (Table Topics Speech)\nAlex (Table Topics)');
     await page.getByRole('button', { name: 'Import', exact: true }).click();
 
     await expect(page.getByText('Imported 2 speaker(s). 1 needs a role')).toBeVisible();
@@ -317,8 +314,7 @@ test.describe('Zoom App — Functional Checks', () => {
 
     await page.getByRole('button', { name: /AGENDA/i }).click();
     await page.getByRole('button', { name: /Import Text/i }).click();
-    await page.getByRole('button', { name: 'Simple Format' }).click();
-    await page.getByPlaceholder('John Doe (Ice Breaker)').fill('Bob (Ice Breaker)\nAlex (Table Topics)\nAlice (Standard Speech)');
+    await page.getByRole('textbox', { name: 'Agenda text' }).fill('Bob (Ice Breaker)\nAlex (Table Topics)\nAlice (Standard Speech)');
     await page.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(page.getByText('Imported 3 speaker(s). 1 needs a role')).toBeVisible();
     await page.getByRole('button', { name: /LIVE/i }).click();
