@@ -496,6 +496,40 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(env.AI.toMarkdown).not.toHaveBeenCalled();
   });
 
+  it('cuts a body off at the limit when it declares no length, or a false one', async () => {
+    const env = makeEnv();
+    const big = new Uint8Array(6 * 1024 * 1024);
+    const stream = () =>
+      new ReadableStream({
+        start(controller) {
+          for (let offset = 0; offset < big.byteLength; offset += 1024 * 1024) controller.enqueue(big.subarray(offset, offset + 1024 * 1024));
+          controller.close();
+        },
+      });
+    for (const headers of [{}, { 'content-length': '100' }]) {
+      const request = new Request(`${ORIGIN}${AGENDA_IMPORT_PATH}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...bearer('u1'), ...headers },
+        body: stream(),
+        duplex: 'half',
+      });
+      const res = await handleAgendaImport(request, env, makeCtx());
+      expect(res.status).toBe(413);
+      expect(await res.json()).toEqual({ error: 'too_large' });
+    }
+    expect(env.AI.run).not.toHaveBeenCalled();
+  });
+
+  it('looks at only the start of a very long document', async () => {
+    const long = `${'filler line\n'.repeat(20_000)}Ana (Ice Breaker)`;
+    const env = makeEnv({ AI: makeAi({ toMarkdown: vi.fn(async () => ({ name: 'agenda.pdf', format: 'markdown', data: long })) }) });
+    const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf'), env, makeCtx());
+
+    expect(res.status).toBe(200);
+    // The model gets the first 20,000 characters, not the megabyte.
+    expect(env.AI.run.mock.calls[0][1].messages[1].content.length).toBeLessThan(20_100);
+  });
+
   it('takes an .xls, and reads a file sent with no role list', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
     const res = await handleAgendaImport(postFile(OLE, 'roles.xls', { roles: null }), env, makeCtx());

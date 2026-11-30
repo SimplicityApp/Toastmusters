@@ -33,6 +33,10 @@ const HAS_BRACKETS = /\([^()]*\)/;
 // A clock time ("7:05", "19.30") means a line of a schedule, not a name.
 const CLOCK_TIME = /\d{1,2}[:.]\d{2}/;
 const NAME_LINE_MAX = 60;
+// No agenda row is this long, not even EasySpeak's speech descriptions. The
+// parsers scan a line more than once, so a paste (or an uploaded file's text,
+// in the Worker) with a line beyond this is left for the user or the AI reader.
+const FORMAT_LINE_MAX = 2000;
 
 const linesOf = (text) =>
   String(text ?? '')
@@ -82,7 +86,9 @@ const isNameLine = (line) => line.trim().length <= NAME_LINE_MAX && !line.includ
  */
 export function matchAgendaFormat(text, roleNames = []) {
   const lines = linesOf(text);
-  if (lines.length === 0) return { format: null, strong: false, items: [] };
+  if (lines.length === 0 || lines.some((line) => line.length > FORMAT_LINE_MAX)) {
+    return { format: null, strong: false, items: [] };
+  }
 
   if (looksLikeEasySpeak(lines)) {
     const items = parseEasySpeakText(lines.join('\n')).map((item) => ({

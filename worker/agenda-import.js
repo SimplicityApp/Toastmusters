@@ -144,16 +144,50 @@ export function sniffFile(bytes, name) {
 
 const fail = (error, status) => ({ error, status });
 
-async function readInput(request) {
-  const contentType = (request.headers.get('content-type') || '').toLowerCase();
-  const declared = Number(request.headers.get('content-length'));
-  // The form adds a little around the file; anything far past the limit is refused unread.
-  if (Number.isFinite(declared) && declared > AGENDA_FILE_MAX_BYTES + 64 * 1024) return fail('too_large', 413);
+// A form adds a little around its files: boundaries, part headers, the role list.
+const BODY_MAX_BYTES = AGENDA_FILE_MAX_BYTES + 64 * 1024;
 
-  if (contentType.startsWith('multipart/form-data')) {
+/**
+ * The request body, or null once it passes BODY_MAX_BYTES. Read chunk by chunk
+ * so a body with no Content-Length (or a false one) is cut off at the limit
+ * instead of being held in memory whole.
+ */
+async function readBodyCapped(request) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > BODY_MAX_BYTES) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
+async function readInput(request) {
+  const contentType = request.headers.get('content-type') || '';
+  const declared = Number(request.headers.get('content-length'));
+  // Anything that says it is far past the limit is refused unread.
+  if (Number.isFinite(declared) && declared > BODY_MAX_BYTES) return fail('too_large', 413);
+  const raw = await readBodyCapped(request);
+  if (!raw) return fail('too_large', 413);
+
+  if (contentType.toLowerCase().startsWith('multipart/form-data')) {
     let form;
     try {
-      form = await request.formData();
+      form = await new Response(raw, { headers: { 'content-type': contentType } }).formData();
     } catch {
       return fail('invalid', 400);
     }
@@ -181,7 +215,7 @@ async function readInput(request) {
 
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(new TextDecoder('utf-8').decode(raw));
   } catch {
     return fail('invalid', 400);
   }
@@ -253,6 +287,11 @@ export function markdownToPlain(markdown) {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// How much of a document's text is looked at before it is cut to
+// AGENDA_TEXT_MAX: room for the converter's frame and Markdown marks around an
+// agenda, and a ceiling on what the helpers below have to scan for a long file.
+const CONVERTED_MAX = AGENDA_TEXT_MAX * 4;
+
 /**
  * A CSV as tab-separated lines, the shape a copied table pastes as. Quoted
  * cells keep their commas; nothing fancier is needed for a list of roles and
@@ -293,7 +332,7 @@ export function csvToTabbed(csv) {
  */
 async function documentText(env, file) {
   if (file.kind === 'text') {
-    const decoded = new TextDecoder('utf-8').decode(file.bytes);
+    const decoded = new TextDecoder('utf-8').decode(file.bytes.subarray(0, CONVERTED_MAX));
     return { text: cleanText(file.extension === 'csv' ? csvToTabbed(decoded) : decoded) };
   }
   if (typeof env.AI?.toMarkdown !== 'function') return fail('unavailable', 503);
@@ -309,7 +348,7 @@ async function documentText(env, file) {
   }
   const doc = Array.isArray(converted) ? converted[0] : converted;
   if (!doc || doc.format === 'error' || typeof doc.data !== 'string') return fail('unreadable', 422);
-  return { text: cleanText(markdownToPlain(doc.data)) };
+  return { text: cleanText(markdownToPlain(doc.data.slice(0, CONVERTED_MAX))) };
 }
 
 // ---------------------------------------------------------------------------

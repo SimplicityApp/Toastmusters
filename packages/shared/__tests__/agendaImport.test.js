@@ -169,6 +169,17 @@ describe('matchAgendaFormat: text in no known format (#111 AC-5)', () => {
     expect(matchAgendaFormat('Opening\tJane Doe\nWord of the day\tRaj Patel', ROLE_OPTIONS).format).toBeNull();
   });
 
+  it('claims nothing for text with a line no agenda row could be, however it is shaped', () => {
+    const endless = `Ana (Ice Breaker)\n${'('.repeat(2001)}`;
+    const started = Date.now();
+    expect(matchAgendaFormat(endless, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
+    expect(matchAgendaFormat(`1st Speaker\tAlice\n2nd Speaker\t${'x'.repeat(2001)}`, ROLE_OPTIONS).format).toBeNull();
+    // Not handed to a parser at all, so it costs nothing.
+    expect(Date.now() - started).toBeLessThan(200);
+    // A long line that is still a line is read as before.
+    expect(matchAgendaFormat(`Ana (Ice Breaker)\nBen ${'b'.repeat(1900)} (Standard Speech)`, ROLE_OPTIONS).format).toBe('simple');
+  });
+
   it('claims nothing for empty text', () => {
     expect(matchAgendaFormat('', ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
     expect(matchAgendaFormat('  \n \t ', ROLE_OPTIONS).format).toBeNull();
