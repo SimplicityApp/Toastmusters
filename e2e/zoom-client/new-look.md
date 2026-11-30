@@ -434,3 +434,9 @@ Then "Clear the agenda".
   [agenda-import](agenda-import.md) IM-12 and its Not covered. The Upgrade sheet's list gains
   "AI reads any agenda: paste it, or upload a photo or a file" while `agenda_ai` is on
   (`UpgradeModal.jsx`); NL-17 does not list the sheet's lines, so it is unchanged.
+- The paste sheet and the Upgrade dialog (#111 review fixes, `AgendaTabB.jsx`, `Sheet.jsx`): the
+  sheet is not drawn while the Upgrade dialog it opened is up, and comes back with its text
+  when that closes, so Escape in the dialog cannot close the sheet underneath; and the sheet's
+  Tab loop no longer counts a hidden file input as its last control (the Cards sheet has one
+  too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
+  Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.

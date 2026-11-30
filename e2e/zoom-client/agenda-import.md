@@ -314,13 +314,21 @@ This replaces whatever was on the clipboard: say so before running it.
   take, the General Evaluator (read as the speech details of the row above it) and the Ah
   Counter (not one of its role rows). #111 did not change the parser, so IM-07 expects seven
   rows; when that is fixed, IM-07's count goes to nine.
-- Which format a text is taken for (#111): `agendaImport.test.js` covers the rules, including
-  a club's own agenda that happens to contain two EasySpeak role names. The client adds
-  nothing to that.
-- What the Worker does with a read (#111): the session, flag and Pro checks, the 10-a-minute
-  limit and the 50-a-day cap, the file types, the document converter, the format match on a
-  file's text, Workers AI and the OpenRouter fallback, and that nothing of an agenda is stored
-  or logged. All in `worker/agenda-import.test.js`. The fallback ran against the real service
+- Which format a text is taken for (#111): `agendaImport.test.js` covers the rules. EasySpeak
+  is known by its own header, by one "1st Speaker" row, or by its other role rows in numbers;
+  a club's own "Speaker 1 <tab> Bob" table, a schedule whose lines end in "(5-7 min)" and a
+  paste EasySpeak can read nobody from are all left unrecognised, with the same ways out as
+  IM-08 and IM-09. The client adds nothing to that.
+- A file is matched more strictly than a paste (#111), because nobody sees its text: only
+  EasySpeak's own header, or "Name (Role)" lines where most roles are the user's, count;
+  everything else goes to the model. When a format did read a file, its list offers "Read it
+  with AI" and sends the same file again. Unit tests and `e2e/zoom.agenda-import.spec.js`; the
+  fixture files here are in no known format, so IM-10 and IM-11 always reach the model.
+- What the Worker does with a read (#111): the session, flag and Pro checks, the 6-a-minute
+  limit and the daily count of about 50 (kept in KV, so approximate: a burst can pass more),
+  the file types, the document converter, the format match on a file's text, Workers AI and
+  the OpenRouter fallback, and that nothing of an agenda is stored or logged. All in
+  `worker/agenda-import.test.js`. The fallback ran against the real service
   once, on a remote preview with Workers AI forced to fail (2026-11-30: text by
   `baidu/ernie-5.5-flash-preview:free`, a picture by `nvidia/nemotron-3.5-super-vl:free`).
 - How well a model reads a photograph (#111). Measured 2026-11-30 on the fixture: pasted text,
@@ -340,6 +348,11 @@ This replaces whatever was on the clipboard: say so before running it.
   against 9fed28d and b182db5: unit tests cover them (`AgendaImport.test.jsx`,
   `agenda-import.test.js`, `agendaImport.test.js`), and no step's Do or Expect moves. IM-09's
   happy path is the only read a step makes.
+- The fixes from the code review of #111 (2026-11-30): the stricter format rules above; no
+  dead end when a format reads nobody; a 402 shows its message and locks the controls without
+  opening the Upgrade dialog by itself (IM-12 opens it by a click, as written); a row the
+  reader gave no role never borrows one from its wording; one-pass text helpers. Reviewed: no
+  step's Do or Expect moves, and the steps have not run yet in any case.
 - The web app (`apps/web`) runs the same shared parser. Unit tests cover it in
   `apps/web/src/context/TimerContext.test.jsx`, and `e2e/web.agenda-flow.spec.js` runs this
   import (IM-01, IM-02) in a plain browser.
