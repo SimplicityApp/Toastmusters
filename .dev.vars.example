@@ -30,5 +30,8 @@ STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 # Table Topics theme search (worker/tabletopics-match.js), free OpenRouter models
 # only. Empty: /tabletopics/api/match answers 503 and the page uses its offline
-# keyword match.
+# keyword match. The Pro agenda import (worker/agenda-import.js) uses the same
+# key as its fallback when Workers AI fails; its first choice is the `AI`
+# binding in wrangler.jsonc, which needs no secret but always calls the real
+# service, even under `wrangler dev`.
 OPENROUTER_API_KEY=

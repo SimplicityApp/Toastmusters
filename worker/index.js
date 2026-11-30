@@ -10,6 +10,7 @@ import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } 
 import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
+import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
 import { oldWebHostTarget } from './old-web-host.js';
 import { publicUrl } from './edge-http.js';
 import { handleBilling } from './billing.js';
@@ -199,6 +200,13 @@ export default {
     // host routing so the Zoom app reaches it from the zoom.<domain> host.
     if (pathname === '/api/polls' || pathname.startsWith('/api/polls/')) {
       return handlePolls(request, url, env, ctx);
+    }
+
+    // AI agenda import (Pro, #111): a pasted agenda no format matched, or an
+    // uploaded photo or document. Ahead of the www redirect like every POST,
+    // and ahead of host routing so the Zoom app reaches it from zoom.<domain>.
+    if (pathname === AGENDA_IMPORT_PATH) {
+      return handleAgendaImport(request, env, ctx);
     }
 
     // Identity + entitlement re-check (polled after a purchase). The web app's
