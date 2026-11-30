@@ -233,7 +233,9 @@ Agenda tab → Import Text. Paste `fixtures/agenda-import/agenda.txt`. Press "Re
 When the list appears, press "Add N speakers" (N as shown).
 Expect: after the paste, "We don't recognise this format.", the main button reads "Read with
 AI", and "Upload a photo or file" with a PRO tag sits under it. After the press: "Reading your
-agenda…" for a few seconds (about 5 s on 2026-11-30), then "AI found N speakers. Check the
+agenda…" for a few seconds (3 to 18 s on 2026-11-30, usually about 5; past 20 s the Worker
+stops waiting for Workers AI and asks OpenRouter, so a slow read can take about 25 s and
+comes back with `provider: "openrouter"`), then "AI found N speakers. Check the
 list, then add it." with a list. The list has, each on its own row with the right name:
 Amara Nwosu, Dmitri Volkov and Priyanka Rao (the three speeches), Sofia Marchetti, Kwame
 Mensah and Ingrid Halvorsen (their evaluators), and Beatrice Dubois (General Evaluator). It
