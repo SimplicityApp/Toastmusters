@@ -11,6 +11,10 @@ Each of these cost time in the 2026-09-28 Club Pro run. Grouped by where they bi
   symlink; use ⌘⇧G or drag from `open -R`) **and** the Claude Code binary
   (`~/Library/Application Support/Claude/claude-code/<version>/claude.app` — quote the space;
   re-add after Claude updates). Restart Claude.
+- **A locked screen looks like a working one to the tools** (2026-11-30): `screencapture`
+  writes a file (all black), `open -a zoom.us` starts Zoom, and no window ever appears.
+  `preflight.sh` now reports it and `zoom-up.sh` exits 2 before launching Zoom. Run preflight
+  before deploying or flipping flags for a run, so a locked Mac costs nothing to find out.
 - **Sleep** kills everything: tail stream, scratchpad files, even the Zoom meeting. Keep the
   display awake for the whole run.
 - After a session restart the shell may default to **Node 20**; wrangler refuses it. The

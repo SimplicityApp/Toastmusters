@@ -21,6 +21,7 @@ front() { osascript -e 'tell application "System Events" to get name of first pr
 wait_for() { local n=$1; shift; for _ in {1..$n}; do "$@" && return 0; sleep 1; done; return 1; }
 
 in_meeting && { echo "✅ Zoom meeting already open"; exit 0; }
+screen_locked && { echo "⏸ the Mac's screen is locked — unlocking is a human step. Zoom not launched."; exit 2; }
 
 if ! pgrep -x zoom.us >/dev/null; then
   open -a zoom.us || { echo "❌ could not launch zoom.us"; exit 1; }
