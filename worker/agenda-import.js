@@ -80,7 +80,10 @@ export const FALLBACK_VISION_MODELS = [
 ];
 
 export const DAILY_MAX = 50;
-const WORKERS_AI_TIMEOUT_MS = 35_000;
+// A read is normally 5 s; 15 to 22 s has been seen for a picture. Past this the
+// fallback is asked instead: seen live on 2026-11-30, a read stalled here and
+// OpenRouter answered it in 2 s once the wait was over.
+const WORKERS_AI_TIMEOUT_MS = 20_000;
 const OPENROUTER_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 2500;
 const DAY_COUNTER_TTL_S = 2 * 24 * 3600;
