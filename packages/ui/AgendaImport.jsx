@@ -89,7 +89,12 @@ export function useAgendaImport({
     setPhase('reading');
     setError(null);
     setReadingLabel(label);
-    const result = await read(input);
+    let result = null;
+    try {
+      result = await read(input);
+    } catch {
+      // `read` is meant never to reject; if it does, the dialog must not sit on "Reading…" for good.
+    }
     if (mine !== ticket.current) return;
     if (result?.ok && result.items?.length) {
       setReview({

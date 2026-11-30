@@ -115,6 +115,16 @@ describe('a text no format reads', () => {
     expect(box().value).toBe('7:05 Speech by John Smith');
   });
 
+  it('comes back to the text if the read itself throws', async () => {
+    setup({ read: vi.fn(async () => { throw new Error('boom'); }) });
+    type('7:05 Speech by John Smith');
+    fireEvent.click(screen.getByRole('button', { name: 'Read with AI' }));
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('That could not be read.'));
+    expect(box().disabled).toBe(false);
+    expect(box().value).toBe('7:05 Speech by John Smith');
+  });
+
   it('drops a read that answers after the dialog was cancelled', async () => {
     let answer;
     const read = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
