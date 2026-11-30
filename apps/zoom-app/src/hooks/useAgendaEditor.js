@@ -93,17 +93,17 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
   // The import dialog (#111). The format matcher counts what a paste holds
   // before it is added; the AI reader is told the roles this user can pick.
   const aiAccess = useAgendaAiAccess();
-  const rowNeedsRole = useCallback(
-    (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions),
-    [roleOptions]
-  );
   const matchImport = useCallback(
     (text) => {
       const { format, items } = matchAgendaFormat(text, roleOptions);
-      return { format, count: items.length, needsRole: items.filter(rowNeedsRole).length };
+      // Counted the way importBulkSpeakers will store the rows: the matched role, else the text in the brackets.
+      const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
+      return { format, count: items.length, needsRole: items.filter(needs).length };
     },
-    [roleOptions, rowNeedsRole]
+    [roleOptions]
   );
+  // A row the Worker read has a role only when it names one of this user's roles.
+  const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
   const readImport = useCallback(
     (input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions), getToken: getSessionToken }),
     [roleOptions]
@@ -114,7 +114,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     importLines: importBulkSpeakers,
     importItems: importAgendaItems,
     read: readImport,
-    itemNeedsRole: rowNeedsRole,
+    itemNeedsRole: readRowNeedsRole,
     ai: aiAccess,
     notify: showToast,
     onUpgrade: () => {

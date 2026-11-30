@@ -81,11 +81,17 @@ test('Pro: AI reads a text no format matched, on the cookie session', async ({ p
   await expect(page.locator('[data-needs-role]')).toHaveCount(1);
 });
 
-test('free plan: the locked upload leads to the account page', async ({ page }) => {
+test('free plan: the locked upload opens the account page in a new tab and leaves the timer where it was', async ({ page }) => {
   await signedIn(page, { plan: 'free', entitled: false });
   const dialog = await openImport(page);
+  await dialog.getByRole('textbox', { name: 'Agenda text' }).fill(UNKNOWN_FORMAT);
 
+  const popupPromise = page.waitForEvent('popup');
   await dialog.getByRole('button', { name: 'Upload a photo or file (Pro)' }).click();
+  const popup = await popupPromise;
 
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(popup).toHaveURL(/\/account$/);
+  // Going to /account in this tab would have unmounted the timer and the dialog.
+  await expect(page).toHaveURL(/\/timer\/app$/);
+  await expect(dialog.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
 });

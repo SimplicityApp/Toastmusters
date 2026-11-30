@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { matchAgendaFormat } from '../packages/shared/agendaImport.js';
-import { ROLE_OPTIONS } from '../packages/shared/timingRules.js';
 
 // Agenda import (#111) in a plain browser, today's panel: one paste box for
 // every format, and for Pro an AI read and an upload. The Worker's side is
@@ -60,13 +58,23 @@ test('one box reads an EasySpeak agenda and "Name (Role)" lines, with no format 
   await expect(dialog.getByRole('button', { name: 'EasySpeak Format' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Simple Format' })).toHaveCount(0);
 
-  const easySpeakers = matchAgendaFormat(EASYSPEAK, ROLE_OPTIONS).items.length;
+  // The seven rows the EasySpeak tab added from this file before #111 (its
+  // parser misses the General Evaluator and the Ah Counter: a gap of its own).
+  const easySpeakers = 7;
   await box(page).fill(EASYSPEAK);
-  await expect(dialog.getByRole('status')).toHaveText(`EasySpeak agenda: ${easySpeakers} speakers found.`);
+  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 7 speakers found.');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText(`Imported ${easySpeakers} speaker(s)`)).toBeVisible();
-  await expect(agendaRows(page)).toHaveCount(easySpeakers);
-  await expect(agendaRows(page).first()).toContainText('Priya Sharma');
+  await expect(page.getByText('Imported 7 speaker(s)')).toBeVisible();
+  await expect(agendaRows(page).locator('.font-medium')).toHaveText([
+    'Priya Sharma',
+    'Sarah Chen',
+    'James Wilson',
+    'Maria Garcia',
+    'Emily Brown',
+    'Alex Thompson',
+    'Natalie Foster',
+  ]);
+  await expect(agendaRows(page).nth(1)).toContainText('(Ice Breaker)');
 
   // The same box, the other format.
   await page.getByRole('button', { name: /Import Text/i }).click();
@@ -158,6 +166,47 @@ test('Pro: a document goes through the file dialog and is named in the review', 
 
   await dialog.getByRole('button', { name: 'Add 2 speakers' }).click();
   await expect(agendaRows(page)).toHaveCount(2);
+});
+
+test('Pro: a file a format read can be read by AI instead, with the same file', async ({ page }) => {
+  await session(page, PRO, AI_RELEASED);
+  const calls = [];
+  await page.route('**/api/agenda/import', async (route) => {
+    const body = route.request().postDataBuffer().toString('latin1');
+    calls.push(body);
+    const asked = /name="mode"\r\n\r\nai/.test(body);
+    await route.fulfill({
+      json: asked
+        ? { items: AI_ITEMS, via: 'ai', provider: 'workers-ai' }
+        : { items: AI_ITEMS.slice(0, 1), via: 'easyspeak', provider: null },
+    });
+  });
+  const dialog = await openImport(page);
+  const chooserPromise = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Upload a photo or file' }).click();
+  await (await chooserPromise).setFiles({ name: 'agenda.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 e2e') });
+  await expect(dialog.getByText('Found 1 speaker in agenda.docx.', { exact: false })).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Read it with AI' }).click();
+
+  await expect(dialog.getByText('AI found 3 speakers in agenda.docx.', { exact: false })).toBeVisible();
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).not.toContain('name="mode"');
+  expect(calls[1]).toContain('filename="agenda.docx"');
+  expect(await savedAgenda(page)).toBeNull();
+});
+
+test('a paste EasySpeak cannot read anyone from is not a dead end', async ({ page }) => {
+  await session(page, PRO, AI_RELEASED);
+  await stubReader(page);
+  const dialog = await openImport(page);
+  // EasySpeak's role words, but speakers with no number: its parser reads none of them.
+  await box(page).fill('Toastmaster\tAlice\nTimer\tBob\nSpeaker\tCarol\nSpeaker\tDan\nEvaluator\tErin');
+
+  await expect(dialog.getByRole('status')).toHaveText("We don't recognise this format.");
+  await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Read with AI' }).click();
+  await expect(dialog.getByRole('list', { name: 'Speakers found' })).toBeVisible();
 });
 
 test('Pro: a tall photo is uploaded as two overlapping bands, and the review says to check the rows', async ({ page }) => {

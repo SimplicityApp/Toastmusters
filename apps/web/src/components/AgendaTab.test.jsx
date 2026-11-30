@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router-dom';
 import { resetEntitlementForTests, resetFlagsForTests, setEntitlement, setFlags } from '@toastmaster-timer/shared';
 import AgendaTab from './AgendaTab';
 import { renderWithProviders } from '../test/helpers';
@@ -374,21 +373,20 @@ describe('AgendaTab', () => {
       ]);
     });
 
-    it('sends a free plan to the account page for the upgrade', async () => {
+    it('opens the account page beside the timer for a free plan, and keeps the pasted text', async () => {
       setFlags({ pro: true, agenda_ai: true });
       setEntitlement({ plan: 'free', entitled: false });
+      const opened = vi.fn();
+      vi.stubGlobal('open', opened);
       const user = userEvent.setup();
-      renderWithProviders(
-        <Routes>
-          <Route path="/" element={<AgendaTab />} />
-          <Route path="/account" element={<p>Account page</p>} />
-        </Routes>
-      );
-      await openImport(user);
+      renderWithProviders(<AgendaTab />);
+      await pasteAgenda(user, UNKNOWN_FORMAT);
 
       await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
 
-      expect(await screen.findByText('Account page')).toBeInTheDocument();
+      // A new tab: going to /account in this one would unmount the timer.
+      expect(opened).toHaveBeenCalledWith('/account', '_blank', 'noopener');
+      expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
     });
   });
 

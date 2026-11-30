@@ -62,13 +62,18 @@ export function useAgendaImport({
   // A read that comes back after the dialog was closed, or after a newer read
   // started, is dropped.
   const ticket = useRef(0);
+  // The file last read, so its review can ask for the AI's reading instead.
+  const lastFile = useRef(null);
 
   const found = useMemo(() => (text.trim() ? match(text) : NOTHING_FOUND), [text, match]);
-  const recognised = Boolean(found.format);
+  // A format that reads nobody is no better than no format: the same ways out
+  // are offered (the AI read, each line as a speaker), never a greyed-out end.
+  const recognised = Boolean(found.format) && found.count > 0;
   const unrecognised = Boolean(text.trim()) && !recognised;
 
   const reset = useCallback(() => {
     ticket.current += 1;
+    lastFile.current = null;
     setText('');
     setPhase('edit');
     setError(null);
@@ -107,9 +112,11 @@ export function useAgendaImport({
       setPhase('review');
       return;
     }
+    // A 402 has already locked the Pro controls (the entitlement store took
+    // the Worker's answer), and the message says why. No dialog is opened from
+    // here: on the web that would mean leaving the timer.
     setPhase('edit');
     setError(result?.message || 'That could not be read.');
-    if (result?.reason === 'upgrade_required') onUpgrade?.();
   };
 
   /** Read the text with AI, whether or not a format matched. */
@@ -130,17 +137,22 @@ export function useAgendaImport({
       return;
     }
     const isPhoto = String(file.type || '').startsWith('image/');
+    lastFile.current = file;
     startRead({ file }, `Reading ${file.name || (isPhoto ? 'your picture' : 'your file')}…`, isPhoto ? 'photo' : 'file');
+  };
+
+  /** The file again, read by the AI this time: for when a format's reading of it is not right. */
+  const readFileWithAi = () => {
+    const file = lastFile.current;
+    if (!file || phase === 'reading' || ai !== 'usable') return;
+    startRead({ file, forceAi: true }, `Reading ${file.name || 'your file'} with AI…`, 'file');
   };
 
   /** The main button: add what a format read, or ask the AI when none did. */
   const submit = () => {
     if (!text.trim() || phase !== 'edit') return;
-    if (recognised) {
-      if (found.count > 0) finish(importText(text));
-      return;
-    }
-    readText();
+    if (recognised) finish(importText(text));
+    else readText();
   };
 
   const addLines = () => {
@@ -180,6 +192,7 @@ export function useAgendaImport({
     submit,
     readText,
     readFile,
+    readFileWithAi,
     addLines,
     confirmReview,
     dropReviewItem,
@@ -269,6 +282,7 @@ const PRO_TAG = 'rounded bg-amber-100 px-1.5 py-px text-[10px] font-bold trackin
  * it ("Standard Speech · Speech 1"), so a wrong pairing shows before it is added.
  */
 function reviewRoleLine(item) {
+  if (!item.role) return item.roleText || '';
   const slot = item.originalShortRole || item.roleText;
   return slot && slot !== item.role ? `${item.role} · ${slot}` : item.role;
 }
@@ -372,6 +386,15 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
             </li>
           ))}
         </ol>
+        {via !== 'ai' && source === 'file' && flow.ai === 'usable' && (
+          // A format read this file, and a format reads only what it knows.
+          <p className={`${look.status} m-0`}>
+            Not what you expected?{' '}
+            <button type="button" onClick={flow.readFileWithAi} className={LINK}>
+              Read it with AI
+            </button>
+          </p>
+        )}
         <div className={look.buttons}>
           <button type="button" onClick={flow.backToEdit} className={look.secondary}>
             Back
@@ -386,7 +409,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
 
   const status = reading ? flow.readingLabel : statusLine(flow, variant);
   const askAi = flow.unrecognised && aiUsable;
-  const canSubmit = Boolean(flow.text.trim()) && !reading && (askAi || (flow.recognised && flow.found.count > 0));
+  const canSubmit = Boolean(flow.text.trim()) && !reading && (askAi || flow.recognised);
   const mainLabel = askAi
     ? 'Read with AI'
     : variant === 'sheet'
@@ -452,7 +475,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
         </div>
       )}
 
-      {flow.recognised && flow.found.count > 0 && aiUsable && !reading && (
+      {flow.recognised && aiUsable && !reading && (
         <p className={`${look.status} m-0`}>
           Not what you expected?{' '}
           <button type="button" onClick={flow.readText} className={LINK}>

@@ -233,7 +233,10 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
         </div>
       )}
 
-      <Sheet open={a.showImportModal} onClose={closeImport} title="Paste agenda">
+      {/* Not drawn while the Upgrade dialog is over it: Escape there would close this
+          sheet underneath and take the pasted text with it. The text is kept by the
+          editor hook, so the sheet comes back as it was. */}
+      <Sheet open={a.showImportModal && !a.showUpgrade} onClose={closeImport} title="Paste agenda">
         <AgendaImportPanel flow={a.importFlow} variant="sheet" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
       </Sheet>
 

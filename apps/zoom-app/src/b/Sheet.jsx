@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
+// Not file inputs: every one in this app is hidden behind a button that opens
+// it, so it can never hold focus. Counted as the sheet's last control, it let
+// Tab walk out of the sheet and Shift+Tab from Close go nowhere.
 const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * A bottom sheet: design B's one way of opening a setting (plan 13). The panel

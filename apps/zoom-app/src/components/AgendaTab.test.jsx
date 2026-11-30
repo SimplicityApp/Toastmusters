@@ -242,14 +242,29 @@ describe('AgendaTab', () => {
       expect(trackEvent).toHaveBeenCalledWith('agenda_imported', expect.objectContaining({ import_type: 'bulk', items_count: 2, needs_role_count: 1 }));
     });
 
-    it('says an EasySpeak agenda with only untimed roles has nothing to add', async () => {
+    it('leaves a way out when an EasySpeak paste has nobody to time', async () => {
       const user = userEvent.setup();
       renderWithProviders(<AgendaTab />);
 
+      // Only roles the timer skips: no row to add, and no dead end either.
       await pasteAgenda(user, 'Toastmaster\tRachel Adams\nTimer\tSam Lee');
 
-      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda, but with no speakers or evaluators to time.');
+      expect(screen.getByRole('status')).toHaveTextContent("We don't recognise this format.");
       expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+      expect(await screen.findByText('Imported 2 speaker(s). 2 need a role')).toBeInTheDocument();
+    });
+
+    it('reads one EasySpeak speaker pasted with the speech details', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      // Two of the three lines end in brackets; under the EasySpeak tab this was one Ice Breaker.
+      await pasteAgenda(user, '1st Speaker\tSarah Chen\nIcebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)\n(4:00-6:00 min)');
+
+      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 1 speaker found.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+      expect(savedAgenda()).toMatchObject([{ name: 'Sarah Chen', role: 'Ice Breaker' }]);
     });
 
     it('adds nothing from a format it does not recognise, and offers each line as a speaker', async () => {
@@ -350,6 +365,8 @@ describe('AgendaTab', () => {
             { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian' },
             { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Speech 1' },
             { name: 'Mallory', role: 'Made-up Role', roleText: '' },
+            // The reader gave no role; the slot's wording happens to be one of the user's roles.
+            { name: 'Raj Patel', role: null, roleText: 'Standard Speech' },
           ],
           via: 'ai',
           provider: 'workers-ai',
@@ -362,12 +379,15 @@ describe('AgendaTab', () => {
       const found = await screen.findByRole('list', { name: 'Speakers found' });
       // The slot as the agenda worded it sits beside the role it was given.
       expect(within(found).getByText('Short Roles · Grammarian')).toBeInTheDocument();
-      expect(found.querySelectorAll('[data-needs-role]')).toHaveLength(2);
+      expect(found.querySelectorAll('[data-needs-role]')).toHaveLength(3);
 
-      await user.click(screen.getByRole('button', { name: 'Add 3 speakers' }));
+      await user.click(screen.getByRole('button', { name: 'Add 4 speakers' }));
 
-      expect(await screen.findByText('Imported 3 speaker(s). 2 need a role')).toBeInTheDocument();
-      const [priya, sarah, mallory] = savedAgenda();
+      expect(await screen.findByText('Imported 4 speaker(s). 3 need a role')).toBeInTheDocument();
+      const [priya, sarah, mallory, raj] = savedAgenda();
+      // Not passed off as Standard Speech with no rules behind it: it asks for a role.
+      expect(raj).toMatchObject({ name: 'Raj Patel', role: '' });
+      expect(raj.rules).toBeUndefined();
       expect(priya).toMatchObject({ role: 'Short Roles', originalShortRole: 'Grammarian', rules: { green: 30, yellow: 45, red: 60 } });
       // The slot as the agenda worded it is what the red row shows; no rules, so it cannot be timed yet.
       expect(sarah).toMatchObject({ name: 'Sarah Chen', role: 'Speech 1' });
@@ -488,8 +508,12 @@ describe('AgendaTab', () => {
       await user.click(screen.getByRole('button', { name: 'Read with AI' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('AI import is a Pro feature.');
+      // The Worker's answer locks the controls; the upgrade waits for the user's own click.
+      expect(await screen.findByRole('button', { name: 'Upload a photo or file (Pro)' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Read with AI' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Upgrade to Pro' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'See Pro' }));
       expect(await screen.findByRole('dialog', { name: 'Upgrade to Pro' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' })).toBeInTheDocument();
     });
 
     it('shows nothing of AI import while the pro flag is off, even to a Pro plan', async () => {

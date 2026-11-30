@@ -1,5 +1,4 @@
 import { useState, useCallback, memo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { Plus, Upload, X, Edit2, Trash2, GripVertical, Check, AlertTriangle } from 'lucide-react';
@@ -63,7 +62,6 @@ function SortableItem({ item, isActive, isCompleted, needsRole, roleOptions, onP
 export default memo(function AgendaTab({ onSwitchToLive }) {
   const { agenda, activeSpeakerId, addToAgenda, removeFromAgenda, reorderAgenda, updateAgendaItem, loadSpeakerFromAgenda, importBulkSpeakers, importAgendaText, importAgendaItems, clearAllAgenda, roleRules, roleOptions } = useTimer();
   const { showToast } = useToast();
-  const navigate = useNavigate();
   // Standard Speech unless it was removed in Edit Rules; then the first listed
   // role, so the picker never shows one role while saving another.
   const defaultRole = roleOptions.includes('Standard Speech') ? 'Standard Speech' : roleOptions[0] || 'Standard Speech';
@@ -95,11 +93,14 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   // The import dialog (#111): one paste box for every format and, for Pro, an
   // AI read or an upload. The web session is a cookie, so the read needs no token.
   const aiAccess = useAgendaAiAccess();
-  const rowNeedsRole = useCallback((item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions), [roleOptions]);
   const matchImport = useCallback((text) => {
     const { format, items } = matchAgendaFormat(text, roleOptions);
-    return { format, count: items.length, needsRole: items.filter(rowNeedsRole).length };
-  }, [roleOptions, rowNeedsRole]);
+    // Counted the way importBulkSpeakers will store the rows: the matched role, else the text in the brackets.
+    const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
+    return { format, count: items.length, needsRole: items.filter(needs).length };
+  }, [roleOptions]);
+  // A row the Worker read has a role only when it names one of this user's roles.
+  const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
   const readImport = useCallback((input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions) }), [roleOptions]);
   const importFlow = useAgendaImport({
     match: matchImport,
@@ -107,10 +108,12 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     importLines: importBulkSpeakers,
     importItems: importAgendaItems,
     read: readImport,
-    itemNeedsRole: rowNeedsRole,
+    itemNeedsRole: readRowNeedsRole,
     ai: aiAccess,
     notify: showToast,
-    onUpgrade: () => { trackEvent('agenda_ai_upgrade_opened', {}); navigate('/account'); },
+    // In a new tab: the account page is another route, and going there in this
+    // one would unmount the timer, a running speech and the pasted agenda with it.
+    onUpgrade: () => { trackEvent('agenda_ai_upgrade_opened', {}); window.open('/account', '_blank', 'noopener'); },
     onDone: () => setShowImportModal(false),
   });
   const openImport = () => { importFlow.reset(); setShowImportModal(true); };
@@ -225,7 +228,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
 
       {showImportModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div role="dialog" aria-modal="true" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">Import Speakers</h3>
               <button onClick={closeImport} aria-label="Close import" className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>

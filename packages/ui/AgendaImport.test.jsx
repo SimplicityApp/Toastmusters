@@ -11,7 +11,9 @@ import AgendaImportPanel, { useAgendaImport } from './AgendaImport.jsx';
 afterEach(cleanup);
 
 // "(…)" lines are the simple format, a line starting EASY is EasySpeak, the rest is unknown.
+// NOBODY is a format that claims the text and reads no one from it.
 const match = (text) => {
+  if (text.startsWith('NOBODY')) return { format: 'easyspeak', count: 0, needsRole: 0 };
   if (text.startsWith('EASY')) return { format: 'easyspeak', count: 2, needsRole: 0 };
   const lines = text.split('\n').filter((line) => line.includes('('));
   return lines.length ? { format: 'simple', count: lines.length, needsRole: 0 } : { format: null, count: 0, needsRole: 0 };
@@ -151,14 +153,32 @@ describe('a text no format reads', () => {
     expect(options.notify).toHaveBeenCalledWith('Imported 3 speaker(s). 3 need a role', 'warning');
   });
 
-  it('opens the upgrade when the Worker answers that the plan has no AI import', async () => {
+  it('says why when the Worker answers that the plan has no AI import, and opens nothing by itself', async () => {
     const read = vi.fn(async () => ({ ok: false, reason: 'upgrade_required', message: 'AI import is a Pro feature.' }));
     const { options } = setup({ read });
     type('7:05 Speech by John Smith');
     fireEvent.click(screen.getByRole('button', { name: 'Read with AI' }));
 
-    await waitFor(() => expect(options.onUpgrade).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('alert').textContent).toBe('AI import is a Pro feature.');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('AI import is a Pro feature.'));
+    // The upgrade is the user's click to make: on the web it means leaving the timer.
+    expect(options.onUpgrade).not.toHaveBeenCalled();
+    expect(box().value).toBe('7:05 Speech by John Smith');
+  });
+
+  it.each([
+    ['usable', 'Read with AI'],
+    ['locked', 'See Pro'],
+  ])('is not a dead end when a format claims the text and reads nobody (AI %s)', (ai, wayOut) => {
+    const { options } = setup({ ai });
+    type('NOBODY to time here');
+
+    // Nothing to import, so the same ways out as for a text no format knows.
+    expect(screen.getByTestId('agenda-import-unrecognised')).toBeTruthy();
+    expect(screen.getByRole('button', { name: wayOut })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+    expect(options.importLines).toHaveBeenCalledWith('NOBODY to time here');
+    expect(options.importText).not.toHaveBeenCalled();
   });
 });
 
@@ -183,6 +203,23 @@ describe('the review list', () => {
     expect(options.importItems).toHaveBeenCalledWith(ITEMS, { via: 'ai', source: 'paste', provider: 'workers-ai' });
     expect(options.notify).toHaveBeenCalledWith('Imported 2 speaker(s). 1 needs a role', 'warning');
     expect(options.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the slot beside the role, and never the word "null" for a row with none', async () => {
+    const items = [
+      { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian' },
+      { name: 'Ana', role: null, roleText: 'Custom' },
+      { name: 'Ben', role: 'Ice Breaker', roleText: 'Ice Breaker' },
+    ];
+    // An app that (wrongly) says the row with no role needs none must still get a sane line.
+    await toReview({ read: vi.fn(async () => ({ ok: true, items, via: 'ai', provider: 'workers-ai' })), itemNeedsRole: () => false });
+
+    const lines = screen.getAllByRole('listitem').map((row) => row.textContent);
+    expect(lines[0]).toContain('Short Roles · Grammarian');
+    expect(lines[1]).toContain('Custom');
+    expect(lines[2]).toContain('Ice Breaker');
+    expect(lines.join(' ')).not.toContain('null');
+    expect(lines[2]).not.toContain('·');
   });
 
   it('leaves rows out, and has nothing to add once all are out', async () => {
@@ -212,6 +249,25 @@ describe('a picture or a file', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
     expect(options.importItems).toHaveBeenCalledWith(ITEMS, { via: 'easyspeak', source: 'file', provider: null });
+  });
+
+  it('offers the AI\'s reading of a file a format read, and sends the same file for it', async () => {
+    const byFormat = { ok: true, items: ITEMS.slice(0, 1), via: 'easyspeak', provider: null };
+    const byAi = { ok: true, items: ITEMS, via: 'ai', provider: 'workers-ai' };
+    const read = vi.fn(async (input) => (input.forceAi ? byAi : byFormat));
+    const { options } = setup({ read });
+    const file = pdf();
+    fireEvent.change(screen.getByTestId('agenda-file-input'), { target: { files: [file] } });
+    expect(await screen.findByText(/Found 1 speaker in agenda\.pdf/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Read it with AI' }));
+
+    expect(await screen.findByText(/AI found 2 speakers in agenda\.pdf/)).toBeTruthy();
+    expect(read).toHaveBeenLastCalledWith({ file, forceAi: true });
+    // The AI's own list has no "read it with AI" under it.
+    expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
+    expect(options.importItems).toHaveBeenCalledWith(ITEMS, { via: 'ai', source: 'file', provider: 'workers-ai' });
   });
 
   it('reads a screenshot pasted into the box as a photo, and says to check the rows', async () => {

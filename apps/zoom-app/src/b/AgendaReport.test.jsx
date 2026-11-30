@@ -14,6 +14,16 @@ import ReportTabB from './ReportTabB';
 import RulesSheet from './RulesSheet';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
+// The real dialog loads Stripe's prices; here it only has to open and close.
+vi.mock('../components/UpgradeModal', () => ({
+  default: ({ onClose }) => (
+    <div role="dialog" aria-label="Upgrade to Pro">
+      <button type="button" onClick={onClose}>
+        Close upgrade
+      </button>
+    </div>
+  ),
+}));
 vi.mock('../utils/zoomSdk', () => ({
   getVideoState: vi.fn().mockResolvedValue(null),
   setVideoState: vi.fn(),
@@ -119,6 +129,26 @@ describe('the new-look Agenda tab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
     expect(within(screen.getByRole('list', { name: 'Agenda' })).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('steps aside for the Upgrade dialog, and comes back with the pasted text', async () => {
+    setFlags({ pro: true, agenda_ai: true, new_look: true });
+    setEntitlement({ plan: 'free', entitled: false });
+    const pasted = '6:40 PM  Speech 1 by John Smith, 5 to 7 minutes';
+    wrap(<AgendaTabB />);
+    fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), { target: { value: pasted } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'See Pro' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Upgrade to Pro' })).toBeInTheDocument();
+    // The sheet is not under it: Escape here used to close the sheet and wipe the text.
+    expect(screen.queryByRole('dialog', { name: 'Paste agenda' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close upgrade' }));
+
+    expect(screen.getByRole('dialog', { name: 'Paste agenda' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(pasted);
   });
 
   it('shows the AI read and the upload to a Pro plan once AI import is released', async () => {

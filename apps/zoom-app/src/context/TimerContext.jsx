@@ -592,10 +592,15 @@ export function TimerProvider({ children }) {
     const newItems = (items ?? []).map(({ name, role, roleText, originalShortRole }, index) => {
       const listed = roleOptions.includes(role) ? role : null;
       const shortRole = originalShortRole || (listed === 'Short Roles' && roleText && roleText !== listed ? roleText : null);
+      // With no role, the row shows the slot as the agenda worded it. Not when
+      // that wording happens to be one of the user's roles ("Ice Breaker",
+      // "Custom"): the reader was asked and did not give it, and the row would
+      // pass for that role with no rules behind it.
+      const written = roleText || role || '';
       return {
         id: `${stamp}-${index}`,
         name,
-        role: listed ?? (roleText || role || ''),
+        role: listed ?? (roleOptions.includes(written) ? '' : written),
         ...(listed && roleRules[listed] && { rules: roleRules[listed] }),
         ...(listed && shortRole && { originalShortRole: shortRole }),
         completed: false,
