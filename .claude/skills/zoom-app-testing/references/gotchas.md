@@ -48,6 +48,19 @@ Each of these cost time in the 2026-09-28 Club Pro run. Grouped by where they bi
   click again. Worse while a Zoom dialog is pending. `click.sh --activate` does both.
 - **Dropdowns / toggles**: single click only — a double click opens and closes them.
 - **Page Down doesn't scroll** the webview and cliclick can't scroll → `scroll.sh`.
+- **Never chain clicks through a dialog without looking** (2026-11-30). After a text or number
+  field had focus, the next click on a button often only takes the focus (Add role, Save
+  Changes, a confirm's Clear All, Read with AI): the dialog stays open and every later click
+  and keystroke in the chain goes to it. The club survey does the same from the other side:
+  it opens a few seconds after FINISH and swallows what follows. Snap after each dialog step
+  (a 560 px copy is enough to tell) and click again when nothing changed.
+- **`pbcopy` follows the shell's locale** (2026-11-30). Under the C locale a file's "–" and
+  curly quotes reach the webview as mojibake. Use `LC_ALL=en_US.UTF-8 pbcopy < file`. A picture
+  goes on the clipboard with `osascript -e 'set the clipboard to (read (POSIX file "<path>") as
+  «class PNGf»)'`. Save the user's clipboard first and put it back at the end.
+- **A file input opens the macOS file dialog over Zoom** (2026-11-30). ⌘⇧G, type the path,
+  Return selects the file; then click Open. Zoom stays the frontmost app throughout, so
+  `click.sh` works on the dialog.
 - Zoom opens external links through `marketplace.zoom.us/z/<token>`; for hosts not on the
   app's Domain Allow List it stops at "Accessing Untrusted Web Site". Read the final URL with
   `osascript -e 'tell application "Google Chrome" to get URL of active tab of front window'`

@@ -398,6 +398,19 @@ Evidence: screenshots of the sheet in each state. Request log: two `POST /api/ag
 → 200. PostHog `agenda_imported` with `import_type: "ai"`, `source: "file"`.
 Then "Clear the agenda".
 
+Run 2026-11-30 (feat/111-agenda-import 8ca49d0, NL-13 and NL-24 only; dev 54eb52e8 with
+FLAGS_FORCE "1", Zoom 7.2.5 on macOS 26.7.2, device in Claude Test Club with the club role list):
+both passed. NL-13 with "NL One (1min Role)" for the hidden Short Roles and ChairToast3 picked
+for NL Two: "EasySpeak agenda: 7 speakers found." / "Add 7 speakers" (all seven rows red on
+this device), then "Found 2 speakers, one per line. 1 needs a role: you pick it after import." /
+"Add 2 speakers"; NL Two red until the pick; NL One on the card as 8 of 9 with "Up next NL
+Two · ChairToast3"; the video still blue at 0:19 and green at 0:35. NL-24: "Read with AI" gave
+"AI found 10 speakers." in 5.5 s, Back kept the text, the upload opened the macOS file dialog
+and agenda.pdf gave "AI found 10 speakers in agenda.pdf." in 6.2 s, and the confirm left 10
+rows; two `POST /api/agenda/import` → 200 from the `zoom.` host, `agenda_imported` with
+`import_type: "ai"`, `source: "file"` in PostHog. The other steps were not rerun, so the spec
+stays stale. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
+
 ## Not covered
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and

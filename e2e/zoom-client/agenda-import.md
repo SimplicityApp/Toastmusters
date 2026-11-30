@@ -1,7 +1,7 @@
 ---
 id: agenda-import
 title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
-status: stale
+status: current
 covers:
   - packages/shared/simpleFormatParser.js
   - packages/shared/easySpeakParser.js
@@ -34,8 +34,10 @@ needs:
     IM-08 needs `agenda_ai` off ("1,new_look=0,agenda_ai=0", or "0"); IM-12 needs a free Zoom account
   - the sample agenda in `e2e/zoom-client/fixtures/agenda-import/` (`agenda.txt`, `agenda.pdf`,
     `agenda.docx`, `agenda.png`, all made from `agenda.html`; the names in it are invented)
-verified_at: 7e05b9a
-verified_on: 2026-11-16 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0")
+  - `agenda.txt` has curly quotes and dashes: put it on the clipboard with a UTF-8 locale
+    (`LC_ALL=en_US.UTF-8 pbcopy < agenda.txt`); under the C locale they reach the box as mojibake
+verified_at: 8ca49d0
+verified_on: 2026-11-30 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0"; IM-08 on "1,new_look=0,agenda_ai=0")
 ---
 
 # Agenda import in the Zoom client: one paste box, exact role names, and for Pro an AI read and an upload
@@ -195,11 +197,6 @@ with the 11-13 substitutions (the device still runs its copy of the club list, b
 hidden). Lines were typed with `cliclick`, not pasted, to leave the clipboard alone.
 Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
 
-Stale since 2026-11-30 (#111): the dialog lost its format tabs and gained IM-07 to IM-13. The
-run for it that day was blocked before the first click, because the Mac's screen was locked
-(test-runs/2026-11-30-111-agenda-import/run.md). IM-01 to IM-06 last passed on 7e05b9a with the
-old tabs; no step has run on the one-box dialog yet.
-
 ### IM-07 · auto · An EasySpeak agenda is read in the same box (#111)
 Do: first run IM-04 (clean device). Agenda tab → Import Text. Put `demo-agenda-easyspeak.txt`
 (repo root) on the clipboard with `pbcopy`, click the text box, paste with ⌘V, then press Import.
@@ -255,7 +252,7 @@ Then Clear All in the Agenda tab.
 ### IM-10 · auto · Pro: the upload opens the system file dialog, and a PDF is read (#111)
 Do: same deploy and device as IM-09. Agenda tab → Import Text → "Upload a photo or file".
 In the macOS file dialog press ⌘⇧G, type the path of `fixtures/agenda-import/agenda.pdf`,
-Return, then Open (the Open button has needed a second click in this client). When the list
+Return, then Open (the Open button has at times needed a second click in this client). When the list
 appears, press "Add N speakers".
 Expect: the system file dialog opens over the Zoom window. After Open: "Reading agenda.pdf…",
 then "AI found N speakers in agenda.pdf." with the same people as IM-09. After the confirm,
@@ -294,10 +291,27 @@ Human because it needs a second, free Zoom account signed in (the test device is
 Do: same deploy and device as IM-09. Put `fixtures/agenda-import/agenda.png` on the clipboard
 as an image (`osascript -e 'set the clipboard to (read (POSIX file "<path>") as «class PNGf»)'`).
 Agenda tab → Import Text, click the text box, press ⌘V.
-Expect: nothing is typed into the box. "Reading your picture…" (or the file's name), then the
-list with the caution line, as in IM-11.
+Expect: nothing is typed into the box. "Reading image.png…" (the name Zoom's webview gives a
+pasted picture), then "AI found N speakers in image.png." and the list with the caution line,
+as in IM-11.
 Evidence: screenshot of the list. Request log: one `POST /api/agenda/import` → 200.
 This replaces whatever was on the clipboard: say so before running it.
+
+Run 2026-11-30 (feat/111-agenda-import 8ca49d0, dev a7c62fb3; FLAGS_FORCE "1,new_look=0", then
+"1,new_look=0,agenda_ai=0" for IM-08): the first run on the one-box dialog. IM-01 to IM-11,
+IM-13 and IM-08 passed; IM-12 not run (human). A run earlier that day was blocked before the
+first click by a locked screen. The device still ran its copy of the club list with the
+built-ins hidden, so the 11-13 substitutions applied and IM-07's seven rows were all
+highlighted (Priya's reads "(Short Roles) is not one of your roles"; the toast still reads
+"Imported 7 speaker(s)", the banner says "7 rows need a role"). The reads: IM-09 gave 10 rows
+in 6.9 s, the PDF 10 in 4.7 s, the Word file 10 in 6.0 s, the picture 11 in 6.5 s (the
+eleventh was "Helen Okafor · Guest & Awards · Awards and close": the device has that role).
+IM-13's read waited out Workers AI's 20 s and was answered by OpenRouter (23.5 s, the same 11
+people, `provider: "openrouter"`). The Open button took the first click each time. All eight
+requests came from the `zoom.` host → 200. PostHog showed `agenda_imported` (bulk, easyspeak,
+ai with `source` paste and file) and the Worker's `agenda_ai_read`. Inspector off: on-screen
+rows, the request log and PostHog stood in for page scripts, and the picture request's two
+parts were not read. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
@@ -332,7 +346,8 @@ This replaces whatever was on the clipboard: say so before running it.
   the OpenRouter fallback, and that nothing of an agenda is stored or logged. All in
   `worker/agenda-import.test.js`. The fallback ran against the real service
   once, on a remote preview with Workers AI forced to fail (2026-11-30: text by
-  `baidu/ernie-5.5-flash-preview:free`, a picture by `nvidia/nemotron-3.5-super-vl:free`).
+  `baidu/ernie-5.5-flash-preview:free`, a picture by `nvidia/nemotron-3.5-super-vl:free`), and
+  once unforced in the real client the same day (IM-13's read, see the run note under it).
 - How well a model reads a photograph (#111). Measured 2026-11-30 on the fixture: pasted text,
   the PDF, the Word file and a clean screenshot gave the right people. A copy of the page
   photographed at a 3° slant put two names one row off (Gemma 4 26B, Llama 4 Scout and
@@ -354,7 +369,7 @@ This replaces whatever was on the clipboard: say so before running it.
   dead end when a format reads nobody; a 402 shows its message and locks the controls without
   opening the Upgrade dialog by itself (IM-12 opens it by a click, as written); a row the
   reader gave no role never borrows one from its wording; one-pass text helpers. Reviewed: no
-  step's Do or Expect moves, and the steps have not run yet in any case.
+  step's Do or Expect moves.
 - The web app (`apps/web`) runs the same shared parser. Unit tests cover it in
   `apps/web/src/context/TimerContext.test.jsx`, and `e2e/web.agenda-flow.spec.js` runs this
   import (IM-01, IM-02) in a plain browser.
