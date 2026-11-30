@@ -334,6 +334,12 @@ This replaces whatever was on the clipboard: say so before running it.
 - A file dragged onto the dialog (#111): `packages/ui/AgendaImport.test.jsx` and, for a real
   drop target, nothing yet. Zoom's panel may not take a drop at all.
 - The new look's paste sheet draws the same dialog body: [new-look](new-look.md) NL-13 and NL-24.
+- The dialog's own failure paths (#111): a read that fails or throws returns to the text with a
+  message and adds nothing; a read that answers after Cancel is dropped; the Worker cuts a body
+  off at its size limit; the matcher claims nothing for a line over 2,000 characters. Reviewed
+  against 9fed28d and b182db5: unit tests cover them (`AgendaImport.test.jsx`,
+  `agenda-import.test.js`, `agendaImport.test.js`), and no step's Do or Expect moves. IM-09's
+  happy path is the only read a step makes.
 - The web app (`apps/web`) runs the same shared parser. Unit tests cover it in
   `apps/web/src/context/TimerContext.test.jsx`, and `e2e/web.agenda-flow.spec.js` runs this
   import (IM-01, IM-02) in a plain browser.
