@@ -40,7 +40,10 @@ export default memo(function Footer() {
 
   return (
     <>
-      <footer className="w-full border-t border-gray-200 bg-white px-4 py-2 flex items-center justify-center gap-2">
+      {/* The panel is at most 480px wide (App.css) and the four links need about
+          640px in one row, so they wrap two to a row, each label on one line.
+          Unwrapped, they ran off a phone's screen at both ends (#160). */}
+      <footer className="w-full border-t border-gray-200 bg-white px-4 py-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
         <a
           href={ADD_TO_ZOOM_URL}
           target="_blank"
