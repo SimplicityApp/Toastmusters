@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { resetFlagsForTests, setFlags } from '@toastmaster-timer/shared';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider } from '../context/TimerContext';
-import { clearVideoPipelines, setOverlayMode } from '../utils/zoomSdk';
+import { clearVideoPipelines, openExternalUrl, setOverlayMode } from '../utils/zoomSdk';
+import { trackEvent } from '../utils/posthog';
 import NewLookShell from './NewLookShell';
 import { COACH_SEEN_KEY } from './TimerTab';
 
@@ -83,13 +84,37 @@ beforeEach(() => {
 });
 
 describe('the new-look panel', () => {
-  it('opens on the Timer tab, with the top bar and no footer', async () => {
+  // #160: the new look gains the same footer as the classic one: Feedback, the
+  // Pro slot and Buy me a coffee. The Pro chip left the top row for it.
+  it('opens on the Timer tab, with the top bar and the three-column footer', async () => {
     await renderShell();
     expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
-    expect(screen.queryByRole('contentinfo')).toBeNull();
     expect(screen.queryByRole('button', { name: /send us feedback/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
+
+    const footer = screen.getByRole('contentinfo');
+    const labels = within(footer)
+      .getAllByRole('button')
+      .map((button) => {
+        const copy = button.cloneNode(true);
+        copy.querySelectorAll('.sr-only').forEach((node) => node.remove());
+        return copy.textContent.replace(/\s+/g, ' ').trim();
+      });
+    expect(labels).toEqual(['Feedback', 'Pro coming soon', 'Buy me a coffee']);
+    // One Pro entry point: the footer's, not a chip in the top row as well.
+    expect(screen.getAllByRole('button', { name: /pro.*coming soon/i })).toHaveLength(1);
+  });
+
+  it('records "Buy me a coffee" as the new look\'s', async () => {
+    await renderShell();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: /buy me a coffee/i }));
+    });
+    expect(openExternalUrl).toHaveBeenCalledWith('https://www.toastmusters.com/coffee');
+    await waitFor(() =>
+      expect(trackEvent).toHaveBeenCalledWith('cta_clicked', { cta: 'patron', location: 'zoom-footer', look: 'new' })
+    );
   });
 
   it('opens one sheet per Look & sound row, never two', async () => {

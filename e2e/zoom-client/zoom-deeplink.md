@@ -15,8 +15,8 @@ automated:
 needs:
   - dev deployed (VITE_ZOOM_OAUTH_REDIRECT is set by `npm run cf:deploy:dev`)
   - in a meeting, dev app closed in the panel before DL-02
-verified_at: 3955a0a
-verified_on: 2026-11-25
+verified_at: c5fe7f9
+verified_on: 2026-11-28
 ---
 
 # "Open in Zoom" deeplink launches the right app
@@ -49,6 +49,10 @@ changes.
 Last run (2026-11-25, dev 3955a0a, PR #176): PASS. Landing: four "Add to Zoom" hrefs and the one in the
 demo dialog all carry `kgpoX2A6TY2BvdctzK9iw`; `/reconnect`'s "Approve in Zoom" and "Already
 approved? Open in Zoom" too; the production id appears nowhere on either page.
+Run 2026-11-28 (factory/160 c5fe7f9, dev 623ff0a2, PR #179): PASS. Landing: four "Add to Zoom" hrefs
+and the demo dialog's carry `kgpoX2A6TY2BvdctzK9iw`; `/reconnect`'s two links too; the production id
+appears on neither page. The landing footer's new "Buy me a coffee" is a plain link to
+buymeacoffee.com/shuhao, not a deeplink. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
 
 ### DL-02 · auto · Zoom resolves the link
 Do: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' <deeplink>` for the page's link,
@@ -61,11 +65,15 @@ DL-01 (the dev id is in the link) can pass there.
 Evidence: curl output for both ids; screenshot of the panel.
 Last run (2026-10-13): production 302, dev 200 "not found" (expected on dev, see above).
 Dev result reconfirmed 2026-11-01.
+2026-11-28 (c5fe7f9): curl again: production 302 to `zoom.us/launch/zoomapp/…`, dev 200 "not found".
+The in-Zoom launch of the production link was not repeated (it would open the production app).
 
 ### DL-03 · auto · Production link unchanged
 Do: with `VITE_ZOOM_OAUTH_REDIRECT` unset, or the production client id, read the link.
 Expect: exactly the link used before the change (`.../zoomapp/DsFHK5sNQs2_VFyeQky2sg/...`).
 Evidence: `appLinks.test.js`; curl 302.
+2026-11-28 (c5fe7f9): production's `/reconnect` still links
+`marketplace.zoom.us/zoomapp/DsFHK5sNQs2_VFyeQky2sg/…/deeplink`; `appLinks.test.js` green.
 
 ## Not covered
 - The hero demo video, the "Watch the demo" dialog's playback and the `#tutorials` videos;
@@ -77,3 +85,7 @@ Evidence: `appLinks.test.js`; curl 302.
   plain web link, not a deeplink; `new-look` NL-11 opens it.
 - The landing page's tutorial text. Reviewed against #168 (8a8ac2d): `Landing.jsx` changed only
   the "Name the speaker" step's copy; no deeplink step reads it.
+- The "Buy me a coffee" patron link (#160): reviewed against its implementation. `Landing.jsx`
+  gains one footer link to buymeacoffee.com, and `appLinks.js` gains `PATRON_URL` and
+  `PATRON_REDIRECT_URL`, plain web links rather than deeplinks; no step here reads them. The Zoom
+  app's coffee button is `new-look` NL-23.

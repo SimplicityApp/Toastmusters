@@ -469,6 +469,31 @@ describe('/add-to-zoom', () => {
   });
 });
 
+// #160: the Zoom app can only open allow-listed domains, so its "Buy me a
+// coffee" opens www.toastmusters.com/coffee and the Worker sends it on. A 302,
+// not a 301, so browsers don't cache it and the target can change later.
+describe('/coffee', () => {
+  const PATRON_URL = 'https://buymeacoffee.com/shuhao';
+
+  it.each(['https://www.toastmusters.com/coffee', 'https://www.timer-dev.simple-tech.app/coffee'])(
+    '302s %s to the Buy Me a Coffee page',
+    async (url) => {
+      const env = makeEnv(['/index.html', '/404.html']);
+      const res = await worker.fetch(get(url), env, ctx);
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(PATRON_URL);
+    }
+  );
+
+  it('leaves the zoom host\'s sidebar routing alone', async () => {
+    const env = makeEnv(['/zoom/index.html']);
+    const res = await worker.fetch(get('https://zoom.timer-dev.simple-tech.app/coffee'), env, ctx);
+
+    expect(res.headers.get('location')).not.toBe(PATRON_URL);
+  });
+});
+
 describe('/tabletopics is served from this Worker\'s own assets', () => {
   const env = () => makeEnv(['/index.html', '/404.html', '/tabletopics/', '/tabletopics/404.html', '/tabletopics/today/']);
 

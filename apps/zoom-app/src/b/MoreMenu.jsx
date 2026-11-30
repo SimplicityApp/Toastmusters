@@ -1,13 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Eraser, KeyRound, MessageSquare, MoreHorizontal, PlayCircle, SlidersHorizontal, Star } from 'lucide-react';
-import {
-  FEEDBACK_SURVEY_ID,
-  REVIEW_PROMPT,
-  REVIEW_SURVEY_ID,
-  TUTORIALS_URL,
-  ZOOM_MARKETPLACE_REVIEW_URL,
-  markPromptAnswered,
-} from '@toastmaster-timer/shared';
+import { Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import { TUTORIALS_URL } from '@toastmaster-timer/shared';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useClub } from '../hooks/useClub';
@@ -16,7 +9,6 @@ import { openExternalUrl } from '../utils/zoomSdk';
 import { trackEvent } from '../utils/posthog';
 import { moveFocusWithArrows, usePopover } from './usePopover';
 
-const FeedbackModal = lazy(() => import('../components/FeedbackModal'));
 const UpgradeModal = lazy(() => import('../components/UpgradeModal'));
 
 const ITEM =
@@ -26,21 +18,20 @@ const ICON = 'h-4 w-4 flex-shrink-0 text-slate-500';
 const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
 
 /**
- * The ⋯ menu at the end of the top bar: everything that used to sit in the
- * footer or around the timer but is not needed during a speech.
+ * The ⋯ menu at the end of the top bar: what sat around the timer but is not
+ * needed during a speech.
  *
  * Your plan and the club code appear only once Pro is released, like every
  * other door into Pro. "Clear the timer from my video" and "Roles & timing
  * rules" are handed to the shell, which owns the Timer tab and the rules
- * dialog; the rest (feedback, the review link, the tutorials) are handled
- * here.
+ * dialog; the tutorials are handled here. Send feedback and Rate the app live
+ * in the footer's Feedback menu (#160).
  *
  * @param {{onClearVideo: () => void, onOpenRules: () => void}} props
  */
 export default function MoreMenu({ onClearVideo, onOpenRules }) {
   const [open, setOpen] = useState(false);
   const [upgradeSource, setUpgradeSource] = useState(null);
-  const [showFeedback, setShowFeedback] = useState(false);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const { showToast } = useToast();
@@ -63,33 +54,6 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
     close();
     buttonRef.current?.focus();
     action();
-  };
-
-  const handleFeedback = () => {
-    idle(() => {
-      trackEvent('feedback_button_clicked', { source: 'more_menu' });
-      trackEvent('survey shown', { $survey_id: FEEDBACK_SURVEY_ID });
-    });
-    setShowFeedback(true);
-  };
-
-  // As the old footer's Review button: the periodic ask retires only once the
-  // listing actually opened.
-  const handleRate = async () => {
-    trackEvent('review_prompt_accepted', { destination: 'zoom_marketplace', source: 'more_menu' });
-    if (!(await openExternalUrl(ZOOM_MARKETPLACE_REVIEW_URL))) {
-      trackEvent('review_link_failed', { destination: 'zoom_marketplace', source: 'more_menu' });
-      showToast('Could not open the browser. Search "Toastmaster Timer" in the Zoom App Marketplace.', 'error', 6000);
-      return;
-    }
-    if (REVIEW_SURVEY_ID) {
-      trackEvent('survey sent', {
-        $survey_id: REVIEW_SURVEY_ID,
-        $survey_response: 'opened_zoom_marketplace_review',
-        $survey_response_0: 'opened_zoom_marketplace_review',
-      });
-    }
-    markPromptAnswered(REVIEW_PROMPT);
   };
 
   const handleTutorials = async () => {
@@ -156,25 +120,12 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
             <PlayCircle className={ICON} aria-hidden="true" />
             How-to videos
           </button>
-          <button type="button" role="menuitem" className={ITEM} onClick={choose(handleFeedback)}>
-            <MessageSquare className={ICON} aria-hidden="true" />
-            Send feedback
-          </button>
-          <button type="button" role="menuitem" className={ITEM} onClick={choose(handleRate)}>
-            <Star className={ICON} aria-hidden="true" />
-            Rate the app
-          </button>
         </div>
       )}
 
       {upgradeSource && (
         <Suspense fallback={null}>
           <UpgradeModal isOpen onClose={() => setUpgradeSource(null)} source={upgradeSource} />
-        </Suspense>
-      )}
-      {showFeedback && (
-        <Suspense fallback={null}>
-          <FeedbackModal isOpen={showFeedback} onClose={() => setShowFeedback(false)} />
         </Suspense>
       )}
     </div>

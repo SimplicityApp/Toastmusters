@@ -1,7 +1,8 @@
 import { useState, lazy, Suspense, memo } from 'react';
-import { ExternalLink, MessageSquare, Star } from 'lucide-react';
+import { Coffee, ExternalLink, MessageSquare, Star } from 'lucide-react';
 import {
   FEEDBACK_SURVEY_ID,
+  PATRON_URL,
   REVIEW_PROMPT,
   REVIEW_SURVEY_ID,
   ZOOM_MARKETPLACE_LISTING_URL,
@@ -66,6 +67,17 @@ export default memo(function Footer() {
         >
           <Star className="w-4 h-4" />
           Leave a Review
+        </a>
+        {/* A thank-you, beside Pro rather than instead of it: it unlocks nothing. */}
+        <a
+          href={PATRON_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => trackEvent('cta_clicked', { cta: 'patron', location: 'timer-footer', page: '/timer/app' })}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md transition-colors"
+        >
+          <Coffee className="w-4 h-4" />
+          Buy me a coffee
         </a>
       </footer>
       {showFeedbackModal && (

@@ -5,7 +5,8 @@ import { trackEvent } from '../utils/posthog';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 
-const button = () => screen.getByRole('button', { name: 'Pro (coming soon)' });
+// The accessible name may keep its parentheses; the visible label is checked below.
+const button = () => screen.getByRole('button', { name: /pro.*coming soon/i });
 const panel = () => screen.queryByRole('dialog', { name: 'Pro is coming soon' });
 
 beforeEach(() => trackEvent.mockClear());
@@ -13,9 +14,16 @@ beforeEach(() => trackEvent.mockClear());
 describe('ProComingSoon', () => {
   it('is a greyed, locked Pro button with nothing open', () => {
     render(<ProComingSoon />);
-    expect(button()).toHaveClass('text-gray-400');
+    // Greyed: any light grey text, so the footer column's restyle (#160) is free to pick the shade.
+    expect(button().className).toMatch(/\btext-(gray|slate)-[3-5]00\b/);
     expect(button()).toHaveAttribute('aria-expanded', 'false');
     expect(panel()).toBeNull();
+  });
+
+  // #160: the footer's middle column has room for the full label.
+  it('reads "Pro coming soon" in full', () => {
+    render(<ProComingSoon />);
+    expect(button().textContent.replace(/\s+/g, ' ').trim()).toBe('Pro coming soon');
   });
 
   it('lists what is coming while pointed at, and closes when the pointer leaves', () => {

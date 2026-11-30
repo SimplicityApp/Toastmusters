@@ -44,3 +44,38 @@ describe('Footer', () => {
     expect(loadPromptState().prompts[REVIEW_PROMPT].resolution).toBe('answered');
   });
 });
+
+// #160: a fourth footer link, after "Leave a Review". A thank-you only.
+describe('Footer "Buy me a coffee"', () => {
+  const PATRON_URL = 'https://buymeacoffee.com/shuhao';
+
+  it('links to the Buy Me a Coffee page in a new tab', () => {
+    render(<Footer />);
+
+    const link = screen.getByRole('link', { name: /buy me a coffee/i });
+    expect(link).toHaveAttribute('href', PATRON_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('comes after "Leave a Review", with the other footer links still there', () => {
+    render(<Footer />);
+
+    const footer = screen.getByRole('contentinfo');
+    const items = [...footer.querySelectorAll('a, button')].map((el) => el.textContent.trim());
+    expect(items).toEqual(['Add to Zoom', 'Send Us Feedback', 'Leave a Review', 'Buy me a coffee']);
+  });
+
+  it('records the click as a patron call to action from the timer footer', async () => {
+    const user = userEvent.setup();
+    render(<Footer />);
+
+    await user.click(screen.getByRole('link', { name: /buy me a coffee/i }));
+
+    expect(trackEvent).toHaveBeenCalledWith('cta_clicked', {
+      cta: 'patron',
+      location: 'timer-footer',
+      page: '/timer/app',
+    });
+  });
+});

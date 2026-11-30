@@ -14,8 +14,8 @@ needs:
   - FLAGS_FORCE "0" on dev (`pro` off) for PC-01 to PC-03; "1" for PC-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 9d094d6
-verified_on: 2026-11-24 (Zoom on macOS, factory/167 9d094d6: dev 52af75ee with FLAGS_FORCE "0" for PC-01 to PC-03, 19f7a29c with "1,new_look=0" for PC-04)
+verified_at: c5fe7f9
+verified_on: 2026-11-28 (Zoom on macOS, factory/160 c5fe7f9: dev ee876d2d with FLAGS_FORCE "0" for PC-01 to PC-03, 1a4bf9e9 with "1,new_look=0" for PC-04)
 ---
 
 # Footer Pro button before the launch (locked, "Pro is coming soon")
@@ -25,17 +25,19 @@ lock. Pointing at it, or clicking it, opens a short list of what Pro will bring.
 is on, it is the real Pro / Upgrade button again.
 
 ## Purpose
-Catches a footer that no longer fits on one line in the 400px panel, a list that opens off
+Catches a footer whose labels no longer fit on one line in the 360-400px panel, a list that opens off
 screen or under other content in the Zoom webview, a hover that never closes, and a locked
 button that survives the launch.
 
 ## Steps
 
 ### PC-01 · auto · A locked Pro button sits in the footer while `pro` is off
-Do: with FLAGS_FORCE "0" on dev, open the app from Apps and look at the footer.
-Expect: "Send Us Feedback", "Review" and a grey "Pro" with a lock in place of the sparkle, all
-on one line. No "Upgrade" anywhere in the footer.
-Evidence: screenshot of the footer.
+Do: with FLAGS_FORCE "0" on dev, open the app from Apps and look at the footer, at Zoom's default
+width and with the panel dragged narrower (about 360 px).
+Expect: three equal columns, each an icon above its label, left to right: "Feedback", a grey
+"Pro coming soon" with a lock in place of the sparkle, and "Buy me a coffee" (#160). Every label
+in full on one line at both widths; no horizontal scrollbar. No "Upgrade" anywhere in the footer.
+Evidence: screenshot of the footer at each width.
 
 ### PC-02 · auto · Pointing at it lists what is coming
 Do: point at the locked Pro button, then move the pointer away.
@@ -55,9 +57,10 @@ Evidence: screenshots; PostHog `pro_coming_soon_opened` with `trigger: "click"`.
 
 ### PC-04 · auto · The real Pro button is back once `pro` is on
 Do: set FLAGS_FORCE "1" on dev and reopen the app.
-Expect: no lock. A Pro device shows the amber "Pro" button; a free device shows "Upgrade",
-with a small red dot on it until the Pro announcement has been looked at (see
-[pro-launch](pro-launch.md); reviewed 2026-11-14 when #144 merged dev, not rerun for it).
+Expect: no lock. The middle column of the footer: a Pro device shows the amber "Pro"; a free
+device shows "Upgrade to Pro" in full, with a small red dot on it until the Pro announcement has
+been looked at (see [pro-launch](pro-launch.md); reviewed 2026-11-14 when #144 merged dev, not
+rerun for it). Feedback stays on its left and Buy me a coffee on its right.
 Evidence: screenshot of the footer.
 
 ## Not covered
@@ -68,8 +71,19 @@ Evidence: screenshot of the footer.
   Marketplace" (its visible "Review" is unchanged). No step here moves.
 - Reviewed against #167's verify fixes: the Footer keeps the open Upgrade dialog's component
   until it closes, so the preload landing later no longer remounts it. Nothing here moves.
+- Reviewed against the #160 implementation: the locked button is the footer's middle column,
+  its accessible name now its visible "Pro coming soon", and its card opens above it centred on the
+  column so it stays inside a 360 px panel. PC-01 and PC-04 already say so; PC-02 and PC-03 do not
+  move.
 
 Run 2026-11-19 (claude/redesign-b-p3 61de1d8 with dev c42fbbf merged locally (83fc093, not pushed)): PC-01, PC-02 and PC-03 passed with FLAGS_FORCE "0"; PC-04 passed
 with "1,new_look=0" on a Pro device (amber "Pro"; the device is personal Pro since it dropped
 out of its club). The free-device half of PC-04 (Upgrade with the dot) not run: no free device.
 Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+
+Run 2026-11-28 (factory/160 c5fe7f9, the three-column footer): PC-01, PC-02 and PC-03 passed with
+FLAGS_FORCE "0" (dev ee876d2d): Feedback, a grey "Pro coming soon" with a lock and Buy me a coffee,
+one line each at the panel's ~362 pt; the card opens above the middle column, inside the panel;
+PostHog `pro_coming_soon_opened` with `hover`, then `click`. PC-04 passed with "1,new_look=0" (1a4bf9e9)
+on the club Pro device: the amber "Pro" between Feedback and Buy me a coffee. The free-device half of
+PC-04 not run: no free device. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.

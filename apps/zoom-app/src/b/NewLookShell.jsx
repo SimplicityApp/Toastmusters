@@ -5,6 +5,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner';
 import PeriodicPrompts from '../components/PeriodicPrompts';
 import TimerSounds from '../components/TimerSounds';
 import ContactCapture from '../components/ContactCapture';
+import Footer from '../components/Footer';
 import TopBar from './TopBar';
 import { PollVoteBanner } from '../components/PollVote';
 import { useFlag } from '../hooks/useFlag';
@@ -27,9 +28,8 @@ function TabFallback() {
 
 /**
  * Design B's panel (plan 13): notices on top, then the Agenda / Timer / Report
- * switch with the Pro chip and the ⋯ menu, then the tab. No footer: what it
- * held moved into the chip and the menu, which is what keeps the Timer tab's
- * Start button high in a 400px panel.
+ * switch and the ⋯ menu, then the tab, then the same footer as the classic
+ * look (#160): Feedback, the Pro slot and Buy me a coffee, always visible.
  */
 export default function NewLookShell() {
   const [activeTab, setActiveTab] = useState('live');
@@ -74,6 +74,8 @@ export default function NewLookShell() {
           {activeTab === 'poll' && pollsOn && <PollTab />}
         </div>
       </Suspense>
+
+      <Footer look="new" />
 
       {/* Mounted only while open, as the old dialog was, so each open starts
           from the rules as they are now. */}

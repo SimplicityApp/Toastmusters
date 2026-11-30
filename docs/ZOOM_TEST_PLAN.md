@@ -350,8 +350,8 @@ does not document. Run it on **dev only**, and restore the scope afterwards.
 
 Stripe is in test mode on the dev app. Use card `4242 4242 4242 4242`.
 
-1. Open the app in a meeting. The footer reads **Upgrade**.
-2. Tap **Upgrade**.
+1. Open the app in a meeting. The footer reads **Upgrade to Pro**.
+2. Tap **Upgrade to Pro**.
    - Expected: the pitch is the club — shared presets, branding, archive — with
      **Monthly** and **Yearly**, an optional club-name field, and below them
      *"Already on Pro with your club?"* with a code field.
@@ -461,7 +461,7 @@ Whoever is timing is rarely whoever pays, so the warning goes to both.
 2. Everything still works during the warning period — badge, presets, archive,
    sharing. Confirm that, not just the banner.
 3. After it ends: branding, archive, sharing and the club's presets go, the
-   device keeps its own presets, and the footer returns to **Upgrade** naming
+   device keeps its own presets, and the footer returns to **Upgrade to Pro** naming
    the club that ended. **Nothing is deleted** — renewing restores all of it with
    nothing re-entered and no re-activation.
 4. A lapse never lands mid-meeting: the club is re-checked at app start only.
