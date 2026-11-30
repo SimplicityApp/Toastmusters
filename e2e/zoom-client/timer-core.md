@@ -365,3 +365,9 @@ the merge, so `status: stale` until it is.
   TC-14 now open Import Text without picking the "Simple Format" tab (reworded above); the rows
   they import, and everything the Live tab does with them, are unchanged. Not rerun for it. See
   [agenda-import](agenda-import.md).
+- `importAgendaItems` after the code review of #111 (9a7dd3a, `TimerContext.jsx`): a row an AI
+  read or an upload gave no role is stored with an empty role when its wording happens to be
+  one of the user's roles, so it asks for a role instead of passing for that one with no rules.
+  Reviewed: only rows from the Worker's reader go through it. TC-13 and TC-14 type "Name
+  (Role)" lines, which `importBulkSpeakers` adds as before, and what the Live tab does with a
+  row that needs a role (TC-13) is the same code. No step moves. Not rerun for it.
