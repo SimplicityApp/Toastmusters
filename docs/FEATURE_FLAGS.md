@@ -54,8 +54,8 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 
 ## The flags
 
-The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls` and `polls_zoom`,
-declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom` and
+`agenda_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -74,6 +74,16 @@ in-client OAuth, and voting in the app or on the link already covers the
 meeting. With the flag on, nothing in the app reaches the route. Keep it off in
 production; turning the button back on would also need Zoom's review of
 `meeting:write:poll`, `meeting:read:meeting` and `meeting:read:list_poll_results`.
+
+`agenda_ai` gates AI agenda import (Pro, #111): **Read with AI** for a pasted
+agenda no format matches, **Upload a photo or file**, and `POST /api/agenda/import`
+behind them (after the session check, so no session is still 401; then Pro, so
+a free account gets 402). The controls show only while `agenda_ai` and `pro` are
+both on: locked with an upgrade link on a free plan, usable on Pro. The single
+paste box that reads EasySpeak and "Name (Role)" by itself is not flagged. The
+route needs the `AI` binding (Workers AI) and falls back to `OPENROUTER_API_KEY`'s
+free models; with neither it answers 503. To try it on dev, deploy
+`FLAGS_FORCE "1,new_look=0"`.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

@@ -163,10 +163,13 @@ camera back and enables Start.
 Evidence: screenshots. Human: the camera toggle is the user's.
 
 ### NL-13 · auto · Agenda: paste, pick the missing role, time from the agenda
-Do: Agenda tab → Paste from EasySpeak; paste `demo-agenda-easyspeak.txt`; Add. Then Paste → One
-per line: `NL One (Short Roles)` and `NL Two (Table Topics Master)`; Add. Pick Table Topics
+Do: Agenda tab → Paste your agenda (one text box, no format tabs, since #111); paste
+`demo-agenda-easyspeak.txt`; Add. Then Paste, and in the same box:
+`NL One (Short Roles)` and `NL Two (Table Topics Master)`; Add. Pick Table Topics
 Speech on NL Two's red row. Tap NL One.
-Expect: the counts match ("Found N speakers"); NL Two is red with "(Table Topics Master) is not
+Expect: the counts match ("EasySpeak agenda: 7 speakers found." and "Add 7 speakers"; then
+"Found 2 speakers, one per line. 1 needs a role: you pick it after import." and "Add 2
+speakers"); NL Two is red with "(Table Topics Master) is not
 one of your roles" until a role is picked; tapping NL One opens the Timer tab with NL One on the
 card and "Up next: NL Two"; a Start there turns the video green at 0:30.
 Evidence: screenshots; `toastmaster_agenda`.
@@ -377,6 +380,24 @@ buymeacoffee.com/shuhao. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twi
 `feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-17's free half ⏭ (no free account). The
 other steps were not rerun: #160 does not touch them. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
 
+### NL-24 · auto · Pro: the paste sheet reads a text no format matched with AI, and takes an upload (#111)
+Do: deploy with FLAGS_FORCE "1" (the new look, `pro` and `agenda_ai` on) on a Pro device.
+Agenda tab → Paste (or "Paste your agenda" on an empty agenda). Paste
+`e2e/zoom-client/fixtures/agenda-import/agenda.txt` into the box. Press "Read with AI"; when
+the list appears, press Back. Then press "Upload a photo or file" and pick
+`fixtures/agenda-import/agenda.pdf` in the macOS file dialog (⌘⇧G, the path, Return, Open);
+when the list appears, press "Add N speakers".
+Expect: the sheet fits the panel with no sideways scroll. After the paste: "We don't
+recognise this format.", the main button reads "Read with AI", and "Upload a photo or file"
+with a PRO tag sits under Cancel and the main button. "Read with AI" shows "Reading your
+agenda…", then "AI found N speakers." with a list (the same people as
+[agenda-import](agenda-import.md) IM-09). Back returns to the text, which is still there. The
+upload opens the system file dialog; after Open, "Reading agenda.pdf…", then "AI found N
+speakers in agenda.pdf." After the confirm the sheet closes and the Agenda list has N rows.
+Evidence: screenshots of the sheet in each state. Request log: two `POST /api/agenda/import`
+→ 200. PostHog `agenda_imported` with `import_type: "ai"`, `source: "file"`.
+Then "Clear the agenda".
+
 ## Not covered
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
@@ -409,3 +430,7 @@ other steps were not rerun: #160 does not touch them. Log: test-runs/2026-11-28-
   "Vote now" banner shows under it (`TopBar.jsx`, `NewLookShell.jsx`). With `polls` off, the row
   is exactly as before. NL-01 now expects the fourth tab, since its FLAGS_FORCE turns `polls`
   on; voting from design B is run in [meeting-polls](meeting-polls.md) MP-20.
+- AI import's free-plan lock, its limits and what the Worker does with a read (#111):
+  [agenda-import](agenda-import.md) IM-12 and its Not covered. The Upgrade sheet's list gains
+  "AI reads any agenda: paste it, or upload a photo or a file" while `agenda_ai` is on
+  (`UpgradeModal.jsx`); NL-17 does not list the sheet's lines, so it is unchanged.

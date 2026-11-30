@@ -238,3 +238,8 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   clear the club's poll template (`club.js`, `buildClubState`'s `pollTemplate`), and the poll
   endpoints find the club from the session like every other club route (`memberClub`,
   `requireMember`; no `X-Club`). Reviewed: no step moves. See [meeting-polls](meeting-polls.md).
+- AI agenda import (#111, `UpgradeModal.jsx`): the Upgrade dialog's benefit list gains "AI
+  reads any agenda: paste it, or upload a photo or a file" while `agenda_ai` is on. Reviewed:
+  the code field, the join, Leave and the places line are untouched, and no step here reads
+  the list. A club member's Pro unlocks the AI read like every other Pro feature (the Worker
+  asks `memberClub`); that is [agenda-import](agenda-import.md) IM-09 on a club device.

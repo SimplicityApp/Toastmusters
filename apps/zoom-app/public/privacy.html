@@ -74,7 +74,7 @@
 <body>
     <div class="container">
         <h1>Privacy Policy</h1>
-        <p class="last-updated">Last Updated: October 4, 2026</p>
+        <p class="last-updated">Last Updated: November 30, 2026</p>
 
         <h2>1. Introduction</h2>
         <p>
@@ -93,6 +93,7 @@
             <li><strong>Billing Email Address:</strong> If you subscribe to the Pro plan, we store the email address you entered on Stripe's checkout page, against your Stripe customer identifier. It is stored for one purpose: a Pro subscription covers a whole club, and the club's officers change, so the club's settings page can be reached by a sign-in link sent to the address that pays. We do not use it for marketing and we do not share it. It is kept separately from your Zoom account email, described above.</li>
             <li><strong>Club Information (Pro):</strong> A Pro subscription creates a club record holding the club's name, an optional logo you upload, a colour, the club's shared timing presets, and a list of the devices and Zoom user IDs that have joined the club with its code. A club member's role (admin, editor or member) is stored against their Zoom user ID.</li>
             <li><strong>Timing Reports (Pro clubs only):</strong> On a device that has joined a Pro club, each finished speech is saved to that club's archive on our servers: the speaker name as the timer typed it, the role, the duration, and any comment the timer added. Speaker names on the timing report are typed by the timer, so please enter only what your club is comfortable recording. On a free device, reports stay on the device and are never sent to us. If a club shares a report as a link, that report becomes readable by anyone holding the link.</li>
+            <li><strong>AI Agenda Import (Pro, optional):</strong> An agenda the app can read by itself (an EasySpeak page, or one "Name (Role)" per line) is read on your device and is not sent anywhere. If you ask the app to read an agenda with AI, or you upload a photo or a file of one, that text or file is sent to our servers and on to an AI model, which lists the speakers and roles it finds. It is used to answer that one request and nothing else: we do not store it and we do not log it. An agenda names the people speaking, so please import only what your club is comfortable sharing in this way.</li>
             <li><strong>Sign-in on the web (optional):</strong> On our website you can sign in with your Zoom account. Zoom then tells us your Zoom user ID and your Zoom account email and name, as described above, so your settings and plan are the same on the web and in Zoom. We do not receive your password, and we do not keep the access token Zoom issues.</li>
             <li><strong>Usage Data:</strong> We collect anonymous product analytics — which features are used, how many speeches are timed, and approximate country — to understand how the app is used and what to improve. We do not sell this data or use it for advertising.</li>
         </ul>
@@ -158,16 +159,27 @@
             <a href="https://zoom.us/privacy" target="_blank">Zoom's Privacy Policy</a>.
         </p>
         <p>
-            We use three service providers and no others: <a href="https://posthog.com/privacy" target="_blank">PostHog</a>
+            We use four service providers and no others: <a href="https://posthog.com/privacy" target="_blank">PostHog</a>
             for the product analytics described above,
             <a href="https://www.cloudflare.com/privacypolicy/" target="_blank">Cloudflare</a> to host
-            the app and store synced settings, contact details and subscription status, and
+            the app, store synced settings, contact details and subscription status, and run the
+            AI model behind AI Agenda Import,
             <a href="https://stripe.com/privacy" target="_blank">Stripe</a> to process payments for
-            the Pro plan. When you subscribe, Stripe collects your payment details and email address
+            the Pro plan, and <a href="https://openrouter.ai/privacy" target="_blank">OpenRouter</a>
+            as the backup for AI Agenda Import. When you subscribe, Stripe collects your payment details and email address
             for receipts under its own privacy policy; we receive your plan status, opaque Stripe
             identifiers, and the email address you entered, which we store for the club sign-in link
             described above. Sign-in emails are sent through Cloudflare. We do not sell your
             information or share it with advertisers.
+        </p>
+        <p>
+            AI Agenda Import is processed by Cloudflare's Workers AI, which does not keep what it is
+            sent and does not use it to train AI models. Only when that service cannot answer, the
+            same request is sent through OpenRouter to one of the AI model providers it routes to.
+            Those providers handle it under their own policies, which may include keeping the request
+            or using it to improve their models. If your club would rather not have an agenda
+            processed this way, paste it in a format the app reads by itself, or add the speakers by
+            hand: neither sends anything to an AI model.
         </p>
 
         <h2>7. Data Security</h2>
