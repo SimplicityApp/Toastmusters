@@ -8,7 +8,10 @@
 //  - a `file` and `roles` (multipart): a photo goes to a vision model; a PDF,
 //    Word or Excel file is converted to text (Workers AI toMarkdown, no charge),
 //    tried against the same two formats, and read by the model when neither
-//    fits. A tall photo arrives as two or three `file` parts, overlapping
+//    fits. For a file nobody has looked at, only a certain match counts
+//    (matchAgendaFormat's `strict`), and `mode=ai` in the form skips the
+//    match: the dialog sends it when the user asks for the AI after all.
+//    A tall photo arrives as two or three `file` parts, overlapping
 //    bands of the page the client cut (prepareAgendaImages): a model sees a
 //    picture through a small, fixed number of tokens, and a whole page in one
 //    look mixed up its rows.
@@ -20,15 +23,19 @@
 // Models, in order:
 //  1. Workers AI (the AI binding): Gemma 4 26B, which reads text and pictures.
 //     Cloudflare neither keeps nor trains on the input, and 10,000 neurons a
-//     day are free (a read is 30 to 50).
+//     day are free (a read measured 11 to 15 on 2026-11-30).
 //  2. OpenRouter's free models, the Table Topics setup (#166), when Workers AI
 //     errors or answers nothing usable. Free ids only, so a read never costs
 //     money there; it shares Table Topics' 1,000 requests a day.
 //
 // Limits, all on purpose:
 //  - a session, the `agenda_ai` flag and a Pro entitlement, in that order;
-//  - AGENDA_AI_LIMITER: 10 reads a minute per account;
-//  - 50 model reads a day per account (AGENDA_AI_DAILY_MAX), counted in KV;
+//  - AGENDA_AI_LIMITER: 6 reads a minute per account;
+//  - about 50 model reads a day per account (AGENDA_AI_DAILY_MAX), counted in
+//    KV. KV is not a counter: reads are cached for up to a minute and parallel
+//    requests see the same count, so a burst can pass more than 50. The
+//    per-minute limit is what bounds it; the daily count stops a steady
+//    runaway, it does not meter;
 //  - 20,000 characters of text, 5 MB of file, 60 rows back.
 // Nothing a user sends is stored, cached or logged: an agenda is a list of
 // people's names. Logs carry the provider, the kind of input and the outcome.
@@ -210,7 +217,9 @@ async function readInput(request) {
     } catch {
       // No usable role list: every row comes back for the user to pick.
     }
-    return files[0].kind === 'image' ? { images: files, roles } : { file: files[0], roles };
+    // The user saw what a format made of the file and asked for the AI instead.
+    const forceAi = form.get('mode') === 'ai';
+    return files[0].kind === 'image' ? { images: files, roles } : { file: files[0], roles, forceAi };
   }
 
   let body;
@@ -221,7 +230,7 @@ async function readInput(request) {
   }
   const text = cleanText(body?.text);
   if (!text) return fail('invalid', 400);
-  if (text.length > AGENDA_TEXT_MAX) return fail('too_large', 413);
+  if (text.length > AGENDA_TEXT_MAX) return fail('text_too_long', 413);
   return { text, roles: cleanRoles(body?.roles) };
 }
 
@@ -254,26 +263,37 @@ function stripConverterFrame(markdown) {
   return out.join('\n');
 }
 
+/** A string without the run of `char` at its end. A loop, because /x+$/ rescans the run from every start. */
+function dropTrailing(text, char) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === char) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
 /**
  * toMarkdown's Markdown as plain lines the format matcher can read: a table row
  * becomes tab-separated cells (what a copied table pastes as), and heading,
  * emphasis and list marks go.
+ *
+ * Every step is one pass over the line: a file's text is whatever its author
+ * put in it, and a pattern that backtracks took seconds on 80,000 spaces.
  */
 export function markdownToPlain(markdown) {
   const lines = [];
   for (const raw of stripConverterFrame(markdown).split('\n')) {
     let line = raw.replace(/<br\s*\/?>/gi, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-    if (/^\s*\|/.test(line)) {
+    const row = line.trim();
+    if (row.startsWith('|')) {
       // The rule under a table's header row: | --- | :---: |
-      if (/^\s*\|[\s:|-]+\|?\s*$/.test(line)) continue;
-      line = line
-        .trim()
-        .replace(/^\|/, '')
-        .replace(/\|$/, '')
-        .split('|')
-        .map((cell) => cell.trim())
-        .join('\t')
-        .replace(/\t+$/, '');
+      if (/^[\s:|-]+$/.test(row)) continue;
+      line = dropTrailing(
+        row
+          .slice(1, row.endsWith('|') ? -1 : undefined)
+          .split('|')
+          .map((cell) => cell.trim())
+          .join('\t'),
+        '\t'
+      );
     } else {
       line = line
         .replace(/^\s{0,3}#{1,6}\s+/, '')
@@ -282,7 +302,7 @@ export function markdownToPlain(markdown) {
         .replace(/^\s*>\s?/, '');
     }
     line = line.replace(/(\*\*|__)(.*?)\1/g, '$2').replace(/`([^`]*)`/g, '$1');
-    lines.push(line.replace(/[  ]+$/, ''));
+    lines.push(line.trimEnd());
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -320,7 +340,7 @@ export function csvToTabbed(csv) {
         } else cell += char;
       }
       cells.push(cell.trim());
-      return cells.join('\t').replace(/\t+$/, '');
+      return dropTrailing(cells.join('\t'), '\t');
     })
     .join('\n');
 }
@@ -343,7 +363,7 @@ async function documentText(env, file) {
       blob: new Blob([file.bytes], { type: file.mime }),
     });
   } catch (err) {
-    console.warn('agenda-import: toMarkdown failed for', file.extension, err?.name || err);
+    console.warn('agenda-import: toMarkdown failed for', file.extension, err?.name || 'Error', failureLabel(err?.message));
     return fail('unreadable', 422);
   }
   const doc = Array.isArray(converted) ? converted[0] : converted;
@@ -573,7 +593,7 @@ async function askOpenRouter(env, messages, roles, vision, doFetch) {
         signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
       });
     } catch (err) {
-      console.warn('agenda-import: openrouter unreachable', err?.name || err);
+      console.warn('agenda-import: openrouter unreachable', err?.name || 'Error');
       return null;
     }
     if (!upstream.ok) {
@@ -625,10 +645,13 @@ const dayKey = (uid, now) => `agenda-ai:${uid}:${new Date(now).toISOString().sli
 
 /**
  * Count one model read against the account's day, and say whether it is over.
- * KV is eventually consistent, so the cap is approximate; it is there to stop
- * a runaway, not to bill by.
+ *
+ * Approximate, and it cannot be otherwise on KV: a read may be up to a minute
+ * old and two requests at once see the same count. The write is awaited so the
+ * next request has the best chance of seeing it; AGENDA_AI_LIMITER bounds what
+ * a burst can get past this. It stops a steady runaway. It does not meter.
  */
-async function spendDailyRead(env, ctx, uid, now) {
+async function spendDailyRead(env, uid, now) {
   const store = env.PROFILES;
   if (!store) return false;
   const max = Number(env.AGENDA_AI_DAILY_MAX) > 0 ? Number(env.AGENDA_AI_DAILY_MAX) : DAILY_MAX;
@@ -640,9 +663,7 @@ async function spendDailyRead(env, ctx, uid, now) {
     return false;
   }
   if (used >= max) return true;
-  const write = store.put(key, String(used + 1), { expirationTtl: DAY_COUNTER_TTL_S }).catch(() => {});
-  if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(write);
-  else await write;
+  await store.put(key, String(used + 1), { expirationTtl: DAY_COUNTER_TTL_S }).catch(() => {});
   return false;
 }
 
@@ -709,11 +730,13 @@ export async function handleAgendaImport(request, env, ctx, deps = {}) {
       track(env, ctx, { kind, outcome: error });
       return json({ error }, 422);
     }
-    // The formats the dialog reads, tried on the file's text first. Only a
-    // match on structure counts: a file's short lines are as likely a
-    // letterhead as a list of names.
-    const match = matchAgendaFormat(text, roles);
-    if (match.strong && match.items.length > 0) {
+    // The formats the dialog reads, tried on the file's text first. Nobody has
+    // seen this text, so only a certain match counts (`strict`): a club's own
+    // "Speaker 1 <tab> Bob" table, or a schedule with "(5-7 min)" on each
+    // line, would otherwise come back as a few of its people, or as junk,
+    // without the model ever being asked.
+    const match = input.forceAi ? null : matchAgendaFormat(text, roles, { strict: true });
+    if (match?.format && match.items.length > 0) {
       const items = match.items.slice(0, AGENDA_ITEMS_MAX).map((item) => ({
         name: clean(item.name, AGENDA_NAME_MAX),
         role: roles.includes(item.role) ? item.role : null,
@@ -726,7 +749,7 @@ export async function handleAgendaImport(request, env, ctx, deps = {}) {
   }
 
   if (typeof env.AI?.run !== 'function' && !env.OPENROUTER_API_KEY) return notConfigured('AI import');
-  if (await spendDailyRead(env, ctx, session.uid, now())) {
+  if (await spendDailyRead(env, session.uid, now())) {
     track(env, ctx, { kind, outcome: 'daily_limit' });
     return json({ error: 'daily_limit' }, 429);
   }

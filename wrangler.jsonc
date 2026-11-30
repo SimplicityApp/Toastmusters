@@ -138,13 +138,14 @@
       },
       // AI agenda reads (worker/agenda-import.js), per account. Each one costs
       // Workers AI neurons or one of OpenRouter's free requests, so a few a
-      // minute is plenty for someone setting up a meeting; a daily cap in KV
-      // sits behind it.
+      // minute is plenty for someone setting up a meeting. This is the limit
+      // that holds: the daily count behind it lives in KV, which a burst of
+      // parallel requests can get past.
       {
         "name": "AGENDA_AI_LIMITER",
         "type": "ratelimit",
         "namespace_id": "1004",
-        "simple": { "limit": 10, "period": 60 }
+        "simple": { "limit": 6, "period": 60 }
       }
     ]
   },
@@ -273,7 +274,7 @@
             "name": "AGENDA_AI_LIMITER",
             "type": "ratelimit",
             "namespace_id": "1004",
-            "simple": { "limit": 10, "period": 60 }
+            "simple": { "limit": 6, "period": 60 }
           }
         ]
       },

@@ -195,6 +195,24 @@ describe('limits (#111 AC-14)', () => {
     expect(res.status).toBe(200);
   });
 
+  it('writes the day\'s count before it asks the model, so the next request can see it', async () => {
+    const order = [];
+    const env = makeEnv();
+    const put = env.PROFILES.put.bind(env.PROFILES);
+    env.PROFILES.put = async (...args) => {
+      await put(...args);
+      order.push(`put ${args[0].split(':')[0]}`);
+    };
+    env.AI.run = vi.fn(async () => {
+      order.push('model');
+      return aiAnswer(ANSWER);
+    });
+
+    await handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles: ROLES }), env, makeCtx());
+
+    expect(order).toEqual(['put agenda-ai', 'model']);
+  });
+
   it('counts each model read against the account\'s day, and stops at the daily cap', async () => {
     const now = () => Date.parse('2026-11-30T15:00:00Z');
     const env = makeEnv({ AGENDA_AI_DAILY_MAX: '2' });
@@ -221,7 +239,7 @@ describe('limits (#111 AC-14)', () => {
     ['not JSON', 'nope', 400, 'invalid'],
     ['no text', { roles: ROLES }, 400, 'invalid'],
     ['blank text', { text: '  \n ', roles: ROLES }, 400, 'invalid'],
-    ['text past the limit', { text: 'x'.repeat(20_001), roles: ROLES }, 413, 'too_large'],
+    ['text past the limit', { text: 'x'.repeat(20_001), roles: ROLES }, 413, 'text_too_long'],
   ])('refuses %s', async (_name, body, status, error) => {
     const env = makeEnv();
     const res = await handleAgendaImport(postText(body), env, makeCtx());
@@ -402,7 +420,8 @@ describe('an uploaded photo (#111 AC-9)', () => {
 });
 
 describe('an uploaded document (#111 AC-9, AC-10)', () => {
-  const EASYSPEAK_TABLE = ['| Role | Presenter |', '| --- | --- |', '| Toastmaster | Rachel Adams |', '| 1st Speaker | Sarah Chen |', '| 1st Evaluator | Emily Brown |', '| Grammarian | Priya Sharma |'].join('\n');
+  // An EasySpeak meeting page as a document: its own header row, and an empty CL column.
+  const EASYSPEAK_TABLE = ['| Role | CL | Presenter |', '| --- | --- | --- |', '| Toastmaster | | Rachel Adams |', '| 1st Speaker | | Sarah Chen |', '| 1st Evaluator | | Emily Brown |', '| Grammarian | | Priya Sharma |'].join('\n');
   const converted = (data, format = 'markdown') => vi.fn(async () => ({ name: 'agenda', format, mimetype: 'application/pdf', tokens: 5, data }));
 
   it('is converted to text and read by a known format when one fits, with no model call', async () => {
@@ -428,18 +447,65 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(env.PROFILES.puts.filter((put) => put.key.startsWith('agenda-ai:'))).toEqual([]);
   });
 
-  it('leaves a format\'s role unset when it is not one of the user\'s roles', async () => {
+  it('takes "Name (Role)" lines when most roles are the user\'s, and leaves the others unset', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted('Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Keynote)') }) });
-    const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf', { roles: ['Standard Speech'] }), env, makeCtx());
+    const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf', { roles: ['Standard Speech', 'Ice Breaker'] }), env, makeCtx());
 
     expect(await res.json()).toMatchObject({
       via: 'simple',
       items: [
-        { name: 'Ana', role: null, roleText: 'Ice Breaker' },
+        { name: 'Ana', role: 'Ice Breaker', roleText: 'Ice Breaker' },
         { name: 'Ben', role: 'Standard Speech', roleText: 'Standard Speech' },
         { name: 'Cy', role: null, roleText: 'Keynote' },
       ],
     });
+    expect(env.AI.run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a club\'s own role table, where EasySpeak\'s parser would return two of its seven people',
+      'club.csv',
+      'Role,Name\nToastmaster,Alice\nSpeaker 1,Bob\nSpeaker 2,Carol\nEvaluator 1,Dan\nGeneral Evaluator,Frank\nGrammarian,Grace\n',
+      'Speaker 1\tBob',
+    ],
+    [
+      'a schedule whose lines end in "(5-7 min)", which Simple Format would read as roles',
+      'schedule.txt',
+      'Riverside Speakers\n7:10 Speech 1: Amara Nwosu (4-6 min)\n7:20 Speech 2: Dmitri Volkov (5-7 min)\n7:30 Evaluation: Sofia Marchetti (2-3 min)\n',
+      '7:20 Speech 2: Dmitri Volkov (5-7 min)',
+    ],
+    [
+      'an agenda with EasySpeak\'s rows but not its header',
+      'agenda.txt',
+      '1st Speaker\tSarah Chen\n2nd Speaker\tJames Wilson\n1st Evaluator\tEmily Brown\n',
+      '2nd Speaker\tJames Wilson',
+    ],
+    ['"Name (Role)" lines whose roles are none of the user\'s', 'agenda.txt', 'Ana (Opening)\nBen (Closing)\nCy (Keynote)\n', 'Ben (Closing)'],
+    ['a list of short lines', 'names.txt', 'Riverside Speakers\nAmara Nwosu\nDmitri Volkov\n', 'Dmitri Volkov'],
+  ])('asks the model about %s', async (_name, fileName, content, sentLine) => {
+    const env = makeEnv();
+    const res = await handleAgendaImport(postFile(new TextEncoder().encode(content), fileName), env, makeCtx());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ items: READ, via: 'ai', provider: 'workers-ai' });
+    // The whole text went to the model, not a format's pick from it.
+    expect(env.AI.run).toHaveBeenCalledTimes(1);
+    expect(env.AI.run.mock.calls[0][1].messages[1].content).toContain(sentLine);
+  });
+
+  it('skips the format match when the form says the user asked for the AI', async () => {
+    const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
+    const form = new FormData();
+    form.append('file', new File([ZIP], 'Meeting agenda.docx'), 'Meeting agenda.docx');
+    form.append('roles', JSON.stringify(ROLES));
+    form.append('mode', 'ai');
+    const request = new Request(`${ORIGIN}${AGENDA_IMPORT_PATH}`, { method: 'POST', headers: bearer('u1'), body: form });
+
+    const res = await handleAgendaImport(request, env, makeCtx());
+
+    expect(await res.json()).toMatchObject({ items: READ, via: 'ai', provider: 'workers-ai' });
+    expect(env.AI.run).toHaveBeenCalledTimes(1);
   });
 
   it('goes to the model when no format fits, and a list of short lines is not trusted as one', async () => {
@@ -452,7 +518,7 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
 
   it('reads a .csv and a .txt without the converter', async () => {
     const env = makeEnv();
-    const csv = new TextEncoder().encode('Role,Presenter\n1st Speaker,Sarah Chen\n1st Evaluator,"Brown, Emily"\n');
+    const csv = new TextEncoder().encode('Role,CL,Presenter\n1st Speaker,,Sarah Chen\n1st Evaluator,,"Brown, Emily"\n');
     const res = await handleAgendaImport(postFile(csv, 'roles.csv'), env, makeCtx());
 
     expect(await res.json()).toMatchObject({ via: 'easyspeak', items: [{ name: 'Sarah Chen' }, { name: 'Brown, Emily' }] });
@@ -557,6 +623,30 @@ describe('what never leaves the route (#111 AC-15)', () => {
     expect(logged).toContain('Provider returned error');
     expect(logged).not.toContain('John Smith');
     expect(logged).not.toContain('Mary Jones');
+  });
+
+  it('logs no raw error either, when the converter or the network throws something with no name', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const toMarkdown = vi.fn(async () => {
+      // A thrown string or plain object has no `name` to fall back on.
+      throw 'could not parse "John Smith, Speech 1"';
+    });
+    await handleAgendaImport(postFile(PDF, 'agenda.pdf'), makeEnv({ AI: makeAi({ toMarkdown }) }), makeCtx());
+
+    const run = vi.fn(async () => {
+      throw new Error('down');
+    });
+    const fetchMock = vi.fn(async () => {
+      throw { reason: 'socket closed while sending "Mary Jones"' };
+    });
+    await handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles: ROLES }), makeEnv({ AI: makeAi({ run }) }), makeCtx(), { fetch: fetchMock });
+
+    const logged = warn.mock.calls.flat().map(String).join(' | ');
+    expect(logged).toContain('toMarkdown failed');
+    expect(logged).toContain('openrouter unreachable');
+    expect(logged).not.toContain('John Smith');
+    expect(logged).not.toContain('Mary Jones');
+    expect(logged).not.toContain('[object Object]');
   });
 
   it('stores nothing of the agenda, and logs none of it', async () => {
@@ -673,6 +763,22 @@ describe('the small pieces', () => {
 
     const docx = ['# agenda.docx', '', '**Riverside Speakers**', '', '## Metadata of our club', 'Amara Nwosu'].join('\n');
     expect(markdownToPlain(docx)).toBe(['Riverside Speakers', '', 'Metadata of our club', 'Amara Nwosu'].join('\n'));
+  });
+
+  it('markdownToPlain and csvToTabbed take one pass over 80,000 characters of anything', () => {
+    // 3.2 s and 2.4 s before the trailing-run patterns became loops. The budget
+    // fails on backtracking, not on a slow machine.
+    const within = (ms, run) => {
+      const started = performance.now();
+      run();
+      expect(performance.now() - started).toBeLessThan(ms);
+    };
+    within(400, () => markdownToPlain(`|${' '.repeat(80_000)}x`));
+    within(400, () => markdownToPlain(`${' '.repeat(80_000)}x`));
+    within(400, () => markdownToPlain(`|${':- '.repeat(26_000)}x`));
+    within(400, () => csvToTabbed(`${','.repeat(80_000)}x`));
+    expect(csvToTabbed('a,b,,,')).toBe('a\tb');
+    expect(markdownToPlain('| a | b |  |')).toBe('a\tb');
   });
 
   it('csvToTabbed keeps a quoted comma inside its cell', () => {
