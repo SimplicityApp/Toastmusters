@@ -16,8 +16,6 @@ import {
   AGENDA_ITEMS_MAX,
   AGENDA_READ_MESSAGES,
 } from '../agendaImport.js';
-import { parseEasySpeakText } from '../easySpeakParser.js';
-import { parseSimpleFormatText } from '../simpleFormatParser.js';
 import { ROLE_OPTIONS } from '../timingRules.js';
 import { getEntitlement, resetEntitlementForTests, setEntitlement } from '../entitlement.js';
 
@@ -27,14 +25,23 @@ const EASYSPEAK_DEMO = demo('demo-agenda-easyspeak.txt');
 const SIMPLE_DEMO = demo('demo-agenda-simple.txt');
 
 describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
-  it('reads an EasySpeak agenda exactly as the EasySpeak parser does', () => {
+  it('reads the demo EasySpeak agenda as the EasySpeak tab did', () => {
     const match = matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS);
-    const parsed = parseEasySpeakText(EASYSPEAK_DEMO);
 
     expect(match.format).toBe('easyspeak');
     expect(match.strong).toBe(true);
-    expect(match.items.map((item) => [item.name, item.role])).toEqual(parsed.map((item) => [item.name, item.role]));
-    expect(match.items.length).toBeGreaterThan(5);
+    // The rows the EasySpeak tab added before #111, written out. The parser
+    // misses the General Evaluator and the Ah Counter of this file (a gap of
+    // its own, older than #111); when that is fixed, this list grows by two.
+    expect(match.items.map((item) => [item.name, item.role, item.originalShortRole])).toEqual([
+      ['Priya Sharma', 'Short Roles', 'Grammarian'],
+      ['Sarah Chen', 'Ice Breaker', null],
+      ['James Wilson', 'Standard Speech', null],
+      ['Maria Garcia', 'Standard Speech', null],
+      ['Emily Brown', 'Speech Evaluation', null],
+      ['Alex Thompson', 'Speech Evaluation', null],
+      ['Natalie Foster', 'Speech Evaluation', null],
+    ]);
   });
 
   it('carries the short role as the role text', () => {
@@ -45,9 +52,41 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
     ]);
   });
 
-  it('knows it by its header alone', () => {
-    expect(matchAgendaFormat('Actual Meeting Roles\nnothing else here', ROLE_OPTIONS).format).toBe('easyspeak');
+  it('knows it by either of the lines EasySpeak prints above its table', () => {
+    expect(matchAgendaFormat('Actual Meeting Roles\nGrammarian\tGrace Lee', ROLE_OPTIONS)).toMatchObject({
+      format: 'easyspeak',
+      items: [{ name: 'Grace Lee', role: 'Short Roles' }],
+    });
     expect(matchAgendaFormat('Role\tCL\tPresenter\n1st Speaker\tAlice', ROLE_OPTIONS).items).toHaveLength(1);
+    // "Role  Name" is anybody's table header, not EasySpeak's.
+    expect(matchAgendaFormat('Role\tName\nOpening\tJane Doe', ROLE_OPTIONS).format).toBeNull();
+  });
+
+  it('takes one "1st Speaker" row as enough, however many lines of details follow it', () => {
+    // A single speaker copied with the speech details: two of the three lines end in brackets.
+    const one = '1st Speaker\tSarah Chen\nIcebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)\n(4:00-6:00 min)';
+    expect(matchAgendaFormat(one, ROLE_OPTIONS)).toMatchObject({ format: 'easyspeak', items: [{ name: 'Sarah Chen', role: 'Ice Breaker' }] });
+
+    // Three speakers, six lines of details each, no header: role rows are a seventh of the lines.
+    const block = (ordinal, name) =>
+      [
+        `${ordinal} Speaker\t${name}`,
+        'Title of the speech (#1 Pathways: Something, Dynamic Leadership)',
+        '(5:00-7:00 min)',
+        'Deliver a speech that does a thing',
+        'Previous Evaluators',
+        'user1 12 Jan',
+        'user2 3 Feb',
+      ].join('\n');
+    const three = [block('1st', 'A One'), block('2nd', 'B Two'), block('3rd', 'C Three')].join('\n');
+    const match = matchAgendaFormat(three, ROLE_OPTIONS);
+    expect(match.format).toBe('easyspeak');
+    expect(match.items.map((item) => item.name)).toEqual(['A One', 'B Two', 'C Three']);
+  });
+
+  it('takes its other roles by their numbers: role and name on separate lines', () => {
+    const match = matchAgendaFormat('Timer\nShuhao Zhang\nGrammarian\nPriya Sharma', ROLE_OPTIONS);
+    expect(match).toMatchObject({ format: 'easyspeak', items: [{ name: 'Priya Sharma', role: 'Short Roles' }] });
   });
 
   it('takes a single pasted row', () => {
@@ -76,12 +115,27 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
     expect(match.items.map((item) => item.name)).toEqual(['Sarah Chen', 'James Wilson']);
   });
 
-  it('is still EasySpeak, with nothing to time, when every role is one the timer skips', () => {
-    expect(matchAgendaFormat('Toastmaster\tRachel Adams\nTimer\tSam Lee', ROLE_OPTIONS)).toEqual({
-      format: 'easyspeak',
-      strong: true,
-      items: [],
-    });
+  it('claims nothing when EasySpeak would read nobody, so the dialog is never a dead end', () => {
+    // Only roles the timer skips.
+    expect(matchAgendaFormat('Toastmaster\tRachel Adams\nTimer\tSam Lee', ROLE_OPTIONS).format).toBeNull();
+    // Rows its parser cannot read: a speaker and an evaluator need their number.
+    const bare = 'Toastmaster\tAlice\nTimer\tBob\nSpeaker\tCarol\nSpeaker\tDan\nEvaluator\tErin\nEvaluator\tFrank';
+    expect(matchAgendaFormat(bare, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
+  });
+
+  it('does not read a club\'s own role table for the two rows EasySpeak happens to know', () => {
+    // "Speaker 1", not "1st Speaker": the EasySpeak parser would return the
+    // General Evaluator and the Grammarian and drop the three people before them.
+    const table = [
+      'Role\tName',
+      'Toastmaster\tAlice',
+      'Speaker 1\tBob',
+      'Speaker 2\tCarol',
+      'Evaluator 1\tDan',
+      'General Evaluator\tFrank',
+      'Grammarian\tGrace',
+    ].join('\n');
+    expect(matchAgendaFormat(table, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
   });
 
   it('reads Windows line endings', () => {
@@ -91,11 +145,31 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
 });
 
 describe('matchAgendaFormat: "Name (Role)" (#111 AC-2)', () => {
-  it('reads "Name (Role)" lines exactly as the Simple Format parser does', () => {
+  it('reads the demo "Name (Role)" agenda as the Simple Format tab did', () => {
     const match = matchAgendaFormat(SIMPLE_DEMO, ROLE_OPTIONS);
     expect(match.format).toBe('simple');
     expect(match.strong).toBe(true);
-    expect(match.items).toEqual(parseSimpleFormatText(SIMPLE_DEMO, ROLE_OPTIONS));
+    expect(match.items).toEqual([
+      { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Ice Breaker' },
+      { name: 'James Wilson', role: 'Standard Speech', roleText: 'Standard Speech' },
+      { name: 'Maria Garcia', role: 'Standard Speech', roleText: 'Standard Speech' },
+      { name: 'David Kim', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
+      { name: 'Lisa Zhang', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
+      { name: 'Ryan Patel', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
+      { name: 'Emily Brown', role: 'Speech Evaluation', roleText: 'Speech Evaluation' },
+      { name: 'Alex Thompson', role: 'Speech Evaluation', roleText: 'Speech Evaluation' },
+      { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluation' },
+    ]);
+  });
+
+  it('does not take a schedule for "Name (Role)" because its lines end in "(5-7 min)"', () => {
+    const schedule = [
+      'Riverside Speakers',
+      '7:10 Speech 1: Amara Nwosu (4-6 min)',
+      '7:20 Speech 2: Dmitri Volkov (5-7 min)',
+      '7:30 Evaluation: Sofia Marchetti (2-3 min)',
+    ].join('\n');
+    expect(matchAgendaFormat(schedule, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
   });
 
   it('is not fooled by an EasySpeak role word inside the brackets or the name', () => {
@@ -187,6 +261,65 @@ describe('matchAgendaFormat: text in no known format (#111 AC-5)', () => {
   });
 });
 
+describe('matchAgendaFormat, strict: a file nobody has looked at (#111 AC-9)', () => {
+  const strict = (text, roles = ROLE_OPTIONS) => matchAgendaFormat(text, roles, { strict: true });
+
+  it('takes EasySpeak only by its own header', () => {
+    expect(strict('Actual Meeting Roles\nRole\tCL\tPresenter\n1st Speaker\t\tSarah Chen\nGrammarian\t\tPriya Sharma')).toMatchObject({
+      format: 'easyspeak',
+      items: [{ name: 'Sarah Chen' }, { name: 'Priya Sharma' }],
+    });
+    // The demo file has the rows but not the header: good enough for a paste, not for a file.
+    expect(matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS).format).toBe('easyspeak');
+    expect(strict(EASYSPEAK_DEMO).format).toBeNull();
+    expect(strict('1st Speaker\tAlice\n2nd Speaker\tBob').format).toBeNull();
+  });
+
+  it('takes "Name (Role)" only when most roles are the user\'s and no line is a schedule\'s', () => {
+    expect(strict(SIMPLE_DEMO).items).toHaveLength(9);
+    expect(strict('Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Keynote)').format).toBe('simple');
+    // Brackets that name none of the user's roles could be anything.
+    expect(strict('Ana (Opening)\nBen (Closing)\nCy (Standard Speech)').format).toBeNull();
+    // One clock time is enough to doubt it.
+    expect(strict('7:10 Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Standard Speech)').format).toBeNull();
+  });
+
+  it('never takes a list of short lines, a home-made table or a schedule', () => {
+    expect(strict('Alice\nBob\nCarol').format).toBeNull();
+    expect(strict('Role\tName\nToastmaster\tAlice\nSpeaker 1\tBob\nGeneral Evaluator\tFrank\nGrammarian\tGrace').format).toBeNull();
+    expect(strict('7:10 Speech 1: Amara Nwosu (4-6 min)\n7:20 Speech 2: Dmitri Volkov (5-7 min)').format).toBeNull();
+    expect(strict('Timer\nShuhao Zhang\nGrammarian\nPriya Sharma').format).toBeNull();
+  });
+});
+
+describe('matchAgendaFormat: what it costs on the worst text it accepts', () => {
+  // Each of these took seconds before the patterns behind them were made one
+  // pass (2.2 s, 0.24 s and 0.24 s on 18 to 20 KB). The budget is generous on
+  // purpose: it fails on a pattern that backtracks, not on a slow machine.
+  const within = (ms, run) => {
+    const started = performance.now();
+    run();
+    expect(performance.now() - started).toBeLessThan(ms);
+  };
+  const longLines = (line) => Array.from({ length: 9 }, () => line).join('\n');
+
+  it('reads brackets and hashes without backtracking through them', () => {
+    const text = `Actual Meeting Roles\n1st Speaker\tA\n${longLines('('.repeat(999) + '#1'.repeat(499))}`;
+    within(400, () => matchAgendaFormat(text, ROLE_OPTIONS, { strict: true }));
+    within(400, () => matchAgendaFormat(text, ROLE_OPTIONS));
+  });
+
+  it('trims long runs of spaces and tabs in one pass', () => {
+    within(400, () => matchAgendaFormat(`${'\t'.repeat(19_999)}x`, ROLE_OPTIONS));
+    within(400, () => matchAgendaFormat(longLines(`${' '.repeat(1998)}x`), ROLE_OPTIONS));
+    within(400, () => matchAgendaFormat(longLines(`timer${' '.repeat(1990)}x`), ROLE_OPTIONS));
+  });
+
+  it('stays bounded on unclosed brackets, the Simple parser\'s worst case', () => {
+    within(400, () => matchAgendaFormat(longLines(`A (x)\n${'('.repeat(1999)}`), ROLE_OPTIONS));
+  });
+});
+
 describe('agendaFileType and agendaFileProblem', () => {
   it('knows the documents by extension and a photo by extension or MIME type', () => {
     expect(agendaFileType({ name: 'Agenda Nov.PDF' })).toMatchObject({ extension: 'pdf', kind: 'document' });
@@ -275,6 +408,7 @@ describe('requestAgendaRead', () => {
     [404, { error: 'Not found' }, 'unreleased'],
     [400, { error: 'invalid' }, 'invalid'],
     [413, { error: 'too_large' }, 'too_large'],
+    [413, { error: 'text_too_long' }, 'text_too_long'],
     [415, { error: 'unsupported' }, 'unsupported'],
     [422, { error: 'no_text' }, 'no_text'],
     [422, { error: 'unreadable' }, 'unreadable'],
@@ -360,6 +494,33 @@ describe('agendaImageBands and prepareAgendaImages', () => {
     expect(drawn).toEqual([[0, 0, 4000, 3000, 0, 0, 1600, 1200]]);
   });
 
+  it('lets the decoded picture go on every path', async () => {
+    const { makeCanvas } = canvasStub();
+    const decoded = (width, height) => {
+      const picture = { width, height, close: vi.fn() };
+      return { picture, decode: async () => picture };
+    };
+    const photo = new File([new Uint8Array(3_000_000)], 'IMG.jpg', { type: 'image/jpeg' });
+    const small = new File([new Uint8Array(2000)], 'shot.png', { type: 'image/png' });
+
+    const cut = decoded(3000, 4000);
+    await prepareAgendaImages(photo, { decode: cut.decode, makeCanvas });
+    expect(cut.picture.close).toHaveBeenCalledTimes(1);
+
+    const untouched = decoded(800, 600);
+    await prepareAgendaImages(small, { decode: untouched.decode, makeCanvas });
+    expect(untouched.picture.close).toHaveBeenCalledTimes(1);
+
+    const empty = decoded(0, 0);
+    await prepareAgendaImages(photo, { decode: empty.decode, makeCanvas });
+    expect(empty.picture.close).toHaveBeenCalledTimes(1);
+
+    const failing = decoded(3000, 4000);
+    const noBlob = (width, height) => ({ width, height, getContext: () => ({ fillRect: () => {}, drawImage: () => {} }), toBlob: (resolve) => resolve(null) });
+    expect(await prepareAgendaImages(photo, { decode: failing.decode, makeCanvas: noBlob })).toEqual([photo]);
+    expect(failing.picture.close).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves a small picture and an undecodable file as they are', async () => {
     const { makeCanvas } = canvasStub();
     const small = new File([new Uint8Array(2000)], 'shot.png', { type: 'image/png' });
@@ -396,6 +557,27 @@ describe('readAgendaForImport', () => {
 
     expect(prepare).not.toHaveBeenCalled();
     expect(fetchImpl.mock.calls[0][1].body.getAll('file')).toHaveLength(1);
+  });
+
+  it('asks for the AI\'s reading of a file when told to skip the format match', async () => {
+    const fetchImpl = answer({ items: ITEMS, via: 'ai', provider: 'workers-ai' });
+    const pdf = new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
+
+    await readAgendaForImport({ file: pdf, forceAi: true, fetchImpl });
+    expect(fetchImpl.mock.calls[0][1].body.get('mode')).toBe('ai');
+
+    await readAgendaForImport({ file: pdf, fetchImpl });
+    expect(fetchImpl.mock.calls[1][1].body.get('mode')).toBeNull();
+  });
+
+  it('refuses a text past the limit without sending it, and says it is the text that is too long', async () => {
+    const fetchImpl = answer({ items: ITEMS });
+    const result = await readAgendaForImport({ text: 'x'.repeat(20_001), fetchImpl });
+
+    expect(result).toMatchObject({ ok: false, reason: 'text_too_long' });
+    expect(result.message).toMatch(/too long to read in one go/);
+    expect(result.message).not.toMatch(/5 MB/);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it.each([

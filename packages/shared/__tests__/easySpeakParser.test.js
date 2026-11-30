@@ -1,4 +1,4 @@
-import { isEasySpeakFormat, parseEasySpeakText } from '../easySpeakParser.js';
+import { hasProjectRef, isEasySpeakFormat, parseEasySpeakText } from '../easySpeakParser.js';
 
 describe('isEasySpeakFormat', () => {
   it('returns true for text containing "Actual Meeting Roles"', () => {
@@ -130,5 +130,42 @@ describe('parseEasySpeakText', () => {
       expect(result[0]).toHaveProperty('originalShortRole');
       expect(result[0]).toHaveProperty('speechDetails');
     });
+  });
+});
+
+describe('hasProjectRef', () => {
+  // The pattern it replaced. Kept here as the definition of what it must answer.
+  const pattern = /\(.*#\d+.*\)/;
+
+  it('finds a project reference in brackets, and nothing else', () => {
+    expect(hasProjectRef('Icebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)')).toBe(true);
+    expect(hasProjectRef('Speaking is Fun (Level 2, #12)')).toBe(true);
+    expect(hasProjectRef('(4:00-6:00 min)')).toBe(false);
+    expect(hasProjectRef('Sarah Chen')).toBe(false);
+    expect(hasProjectRef('#1 (Pathways)')).toBe(false);
+    expect(hasProjectRef('(#1')).toBe(false);
+    expect(hasProjectRef('(# 1)')).toBe(false);
+    expect(hasProjectRef('')).toBe(false);
+  });
+
+  it('answers as the old pattern did on 20,000 strings of the characters that matter', () => {
+    const alphabet = ['(', ')', '#', '1', '7', 'a', ' ', '-', ':'];
+    let seed = 42;
+    const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const differing = [];
+    for (let i = 0; i < 20_000; i += 1) {
+      let text = '';
+      const length = Math.floor(next() * 14);
+      for (let j = 0; j < length; j += 1) text += alphabet[Math.floor(next() * alphabet.length)];
+      if (pattern.test(text) !== hasProjectRef(text)) differing.push(text);
+    }
+    expect(differing).toEqual([]);
+  });
+
+  it('takes one pass over a line the old pattern took 200 ms on', () => {
+    const line = '('.repeat(1000) + '#1'.repeat(499);
+    const started = performance.now();
+    expect(hasProjectRef(line)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
   });
 });

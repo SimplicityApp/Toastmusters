@@ -20,14 +20,24 @@ import { setEntitlement } from './entitlement.js';
 // Format matching
 // ---------------------------------------------------------------------------
 
-// The roles EasySpeak prints in its Role column, with or without a number in
-// front ("1st Speaker", "2nd Sergeant at Arms").
-const EASYSPEAK_ROLE =
-  '(?:\\d+(?:st|nd|rd|th)\\s+)?(?:speaker|evaluator|general\\s+evaluator|table\\s+topics\\s+master|toastmaster|chairperson|timer|grammarian|ah[\\s-]?counter|sergeant\\s+at\\s+arms|toast|moment\\s+of\\s+(?:humou?r|reflection)|public\\s+speaking\\s+tip)';
-// A row of that column: the role alone on its line, or the role, then a tab or
-// a run of spaces, then a name. "Tim Timer (Standard Speech)" is neither.
-const EASYSPEAK_ROW = new RegExp(`^\\s*${EASYSPEAK_ROLE}(?:\\s*$|\\s*\\t+\\s*\\S| {2,}\\S)`, 'i');
-const EASYSPEAK_HEADER = /^\s*(?:actual\s+meeting\s+roles|role\s+(?:cl\s+)?(?:presenter|name))\s*$/i;
+// How a row of EasySpeak's role table goes on after the role: nothing (the name
+// is on the next line), or a tab or a run of spaces and then the name.
+// "Tim Timer (Standard Speech)" and "Timer: Alice" are neither.
+const ROW_END = '(?:$| *\\t| {2,}\\S)';
+// "1st Speaker", "2nd Evaluator": EasySpeak's signature. Its parser reads a
+// speaker or an evaluator only with the number in front, and no club's own
+// agenda writes one this way and then a tab.
+const ORDINAL_ROW = new RegExp(`^\\s*\\d+(?:st|nd|rd|th)\\s+(?:speaker|evaluator)${ROW_END}`, 'i');
+// Its other roles, with or without a number ("2nd Sergeant at Arms"). Every
+// club's agenda has these words, so they count only in numbers (see below).
+const OTHER_ROLE_ROW = new RegExp(
+  `^\\s*(?:\\d+(?:st|nd|rd|th)\\s+)?(?:general\\s+evaluator|table\\s+topics\\s+master|toastmaster|chairperson|timer|grammarian|ah[\\s-]?counter|sergeant\\s+at\\s+arms|toast|moment\\s+of\\s+(?:humou?r|reflection)|public\\s+speaking\\s+tip)${ROW_END}`,
+  'i'
+);
+// The two lines EasySpeak itself prints above the table.
+const EASYSPEAK_HEADER = /^\s*(?:actual\s+meeting\s+roles|role\s+cl\s+presenter)\s*$/i;
+// Two cells on one line: a row of some table, whoever made it.
+const TABLE_ROW = /\S(?:\t| {2,})\S/;
 
 const HAS_BRACKETS = /\([^()]*\)/;
 // A clock time ("7:05", "19.30") means a line of a schedule, not a name.
@@ -42,38 +52,53 @@ const linesOf = (text) =>
   String(text ?? '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((line) => line.replace(/\s+$/, ''))
+    .map((line) => line.trimEnd())
     .filter((line) => line.trim());
 
-function looksLikeEasySpeak(lines) {
-  if (lines.some((line) => EASYSPEAK_HEADER.test(line))) return true;
-  const rows = lines.filter((line) => EASYSPEAK_ROW.test(line)).length;
-  // Role rows make up much of an EasySpeak agenda, even one copied with every
-  // speech's details: at least a fifth of its lines here. Two stray lines that
-  // happen to be a role ("General Evaluator" in a club's own Word agenda) do
-  // not make one. A single row counts when the paste is only a line or two.
-  if (rows * 5 < lines.length) return false;
-  return rows >= 2 || (rows >= 1 && rows * 2 >= lines.length);
+/**
+ * What says a text is an EasySpeak agenda, strongest first, or null:
+ *  - 'header': one of the lines EasySpeak prints above its table.
+ *  - 'ordinal': a "1st Speaker" row. One is enough, however many lines of
+ *    speech details surround it.
+ *  - 'rows': its other role rows, when they make up a fifth of the lines (two
+ *    stray "General Evaluator" lines in a club's own Word agenda do not), and
+ *    the text has no table row that starts with anything else. A home-made
+ *    "Speaker 1 <tab> Bob" table would otherwise be read for its Grammarian
+ *    and General Evaluator alone.
+ */
+function easySpeakEvidence(lines) {
+  if (lines.some((line) => EASYSPEAK_HEADER.test(line))) return 'header';
+  if (lines.some((line) => ORDINAL_ROW.test(line))) return 'ordinal';
+  const rows = lines.filter((line) => OTHER_ROLE_ROW.test(line)).length;
+  const enough = (rows >= 2 && rows * 5 >= lines.length) || (rows >= 1 && rows * 2 >= lines.length);
+  if (!enough) return null;
+  return lines.some((line) => TABLE_ROW.test(line) && !OTHER_ROLE_ROW.test(line)) ? null : 'rows';
 }
 
 /** Short, no tab and no clock time: what a line of a list of names looks like. */
 const isNameLine = (line) => line.trim().length <= NAME_LINE_MAX && !line.includes('\t') && !CLOCK_TIME.test(line);
 
+const NO_FORMAT = Object.freeze({ format: null, strong: false, items: Object.freeze([]) });
+
 /**
  * Which format a text is in, and what that format's parser reads from it.
  *
- * Tried in this order; the first that claims the text wins:
- *  1. `easyspeak`: EasySpeak's meeting roles table, by its header or its role
- *     rows. Before Simple, because its speech details also end in brackets.
+ * Tried in this order; the first that claims the text and reads someone wins:
+ *  1. `easyspeak`: EasySpeak's meeting roles table (see easySpeakEvidence).
+ *     Before Simple, because its speech details also end in brackets.
  *  2. `simple`: "Name (Role)", when at least half the lines carry a "(...)"
- *     group.
+ *     group and fewer than half carry a clock time (a schedule's "(5-7 min)"
+ *     is not a role).
  *  3. `simple` again, not `strong`: a plain list of short lines, as Simple
  *     Format has always taken. Every row then needs a role.
  *  Anything else is `format: null`, for the user (or the AI reader) to deal with.
  *
- * `strong` says the structure itself was recognised, not just that the lines
- * were short. The Worker only trusts a strong match for an uploaded file, where
- * short lines are as likely a letterhead as a list of speakers.
+ * `strict` is for a text nobody is looking at: an uploaded file's, in the
+ * Worker. A wrong claim there would come back as "Found N speakers" with some
+ * of the people missing, so only a certain read counts: EasySpeak by its own
+ * header, or "Name (Role)" lines with no clock times where at least half the
+ * roles are ones the user has. A paste is different: its count shows under the
+ * box before anything is added.
  *
  * Items are `{name, role, roleText, originalShortRole?}`: `role` is the app
  * role (EasySpeak's mapping) or the entry of `roleNames` the brackets name
@@ -81,32 +106,38 @@ const isNameLine = (line) => line.trim().length <= NAME_LINE_MAX && !line.includ
  *
  * @param {string} text
  * @param {string[]} [roleNames] - the roles the user can pick
+ * @param {{strict?: boolean}} [options]
  * @returns {{format: 'easyspeak'|'simple'|null, strong: boolean,
  *   items: Array<{name: string, role: string|null, roleText: string, originalShortRole?: string|null}>}}
  */
-export function matchAgendaFormat(text, roleNames = []) {
+export function matchAgendaFormat(text, roleNames = [], { strict = false } = {}) {
   const lines = linesOf(text);
-  if (lines.length === 0 || lines.some((line) => line.length > FORMAT_LINE_MAX)) {
-    return { format: null, strong: false, items: [] };
-  }
+  if (lines.length === 0 || lines.some((line) => line.length > FORMAT_LINE_MAX)) return NO_FORMAT;
 
-  if (looksLikeEasySpeak(lines)) {
+  const evidence = easySpeakEvidence(lines);
+  if (evidence && (!strict || evidence === 'header')) {
     const items = parseEasySpeakText(lines.join('\n')).map((item) => ({
       name: item.name,
       role: item.role,
       roleText: item.originalShortRole || item.role,
       originalShortRole: item.originalShortRole || null,
     }));
-    return { format: 'easyspeak', strong: true, items };
+    // A claim that reads nobody helps nobody (only untimed roles, or rows its
+    // parser cannot read): the text goes on to the next format, or the user.
+    if (items.length > 0) return { format: 'easyspeak', strong: true, items };
   }
 
   const bracketed = lines.filter((line) => HAS_BRACKETS.test(line)).length;
-  const strong = bracketed * 2 >= lines.length;
-  if (strong || lines.every(isNameLine)) {
-    return { format: 'simple', strong, items: parseSimpleFormatText(lines.join('\n'), roleNames) };
+  const timed = lines.filter((line) => CLOCK_TIME.test(line)).length;
+  if (bracketed * 2 >= lines.length && timed * 2 < lines.length) {
+    const items = parseSimpleFormatText(lines.join('\n'), roleNames);
+    const certain = timed === 0 && items.filter((item) => item.role).length * 2 >= items.length;
+    return strict && !certain ? NO_FORMAT : { format: 'simple', strong: true, items };
   }
-
-  return { format: null, strong: false, items: [] };
+  if (!strict && lines.every(isNameLine)) {
+    return { format: 'simple', strong: false, items: parseSimpleFormatText(lines.join('\n'), roleNames) };
+  }
+  return NO_FORMAT;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +221,7 @@ export const AGENDA_READ_MESSAGES = Object.freeze({
   upgrade_required: 'AI import is a Pro feature.',
   unreleased: 'AI import is not available yet.',
   invalid: 'That could not be read. Try a shorter agenda.',
+  text_too_long: 'That is too long to read in one go. Paste only the part with the roles and names (20,000 characters at most).',
   too_large: 'That file is too large. The limit is 5 MB.',
   unsupported: "That file type can't be read. Use a PDF, a Word or Excel file, or a photo (PNG or JPEG).",
   no_text: 'That PDF is a scan with no text in it. Upload a photo or a screenshot of the page instead.',
@@ -207,7 +239,7 @@ function reasonFor(status, error) {
   if (status === 401) return 'signed_out';
   if (status === 402) return 'upgrade_required';
   if (status === 404) return 'unreleased';
-  if (status === 413) return 'too_large';
+  if (status === 413) return error === 'text_too_long' ? 'text_too_long' : 'too_large';
   if (status === 415) return 'unsupported';
   if (status === 422) return ['no_text', 'unreadable'].includes(error) ? error : 'no_speakers';
   if (status === 429) return error === 'daily_limit' ? 'daily_limit' : 'rate_limited';
@@ -256,13 +288,15 @@ export function normalizeAgendaItems(items) {
  * @param {string} [options.text]
  * @param {Blob[]} [options.files] - sent instead of `text` when given: one document, or the
  *   pictures of one page (see prepareAgendaImages)
+ * @param {boolean} [options.forceAi] - for a document: skip the format match and ask the model.
+ *   The dialog sets it when the user has seen a format's read of the file and wants the AI's
  * @param {string[]} [options.roles] - the roles the user can pick; the reader sets no other
  * @param {() => string|null} [options.getToken] - the Zoom app's session token; the web app's cookie needs none
  * @param {typeof fetch} [options.fetchImpl]
  * @returns {Promise<{ok: true, items: Array, via: string, provider: string|null}
  *   | {ok: false, reason: string, status: number, entitlement: Object|null}>}
  */
-export async function requestAgendaRead({ text, files, roles = [], getToken, fetchImpl } = {}) {
+export async function requestAgendaRead({ text, files, roles = [], forceAi = false, getToken, fetchImpl } = {}) {
   const token = getToken?.() ?? null;
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const roleList = (Array.isArray(roles) ? roles : []).slice(0, AGENDA_ROLES_MAX);
@@ -274,6 +308,7 @@ export async function requestAgendaRead({ text, files, roles = [], getToken, fet
     body = new FormData();
     for (const upload of uploads) body.append('file', upload, upload.name || 'agenda');
     body.append('roles', JSON.stringify(roleList));
+    if (forceAi) body.append('mode', 'ai');
   } else {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ text: String(text ?? ''), roles: roleList });
@@ -330,11 +365,13 @@ export const agendaReadRoles = (roleNames) => (Array.isArray(roleNames) ? roleNa
  *
  * Never rejects.
  *
- * @param {Object} options - `text` or one `file`; `roles`, `getToken`, `fetchImpl` as requestAgendaRead
+ * @param {Object} options - `text` or one `file`; `roles`, `forceAi`, `getToken`, `fetchImpl` as requestAgendaRead
  * @param {(file: Blob) => Promise<Blob[]>} [options.prepare] - injectable for tests
  */
-export async function readAgendaForImport({ text, file, roles, getToken, fetchImpl, prepare = prepareAgendaImages } = {}) {
+export async function readAgendaForImport({ text, file, roles, forceAi, getToken, fetchImpl, prepare = prepareAgendaImages } = {}) {
+  const refused = (reason) => ({ ok: false, reason, status: 0, entitlement: null, message: agendaReadMessage(reason) });
   let files = file ? [file] : null;
+  if (!file && String(text ?? '').length > AGENDA_TEXT_MAX) return refused('text_too_long');
   if (file) {
     // Any image is worth a try: WebKit decodes a HEIC photo, and it leaves here as JPEGs.
     if (String(file.type ?? '').startsWith('image/') || agendaFileType(file)?.kind === 'image') {
@@ -343,9 +380,9 @@ export async function readAgendaForImport({ text, file, roles, getToken, fetchIm
     const problem =
       files.map(agendaFileProblem).find(Boolean) ??
       (files.reduce((total, each) => total + (Number(each.size) || 0), 0) > AGENDA_FILE_MAX_BYTES ? 'too_large' : null);
-    if (problem) return { ok: false, reason: problem, status: 0, entitlement: null, message: agendaReadMessage(problem) };
+    if (problem) return refused(problem);
   }
-  const result = await requestAgendaRead({ text, files, roles, getToken, fetchImpl });
+  const result = await requestAgendaRead({ text, files, roles, forceAi, getToken, fetchImpl });
   if (result.ok) return result;
   if (result.reason === 'upgrade_required' && result.entitlement) setEntitlement(result.entitlement);
   return { ...result, message: agendaReadMessage(result.reason) };
@@ -388,17 +425,15 @@ export function agendaImageBands(width, height) {
  * @returns {Promise<Blob[]>}
  */
 export async function prepareAgendaImages(file, { decode, makeCanvas, maxEdge = AGENDA_IMAGE_MAX_EDGE, quality = 0.85 } = {}) {
+  let picture = null;
   try {
-    const picture = await (decode ?? decodeImage)(file);
+    picture = await (decode ?? decodeImage)(file);
     const { width, height } = picture;
     if (!width || !height) return [file];
     const bands = agendaImageBands(width, height);
     const alreadyFine =
       bands.length === 1 && Math.max(width, height) <= maxEdge && file.size <= 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type);
-    if (alreadyFine) {
-      picture.close?.();
-      return [file];
-    }
+    if (alreadyFine) return [file];
     const out = [];
     for (const [index, [top, share]] of bands.entries()) {
       const sourceTop = Math.round(height * top);
@@ -418,10 +453,12 @@ export async function prepareAgendaImages(file, { decode, makeCanvas, maxEdge = 
       if (!blob) return [file];
       out.push(new File([blob], bands.length > 1 ? `agenda-${index + 1}.jpg` : 'agenda.jpg', { type: 'image/jpeg' }));
     }
-    picture.close?.();
     return out;
   } catch {
     return [file];
+  } finally {
+    // A decoded 48-megapixel photo is hundreds of megabytes until it is let go.
+    picture?.close?.();
   }
 }
 
