@@ -1,7 +1,7 @@
 ---
 id: agenda-import
 title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
-status: current
+status: stale
 covers:
   - packages/shared/simpleFormatParser.js
   - packages/shared/easySpeakParser.js
@@ -194,6 +194,11 @@ Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally; FLAGS_FOR
 with the 11-13 substitutions (the device still runs its copy of the club list, built-ins
 hidden). Lines were typed with `cliclick`, not pasted, to leave the clipboard alone.
 Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
+
+Stale since 2026-11-30 (#111): the dialog lost its format tabs and gained IM-07 to IM-13. The
+run for it that day was blocked before the first click, because the Mac's screen was locked
+(test-runs/2026-11-30-111-agenda-import/run.md). IM-01 to IM-06 last passed on 7e05b9a with the
+old tabs; no step has run on the one-box dialog yet.
 
 ### IM-07 · auto · An EasySpeak agenda is read in the same box (#111)
 Do: first run IM-04 (clean device). Agenda tab → Import Text. Put `demo-agenda-easyspeak.txt`
