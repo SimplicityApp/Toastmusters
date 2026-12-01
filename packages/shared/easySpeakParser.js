@@ -29,6 +29,7 @@ function extractOriginalShortRole(easySpeakRole) {
     'grammarian',
     'toast',
     'moment of humour',
+    'moment of humor',
     'public speaking tip',
     'moment of reflection',
     'table topics master',
@@ -171,6 +172,13 @@ export function isEasySpeakFormat(text) {
 // "Sarah Counter" is a person.
 const AH_COUNTER_OR_TIP = /^(?:\d+(?:st|nd|rd|th)\s+)?(?:ah[\s-]counter|public\s+speaking\s+tip)$/i;
 
+// The roles this parser knows by their words alone, each as the whole line,
+// with or without a number in front: "Grammarian", "2nd Sergeant at Arms".
+// Not a word in a line: "Tim Timer" is a person. A speaker or an evaluator is
+// not here: it is read only with its number, and a line that starts with a
+// number is never taken as a name.
+const ROLE_ALONE = /^(?:\d+(?:st|nd|rd|th)\s+)?(?:general\s+evaluator|timer|grammarian|toast|toastmaster|table\s+topics\s+master|chairperson|sergeant\s+at\s+arms|moment\s+of\s+(?:humou?r|reflection)|ah[\s-]counter|public\s+speaking\s+tip)$/i;
+
 /**
  * Checks if a line contains both role and name separated by tab or multiple spaces
  * Returns { role, name } if found, null otherwise
@@ -193,7 +201,7 @@ function parseTabSeparatedRoleName(line, ownRole = () => null) {
     const rolePatterns = [
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
-      /moment\s+of\s+(humour|reflection)/i,
+      /moment\s+of\s+(humou?r|reflection)/i,
       /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
       AH_COUNTER_OR_TIP
     ];
@@ -223,7 +231,7 @@ function parseTabSeparatedRoleName(line, ownRole = () => null) {
     const rolePatterns = [
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
-      /moment\s+of\s+(humour|reflection)/i,
+      /moment\s+of\s+(humou?r|reflection)/i,
       /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
       AH_COUNTER_OR_TIP
     ];
@@ -275,13 +283,17 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
   const namedRole = roleFinder(roles);
   const roleRow = (line) => parseTabSeparatedRoleName(line, ownRole);
 
+  // A line that is a role and nothing else: one this parser reads, or one of
+  // the roles the user added. Never somebody's name.
+  const isRoleLine = (line) => ROLE_ALONE.test(line) || ownRole(line) !== null;
+
   // Whether the line after `index` can be the name of the role on it. Not when
-  // it is a role row of its own: this role has nobody in it yet, and the row
-  // below would be used up as its name.
+  // it is a role row of its own, or a role alone on its line: this role has
+  // nobody in it yet, and the line below would be used up as its name.
   const nameFollows = (index) => {
     if (index + 1 >= lines.length) return false;
     const nextLine = lines[index + 1].trim();
-    if (!nextLine || nextLine.match(/^\d+(st|nd|rd|th)\s+/i) || roleRow(nextLine)) return false;
+    if (!nextLine || nextLine.match(/^\d+(st|nd|rd|th)\s+/i) || roleRow(nextLine) || isRoleLine(nextLine)) return false;
     return nextLine.length < 100 &&
            !nextLine.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
            !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
@@ -402,7 +414,8 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
       trimmedLine.toLowerCase().includes('timer') ||
       trimmedLine.toLowerCase().includes('grammarian') ||
       trimmedLine.toLowerCase().includes('toast') ||
-      (trimmedLine.toLowerCase().includes('moment') && (trimmedLine.toLowerCase().includes('humour') || trimmedLine.toLowerCase().includes('reflection'))) ||
+      // "humor" as a word of its own: "humorous" is in many a speech title, and "humour" never was in it.
+      (trimmedLine.toLowerCase().includes('moment') && (trimmedLine.toLowerCase().includes('humour') || /\bhumor\b/i.test(trimmedLine) || trimmedLine.toLowerCase().includes('reflection'))) ||
       trimmedLine.toLowerCase().includes('table topics master') ||
       trimmedLine.toLowerCase().includes('chairperson') ||
       trimmedLine.toLowerCase().includes('toastmaster') ||
@@ -501,6 +514,15 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
     // This handles cases where table copy splits role and name into separate lines
     if (currentRole && !currentName && !skipPreviousEvaluators) {
       const name = line.trim();
+
+      // A role alone on its line that was not read as a role above: one of the
+      // user's, with no name under it. It is not the name of the role in hand,
+      // and that role has nobody in it: a name further down is not put on it
+      // by a guess.
+      if (isRoleLine(name)) {
+        currentRole = null;
+        continue;
+      }
 
       // Check if it looks like a name (not a date, not a project path, not instructions, not a role)
       const isName = name &&

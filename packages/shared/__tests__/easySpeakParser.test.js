@@ -216,6 +216,64 @@ describe('parseEasySpeakText: every timed row is read', () => {
       const text = ['Grammarian\t', 'Sergeant at Arms\tChris Nguyen', '1st Speaker\tSarah Chen'].join('\n');
       expect(read(text)).toEqual([['Sarah Chen', 'Standard Speech', null]]);
     });
+
+    describe('with the role on one line and the name on the next', () => {
+      it('does not take the role line below it as its name', () => {
+        // The Grammarian's name used to come back as "General Evaluator", and Michael Lee was lost.
+        expect(read('Grammarian\nGeneral Evaluator\nMichael Lee')).toEqual([['Michael Lee', 'General Evaluation', null]]);
+      });
+
+      it.each([
+        ['General Evaluator', [['Pat Lee', 'General Evaluation', null]]],
+        ['Grammarian', [['Pat Lee', 'Short Roles', 'Grammarian']]],
+        ['grammarian', [['Pat Lee', 'Short Roles', 'Grammarian']]],
+        ['Toast', [['Pat Lee', 'Short Roles', 'Toast']]],
+        ['Moment of Humour', [['Pat Lee', 'Short Roles', 'Moment Of Humour']]],
+        ['Moment of Humor', [['Pat Lee', 'Short Roles', 'Moment Of Humor']]],
+        ['Moment of Reflection', [['Pat Lee', 'Short Roles', 'Moment Of Reflection']]],
+        ['Ah Counter', [['Pat Lee', 'Short Roles', 'Ah Counter']]],
+        ['Ah-Counter', [['Pat Lee', 'Short Roles', 'Ah-Counter']]],
+        ['Public Speaking Tip', [['Pat Lee', 'Short Roles', 'Public Speaking Tip']]],
+        // A role the timer skips is a role line too. The speaker above it has nobody, and Pat Lee,
+        // who has the skipped role, stays out as before.
+        ['Toastmaster', []],
+        ['Chairperson', []],
+        ['Timer', []],
+        ['Table Topics Master', []],
+        ['Sergeant at Arms', []],
+        // With a number in front. These two already read right: a line that starts with one was never a name.
+        ['2nd Grammarian', [['Pat Lee', 'Short Roles', 'Grammarian']]],
+        ['2nd Sergeant at Arms', []],
+      ])('reads "%s" on the line below it as a role, not as its name', (wording, rows) => {
+        expect(read(`1st Speaker\n${wording}\nPat Lee`)).toEqual(rows);
+      });
+
+      it('reads past several roles in a row with nobody in them', () => {
+        expect(read('Grammarian\nAh Counter\nGeneral Evaluator\nMichael Lee')).toEqual([['Michael Lee', 'General Evaluation', null]]);
+        // The same from EasySpeak's table: an empty name cell leaves the role alone on its line.
+        expect(read('Grammarian\t\nAh Counter\t\nGeneral Evaluator\tMichael Lee')).toEqual([['Michael Lee', 'General Evaluation', null]]);
+      });
+
+      it('still reads the rows around it', () => {
+        expect(read('1st Speaker\nAlice\nGrammarian\nGeneral Evaluator\nMichael Lee\n1st Evaluator\nBob')).toEqual([
+          ['Alice', 'Standard Speech', null],
+          ['Michael Lee', 'General Evaluation', null],
+          ['Bob', 'Speech Evaluation', null],
+        ]);
+      });
+
+      // The whole line has to be the role. A word of one in a name, first or last, is a person.
+      it.each(['Tim Timer', 'John Timerman', 'Timerman, John', 'Sarah Counter', 'Grace Toast', 'Arthur Sergeant'])(
+        'still takes "%s" as the name of the role above it',
+        (name) => {
+          expect(read(`1st Speaker\n${name}`)).toEqual([[name, 'Standard Speech', null]]);
+          expect(read(`Grammarian\n${name}\n1st Evaluator\nBob`)).toEqual([
+            [name, 'Short Roles', 'Grammarian'],
+            ['Bob', 'Speech Evaluation', null],
+          ]);
+        }
+      );
+    });
   });
 
   describe('short roles it knows but did not read', () => {
@@ -242,6 +300,49 @@ describe('parseEasySpeakText: every timed row is read', () => {
         ['Alice', 'Standard Speech', null],
         ['Jordan Blake', 'Short Roles', 'Ah Counter'],
         ['Bob', 'Speech Evaluation', null],
+      ]);
+    });
+  });
+
+  describe('"Moment of Humor", in either spelling', () => {
+    // The American spelling was not read at all. Each row keeps the spelling of its agenda.
+    const SPELLINGS = [
+      ['Moment of Humor', 'Moment Of Humor'],
+      ['Moment of Humour', 'Moment Of Humour'],
+    ];
+
+    it.each(SPELLINGS)('reads a "%s" row, tab-separated', (written, shortRole) => {
+      expect(read(`${written}\tDana Reyes`)).toEqual([['Dana Reyes', 'Short Roles', shortRole]]);
+    });
+
+    it.each(SPELLINGS)('reads a "%s" row separated by spaces', (written, shortRole) => {
+      expect(read(`${written}    Dana Reyes`)).toEqual([['Dana Reyes', 'Short Roles', shortRole]]);
+    });
+
+    it.each(SPELLINGS)('reads a "%s" row with the role on one line and the name on the next', (written, shortRole) => {
+      expect(read(`${written}\nDana Reyes`)).toEqual([['Dana Reyes', 'Short Roles', shortRole]]);
+    });
+
+    it('reads it among other rows, whatever the case', () => {
+      expect(read('1st Speaker\tAlice\nMOMENT OF HUMOR\tDana Reyes\n1st Evaluator\tBob')).toEqual([
+        ['Alice', 'Standard Speech', null],
+        ['Dana Reyes', 'Short Roles', 'Moment Of Humor'],
+        ['Bob', 'Speech Evaluation', null],
+      ]);
+      expect(read('1st Speaker\nAlice\nmoment of humor\nDana Reyes\n1st Evaluator\nBob')).toEqual([
+        ['Alice', 'Standard Speech', null],
+        ['Dana Reyes', 'Short Roles', 'Moment Of Humor'],
+        ['Bob', 'Speech Evaluation', null],
+      ]);
+    });
+
+    it('does not take a speech title with "humorous" and "moment" in it for the role', () => {
+      // "humorous" is spelled one way everywhere, and "humour" was never found in it. Taken for a
+      // role, the title would end the speaker's row before its details say it is an Ice Breaker.
+      const text = ['1st Speaker', 'Sarah Chen', 'My Most Humorous Moment', '(#1 Pathways: Ice Breaker, Dynamic Leadership)', '', '1st Evaluator', 'Emily Brown'].join('\n');
+      expect(read(text)).toEqual([
+        ['Sarah Chen', 'Ice Breaker', null],
+        ['Emily Brown', 'Speech Evaluation', null],
       ]);
     });
   });
@@ -391,6 +492,47 @@ describe('parseEasySpeakText: the role a row gets from the roles the user can pi
         ['Emily Brown', 'Speech Evaluation'],
       ]);
     });
+
+    describe('beside a role with nobody in it yet, with the role on one line and the name on the next', () => {
+      const ROLES = [...BUILT_INS, 'Joke Master', 'Word of the Day'];
+
+      it('is not taken as the name of the role above it', () => {
+        expect(read('Grammarian\nJoke Master\nSam Lee', ROLES)).toEqual([['Sam Lee', 'Joke Master', 'Joke Master', null]]);
+        // The same words are the same role, as everywhere else.
+        expect(read('1st Speaker\nJOKE-MASTER\nSam Lee', ROLES)).toEqual([['Sam Lee', 'Joke Master', 'JOKE-MASTER', null]]);
+      });
+
+      it('does not take the role line below it as its name', () => {
+        expect(read('Joke Master\nGrammarian\nPriya Sharma', ROLES)).toEqual([['Priya Sharma', 'Short Roles', 'Grammarian', 'Grammarian']]);
+        expect(read('Joke Master\nWord of the Day\nLee Wong', ROLES)).toEqual([['Lee Wong', 'Word of the Day', 'Word of the Day', null]]);
+      });
+
+      it('is not taken as a name when it has nobody in it either', () => {
+        const alice = [['Alice', 'Standard Speech', '1st Speaker', null]];
+        expect(read('Grammarian\nJoke Master\n1st Speaker\nAlice', ROLES)).toEqual(alice);
+        expect(read('Grammarian\nJoke Master\nWord of the Day\n1st Speaker\nAlice', ROLES)).toEqual(alice);
+        // The same from EasySpeak's table: an empty name cell leaves the role alone on its line.
+        expect(read('Grammarian\t\nJoke Master\t\n1st Speaker\tAlice', ROLES)).toEqual(alice);
+      });
+
+      it('puts nobody on the role above it by a guess', () => {
+        // One of the user's roles is read only with a name right under it. After the blank line,
+        // Sam Lee could be the Joke Master: the Grammarian, with a role line under it, has nobody.
+        expect(read('Grammarian\nJoke Master\n\nSam Lee', ROLES)).toEqual([]);
+      });
+
+      it("still takes a name that only has a word of one of the user's roles in it", () => {
+        const roles = [...BUILT_INS, 'Counter', 'Master', 'Joke Master'];
+        expect(read('1st Speaker\nSarah Counter', roles)).toEqual([['Sarah Counter', 'Standard Speech', '1st Speaker', null]]);
+        expect(read('Joke Master\nJoe Master', roles)).toEqual([['Joe Master', 'Joke Master', 'Joke Master', null]]);
+      });
+    });
+  });
+
+  it('keeps "Moment of Humor" as the agenda spelled it, on the built-in role or with no role', () => {
+    expect(read('Moment of Humor\tDana Reyes', BUILT_INS)).toEqual([['Dana Reyes', 'Short Roles', 'Moment of Humor', 'Moment Of Humor']]);
+    // A device with no Short Roles and no role of that name: the row is read, and asks for a role.
+    expect(read('Moment of Humor\nDana Reyes', OWN_ONLY)).toEqual([['Dana Reyes', null, 'Moment of Humor', null]]);
   });
 
   it("still leaves out the roles the timer skips, even when the user has a role of that name", () => {
