@@ -341,11 +341,19 @@ against the real models on a remote preview of the dev Worker (2026-12-01, five 
 way), not in the Zoom client: the owner put the Zoom rerun off. IM-09 to IM-11 and IM-13 are
 due a rerun on it before release.
 
-Also stale since 2026-12-01 for EasySpeak rows and the role list: IM-07 as rewritten (nine
-rows; a row takes one of the device's roles or none) and IM-14 (new) have not run in the Zoom
-client. The Mac was in use that day, so the run was not started and nothing was deployed for
-it. Unit tests and `e2e/zoom.agenda-import.spec.js` cover the logic; these two steps are due
-a run before release.
+Run 2026-12-01 (fix/easyspeak-import-roles 88a2845, dev bbefa644; FLAGS_FORCE "0" as
+committed): IM-04, IM-07 and IM-14 only, all passed. The device still hid every built-in and
+had 17 roles of its own, none named as the agenda names a role, so IM-07's nine rows were all
+highlighted in the agenda's words ("(Grammarian)", "(1st Speaker - Ice Breaker)", "(2nd
+Speaker)" … "(General Evaluator)", "(Ah Counter)"), and the line under the box, the toast and
+the banner each said nine need a role. IM-14: Priya Sharma on the added Grammarian, Sam Lee on
+the added Joke Master, no row for the Word of the Day, and Sarah Chen highlighted as "(1st
+Speaker)", so "3 speakers found. 1 needs a role"; the Live tab read "Green: 15 seconds,
+Yellow: 30 seconds, Red: 45 seconds". A highlighted row refused the timer ("Pick a role for
+Sarah Chen first"). PostHog was not read: the dev build came from a worktree checkout and
+carried no PostHog key. Inspector off: on-screen rows stood in for page scripts. The other
+steps were not rerun, so the spec stays stale for #111's reads (above).
+Log: test-runs/2026-12-01-easyspeak-import-roles/run.md.
 
 ### IM-14 · auto · An EasySpeak row lands on the device's own role of that name
 Do: first run IM-04 (clean device). Live tab → "Edit timing rules" → "Add role" twice, then
@@ -373,9 +381,9 @@ Evidence: screenshots of the rows and of the Live tab rules line. Page script (o
 on-screen rows with the inspector off): `toastmaster_agenda` has three items, Priya Sharma as
 `Grammarian` with `rules.green` 15 and Sam Lee as `Joke Master`. PostHog `agenda_imported`
 with `import_type: "easyspeak"`, `items_count: 3`, `custom_role_count: 2`.
-Then press RESET, Clear All in the Agenda tab, and remove the two roles in Edit timing rules
-(Save Changes). IM-03 already times an imported role of the device's own on real video, so
-this step does not start the timer.
+Then Clear All in the Agenda tab, remove the two roles in Edit timing rules (each Remove
+applies at once) and clear the name left in the Live tab's name field. IM-03 already times an
+imported role of the device's own on real video, so this step does not start the timer.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
