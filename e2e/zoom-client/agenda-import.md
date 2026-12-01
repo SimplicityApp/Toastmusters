@@ -1,7 +1,7 @@
 ---
 id: agenda-import
 title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
-status: current
+status: stale
 covers:
   - packages/shared/simpleFormatParser.js
   - packages/shared/easySpeakParser.js
@@ -246,7 +246,9 @@ Evidence: screenshots of the list and of the agenda. Request log: one `POST
 /api/agenda/import` → 200 from the `zoom.` host. PostHog from this device: `agenda_imported`
 with `import_type: "ai"`, `source: "paste"`, `items_count: N` and `provider` (`workers-ai`
 normally, `openrouter` when Workers AI was out). Page script: `toastmaster_agenda` empty or
-absent before the confirm, N items after.
+absent before the confirm, N items after. With the webview inspector on, the request's JSON
+carries `roleTimes` beside `roles`: each listed role's green, yellow and red in seconds, with
+no entry for Take a Break (since 7ec6ec8).
 Then Clear All in the Agenda tab.
 
 ### IM-10 · auto · Pro: the upload opens the system file dialog, and a PDF is read (#111)
@@ -313,6 +315,18 @@ ai with `source` paste and file) and the Worker's `agenda_ai_read`. Inspector of
 rows, the request log and PostHog stood in for page scripts, and the picture request's two
 parts were not read. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
 
+Stale since 2026-12-01 (7ec6ec8, #111): a read now also sends each listed role's green,
+yellow and red times, and Workers AI's model sees them beside the role ("1min Role (runs 30
+sec to 1 min)"), so it can choose between roles by the length the agenda gives a slot. The
+OpenRouter fallback still reads by names. No step's Do moves, and each Expect still holds
+(every row shows one of the device's roles, or is red). What a rerun will see differently from
+the 11-30 run on that device: the one-minute reports on "1min Role" where they were on
+"1-2min Role", an evaluator on whichever evaluation role is nearest its 2-3 minutes, and a
+text or PDF read listing the "Awards and close" row that only the pictures had. Measured
+against the real models on a remote preview of the dev Worker (2026-12-01, five reads each
+way), not in the Zoom client: the owner put the Zoom rerun off. IM-09 to IM-11 and IM-13 are
+due a rerun on it before release.
+
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
   order. The PR now covers these too (`customRoleNames` comes from the dropdown, not from
@@ -348,6 +362,18 @@ parts were not read. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
   once, on a remote preview with Workers AI forced to fail (2026-11-30: text by
   `baidu/ernie-5.5-flash-preview:free`, a picture by `nvidia/nemotron-3.5-super-vl:free`), and
   once unforced in the real client the same day (IM-13's read, see the run note under it).
+- The roles' times in a read (#111, 7ec6ec8): which are sent (`agendaReadRoleTimes`: every
+  listed role but Custom and Take a Break), which the Worker keeps (`cleanRoleTimes`: three
+  rising numbers for a listed role), how the prompt words them, and that the fallback models do
+  not get them. Unit tests in `agendaImport.test.js` and `worker/agenda-import.test.js`;
+  `e2e/zoom.agenda-import.spec.js` checks the request the dialog sends. What they do to a
+  model's choice was measured on a remote preview with the real models (2026-12-01), same
+  agenda, with and without the times: a club's own role list put the three one-minute reports
+  on "1min Role" (5 of 5; "1-2min Role" 5 of 5 without); five roles whose names say nothing
+  got the role of the right length on 10 of 10 rows (none without); the built-in list read
+  the same both ways; the PDF and the picture read as the text did. The free fallback models
+  misused the times ("Awards and close" on an evaluation role of the same length, a call to
+  order on a one-minute role), which is why they are not sent them.
 - How well a model reads a photograph (#111). Measured 2026-11-30 on the fixture: pasted text,
   the PDF, the Word file and a clean screenshot gave the right people. A copy of the page
   photographed at a 3° slant put two names one row off (Gemma 4 26B, Llama 4 Scout and
