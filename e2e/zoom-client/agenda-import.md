@@ -1,7 +1,7 @@
 ---
 id: agenda-import
 title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
-status: current
+status: stale
 covers:
   - packages/shared/simpleFormatParser.js
   - packages/shared/easySpeakParser.js
