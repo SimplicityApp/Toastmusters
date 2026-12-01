@@ -120,7 +120,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: 'Load your agenda',
-    body: 'Paste your list of speakers, or paste the meeting page straight from EasySpeak. Every speaker comes in with the right role and time limits, and you can drag them into order.',
+    body: 'Paste your list of speakers, or paste the meeting page straight from EasySpeak. A speaker whose role is in your role list comes in with its time limits, you pick the role for the rest, and you can drag them into order.',
     src: '/zoom/tutorial/02-agenda-import.jpg',
     hint: 'Agenda tab with the import box and a filled agenda',
   },
@@ -230,7 +230,7 @@ const FEATURES = [
     icon: ClipboardPaste,
     dot: 'bg-timer-red',
     title: 'Quick import',
-    body: 'Paste your meeting roles — or the whole EasySpeak page — and the agenda loads itself, roles and time limits included.',
+    body: 'Paste your meeting roles — or the whole EasySpeak page — and the agenda loads itself. A role that is in your role list brings its time limits; you pick the rest.',
   },
   {
     icon: Monitor,

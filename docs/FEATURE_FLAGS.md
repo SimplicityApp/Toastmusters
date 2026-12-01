@@ -80,7 +80,7 @@ agenda no format matches, **Upload a photo or file**, and `POST /api/agenda/impo
 behind them (after the session check, so no session is still 401; then Pro, so
 a free account gets 402). The controls show only while `agenda_ai` and `pro` are
 both on: locked with an upgrade link on a free plan, usable on Pro. The single
-paste box that reads EasySpeak and "Name (Role)" by itself is not flagged. The
+paste box that reads a pasted agenda by itself is not flagged. The
 route needs the `AI` binding (Workers AI) and falls back to `OPENROUTER_API_KEY`'s
 free models; with neither it answers 503. To try it on dev, deploy
 `FLAGS_FORCE "1,new_look=0"`.
