@@ -343,6 +343,20 @@ describe('matchAgendaFormat: what it costs on the worst text it accepts', () => 
   it('stays bounded on unclosed brackets, the Simple parser\'s worst case', () => {
     within(400, () => matchAgendaFormat(longLines(`A (x)\n${'('.repeat(1999)}`), ROLE_OPTIONS));
   });
+
+  it("looks a line up in the user's roles without going through the list for each line", () => {
+    // Sixty roles of the user's own, and an EasySpeak text in the shortest
+    // lines it can have, ten times as long as the Worker lets a file's text
+    // be. Going through the list for every line cost 110 to 130 ms on the
+    // Worker's 20,000 characters, so over a second here; with each role's
+    // words worked out once it is about 3 ms there and 30 ms here.
+    const roles = Array.from({ length: 60 }, (_, i) => `Custom Role Number ${i} With Several Words`);
+    const header = 'Actual Meeting Roles\n1st Speaker\tA\n';
+    const oneWord = header + Array.from({ length: 66_000 }, () => 'ab').join('\n');
+    const twoCells = header + Array.from({ length: 39_900 }, () => 'x\ty').join('\n');
+    within(400, () => matchAgendaFormat(oneWord, roles, { strict: true }));
+    within(400, () => matchAgendaFormat(twoCells, roles, { strict: true }));
+  });
 });
 
 describe('agendaFileType and agendaFileProblem', () => {

@@ -1,5 +1,5 @@
 import { BREAK_ROLE, DEFAULT_ROLE_RULES } from './timingRules.js';
-import { findRoleByName } from './simpleFormatParser.js';
+import { roleFinder } from './simpleFormatParser.js';
 
 /**
  * Whether a line holds a Pathways project reference, "( ... #1 ... )": an
@@ -100,9 +100,9 @@ function mapEasySpeakRoleToAppRole(easySpeakRole, speechDetails = null) {
 
 /**
  * The role a row gets from the roles the user can pick, tried in this order:
- *  1. the role the agenda names: one with the same words as the agenda's own
- *     wording, as findRoleByName reads them ("Ah Counter" is "ah-counter";
- *     "1st Speaker" is not "Speaker");
+ *  1. `named`, the role the agenda names: the one with the same words as the
+ *     agenda's own wording, as findRoleByName reads them ("Ah Counter" is
+ *     "ah-counter"; "1st Speaker" is not "Speaker");
  *  2. the built-in the row maps to above, while the user still has it;
  *  3. none. `role` is null and the row keeps the agenda's wording, for the
  *     Agenda tab to ask (#91). Timing it as some other role would be a guess.
@@ -111,8 +111,7 @@ function mapEasySpeakRoleToAppRole(easySpeakRole, speechDetails = null) {
  * says when its speech is an Ice Breaker: that is all the agenda tells about
  * how long it runs.
  */
-function listedRole(wording, mapped, roleNames) {
-  const named = findRoleByName(wording, roleNames);
+function listedRole(wording, mapped, roleNames, named) {
   if (named) return { role: named, originalShortRole: null, roleText: wording };
   if (roleNames.includes(mapped.role)) {
     return { role: mapped.role, originalShortRole: mapped.originalShortRole || null, roleText: wording };
@@ -176,10 +175,11 @@ const AH_COUNTER_OR_TIP = /^(?:\d+(?:st|nd|rd|th)\s+)?(?:ah[\s-]counter|public\s
  * Checks if a line contains both role and name separated by tab or multiple spaces
  * Returns { role, name } if found, null otherwise
  *
- * `ownRoles` are the roles the user added. A row whose role cell names one of
- * them is a role row too, though this parser has no word for the role.
+ * `ownRole` finds the role the user added that a text names (roleFinder). A
+ * row whose role cell names one is a role row too, though this parser has no
+ * word for the role.
  */
-function parseTabSeparatedRoleName(line, ownRoles = []) {
+function parseTabSeparatedRoleName(line, ownRole = () => null) {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
@@ -199,7 +199,7 @@ function parseTabSeparatedRoleName(line, ownRoles = []) {
     ];
 
     const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole)) ||
-                          findRoleByName(potentialRole, ownRoles) !== null;
+                          ownRole(potentialRole) !== null;
 
     // Check if second part looks like a name (not too long, doesn't contain role indicators)
     const looksLikeName = potentialName.length < 100 &&
@@ -229,7 +229,7 @@ function parseTabSeparatedRoleName(line, ownRoles = []) {
     ];
 
     const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole)) ||
-                          findRoleByName(potentialRole, ownRoles) !== null;
+                          ownRole(potentialRole) !== null;
 
     // Check if second part looks like a name
     const looksLikeName = potentialName.length < 100 &&
@@ -271,8 +271,9 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
   const roles = Array.isArray(roleNames) ? roleNames : [];
   // The roles the user added. A built-in's name ("Ice Breaker", "Custom") is
   // the app's wording, never EasySpeak's, and can be the title of a speech.
-  const ownRoles = roles.filter((name) => !(name in DEFAULT_ROLE_RULES) && name !== BREAK_ROLE);
-  const roleRow = (line) => parseTabSeparatedRoleName(line, ownRoles);
+  const ownRole = roleFinder(roles.filter((name) => !(name in DEFAULT_ROLE_RULES) && name !== BREAK_ROLE));
+  const namedRole = roleFinder(roles);
+  const roleRow = (line) => parseTabSeparatedRoleName(line, ownRole);
 
   // Whether the line after `index` can be the name of the role on it. Not when
   // it is a role row of its own: this role has nobody in it yet, and the row
@@ -298,7 +299,7 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
   const pushItem = () => {
     items.push({
       name: currentName,
-      ...listedRole(currentRole, mapEasySpeakRoleToAppRole(currentRole, speechDetails), roles),
+      ...listedRole(currentRole, mapEasySpeakRoleToAppRole(currentRole, speechDetails), roles, namedRole(currentRole)),
       speechDetails: showSpeechDetailsMode ? speechDetails : null
     });
   };
@@ -408,7 +409,7 @@ export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RU
       (trimmedLine.toLowerCase().includes('sergeant') && trimmedLine.toLowerCase().includes('arms')) ||
       AH_COUNTER_OR_TIP.test(trimmedLine) ||
       // One of the roles the user added, alone on its line with a name under it.
-      (findRoleByName(trimmedLine, ownRoles) !== null && nameFollows(i))
+      (ownRole(trimmedLine) !== null && nameFollows(i))
     );
 
     if (isRoleHeader) {
