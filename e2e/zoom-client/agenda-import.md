@@ -424,6 +424,12 @@ reader takes their place. IM-02's line under the box loses ", one per line"; IM-
 (the same nine rows, each now asking for a role in the agenda's words, with the five untimed
 rows counted); IM-14 is rewritten (the "Word of the Day" row is read now, and "1st Speaker" asks
 for a role on every device); IM-15 is new. IM-05, IM-06 and IM-08 to IM-13 read as before.
+Not run yet: on 2026-12-01 the run was blocked before anything was deployed, the Mac's screen
+being locked (preflight). The same pastes were seen in the web app in a plain browser that
+day (the demo table: "Found 9 speakers. 9 need a role: you pick it after import. 5 left out: the
+timer does not time those roles."; six lines with a dash, a colon, brackets and a bar: "Found 4
+speakers. 2 left out: the timer does not time those roles."), which proves the reader and the
+dialog, not the Zoom webview.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
