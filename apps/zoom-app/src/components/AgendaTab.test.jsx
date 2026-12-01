@@ -227,7 +227,44 @@ describe('AgendaTab', () => {
         ['Emily Brown', 'Speech Evaluation'],
         ['Priya Sharma', 'Short Roles'],
       ]);
-      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', { import_type: 'easyspeak', items_count: 3 });
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'easyspeak',
+        items_count: 3,
+        custom_role_count: 0,
+        needs_role_count: 0,
+      });
+    });
+
+    it("puts EasySpeak rows on the user's own roles, and asks for the rows it has no role for", async () => {
+      // A club that removed every built-in role and made its own.
+      const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
+      localStorage.setItem(
+        'toastmaster_hidden_builtin_roles',
+        JSON.stringify(['Short Roles', 'Table Topics Speech', 'Table Topics Evaluation', 'Standard Speech', 'Ice Breaker', 'Speech Evaluation', 'General Evaluation', 'Custom'])
+      );
+      localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Grammarian: { green: 15, yellow: 30, red: 45, graceAfterRed: 10 }, '1min Role': oneMinute }));
+      localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', '1min Role']));
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, '1st Speaker\tSarah Chen\nGrammarian\tPriya Sharma\nAh Counter\tJordan Blake');
+      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 3 speakers found. 2 need a role: you pick it after import.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 3 speaker(s). 2 need a role')).toBeInTheDocument();
+      // The Grammarian landed on the club's own Grammarian; the other two say what the agenda called them.
+      expect(screen.getByText('(1st Speaker) is not one of your roles')).toBeInTheDocument();
+      expect(screen.getByText('(Ah Counter) is not one of your roles')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Pick a role for Priya Sharma' })).not.toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+        ['Sarah Chen', '1st Speaker', false],
+        ['Priya Sharma', 'Grammarian', true],
+        ['Jordan Blake', 'Ah Counter', false],
+      ]);
+
+      // Picked by hand, a row times with that role's own rules.
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Pick a role for Jordan Blake' }), '1min Role');
+      await waitFor(() => expect(savedAgenda()[2]).toMatchObject({ name: 'Jordan Blake', role: '1min Role', rules: oneMinute }));
     });
 
     it('reads "Name (Role)" lines without being told the format', async () => {

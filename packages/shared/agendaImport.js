@@ -100,9 +100,11 @@ const NO_FORMAT = Object.freeze({ format: null, strong: false, items: Object.fre
  * roles are ones the user has. A paste is different: its count shows under the
  * box before anything is added.
  *
- * Items are `{name, role, roleText, originalShortRole?}`: `role` is the app
- * role (EasySpeak's mapping) or the entry of `roleNames` the brackets name
- * (Simple; null when they name none), `roleText` the role as written.
+ * Items are `{name, role, roleText, originalShortRole?}`: `role` is the entry
+ * of `roleNames` the row lands on, or null when it lands on none. For
+ * EasySpeak that is the role the agenda names, else the built-in the row maps
+ * to (see parseEasySpeakText); for Simple, the one the brackets name.
+ * `roleText` is the role as written.
  *
  * @param {string} text
  * @param {string[]} [roleNames] - the roles the user can pick
@@ -116,10 +118,10 @@ export function matchAgendaFormat(text, roleNames = [], { strict = false } = {})
 
   const evidence = easySpeakEvidence(lines);
   if (evidence && (!strict || evidence === 'header')) {
-    const items = parseEasySpeakText(lines.join('\n')).map((item) => ({
+    const items = parseEasySpeakText(lines.join('\n'), roleNames).map((item) => ({
       name: item.name,
       role: item.role,
-      roleText: item.originalShortRole || item.role,
+      roleText: item.roleText,
       originalShortRole: item.originalShortRole || null,
     }));
     // A claim that reads nobody helps nobody (only untimed roles, or rows its

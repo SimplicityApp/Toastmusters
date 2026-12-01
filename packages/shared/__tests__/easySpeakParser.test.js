@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { hasProjectRef, isEasySpeakFormat, parseEasySpeakText } from '../easySpeakParser.js';
+import { BREAK_ROLE, ROLE_OPTIONS } from '../timingRules.js';
 
 // The sample agenda at the repo root, the one the demo and the e2e suite paste.
 const EASYSPEAK_DEMO = readFileSync(path.resolve(__dirname, '../../..', 'demo-agenda-easyspeak.txt'), 'utf8');
@@ -248,6 +249,154 @@ describe('parseEasySpeakText: every timed row is read', () => {
   it('still leaves out the roles the timer does not time', () => {
     const text = ['Toastmaster\tA', 'Chairperson\tB', 'Timer\tC', 'Table Topics Master\tD', 'Sergeant at Arms\tE', '2nd Sergeant at Arms\tF', 'Ah Counter\tG'].join('\n');
     expect(read(text)).toEqual([['G', 'Short Roles', 'Ah Counter']]);
+  });
+});
+
+describe('parseEasySpeakText: the role a row gets from the roles the user can pick', () => {
+  const BUILT_INS = ROLE_OPTIONS;
+  // A club that removed every built-in role and made its own.
+  const OWN_ONLY = ['Speech 5-7', 'Evaluation', 'General Evaluator', 'Grammarian', 'ah-counter', '1min Role', BREAK_ROLE];
+  const read = (text, roles) => parseEasySpeakText(text, roles).map((row) => [row.name, row.role, row.roleText, row.originalShortRole]);
+
+  it('gives each row the built-in it maps to while the user has it, and keeps how the agenda worded the role', () => {
+    expect(read(EASYSPEAK_DEMO, BUILT_INS)).toEqual([
+      ['Priya Sharma', 'Short Roles', 'Grammarian', 'Grammarian'],
+      ['Sarah Chen', 'Ice Breaker', '1st Speaker', null],
+      ['James Wilson', 'Standard Speech', '2nd Speaker', null],
+      ['Maria Garcia', 'Standard Speech', '3rd Speaker', null],
+      ['Emily Brown', 'Speech Evaluation', '1st Evaluator', null],
+      ['Alex Thompson', 'Speech Evaluation', '2nd Evaluator', null],
+      ['Natalie Foster', 'Speech Evaluation', '3rd Evaluator', null],
+      ['Michael Lee', 'General Evaluation', 'General Evaluator', null],
+      ['Jordan Blake', 'Short Roles', 'Ah Counter', 'Ah Counter'],
+    ]);
+  });
+
+  it('reads as on a device with the built-in roles when it is given no list', () => {
+    expect(parseEasySpeakText(EASYSPEAK_DEMO)).toEqual(parseEasySpeakText(EASYSPEAK_DEMO, BUILT_INS));
+  });
+
+  it("puts a row on the user's own role when it has the agenda's exact name, ahead of the built-in", () => {
+    const roles = [...BUILT_INS, 'Grammarian', 'General Evaluator'];
+    const rows = read(EASYSPEAK_DEMO, roles);
+    // Not "Short Roles - Grammarian": the club made a Grammarian role to time the Grammarian.
+    expect(rows[0]).toEqual(['Priya Sharma', 'Grammarian', 'Grammarian', null]);
+    expect(rows[7]).toEqual(['Michael Lee', 'General Evaluator', 'General Evaluator', null]);
+    // No role of theirs is called "Ah Counter" or "1st Speaker": the built-ins, as before.
+    expect(rows[8]).toEqual(['Jordan Blake', 'Short Roles', 'Ah Counter', 'Ah Counter']);
+    expect(rows[1]).toEqual(['Sarah Chen', 'Ice Breaker', '1st Speaker', null]);
+  });
+
+  it('takes the same words as the same name, whatever the case or punctuation', () => {
+    expect(read('Ah Counter\tJordan Blake', ['ah-counter'])).toEqual([['Jordan Blake', 'ah-counter', 'Ah Counter', null]]);
+    expect(read('GENERAL EVALUATOR\nMichael Lee', ['General Evaluator'])).toEqual([
+      ['Michael Lee', 'General Evaluator', 'GENERAL EVALUATOR', null],
+    ]);
+  });
+
+  it('takes nothing looser than the same words: "1st Speaker" is not a role called "Speaker"', () => {
+    const roles = ['Speaker', 'Speech', 'Evaluator', 'Evaluation', 'General Evaluation Report', 'Counter'];
+    expect(read('1st Speaker\tSarah Chen\n1st Evaluator\tEmily Brown\nGeneral Evaluator\tMichael Lee\nAh Counter\tJordan Blake', roles)).toEqual([
+      ['Sarah Chen', null, '1st Speaker', null],
+      ['Emily Brown', null, '1st Evaluator', null],
+      ['Michael Lee', null, 'General Evaluator', null],
+      ['Jordan Blake', null, 'Ah Counter', null],
+    ]);
+    // The number is part of the wording: only a role called "1st Speaker" is that.
+    expect(read('1st Speaker\tSarah Chen', ['1st Speaker'])).toEqual([['Sarah Chen', '1st Speaker', '1st Speaker', null]]);
+  });
+
+  it('leaves a row with no role when the user has neither, and never guesses one', () => {
+    expect(read(EASYSPEAK_DEMO, OWN_ONLY)).toEqual([
+      ['Priya Sharma', 'Grammarian', 'Grammarian', null],
+      ['Sarah Chen', null, '1st Speaker - Ice Breaker', null],
+      ['James Wilson', null, '2nd Speaker', null],
+      ['Maria Garcia', null, '3rd Speaker', null],
+      ['Emily Brown', null, '1st Evaluator', null],
+      ['Alex Thompson', null, '2nd Evaluator', null],
+      ['Natalie Foster', null, '3rd Evaluator', null],
+      ['Michael Lee', 'General Evaluator', 'General Evaluator', null],
+      ['Jordan Blake', 'ah-counter', 'Ah Counter', null],
+    ]);
+  });
+
+  it('gives no row a role when there is no role to give', () => {
+    expect(read('1st Speaker\tAlice\nGrammarian\tBob', [])).toEqual([
+      ['Alice', null, '1st Speaker', null],
+      ['Bob', null, 'Grammarian', null],
+    ]);
+    expect(read('1st Speaker\tAlice', null)).toEqual([['Alice', null, '1st Speaker', null]]);
+  });
+
+  it('does not put an Ice Breaker on Standard Speech when only that one is left', () => {
+    const text = '1st Speaker\tSarah Chen\nIcebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)';
+    const withoutIceBreaker = BUILT_INS.filter((role) => role !== 'Ice Breaker');
+    // Timed as a 5 to 7 minute speech it would be the wrong colours; the row says what it is instead.
+    expect(read(text, withoutIceBreaker)).toEqual([['Sarah Chen', null, '1st Speaker - Ice Breaker', null]]);
+    expect(read(text, BUILT_INS)).toEqual([['Sarah Chen', 'Ice Breaker', '1st Speaker', null]]);
+  });
+
+  describe('a role the parser has no word for', () => {
+    const AGENDA = ['1st Speaker\tSarah Chen', 'Joke Master\tSam Lee', 'Word of the Day\tLee Wong', '1st Evaluator\tEmily Brown'].join('\n');
+
+    it('is read when one of the roles the user added has exactly that name', () => {
+      expect(read(AGENDA, [...BUILT_INS, 'Joke Master'])).toEqual([
+        ['Sarah Chen', 'Standard Speech', '1st Speaker', null],
+        ['Sam Lee', 'Joke Master', 'Joke Master', null],
+        ['Emily Brown', 'Speech Evaluation', '1st Evaluator', null],
+      ]);
+      expect(read(AGENDA, [...BUILT_INS, 'joke-master', 'Word of the day']).map((row) => row[1])).toEqual([
+        'Standard Speech',
+        'joke-master',
+        'Word of the day',
+        'Speech Evaluation',
+      ]);
+    });
+
+    it('stays out when no role of the user has that name, as before', () => {
+      expect(read(AGENDA, BUILT_INS).map((row) => row[0])).toEqual(['Sarah Chen', 'Emily Brown']);
+      expect(read(AGENDA, [...BUILT_INS, 'Joke', 'Master of Jokes']).map((row) => row[0])).toEqual(['Sarah Chen', 'Emily Brown']);
+    });
+
+    it('is read with the role on one line and the name on the next, and separated by spaces', () => {
+      expect(read('1st Speaker\nSarah Chen\nJoke Master\nSam Lee\n1st Evaluator\nEmily Brown', ['Joke Master'])).toEqual([
+        ['Sarah Chen', null, '1st Speaker', null],
+        ['Sam Lee', 'Joke Master', 'Joke Master', null],
+        ['Emily Brown', null, '1st Evaluator', null],
+      ]);
+      expect(read('Joke Master    Sam Lee', ['Joke Master'])).toEqual([['Sam Lee', 'Joke Master', 'Joke Master', null]]);
+    });
+
+    it('is not taken as the speech details of the row above it', () => {
+      const text = ['1st Speaker\tSarah Chen', 'Icebreaker (#1 Pathways: Ice Breaker)', '', 'Grammarian\tPriya Sharma', 'Word of the Day\tLee Wong'].join('\n');
+      const rows = parseEasySpeakText(text, [...BUILT_INS, 'Word of the Day']);
+      expect(rows.map((row) => [row.name, row.role, row.speechDetails])).toEqual([
+        ['Sarah Chen', 'Ice Breaker', 'Icebreaker (#1 Pathways: Ice Breaker)'],
+        ['Priya Sharma', 'Short Roles', null],
+        ['Lee Wong', 'Word of the Day', null],
+      ]);
+    });
+
+    it('is not read from a line that only happens to be one of the app\'s built-in role names', () => {
+      // A speech called "Ice Breaker", and its project on the same table row.
+      const text = ['1st Speaker\tSarah Chen', 'Ice Breaker\tLevel 1 Project 1', '2nd Speaker\tJames Wilson', 'Custom\tSomething Else'].join('\n');
+      expect(read(text, BUILT_INS).map((row) => row[0])).toEqual(['Sarah Chen', 'James Wilson']);
+    });
+
+    it('is not read from a role name on a line of its own with no name under it', () => {
+      // "Opening" is one of the user's roles, and also the title of the first speech.
+      const text = ['1st Speaker', 'Sarah Chen', 'Opening', '(#1 Pathways: Ice Breaker, Dynamic Leadership)', '', '1st Evaluator', 'Emily Brown'].join('\n');
+      expect(read(text, [...BUILT_INS, 'Opening']).map((row) => [row[0], row[1]])).toEqual([
+        ['Sarah Chen', 'Ice Breaker'],
+        ['Emily Brown', 'Speech Evaluation'],
+      ]);
+    });
+  });
+
+  it("still leaves out the roles the timer skips, even when the user has a role of that name", () => {
+    const roles = [...BUILT_INS, 'Toastmaster', 'Timer', 'Table Topics Master', 'Chairperson', 'Sergeant at Arms'];
+    const text = ['Toastmaster\tA', 'Chairperson\tB', 'Timer\tC', 'Table Topics Master\tD', 'Sergeant at Arms\tE', '1st Speaker\tF'].join('\n');
+    expect(read(text, roles)).toEqual([['F', 'Standard Speech', '1st Speaker', null]]);
   });
 });
 

@@ -45,12 +45,36 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
     ]);
   });
 
-  it('carries the short role as the role text', () => {
+  it('carries the role as the agenda words it as the role text', () => {
     const match = matchAgendaFormat('Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen', ROLE_OPTIONS);
     expect(match.items).toEqual([
       { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian', originalShortRole: 'Grammarian' },
-      { name: 'Sarah Chen', role: 'Standard Speech', roleText: 'Standard Speech', originalShortRole: null },
+      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
     ]);
+  });
+
+  it("gives an EasySpeak row a role from the user's list only: their own role of that name, else the built-in they still have", () => {
+    const text = 'Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen\nGeneral Evaluator\tMichael Lee\nJoke Master\tSam Lee';
+    // Their own Grammarian beside the built-ins: it wins over "Short Roles - Grammarian".
+    expect(matchAgendaFormat(text, [...ROLE_OPTIONS, 'Grammarian']).items).toEqual([
+      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
+      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
+      { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluator', originalShortRole: null },
+    ]);
+    // Every built-in removed: a row lands on a role of theirs with its name, or on none.
+    expect(matchAgendaFormat(text, ['Grammarian', 'Joke Master', '1min Role']).items).toEqual([
+      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
+      { name: 'Sarah Chen', role: null, roleText: '1st Speaker', originalShortRole: null },
+      { name: 'Michael Lee', role: null, roleText: 'General Evaluator', originalShortRole: null },
+      { name: 'Sam Lee', role: 'Joke Master', roleText: 'Joke Master', originalShortRole: null },
+    ]);
+  });
+
+  it('still reads an EasySpeak agenda when it is given no roles: every row then needs one', () => {
+    const match = matchAgendaFormat(EASYSPEAK_DEMO);
+    expect(match.format).toBe('easyspeak');
+    expect(match.items).toHaveLength(9);
+    expect(match.items.every((item) => item.role === null && item.roleText)).toBe(true);
   });
 
   it('knows it by either of the lines EasySpeak prints above its table', () => {

@@ -74,6 +74,18 @@ describe('a text a format reads', () => {
     expect(options.notify).toHaveBeenCalledWith('Imported 3 speaker(s). 1 needs a role', 'warning');
   });
 
+  it('says how many rows of an EasySpeak agenda need a role, in the words it uses for the other format', () => {
+    // The user removed built-in roles: some rows land on no role of theirs.
+    const { view } = setup({ match: () => ({ format: 'easyspeak', count: 9, needsRole: 6 }) });
+    type('EASY speak page');
+    expect(status()).toBe('EasySpeak agenda: 9 speakers found. 6 need a role: you pick it after import.');
+    view.unmount();
+
+    setup({ match: () => ({ format: 'easyspeak', count: 2, needsRole: 1 }) });
+    type('EASY speak page');
+    expect(status()).toBe('EasySpeak agenda: 2 speakers found. 1 needs a role: you pick it after import.');
+  });
+
   it('names the main button after the count in the sheet, with Cancel first', () => {
     setup({}, 'sheet');
     expect(status()).toBe('Nothing found yet.');

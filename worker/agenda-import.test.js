@@ -431,8 +431,8 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       items: [
-        { name: 'Sarah Chen', role: 'Standard Speech', roleText: 'Standard Speech' },
-        { name: 'Emily Brown', role: 'Speech Evaluation', roleText: 'Speech Evaluation' },
+        { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker' },
+        { name: 'Emily Brown', role: 'Speech Evaluation', roleText: '1st Evaluator' },
         { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian', originalShortRole: 'Grammarian' },
       ],
       via: 'easyspeak',
@@ -594,6 +594,24 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(res.status).toBe(200);
     // The model gets the first 20,000 characters, not the megabyte.
     expect(env.AI.run.mock.calls[0][1].messages[1].content.length).toBeLessThan(20_100);
+  });
+
+  it("reads an EasySpeak document onto the user's own roles: the one of that name, or none", async () => {
+    const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
+    // A club with no built-in role left, and a Grammarian role of its own.
+    const res = await handleAgendaImport(postFile(ZIP, 'agenda.docx', { roles: ['Grammarian', '1min Role'] }), env, makeCtx(), { fetch: noFetch() });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      items: [
+        { name: 'Sarah Chen', role: null, roleText: '1st Speaker' },
+        { name: 'Emily Brown', role: null, roleText: '1st Evaluator' },
+        { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian' },
+      ],
+      via: 'easyspeak',
+      provider: null,
+    });
+    expect(env.AI.run).not.toHaveBeenCalled();
   });
 
   it('takes an .xls, and reads a file sent with no role list', async () => {

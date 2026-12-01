@@ -291,15 +291,14 @@ function reviewRoleLine(item) {
 function statusLine(flow, look) {
   const { found } = flow;
   if (!flow.text.trim()) return look === 'sheet' ? 'Nothing found yet.' : '';
+  // Either format can read a row whose role is not one of the user's.
+  const need = found.needsRole > 0 ? ` ${found.needsRole === 1 ? '1 needs' : `${found.needsRole} need`} a role: you pick it after import.` : '';
   if (found.format === 'easyspeak') {
     return found.count > 0
-      ? `EasySpeak agenda: ${plural(found.count)} found.`
+      ? `EasySpeak agenda: ${plural(found.count)} found.${need}`
       : 'EasySpeak agenda, but with no speakers or evaluators to time.';
   }
-  if (found.format === 'simple') {
-    const need = found.needsRole > 0 ? ` ${found.needsRole === 1 ? '1 needs' : `${found.needsRole} need`} a role: you pick it after import.` : '';
-    return `Found ${plural(found.count)}, one per line.${need}`;
-  }
+  if (found.format === 'simple') return `Found ${plural(found.count)}, one per line.${need}`;
   return "We don't recognise this format.";
 }
 
