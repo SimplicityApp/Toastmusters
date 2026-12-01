@@ -101,13 +101,13 @@ describe('the new-look Agenda tab', () => {
     expect(within(sheet).getByRole('button', { name: 'Add speakers' })).toBeDisabled();
   });
 
-  it('reads an EasySpeak paste and counts it before adding it', () => {
+  it('reads a table of roles and names and counts it before adding it', () => {
     wrap(<AgendaTabB />);
     fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), {
       target: { value: '1st Speaker\tSarah Chen\n1st Evaluator\tEmily Brown' },
     });
-    expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 2 speakers found.');
+    expect(screen.getByRole('status')).toHaveTextContent('Found 2 speakers. 2 need a role: you pick it after import.');
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -116,7 +116,7 @@ describe('the new-look Agenda tab', () => {
     expect(within(list).getByText('Emily Brown')).toBeInTheDocument();
   });
 
-  it('adds nothing from a format it does not recognise, and offers each line as a speaker', () => {
+  it('adds nothing from a text it cannot tell the rows of, and offers each line as a speaker', () => {
     wrap(<AgendaTabB />);
     fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), {
@@ -177,7 +177,7 @@ describe('the new-look Agenda tab', () => {
     wrap(<AgendaTabB />);
     fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), {
-      target: { value: 'Ana (Ice Breaker)\nAlex (Table Topics Master)' },
+      target: { value: 'Ana (Ice Breaker)\nAlex (Table Topics)' },
     });
     expect(screen.getByText(/Found 2 speakers/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));

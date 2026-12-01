@@ -298,7 +298,7 @@ describe('AgendaTab', () => {
     });
   });
 
-  describe('one paste box for every format (#111)', () => {
+  describe('one paste box, one reader (#111)', () => {
     it('has one text box and no format tabs', async () => {
       const user = userEvent.setup();
       renderWithProviders(<AgendaTab />);
@@ -310,22 +310,41 @@ describe('AgendaTab', () => {
       expect(within(dialog).queryByRole('button', { name: 'Simple Format' })).not.toBeInTheDocument();
     });
 
-    it('reads an EasySpeak agenda without being told the format', async () => {
+    it('reads a table of roles and names, and says what it left out', async () => {
       const user = userEvent.setup();
       renderWithProviders(<AgendaTab />);
 
-      await pasteAgenda(user, '1st Speaker\tSarah Chen\n1st Evaluator\tEmily Brown');
-      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 2 speakers found.');
+      await pasteAgenda(user, 'Timer\tRachel Adams\n1st Speaker\tSarah Chen\nIce Breaker\tEmily Brown');
+      // A role is matched by its own name: "Ice Breaker" is one of the default roles, "1st Speaker" is not.
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Found 2 speakers. 1 needs a role: you pick it after import. 1 left out: the timer does not time that role.'
+      );
       await user.click(screen.getByRole('button', { name: /^import$/i }));
 
-      expect(await screen.findByText('Imported 2 speaker(s)')).toBeInTheDocument();
-      expect(savedAgenda().map((item) => [item.name, item.role])).toEqual([
-        ['Sarah Chen', 'Standard Speech'],
-        ['Emily Brown', 'Speech Evaluation'],
+      expect(await screen.findByText('Imported 2 speaker(s). 1 needs a role')).toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+        ['Sarah Chen', '1st Speaker', false],
+        ['Emily Brown', 'Ice Breaker', true],
       ]);
     });
 
-    it("puts EasySpeak rows on the user's own roles, and asks for the rows it has no role for", async () => {
+    it('reads a role set off by a dash or a colon, and a role in any spelling', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, 'Ana - Ice Breaker\nSTANDARDSPEECH: Ben\nCy | speech-evaluation');
+      expect(screen.getByRole('status')).toHaveTextContent('Found 3 speakers.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 3 speaker(s)')).toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role])).toEqual([
+        ['Ana', 'Ice Breaker'],
+        ['Ben', 'Standard Speech'],
+        ['Cy', 'Speech Evaluation'],
+      ]);
+    });
+
+    it("puts the rows of a table on the user's own roles of those names, and asks for the rest", async () => {
       // A club that removed every built-in role and made its own.
       const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
       localStorage.setItem(
@@ -338,7 +357,7 @@ describe('AgendaTab', () => {
       renderWithProviders(<AgendaTab />);
 
       await pasteAgenda(user, '1st Speaker\tSarah Chen\nGrammarian\tPriya Sharma\nAh Counter\tJordan Blake');
-      expect(screen.getByRole('status')).toHaveTextContent('EasySpeak agenda: 3 speakers found. 2 need a role: you pick it after import.');
+      expect(screen.getByRole('status')).toHaveTextContent('Found 3 speakers. 2 need a role: you pick it after import.');
       await user.click(screen.getByRole('button', { name: /^import$/i }));
 
       expect(await screen.findByText('Imported 3 speaker(s). 2 need a role')).toBeInTheDocument();
@@ -357,7 +376,7 @@ describe('AgendaTab', () => {
       await waitFor(() => expect(savedAgenda()[2]).toMatchObject({ name: 'Jordan Blake', role: '1min Role', rules: oneMinute }));
     });
 
-    it('adds nothing from a format it does not recognise, and offers each line as a speaker', async () => {
+    it('adds nothing from a text it cannot tell the rows of, and offers each line as a speaker', async () => {
       const user = userEvent.setup();
       renderWithProviders(<AgendaTab />);
 

@@ -1,7 +1,4 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import {
-  matchAgendaFormat,
   requestAgendaRead,
   normalizeAgendaItems,
   agendaFileType,
@@ -19,346 +16,6 @@ import {
 } from '../agendaImport.js';
 import { ROLE_OPTIONS } from '../timingRules.js';
 import { getEntitlement, resetEntitlementForTests, setEntitlement } from '../entitlement.js';
-
-// The two sample agendas at the repo root, the ones the demo and the e2e suite paste.
-const demo = (name) => readFileSync(path.resolve(__dirname, '../../..', name), 'utf8');
-const EASYSPEAK_DEMO = demo('demo-agenda-easyspeak.txt');
-const SIMPLE_DEMO = demo('demo-agenda-simple.txt');
-
-describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
-  it('reads every timed row of the demo EasySpeak agenda', () => {
-    const match = matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS);
-
-    expect(match.format).toBe('easyspeak');
-    expect(match.strong).toBe(true);
-    // The seven rows the EasySpeak tab added before #111, and the two its
-    // parser dropped until it was fixed: the General Evaluator and the Ah Counter.
-    expect(match.items.map((item) => [item.name, item.role, item.originalShortRole])).toEqual([
-      ['Priya Sharma', 'Short Roles', 'Grammarian'],
-      ['Sarah Chen', 'Ice Breaker', null],
-      ['James Wilson', 'Standard Speech', null],
-      ['Maria Garcia', 'Standard Speech', null],
-      ['Emily Brown', 'Speech Evaluation', null],
-      ['Alex Thompson', 'Speech Evaluation', null],
-      ['Natalie Foster', 'Speech Evaluation', null],
-      ['Michael Lee', 'General Evaluation', null],
-      ['Jordan Blake', 'Short Roles', 'Ah Counter'],
-    ]);
-  });
-
-  it('carries the role as the agenda words it as the role text', () => {
-    const match = matchAgendaFormat('Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen', ROLE_OPTIONS);
-    expect(match.items).toEqual([
-      { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian', originalShortRole: 'Grammarian' },
-      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
-    ]);
-  });
-
-  it("gives an EasySpeak row a role from the user's list only: their own role of that name, else the built-in they still have", () => {
-    const text = 'Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen\nGeneral Evaluator\tMichael Lee\nJoke Master\tSam Lee';
-    // Their own Grammarian beside the built-ins: it wins over "Short Roles - Grammarian".
-    expect(matchAgendaFormat(text, [...ROLE_OPTIONS, 'Grammarian']).items).toEqual([
-      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
-      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
-      { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluator', originalShortRole: null },
-    ]);
-    // Every built-in removed: a row lands on a role of theirs with its name, or on none.
-    expect(matchAgendaFormat(text, ['Grammarian', 'Joke Master', '1min Role']).items).toEqual([
-      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
-      { name: 'Sarah Chen', role: null, roleText: '1st Speaker', originalShortRole: null },
-      { name: 'Michael Lee', role: null, roleText: 'General Evaluator', originalShortRole: null },
-      { name: 'Sam Lee', role: 'Joke Master', roleText: 'Joke Master', originalShortRole: null },
-    ]);
-  });
-
-  it('still reads an EasySpeak agenda when it is given no roles: every row then needs one', () => {
-    const match = matchAgendaFormat(EASYSPEAK_DEMO);
-    expect(match.format).toBe('easyspeak');
-    expect(match.items).toHaveLength(9);
-    expect(match.items.every((item) => item.role === null && item.roleText)).toBe(true);
-  });
-
-  it('knows it by either of the lines EasySpeak prints above its table', () => {
-    expect(matchAgendaFormat('Actual Meeting Roles\nGrammarian\tGrace Lee', ROLE_OPTIONS)).toMatchObject({
-      format: 'easyspeak',
-      items: [{ name: 'Grace Lee', role: 'Short Roles' }],
-    });
-    expect(matchAgendaFormat('Role\tCL\tPresenter\n1st Speaker\tAlice', ROLE_OPTIONS).items).toHaveLength(1);
-    // "Role  Name" is anybody's table header, not EasySpeak's.
-    expect(matchAgendaFormat('Role\tName\nOpening\tJane Doe', ROLE_OPTIONS).format).toBeNull();
-  });
-
-  it('takes one "1st Speaker" row as enough, however many lines of details follow it', () => {
-    // A single speaker copied with the speech details: two of the three lines end in brackets.
-    const one = '1st Speaker\tSarah Chen\nIcebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)\n(4:00-6:00 min)';
-    expect(matchAgendaFormat(one, ROLE_OPTIONS)).toMatchObject({ format: 'easyspeak', items: [{ name: 'Sarah Chen', role: 'Ice Breaker' }] });
-
-    // Three speakers, six lines of details each, no header: role rows are a seventh of the lines.
-    const block = (ordinal, name) =>
-      [
-        `${ordinal} Speaker\t${name}`,
-        'Title of the speech (#1 Pathways: Something, Dynamic Leadership)',
-        '(5:00-7:00 min)',
-        'Deliver a speech that does a thing',
-        'Previous Evaluators',
-        'user1 12 Jan',
-        'user2 3 Feb',
-      ].join('\n');
-    const three = [block('1st', 'A One'), block('2nd', 'B Two'), block('3rd', 'C Three')].join('\n');
-    const match = matchAgendaFormat(three, ROLE_OPTIONS);
-    expect(match.format).toBe('easyspeak');
-    expect(match.items.map((item) => item.name)).toEqual(['A One', 'B Two', 'C Three']);
-  });
-
-  it('takes its other roles by their numbers: role and name on separate lines', () => {
-    const match = matchAgendaFormat('Timer\nShuhao Zhang\nGrammarian\nPriya Sharma', ROLE_OPTIONS);
-    expect(match).toMatchObject({ format: 'easyspeak', items: [{ name: 'Priya Sharma', role: 'Short Roles' }] });
-  });
-
-  it('takes a single pasted row', () => {
-    const match = matchAgendaFormat('General Evaluator\tCarol', ROLE_OPTIONS);
-    expect(match.format).toBe('easyspeak');
-    expect(match.items).toMatchObject([{ name: 'Carol', role: 'General Evaluation' }]);
-  });
-
-  it('takes the role on one line and the name on the next', () => {
-    const match = matchAgendaFormat('1st Speaker\nAlice\n1st Evaluator\nBob', ROLE_OPTIONS);
-    expect(match.format).toBe('easyspeak');
-    expect(match.items.map((item) => item.name)).toEqual(['Alice', 'Bob']);
-  });
-
-  it('stays EasySpeak when most lines are speech details ending in brackets', () => {
-    const text = [
-      '1st Speaker\tSarah Chen',
-      'Icebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)',
-      '(4:00-6:00 min)',
-      '2nd Speaker\tJames Wilson',
-      'Speaking is Fun (#2 Pathways: Evaluation and Feedback, Effective Coaching)',
-      '(5:00-7:00 min)',
-    ].join('\n');
-    const match = matchAgendaFormat(text, ROLE_OPTIONS);
-    expect(match.format).toBe('easyspeak');
-    expect(match.items.map((item) => item.name)).toEqual(['Sarah Chen', 'James Wilson']);
-  });
-
-  it('claims nothing when EasySpeak would read nobody, so the dialog is never a dead end', () => {
-    // Only roles the timer skips.
-    expect(matchAgendaFormat('Toastmaster\tRachel Adams\nTimer\tSam Lee', ROLE_OPTIONS).format).toBeNull();
-    // Rows its parser cannot read: a speaker and an evaluator need their number.
-    const bare = 'Toastmaster\tAlice\nTimer\tBob\nSpeaker\tCarol\nSpeaker\tDan\nEvaluator\tErin\nEvaluator\tFrank';
-    expect(matchAgendaFormat(bare, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-  });
-
-  it('does not read a club\'s own role table for the two rows EasySpeak happens to know', () => {
-    // "Speaker 1", not "1st Speaker": the EasySpeak parser would return the
-    // General Evaluator and the Grammarian and drop the three people before them.
-    const table = [
-      'Role\tName',
-      'Toastmaster\tAlice',
-      'Speaker 1\tBob',
-      'Speaker 2\tCarol',
-      'Evaluator 1\tDan',
-      'General Evaluator\tFrank',
-      'Grammarian\tGrace',
-    ].join('\n');
-    expect(matchAgendaFormat(table, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-  });
-
-  it('reads Windows line endings', () => {
-    const match = matchAgendaFormat('1st Speaker\tAlice\r\n2nd Speaker\tBob\r\n', ROLE_OPTIONS);
-    expect(match.items.map((item) => item.name)).toEqual(['Alice', 'Bob']);
-  });
-});
-
-describe('matchAgendaFormat: "Name (Role)" (#111 AC-2)', () => {
-  it('reads the demo "Name (Role)" agenda as the Simple Format tab did', () => {
-    const match = matchAgendaFormat(SIMPLE_DEMO, ROLE_OPTIONS);
-    expect(match.format).toBe('simple');
-    expect(match.strong).toBe(true);
-    expect(match.items).toEqual([
-      { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Ice Breaker' },
-      { name: 'James Wilson', role: 'Standard Speech', roleText: 'Standard Speech' },
-      { name: 'Maria Garcia', role: 'Standard Speech', roleText: 'Standard Speech' },
-      { name: 'David Kim', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
-      { name: 'Lisa Zhang', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
-      { name: 'Ryan Patel', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
-      { name: 'Emily Brown', role: 'Speech Evaluation', roleText: 'Speech Evaluation' },
-      { name: 'Alex Thompson', role: 'Speech Evaluation', roleText: 'Speech Evaluation' },
-      { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluation' },
-    ]);
-  });
-
-  it('does not take a schedule for "Name (Role)" because its lines end in "(5-7 min)"', () => {
-    const schedule = [
-      'Riverside Speakers',
-      '7:10 Speech 1: Amara Nwosu (4-6 min)',
-      '7:20 Speech 2: Dmitri Volkov (5-7 min)',
-      '7:30 Evaluation: Sofia Marchetti (2-3 min)',
-    ].join('\n');
-    expect(matchAgendaFormat(schedule, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-  });
-
-  it('is not fooled by an EasySpeak role word inside the brackets or the name', () => {
-    const match = matchAgendaFormat('Sam (General Evaluator)\nTim Timer (Standard Speech)\nToastmaster Rachel (Ice Breaker)', ROLE_OPTIONS);
-    expect(match.format).toBe('simple');
-    expect(match.items).toEqual([
-      { name: 'Sam', role: null, roleText: 'General Evaluator' },
-      { name: 'Tim Timer', role: 'Standard Speech', roleText: 'Standard Speech' },
-      { name: 'Toastmaster Rachel', role: 'Ice Breaker', roleText: 'Ice Breaker' },
-    ]);
-  });
-
-  it('guesses no role: brackets that name no listed role stay unmatched (#91)', () => {
-    const match = matchAgendaFormat('Dominique - General Evaluation (Closing)\nLee (Moment of Reflection)', ROLE_OPTIONS);
-    expect(match.items.map((item) => item.role)).toEqual([null, null]);
-  });
-
-  it('takes a title line along with the bracketed lines, as today', () => {
-    const match = matchAgendaFormat('Meeting 12 Nov\nJohn (Ice Breaker)\nSarah (Standard Speech)', ROLE_OPTIONS);
-    expect(match.format).toBe('simple');
-    expect(match.strong).toBe(true);
-    expect(match.items).toHaveLength(3);
-  });
-});
-
-describe('matchAgendaFormat: a plain list of names (#111 AC-4)', () => {
-  it('takes one short line per speaker, each with no role, and says the match is weak', () => {
-    const match = matchAgendaFormat('Alice Johnson\nBob\n\nCarol - Ice Breaker', ROLE_OPTIONS);
-    expect(match.format).toBe('simple');
-    expect(match.strong).toBe(false);
-    expect(match.items).toEqual([
-      { name: 'Alice Johnson', role: null, roleText: '' },
-      { name: 'Bob', role: null, roleText: '' },
-      { name: 'Carol - Ice Breaker', role: null, roleText: '' },
-    ]);
-  });
-});
-
-describe('matchAgendaFormat: text in no known format (#111 AC-5)', () => {
-  it('claims nothing for a schedule with clock times', () => {
-    const text = [
-      '6:30 PM  Call to order, Sergeant at Arms: Mike',
-      '6:35 PM  Toastmaster of the Evening: Sarah',
-      'Speech 1: "My Journey" by John Smith, 5 to 7 minutes',
-    ].join('\n');
-    expect(matchAgendaFormat(text, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-  });
-
-  it('claims nothing for long lines of prose', () => {
-    const text =
-      'Hi all, here is the line-up for Tuesday: John opens with his Ice Breaker, then Sarah gives her fourth speech and Mike evaluates both of them.\nSee you there';
-    expect(matchAgendaFormat(text, ROLE_OPTIONS).format).toBeNull();
-  });
-
-  it('does not take a club\'s own agenda for EasySpeak because two of its lines are role names', () => {
-    // A Word table converted to text: one cell per line, clock times between them.
-    const text = [
-      'Riverside Speakers', 'Time', 'Segment', 'Who',
-      '7:02', 'Toastmaster of the Evening', 'Helen Okafor',
-      '7:05', 'Word of the day & Grammarian intro', 'Tomas Lindqvist',
-      '7:10', 'Speech 1: "The day I moved countries" (Ice Breaker)', 'Amara Nwosu',
-      '7:36', 'Table Topics Master', 'Joon-ho Park',
-      '7:52', 'Evaluator for Speech 1', 'Sofia Marchetti',
-      '8:03', 'Grammarian report', 'Tomas Lindqvist',
-      '8:05', 'General Evaluator', 'Beatrice Dubois',
-    ].join('\n');
-    expect(matchAgendaFormat(text, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-  });
-
-  it('claims nothing for a table whose rows are not EasySpeak roles', () => {
-    expect(matchAgendaFormat('Opening\tJane Doe\nWord of the day\tRaj Patel', ROLE_OPTIONS).format).toBeNull();
-  });
-
-  it('claims nothing for text with a line no agenda row could be, however it is shaped', () => {
-    const endless = `Ana (Ice Breaker)\n${'('.repeat(2001)}`;
-    const started = Date.now();
-    expect(matchAgendaFormat(endless, ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-    expect(matchAgendaFormat(`1st Speaker\tAlice\n2nd Speaker\t${'x'.repeat(2001)}`, ROLE_OPTIONS).format).toBeNull();
-    // Not handed to a parser at all, so it costs nothing.
-    expect(Date.now() - started).toBeLessThan(200);
-    // A long line that is still a line is read as before.
-    expect(matchAgendaFormat(`Ana (Ice Breaker)\nBen ${'b'.repeat(1900)} (Standard Speech)`, ROLE_OPTIONS).format).toBe('simple');
-  });
-
-  it('claims nothing for empty text', () => {
-    expect(matchAgendaFormat('', ROLE_OPTIONS)).toEqual({ format: null, strong: false, items: [] });
-    expect(matchAgendaFormat('  \n \t ', ROLE_OPTIONS).format).toBeNull();
-    expect(matchAgendaFormat(undefined).format).toBeNull();
-  });
-});
-
-describe('matchAgendaFormat, strict: a file nobody has looked at (#111 AC-9)', () => {
-  const strict = (text, roles = ROLE_OPTIONS) => matchAgendaFormat(text, roles, { strict: true });
-
-  it('takes EasySpeak only by its own header', () => {
-    expect(strict('Actual Meeting Roles\nRole\tCL\tPresenter\n1st Speaker\t\tSarah Chen\nGrammarian\t\tPriya Sharma')).toMatchObject({
-      format: 'easyspeak',
-      items: [{ name: 'Sarah Chen' }, { name: 'Priya Sharma' }],
-    });
-    // The demo file has the rows but not the header: good enough for a paste, not for a file.
-    expect(matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS).format).toBe('easyspeak');
-    expect(strict(EASYSPEAK_DEMO).format).toBeNull();
-    expect(strict('1st Speaker\tAlice\n2nd Speaker\tBob').format).toBeNull();
-  });
-
-  it('takes "Name (Role)" only when most roles are the user\'s and no line is a schedule\'s', () => {
-    expect(strict(SIMPLE_DEMO).items).toHaveLength(9);
-    expect(strict('Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Keynote)').format).toBe('simple');
-    // Brackets that name none of the user's roles could be anything.
-    expect(strict('Ana (Opening)\nBen (Closing)\nCy (Standard Speech)').format).toBeNull();
-    // One clock time is enough to doubt it.
-    expect(strict('7:10 Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Standard Speech)').format).toBeNull();
-  });
-
-  it('never takes a list of short lines, a home-made table or a schedule', () => {
-    expect(strict('Alice\nBob\nCarol').format).toBeNull();
-    expect(strict('Role\tName\nToastmaster\tAlice\nSpeaker 1\tBob\nGeneral Evaluator\tFrank\nGrammarian\tGrace').format).toBeNull();
-    expect(strict('7:10 Speech 1: Amara Nwosu (4-6 min)\n7:20 Speech 2: Dmitri Volkov (5-7 min)').format).toBeNull();
-    expect(strict('Timer\nShuhao Zhang\nGrammarian\nPriya Sharma').format).toBeNull();
-  });
-});
-
-describe('matchAgendaFormat: what it costs on the worst text it accepts', () => {
-  // Each of these took seconds before the patterns behind them were made one
-  // pass (2.2 s, 0.24 s and 0.24 s on 18 to 20 KB). The budget is generous on
-  // purpose: it fails on a pattern that backtracks, not on a slow machine.
-  const within = (ms, run) => {
-    const started = performance.now();
-    run();
-    expect(performance.now() - started).toBeLessThan(ms);
-  };
-  const longLines = (line) => Array.from({ length: 9 }, () => line).join('\n');
-
-  it('reads brackets and hashes without backtracking through them', () => {
-    const text = `Actual Meeting Roles\n1st Speaker\tA\n${longLines('('.repeat(999) + '#1'.repeat(499))}`;
-    within(400, () => matchAgendaFormat(text, ROLE_OPTIONS, { strict: true }));
-    within(400, () => matchAgendaFormat(text, ROLE_OPTIONS));
-  });
-
-  it('trims long runs of spaces and tabs in one pass', () => {
-    within(400, () => matchAgendaFormat(`${'\t'.repeat(19_999)}x`, ROLE_OPTIONS));
-    within(400, () => matchAgendaFormat(longLines(`${' '.repeat(1998)}x`), ROLE_OPTIONS));
-    within(400, () => matchAgendaFormat(longLines(`timer${' '.repeat(1990)}x`), ROLE_OPTIONS));
-  });
-
-  it('stays bounded on unclosed brackets, the Simple parser\'s worst case', () => {
-    within(400, () => matchAgendaFormat(longLines(`A (x)\n${'('.repeat(1999)}`), ROLE_OPTIONS));
-  });
-
-  it("looks a line up in the user's roles without going through the list for each line", () => {
-    // Sixty roles of the user's own, and an EasySpeak text in the shortest
-    // lines it can have, ten times as long as the Worker lets a file's text
-    // be. Going through the list for every line cost 110 to 130 ms on the
-    // Worker's 20,000 characters, so over a second here; with each role's
-    // words worked out once it is about 3 ms there and 30 ms here.
-    const roles = Array.from({ length: 60 }, (_, i) => `Custom Role Number ${i} With Several Words`);
-    const header = 'Actual Meeting Roles\n1st Speaker\tA\n';
-    const oneWord = header + Array.from({ length: 66_000 }, () => 'ab').join('\n');
-    const twoCells = header + Array.from({ length: 39_900 }, () => 'x\ty').join('\n');
-    within(400, () => matchAgendaFormat(oneWord, roles, { strict: true }));
-    within(400, () => matchAgendaFormat(twoCells, roles, { strict: true }));
-  });
-});
 
 describe('agendaFileType and agendaFileProblem', () => {
   it('knows the documents by extension and a photo by extension or MIME type', () => {
@@ -430,11 +87,11 @@ describe('requestAgendaRead', () => {
   });
 
   it('posts a file as a form, and leaves the Content-Type to the browser', async () => {
-    const fetchImpl = answer({ items: ITEMS, via: 'easyspeak', provider: null });
+    const fetchImpl = answer({ items: ITEMS, via: 'reader', provider: null });
     const file = new File(['%PDF-1.7'], 'agenda.pdf', { type: 'application/pdf' });
     const result = await requestAgendaRead({ files: [file], roles: ['Ice Breaker'], fetchImpl });
 
-    expect(result).toMatchObject({ ok: true, via: 'easyspeak', provider: null });
+    expect(result).toMatchObject({ ok: true, via: 'reader', provider: null });
     const [, init] = fetchImpl.mock.calls[0];
     expect(init.headers).toEqual({});
     expect(init.body).toBeInstanceOf(FormData);
@@ -650,7 +307,7 @@ describe('readAgendaForImport', () => {
   });
 
   it('sends a document as it is, without trying to decode it', async () => {
-    const fetchImpl = answer({ items: ITEMS, via: 'simple', provider: null });
+    const fetchImpl = answer({ items: ITEMS, via: 'reader', provider: null });
     const prepare = vi.fn();
     const pdf = new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
 
@@ -660,7 +317,7 @@ describe('readAgendaForImport', () => {
     expect(fetchImpl.mock.calls[0][1].body.getAll('file')).toHaveLength(1);
   });
 
-  it('asks for the AI\'s reading of a file when told to skip the format match', async () => {
+  it('asks for the AI\'s reading of a file when told to skip the reader', async () => {
     const fetchImpl = answer({ items: ITEMS, via: 'ai', provider: 'workers-ai' });
     const pdf = new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
 

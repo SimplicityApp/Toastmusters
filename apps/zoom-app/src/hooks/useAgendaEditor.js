@@ -12,7 +12,7 @@ import {
   agendaItemNeedsRole,
   agendaReadRoles,
   agendaReadRoleTimes,
-  matchAgendaFormat,
+  readAgendaText,
   readAgendaForImport,
 } from '@toastmaster-timer/shared';
 import { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
@@ -91,15 +91,15 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     }
   };
 
-  // The import dialog (#111). The format matcher counts what a paste holds
-  // before it is added; the AI reader is told the roles this user can pick.
+  // The import dialog (#111). The reader counts what a paste holds before it
+  // is added; the AI reader is told the roles this user can pick.
   const aiAccess = useAgendaAiAccess();
   const matchImport = useCallback(
     (text) => {
-      const { format, items } = matchAgendaFormat(text, roleOptions);
-      // Counted the way importBulkSpeakers will store the rows: the matched role, else the text in the brackets.
+      const { ok, items, leftOut } = readAgendaText(text, roleOptions);
+      // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
       const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
-      return { format, count: items.length, needsRole: items.filter(needs).length };
+      return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut };
     },
     [roleOptions]
   );

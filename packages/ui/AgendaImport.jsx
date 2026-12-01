@@ -1,16 +1,17 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 /**
- * The body of the import dialog (#111): one text box for every agenda format.
- * For Pro it also offers an AI read of a text no format matches, and of an
- * uploaded photo or document, with the speakers found listed for review before
- * any of them is added.
+ * The body of the import dialog (#111): one text box, read by one reader
+ * whatever way the agenda is laid out. For Pro it also offers an AI read of a
+ * text that reader cannot tell the rows of, and of an uploaded photo or
+ * document, with the speakers found listed for review before any of them is
+ * added.
  *
  * Shared by the Zoom app's import modal, design B's paste sheet and the web
  * app's modal, so all three read an agenda the same way and say so in the same
- * words. This package imports nothing but React (README.md): the format
- * matcher, the functions that write the agenda and the call to the Worker all
- * come in as options, from packages/shared and each app's TimerContext.
+ * words. This package imports nothing but React (README.md): the reader, the
+ * functions that write the agenda and the call to the Worker all come in as
+ * options, from packages/shared and each app's TimerContext.
  *
  * `useAgendaImport` holds the steps; `AgendaImportPanel` draws them.
  *
@@ -19,12 +20,13 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 const plural = (count) => `${count} ${count === 1 ? 'speaker' : 'speakers'}`;
 
-const NOTHING_FOUND = { format: null, count: 0, needsRole: 0 };
+const NOTHING_FOUND = { recognised: false, count: 0, needsRole: 0, leftOut: 0 };
 
 /**
  * @typedef {Object} AgendaImportOptions
- * @property {(text: string) => {format: 'easyspeak'|'simple'|null, count: number, needsRole: number}} match -
- *   which format a text is in, and how many speakers it holds
+ * @property {(text: string) => {recognised: boolean, count: number, needsRole: number, leftOut: number}} match -
+ *   whether the reader can tell the rows of a text, how many speakers it holds, how many of them
+ *   need a role, and how many rows it leaves out (roles the timer does not time)
  * @property {(text: string) => {count: number, needsRole: number}} importText - add a text `match` recognised
  * @property {(text: string) => {count: number, needsRole: number}} importLines - add every line as a speaker
  * @property {(items: Object[], meta: Object) => {count: number, needsRole: number}} importItems - add rows the Worker read
@@ -66,9 +68,9 @@ export function useAgendaImport({
   const lastFile = useRef(null);
 
   const found = useMemo(() => (text.trim() ? match(text) : NOTHING_FOUND), [text, match]);
-  // A format that reads nobody is no better than no format: the same ways out
-  // are offered (the AI read, each line as a speaker), never a greyed-out end.
-  const recognised = Boolean(found.format) && found.count > 0;
+  // A reading with nobody in it is no better than none: the same ways out are
+  // offered (the AI read, each line as a speaker), never a greyed-out end.
+  const recognised = Boolean(found.recognised) && found.count > 0;
   const unrecognised = Boolean(text.trim()) && !recognised;
 
   const reset = useCallback(() => {
@@ -119,7 +121,7 @@ export function useAgendaImport({
     setError(result?.message || 'That could not be read.');
   };
 
-  /** Read the text with AI, whether or not a format matched. */
+  /** Read the text with AI, whether or not the reader could. */
   const readText = () => {
     if (!text.trim() || phase !== 'edit') return;
     if (ai !== 'usable') {
@@ -141,14 +143,14 @@ export function useAgendaImport({
     startRead({ file }, `Reading ${file.name || (isPhoto ? 'your picture' : 'your file')}…`, isPhoto ? 'photo' : 'file');
   };
 
-  /** The file again, read by the AI this time: for when a format's reading of it is not right. */
+  /** The file again, read by the AI this time: for when the reader's rows for it are not right. */
   const readFileWithAi = () => {
     const file = lastFile.current;
     if (!file || phase === 'reading' || ai !== 'usable') return;
     startRead({ file, forceAi: true }, `Reading ${file.name || 'your file'} with AI…`, 'file');
   };
 
-  /** The main button: add what a format read, or ask the AI when none did. */
+  /** The main button: add what the reader found, or ask the AI when it found nothing. */
   const submit = () => {
     if (!text.trim() || phase !== 'edit') return;
     if (recognised) finish(importText(text));
@@ -291,14 +293,12 @@ function reviewRoleLine(item) {
 function statusLine(flow, look) {
   const { found } = flow;
   if (!flow.text.trim()) return look === 'sheet' ? 'Nothing found yet.' : '';
-  // Either format can read a row whose role is not one of the user's.
+  // A row whose role is not one of the user's is read all the same, and asks for one.
   const need = found.needsRole > 0 ? ` ${found.needsRole === 1 ? '1 needs' : `${found.needsRole} need`} a role: you pick it after import.` : '';
-  if (found.format === 'easyspeak') {
-    return found.count > 0
-      ? `EasySpeak agenda: ${plural(found.count)} found.${need}`
-      : 'EasySpeak agenda, but with no speakers or evaluators to time.';
-  }
-  if (found.format === 'simple') return `Found ${plural(found.count)}, one per line.${need}`;
+  // Rows for a role the timer does not time (the Toastmaster, the Timer) are left out, and said to be.
+  const out = found.leftOut > 0 ? ` ${found.leftOut} left out: the timer does not time ${found.leftOut === 1 ? 'that role' : 'those roles'}.` : '';
+  if (found.recognised && found.count > 0) return `Found ${plural(found.count)}.${need}${out}`;
+  if (found.recognised && found.leftOut > 0) return `Nobody to time here.${out}`;
   return "We don't recognise this format.";
 }
 
@@ -386,7 +386,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
           ))}
         </ol>
         {via !== 'ai' && source === 'file' && flow.ai === 'usable' && (
-          // A format read this file, and a format reads only what it knows.
+          // The reader, not the model, read this file: it gives a row a role only by the role's own name.
           <p className={`${look.status} m-0`}>
             Not what you expected?{' '}
             <button type="button" onClick={flow.readFileWithAi} className={LINK}>
@@ -432,8 +432,8 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
   return (
     <div onDragOver={aiShown ? (event) => event.preventDefault() : undefined} onDrop={handleDrop}>
       <p className={look.intro}>
-        Paste your agenda. It reads EasySpeak agendas and one &ldquo;Name (Role)&rdquo; per line. A role that isn&apos;t in
-        your role list is highlighted for you to pick.
+        Paste your agenda: a table of roles and names, or one speaker per line with the role in brackets or after a
+        dash. A role is matched by its name in your role list; any other is highlighted for you to pick.
       </p>
       <textarea
         aria-label="Agenda text"
@@ -467,7 +467,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
               </button>
             </p>
           )}
-          {!aiShown && <p className="m-0">Nothing is added until it reads as one of the two formats above.</p>}
+          {!aiShown && <p className="m-0">Nothing is added until it reads as a list of speakers.</p>}
           <button type="button" onClick={flow.addLines} className={`${LINK} mt-1.5 block text-left`}>
             Add each line as a speaker
           </button>

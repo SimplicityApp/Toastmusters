@@ -1,147 +1,15 @@
-import { parseEasySpeakText } from './easySpeakParser.js';
-import { parseSimpleFormatText } from './simpleFormatParser.js';
 import { setEntitlement } from './entitlement.js';
 import { BREAK_ROLE } from './timingRules.js';
 
 /**
- * Agenda import (#111): one paste box for every format, and the client half of
- * the Worker's AI reader.
+ * Agenda import (#111): the client half of the Worker's AI reader.
  *
- * `matchAgendaFormat` is the free part. It works out which of the formats the
- * app reads a text is in and reads it with that format's own parser, so a paste
- * lands exactly as it did when the user had to pick the format's tab first.
- *
- * `requestAgendaRead` is the Pro part: it sends a text no format matched, or an
- * uploaded photo or document, to POST /api/agenda/import
- * (worker/agenda-import.js). The Worker decides who may use it; nothing here
- * grants anything.
+ * A pasted agenda is read by the one reader in agendaReader.js, on the device
+ * and for free. What that reader cannot tell the rows of, and every uploaded
+ * photo or document, goes to POST /api/agenda/import (worker/agenda-import.js):
+ * `requestAgendaRead` sends it. The Worker decides who may use it; nothing
+ * here grants anything.
  */
-
-// ---------------------------------------------------------------------------
-// Format matching
-// ---------------------------------------------------------------------------
-
-// How a row of EasySpeak's role table goes on after the role: nothing (the name
-// is on the next line), or a tab or a run of spaces and then the name.
-// "Tim Timer (Standard Speech)" and "Timer: Alice" are neither.
-const ROW_END = '(?:$| *\\t| {2,}\\S)';
-// "1st Speaker", "2nd Evaluator": EasySpeak's signature. Its parser reads a
-// speaker or an evaluator only with the number in front, and no club's own
-// agenda writes one this way and then a tab.
-const ORDINAL_ROW = new RegExp(`^\\s*\\d+(?:st|nd|rd|th)\\s+(?:speaker|evaluator)${ROW_END}`, 'i');
-// Its other roles, with or without a number ("2nd Sergeant at Arms"). Every
-// club's agenda has these words, so they count only in numbers (see below).
-const OTHER_ROLE_ROW = new RegExp(
-  `^\\s*(?:\\d+(?:st|nd|rd|th)\\s+)?(?:general\\s+evaluator|table\\s+topics\\s+master|toastmaster|chairperson|timer|grammarian|ah[\\s-]?counter|sergeant\\s+at\\s+arms|toast|moment\\s+of\\s+(?:humou?r|reflection)|public\\s+speaking\\s+tip)${ROW_END}`,
-  'i'
-);
-// The two lines EasySpeak itself prints above the table.
-const EASYSPEAK_HEADER = /^\s*(?:actual\s+meeting\s+roles|role\s+cl\s+presenter)\s*$/i;
-// Two cells on one line: a row of some table, whoever made it.
-const TABLE_ROW = /\S(?:\t| {2,})\S/;
-
-const HAS_BRACKETS = /\([^()]*\)/;
-// A clock time ("7:05", "19.30") means a line of a schedule, not a name.
-const CLOCK_TIME = /\d{1,2}[:.]\d{2}/;
-const NAME_LINE_MAX = 60;
-// No agenda row is this long, not even EasySpeak's speech descriptions. The
-// parsers scan a line more than once, so a paste (or an uploaded file's text,
-// in the Worker) with a line beyond this is left for the user or the AI reader.
-const FORMAT_LINE_MAX = 2000;
-
-const linesOf = (text) =>
-  String(text ?? '')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .filter((line) => line.trim());
-
-/**
- * What says a text is an EasySpeak agenda, strongest first, or null:
- *  - 'header': one of the lines EasySpeak prints above its table.
- *  - 'ordinal': a "1st Speaker" row. One is enough, however many lines of
- *    speech details surround it.
- *  - 'rows': its other role rows, when they make up a fifth of the lines (two
- *    stray "General Evaluator" lines in a club's own Word agenda do not), and
- *    the text has no table row that starts with anything else. A home-made
- *    "Speaker 1 <tab> Bob" table would otherwise be read for its Grammarian
- *    and General Evaluator alone.
- */
-function easySpeakEvidence(lines) {
-  if (lines.some((line) => EASYSPEAK_HEADER.test(line))) return 'header';
-  if (lines.some((line) => ORDINAL_ROW.test(line))) return 'ordinal';
-  const rows = lines.filter((line) => OTHER_ROLE_ROW.test(line)).length;
-  const enough = (rows >= 2 && rows * 5 >= lines.length) || (rows >= 1 && rows * 2 >= lines.length);
-  if (!enough) return null;
-  return lines.some((line) => TABLE_ROW.test(line) && !OTHER_ROLE_ROW.test(line)) ? null : 'rows';
-}
-
-/** Short, no tab and no clock time: what a line of a list of names looks like. */
-const isNameLine = (line) => line.trim().length <= NAME_LINE_MAX && !line.includes('\t') && !CLOCK_TIME.test(line);
-
-const NO_FORMAT = Object.freeze({ format: null, strong: false, items: Object.freeze([]) });
-
-/**
- * Which format a text is in, and what that format's parser reads from it.
- *
- * Tried in this order; the first that claims the text and reads someone wins:
- *  1. `easyspeak`: EasySpeak's meeting roles table (see easySpeakEvidence).
- *     Before Simple, because its speech details also end in brackets.
- *  2. `simple`: "Name (Role)", when at least half the lines carry a "(...)"
- *     group and fewer than half carry a clock time (a schedule's "(5-7 min)"
- *     is not a role).
- *  3. `simple` again, not `strong`: a plain list of short lines, as Simple
- *     Format has always taken. Every row then needs a role.
- *  Anything else is `format: null`, for the user (or the AI reader) to deal with.
- *
- * `strict` is for a text nobody is looking at: an uploaded file's, in the
- * Worker. A wrong claim there would come back as "Found N speakers" with some
- * of the people missing, so only a certain read counts: EasySpeak by its own
- * header, or "Name (Role)" lines with no clock times where at least half the
- * roles are ones the user has. A paste is different: its count shows under the
- * box before anything is added.
- *
- * Items are `{name, role, roleText, originalShortRole?}`: `role` is the entry
- * of `roleNames` the row lands on, or null when it lands on none. For
- * EasySpeak that is the role the agenda names, else the built-in the row maps
- * to (see parseEasySpeakText); for Simple, the one the brackets name.
- * `roleText` is the role as written.
- *
- * @param {string} text
- * @param {string[]} [roleNames] - the roles the user can pick
- * @param {{strict?: boolean}} [options]
- * @returns {{format: 'easyspeak'|'simple'|null, strong: boolean,
- *   items: Array<{name: string, role: string|null, roleText: string, originalShortRole?: string|null}>}}
- */
-export function matchAgendaFormat(text, roleNames = [], { strict = false } = {}) {
-  const lines = linesOf(text);
-  if (lines.length === 0 || lines.some((line) => line.length > FORMAT_LINE_MAX)) return NO_FORMAT;
-
-  const evidence = easySpeakEvidence(lines);
-  if (evidence && (!strict || evidence === 'header')) {
-    const items = parseEasySpeakText(lines.join('\n'), roleNames).map((item) => ({
-      name: item.name,
-      role: item.role,
-      roleText: item.roleText,
-      originalShortRole: item.originalShortRole || null,
-    }));
-    // A claim that reads nobody helps nobody (only untimed roles, or rows its
-    // parser cannot read): the text goes on to the next format, or the user.
-    if (items.length > 0) return { format: 'easyspeak', strong: true, items };
-  }
-
-  const bracketed = lines.filter((line) => HAS_BRACKETS.test(line)).length;
-  const timed = lines.filter((line) => CLOCK_TIME.test(line)).length;
-  if (bracketed * 2 >= lines.length && timed * 2 < lines.length) {
-    const items = parseSimpleFormatText(lines.join('\n'), roleNames);
-    const certain = timed === 0 && items.filter((item) => item.role).length * 2 >= items.length;
-    return strict && !certain ? NO_FORMAT : { format: 'simple', strong: true, items };
-  }
-  if (!strict && lines.every(isNameLine)) {
-    return { format: 'simple', strong: false, items: parseSimpleFormatText(lines.join('\n'), roleNames) };
-  }
-  return NO_FORMAT;
-}
 
 // ---------------------------------------------------------------------------
 // The AI reader (Pro): limits both sides agree on
@@ -281,8 +149,8 @@ export function normalizeAgendaItems(items) {
 }
 
 /**
- * Ask the Worker to read an agenda: a text no format matched, or an uploaded
- * photo or document.
+ * Ask the Worker to read an agenda: a text the reader on the device could not
+ * tell the rows of, or an uploaded photo or document.
  *
  * Never rejects. `ok: false` carries a `reason` (a key of AGENDA_READ_MESSAGES)
  * and, for a 402, the fresh entitlement the Worker answered with.
@@ -291,8 +159,8 @@ export function normalizeAgendaItems(items) {
  * @param {string} [options.text]
  * @param {Blob[]} [options.files] - sent instead of `text` when given: one document, or the
  *   pictures of one page (see prepareAgendaImages)
- * @param {boolean} [options.forceAi] - for a document: skip the format match and ask the model.
- *   The dialog sets it when the user has seen a format's read of the file and wants the AI's
+ * @param {boolean} [options.forceAi] - for a document: skip the reader and ask the model.
+ *   The dialog sets it when the user has seen the reader's rows for the file and wants the AI's
  * @param {string[]} [options.roles] - the roles the user can pick; the reader sets no other
  * @param {Object<string, number[]>} [options.roleTimes] - those roles' times (see agendaReadRoleTimes),
  *   for the model to tell roles apart by length; only entries for a role in `roles` are sent

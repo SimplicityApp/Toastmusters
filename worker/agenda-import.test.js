@@ -484,22 +484,25 @@ describe('an uploaded photo (#111 AC-9)', () => {
 });
 
 describe('an uploaded document (#111 AC-9, AC-10)', () => {
-  // An EasySpeak meeting page as a document: its own header row, and an empty CL column.
+  // A meeting-roles page as a document: a header row that names the columns, and an empty CL column.
   const EASYSPEAK_TABLE = ['| Role | CL | Presenter |', '| --- | --- | --- |', '| Toastmaster | | Rachel Adams |', '| 1st Speaker | | Sarah Chen |', '| 1st Evaluator | | Emily Brown |', '| Grammarian | | Priya Sharma |'].join('\n');
   const converted = (data, format = 'markdown') => vi.fn(async () => ({ name: 'agenda', format, mimetype: 'application/pdf', tokens: 5, data }));
 
-  it('is converted to text and read by a known format when one fits, with no model call', async () => {
+  it('is converted to text and read by the reader when its roles are the user\'s by name, with no model call', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
-    const res = await handleAgendaImport(postFile(ZIP, 'Meeting agenda.docx'), env, makeCtx(), { fetch: noFetch() });
+    // A club whose roles are named as its agenda names them, in its own spelling.
+    const roles = ['1st speaker', '1st-Evaluator', 'GRAMMARIAN', 'Standard Speech'];
+    const res = await handleAgendaImport(postFile(ZIP, 'Meeting agenda.docx', { roles }), env, makeCtx(), { fetch: noFetch() });
 
     expect(res.status).toBe(200);
+    // No row for the Toastmaster: the timer does not time that role, and the club has none of that name.
     expect(await res.json()).toEqual({
       items: [
-        { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker' },
-        { name: 'Emily Brown', role: 'Speech Evaluation', roleText: '1st Evaluator' },
-        { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian', originalShortRole: 'Grammarian' },
+        { name: 'Sarah Chen', role: '1st speaker', roleText: '1st Speaker' },
+        { name: 'Emily Brown', role: '1st-Evaluator', roleText: '1st Evaluator' },
+        { name: 'Priya Sharma', role: 'GRAMMARIAN', roleText: 'Grammarian' },
       ],
-      via: 'easyspeak',
+      via: 'reader',
       provider: null,
     });
     expect(env.AI.run).not.toHaveBeenCalled();
@@ -507,7 +510,7 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     const [doc] = env.AI.toMarkdown.mock.calls[0];
     expect(doc.name).toBe('agenda.docx');
     expect(doc.blob.type).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    // A format read costs nothing, so it is not counted against the day.
+    // The reader costs nothing, so its reading is not counted against the day.
     expect(env.PROFILES.puts.filter((put) => put.key.startsWith('agenda-ai:'))).toEqual([]);
   });
 
@@ -516,7 +519,7 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf', { roles: ['Standard Speech', 'Ice Breaker'] }), env, makeCtx());
 
     expect(await res.json()).toMatchObject({
-      via: 'simple',
+      via: 'reader',
       items: [
         { name: 'Ana', role: 'Ice Breaker', roleText: 'Ice Breaker' },
         { name: 'Ben', role: 'Standard Speech', roleText: 'Standard Speech' },
@@ -528,22 +531,28 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
 
   it.each([
     [
-      'a club\'s own role table, where EasySpeak\'s parser would return two of its seven people',
+      'a club\'s own role table, none of whose roles is one of the user\'s by name',
       'club.csv',
       'Role,Name\nToastmaster,Alice\nSpeaker 1,Bob\nSpeaker 2,Carol\nEvaluator 1,Dan\nGeneral Evaluator,Frank\nGrammarian,Grace\n',
       'Speaker 1\tBob',
     ],
     [
-      'a schedule whose lines end in "(5-7 min)", which Simple Format would read as roles',
+      'a schedule whose lines end in "(5-7 min)", which are no roles',
       'schedule.txt',
       'Riverside Speakers\n7:10 Speech 1: Amara Nwosu (4-6 min)\n7:20 Speech 2: Dmitri Volkov (5-7 min)\n7:30 Evaluation: Sofia Marchetti (2-3 min)\n',
       '7:20 Speech 2: Dmitri Volkov (5-7 min)',
     ],
     [
-      'an agenda with EasySpeak\'s rows but not its header',
+      'a table of numbered speakers and evaluators, which the reader gives no role: "1st Speaker" is not Standard Speech',
       'agenda.txt',
       '1st Speaker\tSarah Chen\n2nd Speaker\tJames Wilson\n1st Evaluator\tEmily Brown\n',
       '2nd Speaker\tJames Wilson',
+    ],
+    [
+      'a meeting-roles page with its header, when the user has the default roles',
+      'roles.csv',
+      'Role,CL,Presenter\nToastmaster,,Rachel Adams\n1st Speaker,,Sarah Chen\n1st Evaluator,,Emily Brown\nGrammarian,,Priya Sharma\n',
+      '1st Evaluator\t\tEmily Brown',
     ],
     ['"Name (Role)" lines whose roles are none of the user\'s', 'agenda.txt', 'Ana (Opening)\nBen (Closing)\nCy (Keynote)\n', 'Ben (Closing)'],
     ['a list of short lines', 'names.txt', 'Riverside Speakers\nAmara Nwosu\nDmitri Volkov\n', 'Dmitri Volkov'],
@@ -553,12 +562,12 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ items: READ, via: 'ai', provider: 'workers-ai' });
-    // The whole text went to the model, not a format's pick from it.
+    // The whole text went to the model, not the reader's pick from it.
     expect(env.AI.run).toHaveBeenCalledTimes(1);
     expect(env.AI.run.mock.calls[0][1].messages[1].content).toContain(sentLine);
   });
 
-  it('skips the format match when the form says the user asked for the AI', async () => {
+  it('skips the reader when the form says the user asked for the AI', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
     const form = new FormData();
     form.append('file', new File([ZIP], 'Meeting agenda.docx'), 'Meeting agenda.docx');
@@ -572,7 +581,7 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(env.AI.run).toHaveBeenCalledTimes(1);
   });
 
-  it('goes to the model when no format fits, and a list of short lines is not trusted as one', async () => {
+  it('goes to the model when the reader is not sure, and a list of short lines is not trusted as one', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted('# Downtown Speakers\n\nWeekly meeting\n\nJohn Smith\nMary Jones') }) });
     const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf'), env, makeCtx());
 
@@ -583,14 +592,14 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
   it('reads a .csv and a .txt without the converter', async () => {
     const env = makeEnv();
     const csv = new TextEncoder().encode('Role,CL,Presenter\n1st Speaker,,Sarah Chen\n1st Evaluator,,"Brown, Emily"\n');
-    const res = await handleAgendaImport(postFile(csv, 'roles.csv'), env, makeCtx());
+    const res = await handleAgendaImport(postFile(csv, 'roles.csv', { roles: ['1st Speaker', '1st Evaluator'] }), env, makeCtx());
 
-    expect(await res.json()).toMatchObject({ via: 'easyspeak', items: [{ name: 'Sarah Chen' }, { name: 'Brown, Emily' }] });
+    expect(await res.json()).toMatchObject({ via: 'reader', items: [{ name: 'Sarah Chen', role: '1st Speaker' }, { name: 'Brown, Emily', role: '1st Evaluator' }] });
     expect(env.AI.toMarkdown).not.toHaveBeenCalled();
 
     const txt = new TextEncoder().encode('Ana (Ice Breaker)\nBen (Standard Speech)');
     const plain = await handleAgendaImport(postFile(txt, 'agenda.txt'), env, makeCtx());
-    expect(await plain.json()).toMatchObject({ via: 'simple', items: [{ name: 'Ana', role: 'Ice Breaker' }, { name: 'Ben', role: 'Standard Speech' }] });
+    expect(await plain.json()).toMatchObject({ via: 'reader', items: [{ name: 'Ana', role: 'Ice Breaker' }, { name: 'Ben', role: 'Standard Speech' }] });
   });
 
   it('says a scanned PDF has no text', async () => {
@@ -660,19 +669,19 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(env.AI.run.mock.calls[0][1].messages[1].content.length).toBeLessThan(20_100);
   });
 
-  it("reads an EasySpeak document onto the user's own roles: the one of that name, or none", async () => {
+  it("reads a document onto the user's own roles: the one of that name, or none", async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted(EASYSPEAK_TABLE) }) });
-    // A club with no built-in role left, and a Grammarian role of its own.
-    const res = await handleAgendaImport(postFile(ZIP, 'agenda.docx', { roles: ['Grammarian', '1min Role'] }), env, makeCtx(), { fetch: noFetch() });
+    // A club with no built-in role left, and two roles of its own named as the agenda names them.
+    const res = await handleAgendaImport(postFile(ZIP, 'agenda.docx', { roles: ['Grammarian', '1st Speaker', '1min Role'] }), env, makeCtx(), { fetch: noFetch() });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       items: [
-        { name: 'Sarah Chen', role: null, roleText: '1st Speaker' },
+        { name: 'Sarah Chen', role: '1st Speaker', roleText: '1st Speaker' },
         { name: 'Emily Brown', role: null, roleText: '1st Evaluator' },
         { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian' },
       ],
-      via: 'easyspeak',
+      via: 'reader',
       provider: null,
     });
     expect(env.AI.run).not.toHaveBeenCalled();

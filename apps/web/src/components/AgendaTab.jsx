@@ -19,7 +19,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, matchAgendaFormat, readAgendaForImport } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport } from '@toastmaster-timer/shared';
 import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaAiAccess } from '../hooks/useAgendaAi';
@@ -90,14 +90,14 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     trackEvent('agenda_reordered', { items_count: newOrder.length });
   };
 
-  // The import dialog (#111): one paste box for every format and, for Pro, an
+  // The import dialog (#111): one paste box, one reader and, for Pro, an
   // AI read or an upload. The web session is a cookie, so the read needs no token.
   const aiAccess = useAgendaAiAccess();
   const matchImport = useCallback((text) => {
-    const { format, items } = matchAgendaFormat(text, roleOptions);
-    // Counted the way importBulkSpeakers will store the rows: the matched role, else the text in the brackets.
+    const { ok, items, leftOut } = readAgendaText(text, roleOptions);
+    // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
     const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
-    return { format, count: items.length, needsRole: items.filter(needs).length };
+    return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut };
   }, [roleOptions]);
   // A row the Worker read has a role only when it names one of this user's roles.
   const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);

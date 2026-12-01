@@ -52,19 +52,23 @@ const agendaRows = (page) => page.locator('.cursor-pointer').filter({ has: page.
 const savedAgenda = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_agenda')));
 const fileParts = (call) => call.body.toString('latin1').match(/name="file"; filename="[^"]*"/g) ?? [];
 
-test('one box reads an EasySpeak agenda and "Name (Role)" lines, with no format to pick', async ({ page }) => {
+test('one box reads a table of roles and "Name (Role)" lines, with no format to pick', async ({ page }) => {
   const dialog = await openImport(page);
   await expect(dialog.getByRole('textbox')).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: 'EasySpeak Format' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Simple Format' })).toHaveCount(0);
 
-  // Every timed row of this file: the seven the EasySpeak tab added before
-  // #111, then the General Evaluator and the Ah Counter its parser dropped.
-  const easySpeakers = 9;
+  // Every timed row of this file. A role is matched by its own name, and no
+  // default role is called "1st Speaker" or "Grammarian": each row asks for
+  // one. The five rows for roles the timer does not time are left out, and
+  // the line says so.
+  const tableSpeakers = 9;
   await box(page).fill(EASYSPEAK);
-  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 9 speakers found.');
+  await expect(dialog.getByRole('status')).toHaveText(
+    'Found 9 speakers. 9 need a role: you pick it after import. 5 left out: the timer does not time those roles.'
+  );
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText('Imported 9 speaker(s)')).toBeVisible();
+  await expect(page.getByText('Imported 9 speaker(s). 9 need a role')).toBeVisible();
   await expect(agendaRows(page).locator('.font-medium')).toHaveText([
     'Priya Sharma',
     'Sarah Chen',
@@ -76,21 +80,23 @@ test('one box reads an EasySpeak agenda and "Name (Role)" lines, with no format 
     'Michael Lee',
     'Jordan Blake',
   ]);
-  await expect(agendaRows(page).nth(1)).toContainText('(Ice Breaker)');
-  await expect(agendaRows(page).nth(7)).toContainText('(General Evaluation)');
-  await expect(agendaRows(page).nth(8)).toContainText('Ah Counter');
+  // Each row says the role as the agenda words it: not a guess at a default role, nor at the speech's project.
+  await expect(agendaRows(page).nth(1)).toContainText('(1st Speaker) is not one of your roles');
+  await expect(agendaRows(page).nth(7)).toContainText('(General Evaluator) is not one of your roles');
+  await expect(agendaRows(page).nth(8)).toContainText('(Ah Counter) is not one of your roles');
+  await expect(page.locator('[data-needs-role]')).toHaveCount(tableSpeakers);
 
-  // The same box, the other format.
+  // The same box and the same reader, another layout. These roles are the default roles' own names.
   await page.getByRole('button', { name: /Import Text/i }).click();
   await expect(box(page)).toHaveValue('');
   await box(page).fill(SIMPLE);
-  await expect(dialog.getByRole('status')).toHaveText('Found 9 speakers, one per line.');
+  await expect(dialog.getByRole('status')).toHaveText('Found 9 speakers.');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(agendaRows(page)).toHaveCount(easySpeakers + 9);
-  await expect(page.locator('[data-needs-role]')).toHaveCount(0);
+  await expect(agendaRows(page)).toHaveCount(tableSpeakers + 9);
+  await expect(page.locator('[data-needs-role]')).toHaveCount(tableSpeakers);
 });
 
-test("an EasySpeak agenda lands on the user's own roles, and asks for the rows it has no role for", async ({ page }) => {
+test("a table of roles lands on the user's own roles of those names, and asks for the rows it has no role for", async ({ page }) => {
   // A club that removed every built-in role and made three of its own.
   await page.addInitScript(() => {
     const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
@@ -103,16 +109,18 @@ test("an EasySpeak agenda lands on the user's own roles, and asks for the rows i
   });
   const dialog = await openImport(page);
 
-  // The demo agenda, and a row for a role the parser has no word for.
+  // The demo agenda, and a row for a role of the club's own.
   await box(page).fill(`${EASYSPEAK.trimEnd()}\nJoke Master\tSam Lee\n`);
-  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 10 speakers found. 8 need a role: you pick it after import.');
+  await expect(dialog.getByRole('status')).toHaveText(
+    'Found 10 speakers. 8 need a role: you pick it after import. 5 left out: the timer does not time those roles.'
+  );
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText('Imported 10 speaker(s). 8 need a role')).toBeVisible();
 
   // The Grammarian and the Joke Master are roles of theirs: those two rows are ready to time.
   expect((await savedAgenda(page)).map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
     ['Priya Sharma', 'Grammarian', true],
-    ['Sarah Chen', '1st Speaker - Ice Breaker', false],
+    ['Sarah Chen', '1st Speaker', false],
     ['James Wilson', '2nd Speaker', false],
     ['Maria Garcia', '3rd Speaker', false],
     ['Emily Brown', '1st Evaluator', false],
@@ -125,7 +133,7 @@ test("an EasySpeak agenda lands on the user's own roles, and asks for the rows i
   // Every other row is red and says what the agenda called the role. None is timed as a guess.
   const red = page.locator('[data-needs-role]');
   await expect(red).toHaveCount(8);
-  await expect(red.first()).toContainText('(1st Speaker - Ice Breaker) is not one of your roles');
+  await expect(red.first()).toContainText('(1st Speaker) is not one of your roles');
   await expect(red.last()).toContainText('(Ah Counter) is not one of your roles');
   await expect(page.getByText('8 rows need a role')).toBeVisible();
 
@@ -201,7 +209,7 @@ test('Pro: a failed read says why, adds nothing and keeps the text', async ({ pa
 
 test('Pro: a document goes through the file dialog and is named in the review', async ({ page }) => {
   await session(page, PRO, AI_RELEASED);
-  const calls = await stubReader(page, { json: { items: AI_ITEMS.slice(0, 2), via: 'easyspeak', provider: null } });
+  const calls = await stubReader(page, { json: { items: AI_ITEMS.slice(0, 2), via: 'reader', provider: null } });
   const dialog = await openImport(page);
 
   const chooserPromise = page.waitForEvent('filechooser');
@@ -231,7 +239,7 @@ test('Pro: a file a format read can be read by AI instead, with the same file', 
     await route.fulfill({
       json: asked
         ? { items: AI_ITEMS, via: 'ai', provider: 'workers-ai' }
-        : { items: AI_ITEMS.slice(0, 1), via: 'easyspeak', provider: null },
+        : { items: AI_ITEMS.slice(0, 1), via: 'reader', provider: null },
     });
   });
   const dialog = await openImport(page);
@@ -249,14 +257,15 @@ test('Pro: a file a format read can be read by AI instead, with the same file', 
   expect(await savedAgenda(page)).toBeNull();
 });
 
-test('a paste EasySpeak cannot read anyone from is not a dead end', async ({ page }) => {
+test('a paste with nobody to time in it is not a dead end', async ({ page }) => {
   await session(page, PRO, AI_RELEASED);
   await stubReader(page);
   const dialog = await openImport(page);
-  // EasySpeak's role words, but speakers with no number: its parser reads none of them.
-  await box(page).fill('Toastmaster\tAlice\nTimer\tBob\nSpeaker\tCarol\nSpeaker\tDan\nEvaluator\tErin');
+  // Rows it can read, all for roles the timer does not time: nothing to add, and it says why.
+  await box(page).fill('Toastmaster\tAlice\nTimer\tBob\nSergeant-at-Arms\tCarol');
 
-  await expect(dialog.getByRole('status')).toHaveText("We don't recognise this format.");
+  await expect(dialog.getByRole('status')).toHaveText('Nobody to time here. 3 left out: the timer does not time those roles.');
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Read with AI' }).click();
   await expect(dialog.getByRole('list', { name: 'Speakers found' })).toBeVisible();
