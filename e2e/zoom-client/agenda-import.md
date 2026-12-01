@@ -1,10 +1,10 @@
 ---
 id: agenda-import
-title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
+title: Agenda import in the Zoom client, one paste box and one reader, roles by their own names, and for Pro an AI read and an upload
 status: stale
 covers:
-  - packages/shared/simpleFormatParser.js
-  - packages/shared/easySpeakParser.js
+  - packages/shared/roleNames.js
+  - packages/shared/agendaReader.js
   - packages/shared/agendaImport.js
   - packages/ui/AgendaImport.jsx
   - apps/zoom-app/src/context/TimerContext.jsx
@@ -13,8 +13,8 @@ covers:
   - apps/zoom-app/src/hooks/useAgendaAi.js
   - worker/agenda-import.js
 automated:
-  - packages/shared/__tests__/simpleFormatParser.test.js
-  - packages/shared/__tests__/easySpeakParser.test.js
+  - packages/shared/__tests__/roleNames.test.js
+  - packages/shared/__tests__/agendaReader.test.js
   - packages/shared/__tests__/agendaImport.test.js
   - packages/ui/AgendaImport.test.jsx
   - apps/zoom-app/src/context/TimerContext.test.jsx
@@ -28,8 +28,10 @@ needs:
   - club presets not live on this device (not in a club, or "Mine" in Edit Timing Rules)
   - no custom role on the device shares a name with a role or bracket text below (note the device's custom roles in the run log; leave the rest, they are the user's own list)
   - built-in roles not hidden on this device (Standard Speech, Ice Breaker and Table Topics Speech in the role dropdown); a hidden one is highlighted as "not one of your roles" in IM-02, IM-05 and IM-06. Then IM-03, IM-05 and IM-06 use a listed role with the same thresholds where possible in its place (see the 2026-11-13 run under IM-06)
-  - IM-14 adds two roles, `Grammarian` and `Joke Master`, and removes them again. If the device already
-    has a role of either name, use it as it is, note its thresholds in the run log, and leave it in place
+  - IM-14 and IM-15 add two roles, `Grammarian` and `Joke Master`, and IM-15 removes them again. If the device
+    already has a role of either name, use it as it is, note its thresholds in the run log, and leave it in place
+  - no role on the device is named Toastmaster, Timer, 1st Speaker or Word of the Day (IM-07, IM-14 and IM-15
+    count on those rows landing on no role; note in the run log if one is)
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
   - IM-09 to IM-11 and IM-13 (AI import, #111) need `agenda_ai` and `pro` on (FLAGS_FORCE "1,new_look=0"),
@@ -43,32 +45,36 @@ verified_at: 8ca49d0
 verified_on: 2026-11-30 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0"; IM-08 on "1,new_look=0,agenda_ai=0")
 ---
 
-# Agenda import in the Zoom client: one paste box, exact role names, and for Pro an AI read and an upload
+# Agenda import in the Zoom client: one paste box and one reader, roles by their own names, and for Pro an AI read and an upload
 
-Added for #77 (PR #93), rewritten for #91, widened for #111. Agenda → Import Text opens one
-text box with no format tabs: the app works out whether the text is an EasySpeak agenda or
-"Name (Role)" lines (IM-07, IM-02). For "Name (Role)" it reads the role
-from the last `(...)` group. It takes the role only when the text names one of the roles in the
-role dropdown (same words; case, spacing and punctuation ignored). Every other row is
-highlighted on the Agenda tab with a "Pick a role" list, and is not timed until a role is
-picked. An EasySpeak row follows the same rule: it takes the device's own role with the name
-the agenda uses ("Grammarian"), else the built-in role it maps to while the device still has
-it, else none, and is then highlighted in the agenda's words (IM-07, IM-14). The parsers are
-unit-tested. This spec proves the deployed Zoom build does the same with
-text pasted into the real webview, and that an imported or picked role drives the video with
-its own thresholds. For Pro (#111, behind `agenda_ai`) a text in no known format is read by an
-AI model, and a PDF, a Word file or a picture can be uploaded; what it finds is listed for
-review and added only on confirm (IM-09 to IM-11, IM-13). A free plan sees those controls
-locked (IM-12), and nothing of them shows while `agenda_ai` is off (IM-08). The Live tab's own ways onto the agenda (its suggestions, the Full-Screen
-Timer's speaker list, the auto-advance after FINISH) refuse a highlighted row too; that is
-[timer-core](timer-core.md) TC-13.
+Added for #77 (PR #93), rewritten for #91, widened for #111, and rewritten again when the two
+format parsers became one reader (2026-12-01). Agenda → Import Text opens one text box with no
+format tabs, and one reader reads whatever is pasted: a table of roles and names (role and name
+in two cells, or the role on one line and the name on the next: IM-07, IM-14), or one speaker
+per line with the role in brackets or set off by a dash, a colon or another mark (IM-02, IM-15).
+A row gets a role only when the agenda names one of the roles in the role dropdown: the same
+letters and digits, whatever the case, the spaces and the marks between them ("Joke Master",
+"joke-master", "JOKEMASTER"). Nothing else is mapped onto a role: "1st Speaker" is no role
+unless the device has one called that, and a default role is treated like any other. Every
+other row is highlighted on the Agenda tab in the agenda's words, with a "Pick a role" list, and
+is not timed until a role is picked. A row for a role the timer does not time (Toastmaster,
+Chairperson, Timer, Table Topics Master, Sergeant at Arms) lands on the device's role of that
+name, or is left out, and the line under the box says how many were. The reader is unit-tested.
+This spec proves the deployed Zoom build does the same with text pasted into the real webview,
+and that an imported or picked role drives the video with its own thresholds. For Pro (#111,
+behind `agenda_ai`) a text the reader cannot tell the rows of is read by an AI model, and a PDF,
+a Word file or a picture can be uploaded; what it finds is listed for review and added only on
+confirm (IM-09 to IM-11, IM-13). A free plan sees those controls locked (IM-12), and nothing of
+them shows while `agenda_ai` is off (IM-08). The Live tab's own ways onto the agenda (its
+suggestions, the Full-Screen Timer's speaker list, the auto-advance after FINISH) refuse a
+highlighted row too; that is [timer-core](timer-core.md) TC-13.
 
 ## Purpose
 Catches an import that guesses: a row that silently lands on a near-miss custom role, a keyword
 role, a hidden built-in or Standard Speech (5/6/7 min). The club then sees the card change at
 the wrong time on real video. It also catches a paste that does not reach the Zoom webview's
 textarea, and a highlighted row that still opens in the Live tab. For #111 it catches a paste
-read as the wrong format, an upload control that opens no file dialog inside Zoom's embedded
+whose rows are read wrongly or dropped without a word, an upload control that opens no file dialog inside Zoom's embedded
 browser, a file that never reaches the Worker from the `zoom.` host, a model that answers
 nothing usable in production conditions, and AI rows that land in the agenda before the user
 confirmed them.
@@ -85,7 +91,9 @@ Evidence: page script: `localStorage.toastmaster_role_order` is
 `green: 15, yellow: 30, red: 45` (seconds).
 
 ### IM-02 · auto · A "Name (Role)" paste lands each line on the right role
-Do: Agenda tab → Import Text. The dialog has one text box and no format tabs (#111).
+Do: Agenda tab → Import Text. The dialog has one text box and no format tabs (#111). The line
+above the box says what it reads: "Paste your agenda: a table of roles and names, or one speaker
+per line with the role in brackets or after a dash."
 Put these six lines on the clipboard with `pbcopy` (`cliclick t:` cannot type newlines). Click
 the textarea, paste with ⌘V, then press Import.
 ```
@@ -96,8 +104,8 @@ Sam - Introduce Speakers (hand over)
 Bob (Ice Breaker)
 Lee (Moment of Reflection)
 ```
-Expect: before Import, the line under the box reads "Found 6 speakers, one per line. 3 need a
-role: you pick it after import." Then: toast "Imported 6 speaker(s). 3 need a role". A red banner above the list reads "3 rows
+Expect: before Import, the line under the box reads "Found 6 speakers. 3 need a role: you pick
+it after import." Then: toast "Imported 6 speaker(s). 3 need a role". A red banner above the list reads "3 rows
 need a role". The agenda shows these rows in this order (the "#77–#90" column is the guess the
 app used to make, so a row showing that role is the bug):
 
@@ -117,7 +125,7 @@ matched items have `role` Opening / Hand over / Ice Breaker and `rules` equal to
 entry in `toastmaster_role_rules`; the three others have `role` `Closing`,
 `Closing Remarks - 2 min`, `Moment of Reflection` and no `rules`. In PostHog, the
 `agenda_imported` event from this device has `import_type: "bulk"`, `items_count: 6`,
-`custom_role_count: 2` and `needs_role_count: 3`. If the webview inspector is off, the
+`custom_role_count: 2`, `needs_role_count: 3` and `left_out_count: 0`. If the webview inspector is off, the
 on-screen rows and PostHog stand in for the page script.
 
 ### IM-03 · auto · An imported custom role drives the video colours
@@ -203,27 +211,29 @@ with the 11-13 substitutions (the device still runs its copy of the club list, b
 hidden). Lines were typed with `cliclick`, not pasted, to leave the clipboard alone.
 Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
 
-### IM-07 · auto · An EasySpeak agenda is read in the same box (#111)
+### IM-07 · auto · A table of roles and names is read in the same box, each row on a role only by that role's name
 Do: first run IM-04 (clean device). Agenda tab → Import Text. Put `demo-agenda-easyspeak.txt`
-(repo root) on the clipboard with `pbcopy`, click the text box, paste with ⌘V, then press Import.
-Expect: no format had to be picked. Before Import, the line under the box reads "EasySpeak
-agenda: 9 speakers found." Then: toast "Imported 9 speaker(s)" and nine rows in this order:
-Priya Sharma (Short Roles - Grammarian), Sarah Chen (Ice Breaker), James Wilson and Maria
-Garcia (Standard Speech), Emily Brown, Alex Thompson and Natalie Foster (Speech Evaluation),
-Michael Lee (General Evaluation), Jordan Blake (Short Roles - Ah Counter).
-No row for the Toastmaster, Chairperson, Timer, Table Topics Master or Sergeant at Arms.
-A row takes one of this device's roles or none, so on a device whose role list hides the
-built-ins (see `needs`) the roles differ and the rest holds: the nine names, their order and
-the count. There, a row is ready only when the device has a role of its own with the name the
-agenda uses (a role named Grammarian, General Evaluator or Ah Counter; "1st Speaker" is not a
-role named Speaker). Every other row is highlighted in the agenda's words: "(2nd Speaker) is
-not one of your roles", "(Ah Counter) is not one of your roles", and for Sarah Chen
-"(1st Speaker - Ice Breaker) is not one of your roles". With K rows highlighted, the line
-under the box ends "K need a role: you pick it after import.", the toast reads "Imported 9
-speaker(s). K need a role" and the banner "K rows need a role".
-Evidence: page script: `toastmaster_agenda` has those nine `name` values. PostHog
-`agenda_imported` from this device with `import_type: "easyspeak"`, `items_count: 9` and
-`needs_role_count` equal to the number of highlighted rows.
+(repo root, a meeting-roles page as EasySpeak prints it) on the clipboard with `pbcopy`, click
+the text box, paste with ⌘V, then press Import.
+Expect: no format had to be picked. Before Import, the line under the box reads "Found 9
+speakers. 9 need a role: you pick it after import. 5 left out: the timer does not time those
+roles." Then: toast "Imported 9 speaker(s). 9 need a role", the banner "9 rows need a role",
+and nine rows in this order, each highlighted in the agenda's own words: Priya Sharma
+"(Grammarian) is not one of your roles", Sarah Chen "(1st Speaker)", James Wilson "(2nd
+Speaker)", Maria Garcia "(3rd Speaker)", Emily Brown "(1st Evaluator)", Alex Thompson "(2nd
+Evaluator)", Natalie Foster "(3rd Evaluator)", Michael Lee "(General Evaluator)", Jordan Blake
+"(Ah Counter)". No row reads Standard Speech, Ice Breaker, Speech Evaluation, General
+Evaluation or Short Roles: the agenda uses none of those names, and the reader maps nothing
+onto a role (this is the same on a device with the default roles and on one without). No row
+for the Toastmaster, Chairperson, Timer, Table Topics Master or Sergeant at Arms: those are
+the five left out.
+A device that has a role of its own with a name the agenda uses differs in those rows only:
+the row is ready, not highlighted, and the counts say so (with a role named Grammarian: "8
+need a role"; with one named Timer: ten speakers and "4 left out"). Note the device's roles in
+the run log.
+Evidence: page script: `toastmaster_agenda` has those nine `name` values, each `role` the
+agenda's wording and no `rules`. PostHog `agenda_imported` from this device with
+`import_type: "bulk"`, `items_count: 9`, `needs_role_count: 9` and `left_out_count: 5`.
 Then Clear All in the Agenda tab.
 
 ### IM-08 · auto · A format it does not know adds nothing, and each line can still be added (#111)
@@ -355,7 +365,7 @@ carried no PostHog key. Inspector off: on-screen rows stood in for page scripts.
 steps were not rerun, so the spec stays stale for #111's reads (above).
 Log: test-runs/2026-12-01-easyspeak-import-roles/run.md.
 
-### IM-14 · auto · An EasySpeak row lands on the device's own role of that name
+### IM-14 · auto · A row of a table lands on the device's own role of that name
 Do: first run IM-04 (clean device). Live tab → "Edit timing rules" → "Add role" twice, then
 Save Changes: `Grammarian` green 0:15 / yellow 0:30 / red 0:45; `Joke Master` 1:00 / 1:30 /
 2:00. Agenda tab → Import Text. Put these four lines on the clipboard with real tabs between
@@ -367,23 +377,53 @@ Grammarian<TAB>Priya Sharma
 Joke Master<TAB>Sam Lee
 Word of the Day<TAB>Lee Wong
 ```
-Expect: the line under the box reads "EasySpeak agenda: 3 speakers found." and the toast
-"Imported 3 speaker(s)". Three rows: Sarah Chen (Standard Speech), Priya Sharma (Grammarian)
-and Sam Lee (Joke Master). Priya's row does not read (Short Roles - Grammarian): the device's
-own Grammarian wins over the built-in. Sam Lee is read although the parser has no word for
-"Joke Master", because the device has a role of that name. Lee Wong has no row: no role of the
-device is named "Word of the Day". On a device with Standard Speech hidden, Sarah Chen's row is
-highlighted with "(1st Speaker) is not one of your roles", and the line and the toast add "1
-needs a role". Clicking "Priya Sharma" opens the Live tab with the role dropdown on Grammarian
-and the rules line "Green: 15 seconds, Yellow: 30 seconds, Red: 45 seconds" (Short Roles
-would read 30 seconds, 45 seconds, 1 minute).
+Expect: the line under the box reads "Found 4 speakers. 2 need a role: you pick it after
+import." and the toast "Imported 4 speaker(s). 2 need a role". Four rows: Sarah Chen
+highlighted with "(1st Speaker) is not one of your roles", Priya Sharma (Grammarian), Sam Lee
+(Joke Master), and Lee Wong highlighted with "(Word of the Day) is not one of your roles". The
+two rows whose role the device has are ready; the other two are read all the same, in the
+agenda's words, and ask for a role. None is put on a default role by a guess. Clicking
+"Priya Sharma" opens the Live tab with the role dropdown on Grammarian and the rules line
+"Green: 15 seconds, Yellow: 30 seconds, Red: 45 seconds".
 Evidence: screenshots of the rows and of the Live tab rules line. Page script (or the
-on-screen rows with the inspector off): `toastmaster_agenda` has three items, Priya Sharma as
+on-screen rows with the inspector off): `toastmaster_agenda` has four items, Priya Sharma as
 `Grammarian` with `rules.green` 15 and Sam Lee as `Joke Master`. PostHog `agenda_imported`
-with `import_type: "easyspeak"`, `items_count: 3`, `custom_role_count: 2`.
-Then Clear All in the Agenda tab, remove the two roles in Edit timing rules (each Remove
-applies at once) and clear the name left in the Live tab's name field. IM-03 already times an
-imported role of the device's own on real video, so this step does not start the timer.
+with `import_type: "bulk"`, `items_count: 4`, `custom_role_count: 2`, `needs_role_count: 2`.
+Then Clear All in the Agenda tab and clear the name left in the Live tab's name field. Keep the
+two roles for IM-15. IM-03 already times an imported role of the device's own on real video,
+so this step does not start the timer.
+
+### IM-15 · auto · A role is matched however it is spelt and whatever sets it apart, and an untimed role is left out
+Do: with the two roles of IM-14 still on the device (`Grammarian`, `Joke Master`): Agenda tab →
+Import Text. Put these five lines on the clipboard
+(`printf 'Ana - grammarian\nJOKEMASTER: Ben\nCy (Joke+Master)\nRachel (Toastmaster)\nTimer: Sam\n' | pbcopy`),
+click the text box, paste with ⌘V, press Import.
+```
+Ana - grammarian
+JOKEMASTER: Ben
+Cy (Joke+Master)
+Rachel (Toastmaster)
+Timer: Sam
+```
+Expect: the line under the box reads "Found 3 speakers. 2 left out: the timer does not time
+those roles." and the toast "Imported 3 speaker(s)". Three rows, none highlighted: Ana
+(Grammarian), Ben (Joke Master), Cy (Joke Master). The role is found after a dash, before a
+colon and in brackets, and its name is taken in lower case, with no space, and with a plus
+sign between its words. No row for Rachel or Sam: the device has no role named Toastmaster or
+Timer.
+Evidence: screenshot of the dialog with the line under the box, and of the three rows. Page
+script (or the on-screen rows with the inspector off): `toastmaster_agenda` has three items
+with roles `Grammarian`, `Joke Master`, `Joke Master`, each with `rules`. PostHog
+`agenda_imported` with `items_count: 3`, `custom_role_count: 3`, `needs_role_count: 0`,
+`left_out_count: 2`.
+Then Clear All in the Agenda tab and remove the two roles in Edit timing rules (each Remove
+applies at once).
+
+Stale since 2026-12-01 (one reader): the two parsers this spec covered are gone, and one
+reader takes their place. IM-02's line under the box loses ", one per line"; IM-07 is rewritten
+(the same nine rows, each now asking for a role in the agenda's words, with the five untimed
+rows counted); IM-14 is rewritten (the "Word of the Day" row is read now, and "1st Speaker" asks
+for a role on every device); IM-15 is new. IM-05, IM-06 and IM-08 to IM-13 read as before.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
@@ -395,45 +435,36 @@ imported role of the device's own on real video, so this step does not start the
   deleted custom role in brackets, rows saved before #91 as `Table Topics`, and the Edit
   modal's "Pick a role…" start. Unit tests in `simpleFormatParser.test.js`,
   `TimerContext.test.jsx` and `AgendaTab.test.jsx` cover these; the client adds nothing.
-- EasySpeak's reading itself: which row is a role row in both "show speech details" modes,
-  which built-in each maps to, and every case of the role a row gets from the device's list
-  (its own role of that name first, same words and nothing looser; the built-in next; none
-  when an Ice Breaker would have to be timed as a Standard Speech; a role the parser has no
-  word for read only by a role the user added). Unit tests in `easySpeakParser.test.js`,
-  `agendaImport.test.js` and `TimerContext.test.jsx`; `e2e/zoom.agenda-import.spec.js` runs a
-  device with no built-in role left in a plain browser. IM-07 and IM-14 prove the paste and the
-  device's real role list in the client.
-- Roles EasySpeak import still leaves out or reads wrongly. The five the timer skips
-  (Toastmaster, Chairperson, Timer, Table Topics Master, Sergeant at Arms) stay out even when
-  the device has a role of that name. A role with nobody in it yet, pasted with the role on
-  one line and the name on the next, still takes the line below it as its name when the parser
-  cannot know that line for a role: a role it has no word for on a device with no role of that
-  name ("Jokemaster"), or a role it knows, worded another way ("Sergeant-at-Arms",
-  "Grammarian:"). Both are older than this spec; no step covers them.
-- "Moment of Humor", and a role with nobody in it yet (87ccc2e, 2026-12-01). The American
-  spelling is read now, as "Moment of Humour" always was. A role with nobody in it, pasted
-  with the role on one line and the name on the next, no longer takes the role line below it
-  as its name: not when that whole line is a role the parser knows (with or without a number
-  in front) or one of the device's own roles. A word in the line is not enough, so "Tim Timer"
-  is still a name. Two such roles in a row are read right too, which the tab-separated form
-  got wrong (an empty name cell leaves the role alone on its line). Unit tests in
-  `easySpeakParser.test.js`. Reviewed against 87ccc2e: no step pastes "Moment of Humor" or a
-  role with nobody in it (IM-07's file and IM-14's four rows have a name on every row), and
-  the parser reads every text a step pastes as it did before, on a device with the built-in
-  roles and on one without. No step's Do or Expect moves. Not rerun.
-- Which format a text is taken for (#111): `agendaImport.test.js` covers the rules. EasySpeak
-  is known by its own header, by one "1st Speaker" row, or by its other role rows in numbers;
-  a club's own "Speaker 1 <tab> Bob" table, a schedule whose lines end in "(5-7 min)" and a
-  paste EasySpeak can read nobody from are all left unrecognised, with the same ways out as
-  IM-08 and IM-09. The client adds nothing to that.
-- A file is matched more strictly than a paste (#111), because nobody sees its text: only
-  EasySpeak's own header, or "Name (Role)" lines where most roles are the user's, count;
-  everything else goes to the model. When a format did read a file, its list offers "Read it
-  with AI" and sends the same file again. Unit tests and `e2e/zoom.agenda-import.spec.js`; the
+- The reader's rules themselves. Which lines of a text are rows in each layout (two cells by
+  tab or wide spaces, role first or name first; role on one line and name on the next; brackets;
+  a dash, a colon, a bar or another mark; a bare space when most lines have it), which lines
+  only describe the row above, a role with nobody in it, a name that holds a role word ("Tim
+  Timer"), and every case of a role's name (case, spaces, marks, words run together, numbers kept
+  apart: "1-2min" is not "12min"; a misspelling is another name). Unit tests in
+  `agendaReader.test.js` and `roleNames.test.js`; `e2e/zoom.agenda-import.spec.js` and
+  `e2e/web.agenda-import.spec.js` run them in a plain browser. IM-02, IM-07, IM-14 and IM-15
+  prove the paste and the device's real role list in the client.
+- What the reader still reads wrongly, by design or not yet: a role with nobody in it takes the
+  line below it as its name when it cannot know that line for a role (a role it has no word for
+  on a device with no role of that name, "Jokemaster", or a role worded with more than its name,
+  "Grammarian:" or "Toastmaster of the Evening"); a line whose two parts are both roles, or
+  neither, stays whole as a name ("Carol - Keynote Address"); a longer wording of an untimed role
+  ("Toastmaster of the Evening", "Timer report") is not left out but asks for a role. No step
+  covers these.
+- What the reader claims nothing of, so that the AI read or "Add each line" takes over: a
+  schedule with clock times, a table with more columns than role and name (unless a line names
+  the columns, "Role  CL  Presenter"), a table it cannot tell the role column of, prose, and a
+  list of names with a few role words in it. `agendaReader.test.js` covers the rules; IM-08 and
+  IM-09 prove one such text in the client. The client adds nothing to the rest.
+- A file is read more strictly than a paste (#111), because nobody sees its text: the
+  reader's rows count only when at least half of them got one of the user's roles and no line
+  has a clock time; everything else goes to the model, which can say which role a "1st
+  Speaker" is. When the reader did read a file, its list offers "Read it with AI" and sends the
+  same file again. Unit tests and `e2e/zoom.agenda-import.spec.js`; the
   fixture files here are in no known format, so IM-10 and IM-11 always reach the model.
 - What the Worker does with a read (#111): the session, flag and Pro checks, the 6-a-minute
   limit and the daily count of about 50 (kept in KV, so approximate: a burst can pass more),
-  the file types, the document converter, the format match on a file's text, Workers AI and
+  the file types, the document converter, the reader's pass over a file's text, Workers AI and
   the OpenRouter fallback, and that nothing of an agenda is stored or logged. All in
   `worker/agenda-import.test.js`. The fallback ran against the real service
   once, on a remote preview with Workers AI forced to fail (2026-11-30: text by
