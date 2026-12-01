@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { hasProjectRef, isEasySpeakFormat, parseEasySpeakText } from '../easySpeakParser.js';
+
+// The sample agenda at the repo root, the one the demo and the e2e suite paste.
+const EASYSPEAK_DEMO = readFileSync(path.resolve(__dirname, '../../..', 'demo-agenda-easyspeak.txt'), 'utf8');
 
 describe('isEasySpeakFormat', () => {
   it('returns true for text containing "Actual Meeting Roles"', () => {
@@ -130,6 +135,119 @@ describe('parseEasySpeakText', () => {
       expect(result[0]).toHaveProperty('originalShortRole');
       expect(result[0]).toHaveProperty('speechDetails');
     });
+  });
+});
+
+describe('parseEasySpeakText: every timed row is read', () => {
+  const read = (text) => parseEasySpeakText(text).map((row) => [row.name, row.role, row.originalShortRole]);
+  // A speech title with a project reference puts the parser in "show speech details" mode.
+  const SPEAKER_WITH_DETAILS = ['1st Speaker\tSarah Chen', 'Icebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership)', '(4:00-6:00 min)', ''];
+
+  it('reads the nine timed rows of the demo agenda, in the order of the agenda', () => {
+    expect(read(EASYSPEAK_DEMO)).toEqual([
+      ['Priya Sharma', 'Short Roles', 'Grammarian'],
+      ['Sarah Chen', 'Ice Breaker', null],
+      ['James Wilson', 'Standard Speech', null],
+      ['Maria Garcia', 'Standard Speech', null],
+      ['Emily Brown', 'Speech Evaluation', null],
+      ['Alex Thompson', 'Speech Evaluation', null],
+      ['Natalie Foster', 'Speech Evaluation', null],
+      ['Michael Lee', 'General Evaluation', null],
+      ['Jordan Blake', 'Short Roles', 'Ah Counter'],
+    ]);
+  });
+
+  it('keeps the rows it reads from that agenda free of their neighbours', () => {
+    const rows = parseEasySpeakText(EASYSPEAK_DEMO);
+    const details = Object.fromEntries(rows.map((row) => [row.name, row.speechDetails]));
+    // The General Evaluator's row used to end up here, and the Sergeant at Arms' would have next.
+    expect(details['Natalie Foster']).toBeNull();
+    expect(details['Jordan Blake']).toBeNull();
+    // A speaker's own details are still collected.
+    expect(details['Sarah Chen']).toBe('Icebreaker (#1 Pathways: Ice Breaker, Dynamic Leadership) (4:00-6:00 min)');
+  });
+
+  describe('a role row right after another role row, with speech details shown', () => {
+    it('is read as a row, tab-separated', () => {
+      const text = [...SPEAKER_WITH_DETAILS, '3rd Evaluator\tNatalie Foster', 'General Evaluator\tMichael Lee'].join('\n');
+      expect(read(text)).toEqual([
+        ['Sarah Chen', 'Ice Breaker', null],
+        ['Natalie Foster', 'Speech Evaluation', null],
+        ['Michael Lee', 'General Evaluation', null],
+      ]);
+      expect(parseEasySpeakText(text)[1].speechDetails).toBeNull();
+    });
+
+    it('is read as a row, separated by spaces', () => {
+      const text = [...SPEAKER_WITH_DETAILS, '3rd Evaluator    Natalie Foster', 'General Evaluator    Michael Lee'].join('\n');
+      expect(read(text).slice(1)).toEqual([
+        ['Natalie Foster', 'Speech Evaluation', null],
+        ['Michael Lee', 'General Evaluation', null],
+      ]);
+    });
+
+    it('is not kept as the details of the row above when the timer skips its role', () => {
+      const text = [...SPEAKER_WITH_DETAILS, 'Grammarian\tPriya Sharma', 'Table Topics Master\tDaniel Park'].join('\n');
+      const rows = parseEasySpeakText(text);
+      expect(rows.map((row) => row.name)).toEqual(['Sarah Chen', 'Priya Sharma']);
+      expect(rows[1].speechDetails).toBeNull();
+    });
+
+    it('still takes a long speech title as the details of the speaker above it', () => {
+      const text = ['2nd Speaker\tJames Wilson', 'Speaking is Fun (#2 Pathways: Evaluation and Feedback, Effective Coaching)'].join('\n');
+      expect(parseEasySpeakText(text)).toMatchObject([
+        { name: 'James Wilson', speechDetails: 'Speaking is Fun (#2 Pathways: Evaluation and Feedback, Effective Coaching)' },
+      ]);
+    });
+  });
+
+  describe('a role with nobody in it yet', () => {
+    it('does not take the next role row as its name', () => {
+      // "Ah Counter" with an empty name cell, then the General Evaluator's row.
+      const text = ['1st Speaker\tSarah Chen', 'Ah Counter\t', 'General Evaluator\tMichael Lee'].join('\n');
+      expect(read(text)).toEqual([
+        ['Sarah Chen', 'Standard Speech', null],
+        ['Michael Lee', 'General Evaluation', null],
+      ]);
+    });
+
+    it('does not take a row the timer skips as its name either', () => {
+      const text = ['Grammarian\t', 'Sergeant at Arms\tChris Nguyen', '1st Speaker\tSarah Chen'].join('\n');
+      expect(read(text)).toEqual([['Sarah Chen', 'Standard Speech', null]]);
+    });
+  });
+
+  describe('short roles it knows but did not read', () => {
+    it.each([
+      ['Ah Counter', 'Ah Counter'],
+      ['Ah-Counter', 'Ah-Counter'],
+      ['ah counter', 'Ah Counter'],
+      ['Public Speaking Tip', 'Public Speaking Tip'],
+    ])('reads a "%s" row, tab-separated', (written, shortRole) => {
+      expect(read(`${written}\tJordan Blake`)).toEqual([['Jordan Blake', 'Short Roles', shortRole]]);
+    });
+
+    it.each([
+      ['Ah Counter', 'Ah Counter'],
+      ['Ah-Counter', 'Ah-Counter'],
+      ['Public Speaking Tip', 'Public Speaking Tip'],
+    ])('reads a "%s" row with the role on one line and the name on the next', (written, shortRole) => {
+      expect(read(`${written}\nJordan Blake`)).toEqual([['Jordan Blake', 'Short Roles', shortRole]]);
+    });
+
+    it('reads an "Ah Counter" row separated by spaces, and one among other rows', () => {
+      expect(read('Ah Counter    Jordan Blake')).toEqual([['Jordan Blake', 'Short Roles', 'Ah Counter']]);
+      expect(read('1st Speaker\nAlice\nAh Counter\nJordan Blake\n1st Evaluator\nBob')).toEqual([
+        ['Alice', 'Standard Speech', null],
+        ['Jordan Blake', 'Short Roles', 'Ah Counter'],
+        ['Bob', 'Speech Evaluation', null],
+      ]);
+    });
+  });
+
+  it('still leaves out the roles the timer does not time', () => {
+    const text = ['Toastmaster\tA', 'Chairperson\tB', 'Timer\tC', 'Table Topics Master\tD', 'Sergeant at Arms\tE', '2nd Sergeant at Arms\tF', 'Ah Counter\tG'].join('\n');
+    expect(read(text)).toEqual([['G', 'Short Roles', 'Ah Counter']]);
   });
 });
 

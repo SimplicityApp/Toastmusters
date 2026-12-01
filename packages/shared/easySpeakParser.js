@@ -35,6 +35,7 @@ function extractOriginalShortRole(easySpeakRole) {
     'toastmaster',
     'sergeant at arms',
     'ah counter',
+    'ah-counter',
   ];
 
   for (const shortRole of shortRoles) {
@@ -43,9 +44,9 @@ function extractOriginalShortRole(easySpeakRole) {
       const index = normalized.indexOf(shortRole);
       if (index !== -1) {
         const extracted = easySpeakRole.substring(index, index + shortRole.length);
-        // Capitalize first letter of each word for better display
+        // Capitalize first letter of each word for better display ("Ah-Counter" has two)
         return extracted.split(' ').map(word =>
-          word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+          word.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join('-')
         ).join(' ');
       }
       // Fallback: capitalize the shortRole
@@ -142,6 +143,12 @@ export function isEasySpeakFormat(text) {
   );
 }
 
+// Two short roles the mapping above knows, as EasySpeak prints them: alone in
+// the role cell or on a line, with or without a number. The whole text, not a
+// word in it: "Public Speaking Tips for Beginners" is a speech title, and
+// "Sarah Counter" is a person.
+const AH_COUNTER_OR_TIP = /^(?:\d+(?:st|nd|rd|th)\s+)?(?:ah[\s-]counter|public\s+speaking\s+tip)$/i;
+
 /**
  * Checks if a line contains both role and name separated by tab or multiple spaces
  * Returns { role, name } if found, null otherwise
@@ -161,7 +168,8 @@ function parseTabSeparatedRoleName(line) {
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
       /moment\s+of\s+(humour|reflection)/i,
-      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i
+      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
+      AH_COUNTER_OR_TIP
     ];
 
     const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole));
@@ -189,7 +197,8 @@ function parseTabSeparatedRoleName(line) {
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
       /moment\s+of\s+(humour|reflection)/i,
-      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i
+      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
+      AH_COUNTER_OR_TIP
     ];
 
     const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole));
@@ -297,10 +306,14 @@ export function parseEasySpeakText(text) {
       collectingSpeechDetails = false;
       skipPreviousEvaluators = false;
 
-      // Check if next line starts speech details (in show speech details mode)
+      // Check if next line starts speech details (in show speech details mode).
+      // A line that is itself a role row never is, however long: taken here,
+      // "General Evaluator<TAB>Michael Lee" became the details of the row above
+      // and the General Evaluator was never read.
       if (showSpeechDetailsMode && i + 1 < lines.length) {
         const nextLine = lines[i + 1].trim();
         const looksLikeSpeechDetails = nextLine &&
+                                       !parseTabSeparatedRoleName(nextLine) &&
                                        !nextLine.match(/^\d+(st|nd|rd|th)\s+/i) &&
                                        !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
                                        (hasProjectRef(nextLine) ||
@@ -333,7 +346,8 @@ export function parseEasySpeakText(text) {
       trimmedLine.toLowerCase().includes('table topics master') ||
       trimmedLine.toLowerCase().includes('chairperson') ||
       trimmedLine.toLowerCase().includes('toastmaster') ||
-      (trimmedLine.toLowerCase().includes('sergeant') && trimmedLine.toLowerCase().includes('arms'))
+      (trimmedLine.toLowerCase().includes('sergeant') && trimmedLine.toLowerCase().includes('arms')) ||
+      AH_COUNTER_OR_TIP.test(trimmedLine)
     );
 
     if (isRoleHeader) {
@@ -365,10 +379,12 @@ export function parseEasySpeakText(text) {
       collectingSpeechDetails = false;
       skipPreviousEvaluators = false;
 
-      // Check if next line contains a name (even if not indented)
+      // Check if next line contains a name (even if not indented). Not when
+      // it is a role row of its own: this role has nobody in it yet, and the
+      // row below would be used up as its name.
       if (i + 1 < lines.length) {
         const nextLine = lines[i + 1].trim();
-        if (nextLine && !nextLine.match(/^\d+(st|nd|rd|th)\s+/i)) {
+        if (nextLine && !nextLine.match(/^\d+(st|nd|rd|th)\s+/i) && !parseTabSeparatedRoleName(nextLine)) {
           // Check if next line looks like a name
           const looksLikeName = nextLine.length < 100 &&
                                 !nextLine.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&

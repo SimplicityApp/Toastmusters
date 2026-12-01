@@ -58,13 +58,13 @@ test('one box reads an EasySpeak agenda and "Name (Role)" lines, with no format 
   await expect(dialog.getByRole('button', { name: 'EasySpeak Format' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Simple Format' })).toHaveCount(0);
 
-  // The seven rows the EasySpeak tab added from this file before #111 (its
-  // parser misses the General Evaluator and the Ah Counter: a gap of its own).
-  const easySpeakers = 7;
+  // Every timed row of this file: the seven the EasySpeak tab added before
+  // #111, then the General Evaluator and the Ah Counter its parser dropped.
+  const easySpeakers = 9;
   await box(page).fill(EASYSPEAK);
-  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 7 speakers found.');
+  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 9 speakers found.');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText('Imported 7 speaker(s)')).toBeVisible();
+  await expect(page.getByText('Imported 9 speaker(s)')).toBeVisible();
   await expect(agendaRows(page).locator('.font-medium')).toHaveText([
     'Priya Sharma',
     'Sarah Chen',
@@ -73,8 +73,12 @@ test('one box reads an EasySpeak agenda and "Name (Role)" lines, with no format 
     'Emily Brown',
     'Alex Thompson',
     'Natalie Foster',
+    'Michael Lee',
+    'Jordan Blake',
   ]);
   await expect(agendaRows(page).nth(1)).toContainText('(Ice Breaker)');
+  await expect(agendaRows(page).nth(7)).toContainText('(General Evaluation)');
+  await expect(agendaRows(page).nth(8)).toContainText('Ah Counter');
 
   // The same box, the other format.
   await page.getByRole('button', { name: /Import Text/i }).click();

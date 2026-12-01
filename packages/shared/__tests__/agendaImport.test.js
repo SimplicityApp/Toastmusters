@@ -25,14 +25,13 @@ const EASYSPEAK_DEMO = demo('demo-agenda-easyspeak.txt');
 const SIMPLE_DEMO = demo('demo-agenda-simple.txt');
 
 describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
-  it('reads the demo EasySpeak agenda as the EasySpeak tab did', () => {
+  it('reads every timed row of the demo EasySpeak agenda', () => {
     const match = matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS);
 
     expect(match.format).toBe('easyspeak');
     expect(match.strong).toBe(true);
-    // The rows the EasySpeak tab added before #111, written out. The parser
-    // misses the General Evaluator and the Ah Counter of this file (a gap of
-    // its own, older than #111); when that is fixed, this list grows by two.
+    // The seven rows the EasySpeak tab added before #111, and the two its
+    // parser dropped until it was fixed: the General Evaluator and the Ah Counter.
     expect(match.items.map((item) => [item.name, item.role, item.originalShortRole])).toEqual([
       ['Priya Sharma', 'Short Roles', 'Grammarian'],
       ['Sarah Chen', 'Ice Breaker', null],
@@ -41,6 +40,8 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
       ['Emily Brown', 'Speech Evaluation', null],
       ['Alex Thompson', 'Speech Evaluation', null],
       ['Natalie Foster', 'Speech Evaluation', null],
+      ['Michael Lee', 'General Evaluation', null],
+      ['Jordan Blake', 'Short Roles', 'Ah Counter'],
     ]);
   });
 
