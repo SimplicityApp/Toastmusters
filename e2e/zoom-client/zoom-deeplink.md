@@ -84,7 +84,9 @@ Evidence: `appLinks.test.js`; curl 302.
 - `TUTORIALS_URL` in `packages/shared/appLinks.js` (added for design B's ⋯ menu, plan 13) is a
   plain web link, not a deeplink; `new-look` NL-11 opens it.
 - The landing page's tutorial text. Reviewed against #168 (8a8ac2d): `Landing.jsx` changed only
-  the "Name the speaker" step's copy; no deeplink step reads it.
+  the "Name the speaker" step's copy; no deeplink step reads it. Reviewed again against d134ad0
+  (2026-12-01): only the copy of the "Load your agenda" step and of the "Quick import" card
+  changed (what the agenda import does with roles); no deeplink step reads either.
 - The "Buy me a coffee" patron link (#160): reviewed against its implementation. `Landing.jsx`
   gains one footer link to buymeacoffee.com, and `appLinks.js` gains `PATRON_URL` and
   `PATRON_REDIRECT_URL`, plain web links rather than deeplinks; no step here reads them. The Zoom
