@@ -11,6 +11,7 @@ import {
   loadTimeInputMode,
   agendaItemNeedsRole,
   agendaReadRoles,
+  agendaReadRoleTimes,
   matchAgendaFormat,
   readAgendaForImport,
 } from '@toastmaster-timer/shared';
@@ -105,8 +106,14 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
   // A row the Worker read has a role only when it names one of this user's roles.
   const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
   const readImport = useCallback(
-    (input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions), getToken: getSessionToken }),
-    [roleOptions]
+    (input) =>
+      readAgendaForImport({
+        ...input,
+        roles: agendaReadRoles(roleOptions),
+        roleTimes: agendaReadRoleTimes(roleOptions, roleRules),
+        getToken: getSessionToken,
+      }),
+    [roleOptions, roleRules]
   );
   const importFlow = useAgendaImport({
     match: matchImport,

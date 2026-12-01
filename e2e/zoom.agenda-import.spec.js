@@ -121,6 +121,9 @@ test('Pro: AI reads a text no format matched, and it is added only after the rev
   expect(sent.text).toBe(UNKNOWN_FORMAT);
   expect(sent.roles).toContain('Standard Speech');
   expect(sent.roles).not.toContain('Custom');
+  // Each role's green, yellow and red in seconds, for the model to choose a role by length.
+  expect(sent.roleTimes['Standard Speech']).toEqual([300, 360, 420]);
+  expect(Object.keys(sent.roleTimes).sort()).toEqual([...sent.roles].filter((role) => role !== 'Take a Break').sort());
 
   await dialog.getByRole('button', { name: 'Add 3 speakers' }).click();
   await expect(page.getByText('Imported 3 speaker(s). 1 needs a role')).toBeVisible();
@@ -163,6 +166,7 @@ test('Pro: a document goes through the file dialog and is named in the review', 
   expect(calls[0].contentType).toContain('multipart/form-data');
   expect(fileParts(calls[0])).toEqual(['name="file"; filename="agenda.pdf"']);
   expect(calls[0].body.toString('latin1')).toContain('name="roles"');
+  expect(calls[0].body.toString('latin1')).toContain('name="roleTimes"');
 
   await dialog.getByRole('button', { name: 'Add 2 speakers' }).click();
   await expect(agendaRows(page)).toHaveCount(2);

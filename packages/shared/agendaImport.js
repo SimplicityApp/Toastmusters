@@ -1,6 +1,7 @@
 import { parseEasySpeakText } from './easySpeakParser.js';
 import { parseSimpleFormatText } from './simpleFormatParser.js';
 import { setEntitlement } from './entitlement.js';
+import { BREAK_ROLE } from './timingRules.js';
 
 /**
  * Agenda import (#111): one paste box for every format, and the client half of
@@ -291,15 +292,21 @@ export function normalizeAgendaItems(items) {
  * @param {boolean} [options.forceAi] - for a document: skip the format match and ask the model.
  *   The dialog sets it when the user has seen a format's read of the file and wants the AI's
  * @param {string[]} [options.roles] - the roles the user can pick; the reader sets no other
+ * @param {Object<string, number[]>} [options.roleTimes] - those roles' times (see agendaReadRoleTimes),
+ *   for the model to tell roles apart by length; only entries for a role in `roles` are sent
  * @param {() => string|null} [options.getToken] - the Zoom app's session token; the web app's cookie needs none
  * @param {typeof fetch} [options.fetchImpl]
  * @returns {Promise<{ok: true, items: Array, via: string, provider: string|null}
  *   | {ok: false, reason: string, status: number, entitlement: Object|null}>}
  */
-export async function requestAgendaRead({ text, files, roles = [], forceAi = false, getToken, fetchImpl } = {}) {
+export async function requestAgendaRead({ text, files, roles = [], roleTimes, forceAi = false, getToken, fetchImpl } = {}) {
   const token = getToken?.() ?? null;
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const roleList = (Array.isArray(roles) ? roles : []).slice(0, AGENDA_ROLES_MAX);
+  const times = Object.fromEntries(
+    roleList.filter((role) => Object.hasOwn(roleTimes ?? {}, role)).map((role) => [role, roleTimes[role]])
+  );
+  const timed = Object.keys(times).length > 0;
   const uploads = (Array.isArray(files) ? files : []).filter(Boolean).slice(0, AGENDA_IMAGES_MAX);
 
   let body;
@@ -308,10 +315,11 @@ export async function requestAgendaRead({ text, files, roles = [], forceAi = fal
     body = new FormData();
     for (const upload of uploads) body.append('file', upload, upload.name || 'agenda');
     body.append('roles', JSON.stringify(roleList));
+    if (timed) body.append('roleTimes', JSON.stringify(times));
     if (forceAi) body.append('mode', 'ai');
   } else {
     headers['Content-Type'] = 'application/json';
-    body = JSON.stringify({ text: String(text ?? ''), roles: roleList });
+    body = JSON.stringify({ text: String(text ?? ''), roles: roleList, ...(timed && { roleTimes: times }) });
   }
 
   let response;
@@ -358,6 +366,37 @@ export async function requestAgendaRead({ text, files, roles = [], forceAi = fal
 export const agendaReadRoles = (roleNames) => (Array.isArray(roleNames) ? roleNames : []).filter((role) => role !== 'Custom');
 
 /**
+ * The times of the roles a read may set, by role name: `[green, yellow, red]`
+ * in seconds, as the user set them in Edit Timing Rules.
+ *
+ * The reader shows them to the model beside each role. A role the user made has
+ * nothing else to tell it apart ("1min Role" or "1-2min Role" for a one-minute
+ * report), and an agenda usually gives each slot a length. Take a Break is
+ * left out: its times count a break down (green at 60% of it), so they say
+ * nothing about how long a slot runs. So is a role with no usable times. Those
+ * go by their names alone.
+ *
+ * @param {string[]} roleNames - the roles the user can pick
+ * @param {Object<string, {green: number, yellow: number, red: number}>} roleRules
+ * @returns {Object<string, number[]>}
+ */
+export function agendaReadRoleTimes(roleNames, roleRules) {
+  const entries = [];
+  for (const role of agendaReadRoles(roleNames)) {
+    if (role === BREAK_ROLE) continue;
+    const rule = Object.hasOwn(roleRules ?? {}, role) ? roleRules[role] : null;
+    const times = [rule?.green, rule?.yellow, rule?.red];
+    const usable =
+      times.every((time) => typeof time === 'number' && Number.isFinite(time) && time >= 0) &&
+      times[0] <= times[1] &&
+      times[1] <= times[2] &&
+      times[2] > 0;
+    if (usable) entries.push([role, times]);
+  }
+  return Object.fromEntries(entries);
+}
+
+/**
  * A read as the import dialog makes it: a photo is scaled down and, when it is
  * tall, cut into bands first; a file the reader cannot take is refused before
  * it is sent; and a failure comes back with the `message` to show. A 402 also
@@ -365,10 +404,10 @@ export const agendaReadRoles = (roleNames) => (Array.isArray(roleNames) ? roleNa
  *
  * Never rejects.
  *
- * @param {Object} options - `text` or one `file`; `roles`, `forceAi`, `getToken`, `fetchImpl` as requestAgendaRead
+ * @param {Object} options - `text` or one `file`; `roles`, `roleTimes`, `forceAi`, `getToken`, `fetchImpl` as requestAgendaRead
  * @param {(file: Blob) => Promise<Blob[]>} [options.prepare] - injectable for tests
  */
-export async function readAgendaForImport({ text, file, roles, forceAi, getToken, fetchImpl, prepare = prepareAgendaImages } = {}) {
+export async function readAgendaForImport({ text, file, roles, roleTimes, forceAi, getToken, fetchImpl, prepare = prepareAgendaImages } = {}) {
   const refused = (reason) => ({ ok: false, reason, status: 0, entitlement: null, message: agendaReadMessage(reason) });
   let files = file ? [file] : null;
   if (!file && String(text ?? '').length > AGENDA_TEXT_MAX) return refused('text_too_long');
@@ -382,7 +421,7 @@ export async function readAgendaForImport({ text, file, roles, forceAi, getToken
       (files.reduce((total, each) => total + (Number(each.size) || 0), 0) > AGENDA_FILE_MAX_BYTES ? 'too_large' : null);
     if (problem) return refused(problem);
   }
-  const result = await requestAgendaRead({ text, files, roles, forceAi, getToken, fetchImpl });
+  const result = await requestAgendaRead({ text, files, roles, roleTimes, forceAi, getToken, fetchImpl });
   if (result.ok) return result;
   if (result.reason === 'upgrade_required' && result.entitlement) setEntitlement(result.entitlement);
   return { ...result, message: agendaReadMessage(result.reason) };

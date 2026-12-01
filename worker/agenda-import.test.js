@@ -8,6 +8,7 @@ import {
   FALLBACK_VISION_MODELS,
   buildMessages,
   cleanRoles,
+  cleanRoleTimes,
   csvToTabbed,
   handleAgendaImport,
   isUntimedSlot,
@@ -75,10 +76,11 @@ function postText(body, { uid = 'u1', headers = {} } = {}) {
   });
 }
 
-function postFiles(files, { uid = 'u1', roles = ROLES } = {}) {
+function postFiles(files, { uid = 'u1', roles = ROLES, roleTimes } = {}) {
   const form = new FormData();
   for (const [bytes, name, type = ''] of files) form.append('file', new File([bytes], name, { type }), name);
   if (roles) form.append('roles', JSON.stringify(roles));
+  if (roleTimes !== undefined) form.append('roleTimes', typeof roleTimes === 'string' ? roleTimes : JSON.stringify(roleTimes));
   return new Request(`${ORIGIN}${AGENDA_IMPORT_PATH}`, { method: 'POST', headers: bearer(uid), body: form });
 }
 
@@ -264,6 +266,34 @@ describe('a pasted text', () => {
     expect(user.content).toBe(`Agenda:\n<agenda>\n${UNKNOWN_FORMAT}\n</agenda>`);
   });
 
+  it("shows the model each role's times when the client sent them, and says how to use them", async () => {
+    const env = makeEnv();
+    const roles = [...ROLES, '1min Role', '1-2min Role'];
+    const roleTimes = { 'Standard Speech': [240, 300, 360], '1min Role': [30, 45, 60], '1-2min Role': [60, 90, 120] };
+    await handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles, roleTimes }), env, makeCtx());
+
+    const system = env.AI.run.mock.calls[0][1].messages[0].content;
+    // The user's own times for a built-in replace the length its hint assumed.
+    expect(system).toContain('3. Standard Speech (a prepared speech; runs 4 min to 6 min)');
+    // A role a user made has its name and now its length.
+    expect(system).toContain('7. 1min Role (runs 30 sec to 1 min)');
+    expect(system).toContain('8. 1-2min Role (runs 1 min to 2 min)');
+    // A role that came without times keeps the line it had.
+    expect(system).toContain("4. Ice Breaker (a member's first prepared speech, 4 to 6 minutes)");
+    expect(system).toContain('choose the one whose times are nearest the length the agenda gives the slot');
+  });
+
+  it('words the prompt exactly as before when no usable times came', async () => {
+    const env = makeEnv();
+    const roleTimes = { 'Not Listed': [1, 2, 3], 'Ice Breaker': 'soon', 'Standard Speech': [420, 360, 300] };
+    await handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles: ROLES, roleTimes }), env, makeCtx());
+
+    const system = env.AI.run.mock.calls[0][1].messages[0].content;
+    expect(system).toBe(buildMessages({ text: UNKNOWN_FORMAT, roles: ROLES })[0].content);
+    expect(system).not.toContain('runs ');
+    expect(system).not.toContain('whose times are nearest');
+  });
+
   it('uses the Workers AI model named by AGENDA_AI_MODEL', async () => {
     const env = makeEnv({ AGENDA_AI_MODEL: '@cf/meta/llama-4-scout-17b-16e-instruct' });
     const res = await handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles: ROLES }), env, makeCtx());
@@ -294,6 +324,24 @@ describe('a pasted text', () => {
 });
 
 describe('Workers AI first, then OpenRouter', () => {
+  it("gives the roles' times to Workers AI only: the fallback reads by names, as it was measured", async () => {
+    const run = vi.fn(async () => { throw new Error('down'); });
+    const fetchMock = openRouterReply(ANSWER);
+    const roleTimes = { 'Standard Speech': [240, 300, 360] };
+    const res = await handleAgendaImport(
+      postText({ text: UNKNOWN_FORMAT, roles: ROLES, roleTimes }),
+      makeEnv({ AI: makeAi({ run }) }),
+      makeCtx(),
+      { fetch: fetchMock }
+    );
+
+    expect(await res.json()).toMatchObject({ items: READ, provider: 'openrouter' });
+    expect(run.mock.calls[0][1].messages[0].content).toContain('3. Standard Speech (a prepared speech; runs 4 min to 6 min)');
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent.messages).toEqual(buildMessages({ text: UNKNOWN_FORMAT, roles: ROLES }));
+    expect(sent.messages[0].content).not.toContain('runs ');
+  });
+
   const read = (env, fetchMock) => handleAgendaImport(postText({ text: UNKNOWN_FORMAT, roles: ROLES }), env, makeCtx(), { fetch: fetchMock });
 
   it.each([
@@ -373,6 +421,22 @@ describe('an uploaded photo (#111 AC-9)', () => {
     expect(parts[0]).toEqual({ type: 'text', text: expect.stringContaining('The agenda is in this picture') });
     expect(parts[1]).toEqual({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${Buffer.from(JPEG).toString('base64')}` } });
     expect(input.messages[0].content).toContain('4. Ice Breaker');
+  });
+
+  it("reads the roles' times from the form too, and reads on by name when they are not JSON", async () => {
+    const timed = makeEnv();
+    const res = await handleAgendaImport(
+      postFile(JPEG, 'IMG_0042.jpg', { type: 'image/jpeg', roleTimes: { 'Ice Breaker': [240, 300, 360] } }),
+      timed,
+      makeCtx()
+    );
+    expect(res.status).toBe(200);
+    expect(timed.AI.run.mock.calls[0][1].messages[0].content).toContain("4. Ice Breaker (a member's first prepared speech; runs 4 min to 6 min)");
+
+    const broken = makeEnv();
+    const again = await handleAgendaImport(postFile(JPEG, 'IMG_0042.jpg', { type: 'image/jpeg', roleTimes: '{not json' }), broken, makeCtx());
+    expect(again.status).toBe(200);
+    expect(broken.AI.run.mock.calls[0][1].messages[0].content).toBe(buildMessages({ images: [], roles: ROLES })[0].content);
   });
 
   it('falls back to OpenRouter\'s vision models', async () => {
@@ -737,6 +801,43 @@ describe('the small pieces', () => {
     expect(cleanRoles([' Ice Breaker ', 'Ice Breaker', 3, null, '', 'Opening\nRemarks'])).toEqual(['Ice Breaker', 'Opening Remarks']);
     expect(cleanRoles('Ice Breaker')).toEqual([]);
     expect(cleanRoles(Array.from({ length: 100 }, (_, i) => `Role ${i}`))).toHaveLength(60);
+  });
+
+  it('cleanRoleTimes keeps three rising whole numbers for a listed role, and nothing else', () => {
+    const roles = ['Ice Breaker', '1min Role', 'Opening Remarks'];
+    const times = cleanRoleTimes(
+      {
+        'Ice Breaker': [240, 300.4, 360],
+        ' Opening\nRemarks ': [60, 90, 120], // a key is cleaned as its role was
+        '1min Role': [60, 45, 30],
+        'Not Listed': [1, 2, 3],
+      },
+      roles
+    );
+    expect([...times]).toEqual([
+      ['Ice Breaker', [240, 300, 360]],
+      ['Opening Remarks', [60, 90, 120]],
+    ]);
+
+    const refused = [[30, 45], [30, 45, 60, 75], ['30', 45, 60], [30, 45, Infinity], [NaN, 45, 60], [-1, 45, 60], [0, 0, 0], [30, 45, 86_401], 'soon', null, { green: 30, yellow: 45, red: 60 }];
+    for (const value of refused) expect(cleanRoleTimes({ 'Ice Breaker': value }, roles).size).toBe(0);
+    for (const body of [null, undefined, 'x', 7, [['Ice Breaker', [30, 45, 60]]]]) expect(cleanRoleTimes(body, roles).size).toBe(0);
+  });
+
+  it('cleanRoleTimes reads a bounded number of keys', () => {
+    const body = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`Role ${i}`, [30, 45, 60]]));
+    body['Ice Breaker'] = [240, 300, 360];
+    expect(cleanRoleTimes(body, ['Ice Breaker']).size).toBe(0);
+    expect(cleanRoleTimes({ 'Ice Breaker': [240, 300, 360] }, ['Ice Breaker']).size).toBe(1);
+  });
+
+  it('buildMessages words the times itself, green to red, the way an agenda gives a length', () => {
+    const roleTimes = new Map([['Workshop', [3600, 4500, 5400]], ['Toast', [5, 50, 95]], ['Zero Start', [0, 30, 60]]]);
+    const [system] = buildMessages({ text: 'x', roles: ['Workshop', 'Toast', 'Take a Break', 'Zero Start'], roleTimes });
+    expect(system.content).toContain('1. Workshop (runs 60 min to 90 min)');
+    expect(system.content).toContain('2. Toast (runs 5 sec to 1 min 35 sec)');
+    expect(system.content).toContain('3. Take a Break (a break or intermission)');
+    expect(system.content).toContain('4. Zero Start (runs 0 sec to 1 min)');
   });
 
   it('sniffFile knows each type by its bytes', () => {
