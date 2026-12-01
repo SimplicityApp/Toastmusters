@@ -10,6 +10,7 @@ import {
   prepareAgendaImages,
   agendaImageBands,
   readAgendaForImport,
+  agendaReadRoleTimes,
   AGENDA_FILE_ACCEPT,
   AGENDA_FILE_MAX_BYTES,
   AGENDA_IMPORT_ENDPOINT,
@@ -439,6 +440,29 @@ describe('requestAgendaRead', () => {
     expect(init.body).toBeInstanceOf(FormData);
     expect(init.body.get('file').name).toBe('agenda.pdf');
     expect(JSON.parse(init.body.get('roles'))).toEqual(['Ice Breaker']);
+    expect(init.body.has('roleTimes')).toBe(false);
+  });
+
+  it('sends the times of the listed roles beside them, as JSON and in a form', async () => {
+    const roleTimes = { 'Ice Breaker': [240, 300, 360], 'Not Listed': [1, 2, 3] };
+    const asText = answer({ items: ITEMS });
+    await requestAgendaRead({ text: 'some agenda', roles: ['Ice Breaker', '1min Role'], roleTimes, fetchImpl: asText });
+    expect(JSON.parse(asText.mock.calls[0][1].body)).toEqual({
+      text: 'some agenda',
+      roles: ['Ice Breaker', '1min Role'],
+      roleTimes: { 'Ice Breaker': [240, 300, 360] },
+    });
+
+    const asFile = answer({ items: ITEMS });
+    const file = new File(['%PDF-1.7'], 'agenda.pdf', { type: 'application/pdf' });
+    await requestAgendaRead({ files: [file], roles: ['Ice Breaker'], roleTimes, fetchImpl: asFile });
+    expect(JSON.parse(asFile.mock.calls[0][1].body.get('roleTimes'))).toEqual({ 'Ice Breaker': [240, 300, 360] });
+  });
+
+  it('sends no times when none of the listed roles has any', async () => {
+    const fetchImpl = answer({ items: ITEMS });
+    await requestAgendaRead({ text: 'x', roles: ['Ice Breaker'], roleTimes: { 'Not Listed': [1, 2, 3] }, fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ text: 'x', roles: ['Ice Breaker'] });
   });
 
   it.each([
@@ -570,10 +594,48 @@ describe('agendaImageBands and prepareAgendaImages', () => {
   });
 });
 
+describe('agendaReadRoleTimes', () => {
+  const RULES = {
+    'Ice Breaker': { green: 240, yellow: 300, red: 360, graceAfterRed: 30 },
+    '1min Role': { green: 30, yellow: 45, red: 60, graceAfterRed: 15 },
+    Custom: { green: 30, yellow: 45, red: 60 },
+    'Not In The List': { green: 60, yellow: 90, red: 120 },
+    Falling: { green: 90, yellow: 60, red: 120 },
+    Texty: { green: '30', yellow: 45, red: 60 },
+    Zero: { green: 0, yellow: 0, red: 0 },
+    // A break's rule counts it down: green at 60% of its length, red at the end.
+    'Take a Break': { green: 360, yellow: 480, red: 600, countdown: true },
+  };
+
+  it('gives green, yellow and red in seconds for each role a read may set', () => {
+    // Custom is never offered to the reader, and a break's times are not a slot's length.
+    expect(agendaReadRoleTimes(['Ice Breaker', '1min Role', 'Custom', 'Take a Break'], RULES)).toEqual({
+      'Ice Breaker': [240, 300, 360],
+      '1min Role': [30, 45, 60],
+    });
+  });
+
+  it('leaves out a role whose times are not three rising numbers', () => {
+    expect(agendaReadRoleTimes(['Falling', 'Texty', 'Zero', 'No Rule'], RULES)).toEqual({});
+    expect(agendaReadRoleTimes(['Ice Breaker'], null)).toEqual({});
+    expect(agendaReadRoleTimes(null, RULES)).toEqual({});
+  });
+
+  it('reads only a rule the list itself holds', () => {
+    expect(agendaReadRoleTimes(['toString', 'constructor', '__proto__'], RULES)).toEqual({});
+  });
+});
+
 describe('readAgendaForImport', () => {
   const answer = (body, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
   const ITEMS = [{ name: 'Sarah Chen', role: 'Ice Breaker', roleText: '1st Speaker' }];
   const band = (name) => new File(['jpeg'], name, { type: 'image/jpeg' });
+
+  it("passes the roles' times on with the read", async () => {
+    const fetchImpl = answer({ items: ITEMS, via: 'ai', provider: 'workers-ai' });
+    await readAgendaForImport({ text: 'x', roles: ['Ice Breaker'], roleTimes: { 'Ice Breaker': [240, 300, 360] }, fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).roleTimes).toEqual({ 'Ice Breaker': [240, 300, 360] });
+  });
 
   it('sends a photo as the bands it was cut into', async () => {
     const fetchImpl = answer({ items: ITEMS, via: 'ai', provider: 'workers-ai' });

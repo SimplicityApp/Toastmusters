@@ -413,6 +413,9 @@ and agenda.pdf gave "AI found 10 speakers in agenda.pdf." in 6.2 s, and the conf
 rows; two `POST /api/agenda/import` → 200 from the `zoom.` host, `agenda_imported` with
 `import_type: "ai"`, `source: "file"` in PostHog. The other steps were not rerun, so the spec
 stays stale. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
+Since 7ec6ec8 (2026-12-01) the read also sends each role's times and Workers AI's model chooses
+between roles by length (see [agenda-import](agenda-import.md)): NL-24's Do and Expect hold,
+the roles in its list may differ from this run's. Not rerun on it.
 
 ## Not covered
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`

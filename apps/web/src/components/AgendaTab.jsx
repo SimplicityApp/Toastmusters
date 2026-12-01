@@ -19,7 +19,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, matchAgendaFormat, readAgendaForImport } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, matchAgendaFormat, readAgendaForImport } from '@toastmaster-timer/shared';
 import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaAiAccess } from '../hooks/useAgendaAi';
@@ -101,7 +101,10 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   }, [roleOptions]);
   // A row the Worker read has a role only when it names one of this user's roles.
   const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
-  const readImport = useCallback((input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions) }), [roleOptions]);
+  const readImport = useCallback(
+    (input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions), roleTimes: agendaReadRoleTimes(roleOptions, roleRules) }),
+    [roleOptions, roleRules]
+  );
   const importFlow = useAgendaImport({
     match: matchImport,
     importText: importAgendaText,

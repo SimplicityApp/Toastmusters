@@ -106,6 +106,8 @@ test('Pro: AI reads a text no format matched, on the cookie session', async ({ p
   // The web session is a cookie: no bearer goes with the read.
   expect(calls[0].headers.authorization).toBeUndefined();
   expect(JSON.parse(calls[0].body).text).toBe(UNKNOWN_FORMAT);
+  // The web app sends each role's times with the role list, as the Zoom app does.
+  expect(JSON.parse(calls[0].body).roleTimes['Standard Speech']).toEqual([300, 360, 420]);
 
   await dialog.getByRole('button', { name: 'Add 2 speakers' }).click();
   await expect(page.getByText('Imported 2 speaker(s). 1 needs a role')).toBeVisible();
