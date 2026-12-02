@@ -26,8 +26,8 @@ anything the real Zoom client shows, that means the matching spec in `e2e/zoom-c
 3. If no spec covers the area, add one from `_template.md` and list it in `INDEX.md`.
 4. Run `npm run test:specs`. It fails on malformed specs and dangling `covers` paths.
 5. Do not touch `verified_at` / `verified_on` unless you actually ran the spec. Those record a
-   real run, not an edit. Running it is part of done (below); `status: stale` means a run was
-   blocked, not skipped.
+   real run, not an edit. Whether the change needs that run is the next section; `status: stale`
+   means a run was blocked, not skipped.
 
 Read `e2e/zoom-client/README.md` for the spec format. To run the specs against the real Zoom
 client, use the `zoom-app-testing` skill; it starts from `e2e/zoom-client/INDEX.md`.
@@ -36,14 +36,38 @@ last edited ("drift"). Review the spec against the change and commit it; don't b
 `--no-verify` to get around it. Before a release, run `npm run test:specs -- --stale --strict`
 and rerun any spec it lists (changed since last real run).
 
+## When a change needs the real Zoom client
+A run in the real client takes the user's Mac, so run a covering spec there only when the change
+reaches the Zoom-only surface. That is more than a call to the Zoom Apps SDK:
+- **The SDK bridge**: a call to the SDK (`apps/zoom-app/src/utils/zoomSdk.js` and its callers),
+  or a change in what a call is given or when it runs: the card image, a badge, the colours and
+  thresholds that reach the video, the tick that pushes them, FINISH and RESET.
+- **Zoom's embedded browser**, where it differs from Chrome: the clipboard, a pasted file or
+  picture, the file dialog, drag and drop, opening a link (Zoom's Domain Allow List), `confirm`
+  and `alert`, sound, the camera.
+- **How the app loads and signs in inside Zoom**: the Worker's `zoom.` host, its routing and
+  headers, the app context and session token, OAuth and app authorization, the app's
+  capabilities, the `/zoom` build and its base path.
+
+Judge by what the changed lines reach, not by the file: a covered file that imports the SDK can
+change without touching any of this (`TimerContext.jsx`'s agenda import functions, for one).
+Anything else (logic, data, wording, an ordinary panel change) is proven by unit tests and
+Playwright, which mocks the SDK. Then still review each covering spec against the change and fix
+its steps, add a note naming the Playwright test that stands in for each moved step, and leave
+`verified_at`, `verified_on` and `status` alone. The release check above gives those specs their
+real run, so a batch of such changes costs one Zoom session. If you can't tell which side a
+change is on, say which item might apply and ask; a factory station, which can't ask, runs it.
+
 ## Definition of done
 A change is done when all of these hold, not when the code compiles:
 1. `npm test`, `npm run test:e2e` and `npm run test:specs` pass.
-2. Every Zoom-client spec whose `covers` includes a changed file ran in the real Zoom client
-   (`zoom-app-testing` skill) against this branch deployed to dev. Its `test-runs/<run>/run.md`
-   shows each step ✅, or ⏭ for a `human` step with the reason. Run it yourself right after
-   implementing; don't stop to ask whether to test.
-3. The PR body follows `.github/pull_request_template.md` and links the run.
+2. If the change reaches the Zoom-only surface (above), every Zoom-client spec whose `covers`
+   includes a changed file ran in the real Zoom client (`zoom-app-testing` skill) against this
+   branch deployed to dev. Its `test-runs/<run>/run.md` shows each step ✅, or ⏭ for a `human`
+   step with the reason. Run it yourself right after implementing; don't stop to ask whether to
+   test. If it doesn't, each such spec carries the review note above instead.
+3. The PR body follows `.github/pull_request_template.md` and links the run, or says which
+   Playwright tests stood in and why no real run was needed.
 
 Stop short of step 2 only when blocked: the Mac is in use, Zoom wants a sign-in or app
 authorization, or the deploy fails. Then set the spec's `status: stale`, write what blocked it

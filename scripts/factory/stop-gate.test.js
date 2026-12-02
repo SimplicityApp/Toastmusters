@@ -25,6 +25,9 @@ describe('decide', () => {
     expect(d.block).toBe(true);
     expect(d.reason).toContain('agenda-import (packages/shared/simpleFormatParser.js)');
     expect(d.reason).toContain('needs:zoom-test');
+    // A run is owed only when the change reaches the Zoom-only surface; the block says how to tell.
+    expect(d.reason).toContain('Zoom-only surface');
+    expect(d.reason).toContain('Playwright tests that stand in');
   });
   it('blocks when the only run is older than the change', () => {
     expect(decide({ ...base, runs: [{ mtime: 900, text: 'agenda-import' }] }).block).toBe(true);
