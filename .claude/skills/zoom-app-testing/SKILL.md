@@ -1,6 +1,6 @@
 ---
 name: zoom-app-testing
-description: Drive the real Zoom desktop client (plus the web app and Worker logs) to run Toastmusters Timer manual test plans end to end, with screenshots and a timestamped run log as proof. Use this whenever the user wants to test, verify, QA, smoke-test or "click through" the Zoom app or a feature on dev/staging inside Zoom — e.g. "test the dev branch in my Zoom client", "run the club pro test plan", "check the badge on real video", "verify FINISH uploads", "automate the manual testing" — even if they don't say "skill" or name cliclick. Also use it unasked right after implementing a change whose files a Zoom-client spec `covers`: running those specs is part of done (CLAUDE.md), not a separate request. Also use it to plan which steps of a test plan can run unattended versus which need the user.
+description: Drive the real Zoom desktop client (plus the web app and Worker logs) to run Toastmusters Timer manual test plans end to end, with screenshots and a timestamped run log as proof. Use this whenever the user wants to test, verify, QA, smoke-test or "click through" the Zoom app or a feature on dev/staging inside Zoom — e.g. "test the dev branch in my Zoom client", "run the club pro test plan", "check the badge on real video", "verify FINISH uploads", "automate the manual testing" — even if they don't say "skill" or name cliclick. Also use it unasked right after implementing a change that touches files a Zoom-client spec `covers` and reaches the Zoom-only surface (CLAUDE.md, "When a change needs the real Zoom client"): running those specs is then part of done, not a separate request. A change that reaches none of it gets Playwright and a review note instead, not a Zoom run. Also use it to plan which steps of a test plan can run unattended versus which need the user.
 ---
 
 # Zoom app testing (Toastmusters Timer)
@@ -21,7 +21,8 @@ directory `$S` below). Project facts — hosts, Worker name, KV ids, CLI, test p
 
 The source of truth for *what to test* is `e2e/zoom-client/` (read its `README.md` for the
 format, then `INDEX.md`). Pick the specs the user asked for, or those whose `covers` files
-changed (`npm run test:specs -- --stale`). Steps are already tagged `auto`/`human`. Honour
+changed in a way that reaches the Zoom-only surface (CLAUDE.md); before a release, every spec
+that `npm run test:specs -- --stale` lists. Steps are already tagged `auto`/`human`. Honour
 each spec's `needs` (deploy, gate value) in preflight. If the code and a spec disagree, say so
 in the run log and fix the spec in the same branch; don't test from memory. After a run,
 update the spec's `verified_at` (git sha tested) and `verified_on`, mark failed specs
