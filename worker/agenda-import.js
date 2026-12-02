@@ -1,16 +1,16 @@
 // POST /api/agenda/import — read an agenda for the import dialog (#111). Pro.
 //
-// The dialog reads the two formats it knows by itself (EasySpeak and
-// "Name (Role)", packages/shared/agendaImport.js). This route takes what it
-// cannot:
-//  - `{ text, roles }` (JSON): a pasted agenda no format matched. An AI model
-//    lists the speakers.
+// The dialog reads a pasted agenda by itself, with the one reader in
+// packages/shared/agendaReader.js. This route takes what that reader cannot:
+//  - `{ text, roles }` (JSON): a pasted agenda it could not tell the rows of.
+//    An AI model lists the speakers.
 //  - a `file` and `roles` (multipart): a photo goes to a vision model; a PDF,
 //    Word or Excel file is converted to text (Workers AI toMarkdown, no charge),
-//    tried against the same two formats, and read by the model when neither
-//    fits. For a file nobody has looked at, only a certain match counts
-//    (matchAgendaFormat's `strict`), and `mode=ai` in the form skips the
-//    match: the dialog sends it when the user asks for the AI after all.
+//    given to the same reader, and read by the model when the reader is not
+//    sure of it. For a file nobody has looked at, only a reading that gave
+//    most rows one of the user's roles counts (readAgendaText's `strict`),
+//    and `mode=ai` in the form skips the reader: the dialog sends it when the
+//    user asks for the AI after all.
 //    A tall photo arrives as two or three `file` parts, overlapping
 //    bands of the page the client cut (prepareAgendaImages): a model sees a
 //    picture through a small, fixed number of tokens, and a whole page in one
@@ -61,8 +61,8 @@ import {
   AGENDA_ROLES_MAX,
   AGENDA_ROLE_TEXT_MAX,
   AGENDA_TEXT_MAX,
-  matchAgendaFormat,
 } from '../packages/shared/agendaImport.js';
+import { readAgendaText } from '../packages/shared/agendaReader.js';
 
 export const AGENDA_IMPORT_PATH = '/api/agenda/import';
 
@@ -262,7 +262,7 @@ async function readInput(request) {
     } catch {
       // No usable times: the roles go by their names, as they did before.
     }
-    // The user saw what a format made of the file and asked for the AI instead.
+    // The user saw what the reader made of the file and asked for the AI instead.
     const forceAi = form.get('mode') === 'ai';
     return files[0].kind === 'image' ? { images: files, roles, roleTimes } : { file: files[0], roles, roleTimes, forceAi };
   }
@@ -317,7 +317,7 @@ function dropTrailing(text, char) {
 }
 
 /**
- * toMarkdown's Markdown as plain lines the format matcher can read: a table row
+ * toMarkdown's Markdown as plain lines the reader can read: a table row
  * becomes tab-separated cells (what a copied table pastes as), and heading,
  * emphasis and list marks go.
  *
@@ -471,8 +471,8 @@ const UNTIMED_SLOTS = [
 ];
 
 /**
- * Whether a slot is one the timer leaves out, as the EasySpeak import always
- * has (Toastmaster, chair, Timer, Sergeant at Arms, Table Topics Master). The
+ * Whether a slot is one the timer leaves out, as the reader on the device
+ * does (Toastmaster, chair, Timer, Sergeant at Arms, Table Topics Master). The
  * model is told to skip them and mostly does; this makes it certain. A slot
  * stays when one of the user's own roles names the same role.
  *
@@ -807,21 +807,21 @@ export async function handleAgendaImport(request, env, ctx, deps = {}) {
       track(env, ctx, { kind, outcome: error });
       return json({ error }, 422);
     }
-    // The formats the dialog reads, tried on the file's text first. Nobody has
-    // seen this text, so only a certain match counts (`strict`): a club's own
-    // "Speaker 1 <tab> Bob" table, or a schedule with "(5-7 min)" on each
-    // line, would otherwise come back as a few of its people, or as junk,
-    // without the model ever being asked.
-    const match = input.forceAi ? null : matchAgendaFormat(text, roles, { strict: true });
-    if (match?.format && match.items.length > 0) {
-      const items = match.items.slice(0, AGENDA_ITEMS_MAX).map((item) => ({
+    // The reader the dialog uses, tried on the file's text first. Nobody has
+    // seen this text, so only a sure reading counts (`strict`): one that gave
+    // at least half its rows a role of the user's, by the role's own name. A
+    // table of "1st Speaker" and "Grammarian" rows, with no role of the user's
+    // named so, would otherwise come back with every role still to pick, where
+    // the model can say which role each one is.
+    const sure = input.forceAi ? null : readAgendaText(text, roles, { strict: true });
+    if (sure?.ok && sure.items.length > 0) {
+      const items = sure.items.slice(0, AGENDA_ITEMS_MAX).map((item) => ({
         name: clean(item.name, AGENDA_NAME_MAX),
         role: roles.includes(item.role) ? item.role : null,
         roleText: clean(item.roleText, AGENDA_ROLE_TEXT_MAX),
-        ...(item.originalShortRole && { originalShortRole: clean(item.originalShortRole, AGENDA_ROLE_TEXT_MAX) }),
       }));
-      track(env, ctx, { kind, outcome: 'ok', via: match.format, items_count: items.length });
-      return json({ items, via: match.format, provider: null });
+      track(env, ctx, { kind, outcome: 'ok', via: 'reader', items_count: items.length });
+      return json({ items, via: 'reader', provider: null });
     }
   }
 

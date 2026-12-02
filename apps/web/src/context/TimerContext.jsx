@@ -1,8 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, parseSimpleFormatText, agendaItemNeedsRole, matchAgendaFormat } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports } from '@toastmaster-timer/shared';
-import { parseEasySpeakText, insertAfter } from '@toastmaster-timer/shared';
+import { insertAfter } from '@toastmaster-timer/shared';
 import { recordSpeechFinished } from '@toastmaster-timer/shared';
 import { recordSpeech } from '@toastmaster-timer/shared';
 import { resolveActiveRules, resolveActiveHiddenBuiltins, resolveActiveRoleOrder } from '@toastmaster-timer/shared';
@@ -291,13 +291,14 @@ export function TimerProvider({ children }) {
     }
   }, [agenda, setCurrentSpeakerAction]);
 
-  // Simple Format import. A line gets a role only when its bracket names one
-  // the dropdown offers. Any other line keeps the text as written, with no
-  // rules, and the Agenda tab asks for its role: a guess times the speaker
-  // with the wrong colours and nobody notices until the card changes (#91).
-  const importBulkSpeakers = useCallback((text) => {
+  // Rows read out of an agenda's text, written to the agenda. A row gets a
+  // role only when the agenda names one the dropdown offers, by that role's
+  // own name. Any other row keeps the role as written, with no rules, and the
+  // Agenda tab asks for its role: a guess times the speaker with the wrong
+  // colours and nobody notices until the card changes (#91).
+  const addReadRows = useCallback((rows, extra = {}) => {
     const stamp = Date.now();
-    const newItems = parseSimpleFormatText(text, roleOptions).map(({ name, role, roleText }, index) => ({
+    const newItems = rows.map(({ name, role, roleText }, index) => ({
       id: `${stamp}-${index}`,
       name,
       role: role ?? roleText,
@@ -311,49 +312,27 @@ export function TimerProvider({ children }) {
       items_count: newItems.length,
       custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
       needs_role_count: needsRole,
+      ...extra,
     });
     return { count: newItems.length, needsRole };
   }, [roleRules, roleOptions, customRoleNames]);
 
-  // EasySpeak import. As for Simple Format, a row gets a role only when it is
-  // one the dropdown offers: the user's own role with the name the agenda uses,
-  // else the built-in the row maps to while they still have it. Any other row
-  // keeps the agenda's wording, with no rules, and the Agenda tab asks for its
-  // role (#91). It used to get Standard Speech's rules under a role the user
-  // had removed.
-  const importEasySpeakSpeakers = useCallback((text) => {
-    const stamp = Date.now();
-    const newItems = parseEasySpeakText(text, roleOptions).map(({ name, role, roleText, originalShortRole }, index) => ({
-      id: `${stamp}-${index}`,
-      name,
-      role: role ?? roleText,
-      originalShortRole: originalShortRole || null,
-      ...(role && roleRules[role] && { rules: roleRules[role] }),
-      completed: false,
-    }));
-    const needsRole = newItems.filter((item) => agendaItemNeedsRole(item, roleOptions)).length;
-    setAgenda(prev => [...prev, ...newItems]);
-    trackEvent('agenda_imported', {
-      import_type: 'easyspeak',
-      items_count: newItems.length,
-      custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
-      needs_role_count: needsRole,
-    });
-    return { count: newItems.length, needsRole };
-  }, [roleRules, roleOptions, customRoleNames]);
+  // Every line as a speaker: for a text the reader can tell no rows of, when
+  // the user asks for it added as it is.
+  const importBulkSpeakers = useCallback((text) => addReadRows(readAgendaLines(text, roleOptions)), [addReadRows, roleOptions]);
 
-  // One paste box (#111): the text is read by whichever format it is in, with
-  // that format's own import, so the rows are the ones its tab used to add.
-  // A text no format claims adds nothing; the dialog asks what to do with it.
+  // One paste box, one reader (#111): whatever way the agenda is laid out, the
+  // rows the reader finds are the rows that are added, so the count under the
+  // box is the count in the toast. A text it cannot tell the rows of adds
+  // nothing; the dialog asks what to do with it.
   const importAgendaText = useCallback((text) => {
-    const { format } = matchAgendaFormat(text, roleOptions);
-    if (format === 'easyspeak') return { format, ...importEasySpeakSpeakers(text) };
-    if (format === 'simple') return { format, ...importBulkSpeakers(text) };
-    return { format: null, count: 0, needsRole: 0 };
-  }, [roleOptions, importEasySpeakSpeakers, importBulkSpeakers]);
+    const read = readAgendaText(text, roleOptions);
+    if (!read.ok || read.items.length === 0) return { count: 0, needsRole: 0, leftOut: read.leftOut };
+    return { ...addReadRows(read.items, { left_out_count: read.leftOut }), leftOut: read.leftOut };
+  }, [roleOptions, addReadRows]);
 
-  // Rows the Worker read (#111): an AI read of a text no format matched, or an
-  // uploaded photo or document. As for Simple Format, a row gets a role only
+  // Rows the Worker read (#111): an AI read of a text the reader could not tell
+  // the rows of, or an uploaded photo or document. As for a paste, a row gets a role only
   // when it is one the dropdown offers; any other keeps the role as written,
   // with no rules, and the Agenda tab asks for one (#91).
   const importAgendaItems = useCallback((items, { via = 'ai', source = 'paste', provider = null } = {}) => {
@@ -570,7 +549,6 @@ export function TimerProvider({ children }) {
     markCompleted,
     loadSpeakerFromAgenda,
     importBulkSpeakers,
-    importEasySpeakSpeakers,
     importAgendaText,
     importAgendaItems,
     clearAllAgenda,
@@ -607,7 +585,6 @@ export function TimerProvider({ children }) {
     markCompleted,
     loadSpeakerFromAgenda,
     importBulkSpeakers,
-    importEasySpeakSpeakers,
     importAgendaText,
     importAgendaItems,
     clearAllAgenda,

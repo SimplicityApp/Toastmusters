@@ -165,17 +165,23 @@ Evidence: screenshots. Human: the camera toggle is the user's.
 ### NL-13 · auto · Agenda: paste, pick the missing role, time from the agenda
 Do: Agenda tab → Paste your agenda (one text box, no format tabs, since #111); paste
 `demo-agenda-easyspeak.txt`; Add. Then Paste, and in the same box:
-`NL One (Short Roles)` and `NL Two (Table Topics Master)`; Add. Pick Table Topics
+`NL One (Short Roles)` and `NL Two (Table Topics)`; Add. Pick Table Topics
 Speech on NL Two's red row. Tap NL One.
-Expect: the counts match ("EasySpeak agenda: 9 speakers found." and "Add 9 speakers"; then
-"Found 2 speakers, one per line. 1 needs a role: you pick it after import." and "Add 2
-speakers"). On a device whose role list hides the built-ins, the EasySpeak line also ends "K
-need a role: you pick it after import." for the K rows that land on none of its roles, and
-those rows are red in the agenda's words ("(2nd Speaker) is not one of your roles"); see
-[agenda-import](agenda-import.md) IM-07. NL Two is red with "(Table Topics Master) is not
-one of your roles" until a role is picked; tapping NL One opens the Timer tab with NL One on the
+Expect: the counts match ("Found 9 speakers. 9 need a role: you pick it after import. 5 left
+out: the timer does not time those roles." and "Add 9 speakers"; then "Found 2 speakers. 1
+needs a role: you pick it after import." and "Add 2 speakers"). The nine rows of the first
+paste are red in the agenda's words ("(2nd Speaker) is not one of your roles"): one reader
+reads every layout since 2026-12-01, and it gives a row a role only by that role's own name;
+see [agenda-import](agenda-import.md) IM-07. On a device that hides the built-ins, NL One is
+red too ("(Short Roles) is not one of your roles") and the second line says "2 need a role".
+NL Two is red with "(Table Topics) is not one of your roles" until a role is picked; tapping
+NL One opens the Timer tab with NL One on the
 card and "Up next: NL Two"; a Start there turns the video green at 0:30.
 Evidence: screenshots; `toastmaster_agenda`.
+Reviewed 2026-12-01 against the one reader: "NL Two (Table Topics Master)" would now be left
+out (the timer does not time that role), so the line names "Table Topics"; the counts are
+reworded. Not rerun, on the owner's call (2026-12-02): the change touches no Zoom client API,
+and `e2e/zoom.new-look.spec.js` pastes the same texts in design B with the SDK mocked.
 
 ### NL-14 · auto · Report: rows, copy, clear
 Do: finish two short speeches, one past red plus grace. Report tab → Copy report; Clear (cancel,

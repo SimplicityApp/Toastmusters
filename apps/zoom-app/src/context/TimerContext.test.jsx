@@ -199,8 +199,9 @@ describe('importBulkSpeakers', () => {
   });
 });
 
-describe('importAgendaText: an EasySpeak agenda and the roles the user has', () => {
-  // The Toastmaster is a role the timer skips; "Joke Master" is one the parser has no word for.
+describe('importAgendaText: a table of roles and the roles the user has', () => {
+  // The Toastmaster is a role the timer does not time. No default role is
+  // named as this agenda names its roles.
   const AGENDA = [
     'Toastmaster\tRachel Adams',
     'Grammarian\tPriya Sharma',
@@ -211,7 +212,7 @@ describe('importAgendaText: an EasySpeak agenda and the roles the user has', () 
     'Joke Master\tSam Lee',
   ].join('\n');
 
-  it("puts each row on the built-in role it maps to, with that role's rules", () => {
+  it('reads every row and maps none onto a default role: a role is matched by its own name', () => {
     const { result } = renderHook(() => useTimer(), { wrapper });
     let summary;
 
@@ -219,50 +220,60 @@ describe('importAgendaText: an EasySpeak agenda and the roles the user has', () 
       summary = result.current.importAgendaText(AGENDA);
     });
 
-    expect(summary).toEqual({ format: 'easyspeak', count: 5, needsRole: 0 });
-    expect(result.current.agenda.map((item) => [item.name, item.role, item.originalShortRole, item.rules])).toEqual([
-      ['Priya Sharma', 'Short Roles', 'Grammarian', DEFAULT_ROLE_RULES['Short Roles']],
-      ['Sarah Chen', 'Standard Speech', null, DEFAULT_ROLE_RULES['Standard Speech']],
-      ['Emily Brown', 'Speech Evaluation', null, DEFAULT_ROLE_RULES['Speech Evaluation']],
-      ['Michael Lee', 'General Evaluation', null, DEFAULT_ROLE_RULES['General Evaluation']],
-      ['Jordan Blake', 'Short Roles', 'Ah Counter', DEFAULT_ROLE_RULES['Short Roles']],
+    // Six rows that each ask for a role, and the Toastmaster's left out.
+    expect(summary).toEqual({ count: 6, needsRole: 6, leftOut: 1 });
+    expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+      ['Priya Sharma', 'Grammarian', undefined],
+      ['Sarah Chen', '1st Speaker', undefined],
+      ['Emily Brown', '1st Evaluator', undefined],
+      ['Michael Lee', 'General Evaluator', undefined],
+      ['Jordan Blake', 'Ah Counter', undefined],
+      ['Sam Lee', 'Joke Master', undefined],
     ]);
     expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
-      import_type: 'easyspeak',
-      items_count: 5,
+      import_type: 'bulk',
+      items_count: 6,
       custom_role_count: 0,
-      needs_role_count: 0,
+      needs_role_count: 6,
+      left_out_count: 1,
     });
   });
 
-  it("puts a row on the user's own role of that name, with its rules, ahead of the built-in", () => {
+  it("puts a row on the user's role of that name, with its rules, however either is spelt", () => {
     const grammarian = { green: 15, yellow: 30, red: 45, graceAfterRed: 10 };
     const jokeMaster = { green: 60, yellow: 90, red: 120, graceAfterRed: 15 };
+    const toastmaster = { green: 120, yellow: 150, red: 180, graceAfterRed: 30 };
     const { result } = renderHook(() => useTimer(), { wrapper });
 
     act(() => {
-      result.current.addRoleRules('Grammarian', grammarian);
+      result.current.addRoleRules('GRAMMARIAN', grammarian);
     });
     act(() => {
-      result.current.addRoleRules('Joke Master', jokeMaster);
+      result.current.addRoleRules('joke-master', jokeMaster);
+    });
+    act(() => {
+      result.current.addRoleRules('Toastmaster', toastmaster);
     });
     let summary;
     act(() => {
       summary = result.current.importAgendaText(AGENDA);
     });
 
-    // Sam Lee is read now: one of the user's roles has his role's name.
-    expect(summary).toEqual({ format: 'easyspeak', count: 6, needsRole: 0 });
+    // With a role of that name, the Toastmaster is timed like anyone else.
+    expect(summary).toEqual({ count: 7, needsRole: 4, leftOut: 0 });
     const row = Object.fromEntries(result.current.agenda.map((item) => [item.name, item]));
-    expect(row['Priya Sharma']).toMatchObject({ role: 'Grammarian', originalShortRole: null, rules: grammarian });
-    expect(row['Sam Lee']).toMatchObject({ role: 'Joke Master', rules: jokeMaster });
-    // No role of theirs is called "Ah Counter": the built-in, as before.
-    expect(row['Jordan Blake']).toMatchObject({ role: 'Short Roles', originalShortRole: 'Ah Counter', rules: DEFAULT_ROLE_RULES['Short Roles'] });
+    expect(row['Rachel Adams']).toMatchObject({ role: 'Toastmaster', rules: toastmaster });
+    expect(row['Priya Sharma']).toMatchObject({ role: 'GRAMMARIAN', rules: grammarian });
+    expect(row['Sam Lee']).toMatchObject({ role: 'joke-master', rules: jokeMaster });
+    // No role of theirs is called "Ah Counter" or "1st Speaker": those rows ask.
+    expect([row['Jordan Blake'].role, row['Jordan Blake'].rules]).toEqual(['Ah Counter', undefined]);
+    expect([row['Sarah Chen'].role, row['Sarah Chen'].rules]).toEqual(['1st Speaker', undefined]);
     expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
-      import_type: 'easyspeak',
-      items_count: 6,
-      custom_role_count: 2,
-      needs_role_count: 0,
+      import_type: 'bulk',
+      items_count: 7,
+      custom_role_count: 3,
+      needs_role_count: 4,
+      left_out_count: 0,
     });
   });
 
@@ -282,22 +293,52 @@ describe('importAgendaText: an EasySpeak agenda and the roles the user has', () 
       summary = result.current.importAgendaText(AGENDA);
     });
 
-    expect(summary).toEqual({ format: 'easyspeak', count: 5, needsRole: 4 });
-    // Not Standard Speech's 5/6/7 minutes under a role the user does not have:
-    // a row with no role has no rules, and the Agenda tab asks (#91).
+    expect(summary).toEqual({ count: 6, needsRole: 5, leftOut: 1 });
+    // A row with no role has no rules, and the Agenda tab asks (#91).
     expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
       ['Priya Sharma', 'Grammarian', grammarian],
       ['Sarah Chen', '1st Speaker', undefined],
       ['Emily Brown', '1st Evaluator', undefined],
       ['Michael Lee', 'General Evaluator', undefined],
       ['Jordan Blake', 'Ah Counter', undefined],
+      ['Sam Lee', 'Joke Master', undefined],
     ]);
     expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
-      import_type: 'easyspeak',
-      items_count: 5,
+      import_type: 'bulk',
+      items_count: 6,
       custom_role_count: 1,
-      needs_role_count: 4,
+      needs_role_count: 5,
+      left_out_count: 1,
     });
+  });
+
+  it('reads the roles the same way whatever sets them apart from the names', () => {
+    const { result } = renderHook(() => useTimer(), { wrapper });
+    let summary;
+
+    act(() => {
+      summary = result.current.importAgendaText('Priya Sharma (ICEBREAKER)\nSarah Chen - Standard Speech\nspeech-evaluation: Emily Brown\nRachel Adams (Toastmaster)');
+    });
+
+    expect(summary).toEqual({ count: 3, needsRole: 0, leftOut: 1 });
+    expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+      ['Priya Sharma', 'Ice Breaker', DEFAULT_ROLE_RULES['Ice Breaker']],
+      ['Sarah Chen', 'Standard Speech', DEFAULT_ROLE_RULES['Standard Speech']],
+      ['Emily Brown', 'Speech Evaluation', DEFAULT_ROLE_RULES['Speech Evaluation']],
+    ]);
+  });
+
+  it('adds nothing for a text it cannot tell the rows of', () => {
+    const { result } = renderHook(() => useTimer(), { wrapper });
+    let summary;
+
+    act(() => {
+      summary = result.current.importAgendaText('6:30 PM  Call to order\n6:40 PM  Speech 1: "My Journey" by John Smith');
+    });
+
+    expect(summary).toEqual({ count: 0, needsRole: 0, leftOut: 0 });
+    expect(result.current.agenda).toEqual([]);
+    expect(trackEvent).not.toHaveBeenCalledWith('agenda_imported', expect.anything());
   });
 });
 

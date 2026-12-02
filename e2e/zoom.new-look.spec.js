@@ -396,10 +396,10 @@ test('agenda: paste one per line, pick the missing role, then time from the agen
   await tab(page, 'Agenda').click();
   await expect(page.getByText('No speakers yet')).toBeVisible();
   await page.getByRole('button', { name: 'Paste your agenda' }).click();
-  // One box for every format (#111): nothing to pick before pasting.
+  // One box and one reader (#111): nothing to pick before pasting.
   await expect(page.getByRole('tab')).toHaveCount(0);
-  await page.getByRole('textbox', { name: 'Agenda text' }).fill('Ana (Ice Breaker)\nAlex (Table Topics Master)');
-  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText('Found 2 speakers, one per line. 1 needs a role');
+  await page.getByRole('textbox', { name: 'Agenda text' }).fill('Ana (Ice Breaker)\nAlex (Table Topics)');
+  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText('Found 2 speakers. 1 needs a role');
   await page.getByRole('button', { name: 'Add 2 speakers' }).click();
 
   const list = page.getByRole('list', { name: 'Agenda' });
@@ -416,14 +416,14 @@ test('agenda: paste one per line, pick the missing role, then time from the agen
   await expect(page.getByTestId('up-next')).toContainText('Alex');
 });
 
-test('agenda: an EasySpeak paste fills the agenda', async ({ page }) => {
+test('agenda: a pasted table of roles fills the agenda', async ({ page }) => {
   const { readFileSync } = await import('node:fs');
   const text = readFileSync(new URL('../demo-agenda-easyspeak.txt', import.meta.url), 'utf8');
   await openPanel(page);
   await tab(page, 'Agenda').click();
   await page.getByRole('button', { name: 'Paste your agenda' }).click();
   await page.getByRole('textbox', { name: 'Agenda text' }).fill(text);
-  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText(/EasySpeak agenda: \d+ speakers found\./);
+  await expect(page.getByRole('dialog', { name: 'Paste agenda' }).getByRole('status')).toContainText(/Found \d+ speakers\. \d+ need a role: you pick it after import\. 5 left out: the timer does not time those roles\./);
   await page.getByRole('button', { name: /^Add \d+ speakers?$/ }).click();
   expect(await page.getByRole('list', { name: 'Agenda' }).getByRole('listitem').count()).toBeGreaterThan(2);
   expect(await noSidewaysScroll(page)).toBe(true);

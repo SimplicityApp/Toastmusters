@@ -372,6 +372,11 @@ the merge, so `status: stale` until it is.
   TC-14 type "Name (Role)" lines, which `importBulkSpeakers` adds as before; what the Live tab
   does with a row that needs a role (TC-13) does not depend on which import made it. No step
   here moves. Not rerun for it. See [agenda-import](agenda-import.md) IM-07 and IM-14.
+- One reader for every pasted agenda (`TimerContext.jsx`, 2026-12-01): `importEasySpeakSpeakers`
+  is gone; `importAgendaText` adds the rows `readAgendaText` finds, and `importBulkSpeakers`
+  adds every line as a speaker. Reviewed: TC-13 and TC-14 type "Name (Role)" lines whose roles
+  are the default roles' own names, which read as before, and the toast they check is worded as
+  before. No step here moves. Not rerun for it. See [agenda-import](agenda-import.md).
 - `importAgendaItems` after the code review of #111 (9a7dd3a, `TimerContext.jsx`): a row an AI
   read or an upload gave no role is stored with an empty role when its wording happens to be
   one of the user's roles, so it asks for a role instead of passing for that one with no rules.

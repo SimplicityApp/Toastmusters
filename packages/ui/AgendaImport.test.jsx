@@ -10,13 +10,14 @@ import AgendaImportPanel, { useAgendaImport } from './AgendaImport.jsx';
 
 afterEach(cleanup);
 
-// "(…)" lines are the simple format, a line starting EASY is EasySpeak, the rest is unknown.
-// NOBODY is a format that claims the text and reads no one from it.
+// The reader, stubbed: it reads one speaker from each line with a "(…)" and two from a text
+// starting TABLE; the rest it cannot tell the rows of. NOBODY is a text it can read, with
+// nobody to time in it: its two rows are for roles the timer does not time.
 const match = (text) => {
-  if (text.startsWith('NOBODY')) return { format: 'easyspeak', count: 0, needsRole: 0 };
-  if (text.startsWith('EASY')) return { format: 'easyspeak', count: 2, needsRole: 0 };
+  if (text.startsWith('NOBODY')) return { recognised: true, count: 0, needsRole: 0, leftOut: 2 };
+  if (text.startsWith('TABLE')) return { recognised: true, count: 2, needsRole: 0, leftOut: 0 };
   const lines = text.split('\n').filter((line) => line.includes('('));
-  return lines.length ? { format: 'simple', count: lines.length, needsRole: 0 } : { format: null, count: 0, needsRole: 0 };
+  return { recognised: lines.length > 0, count: lines.length, needsRole: 0, leftOut: 0 };
 };
 
 const ITEMS = [
@@ -53,12 +54,12 @@ const status = () => screen.getByRole('status').textContent;
 const photo = () => new File(['jpeg'], 'IMG_0042.jpg', { type: 'image/jpeg' });
 const pdf = () => new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
 
-describe('a text a format reads', () => {
+describe('a text the reader can read', () => {
   it('says what it found and adds it with the main button', () => {
     const { options } = setup();
     type('Ana (Ice Breaker)\nBen (Standard Speech)');
 
-    expect(status()).toBe('Found 2 speakers, one per line.');
+    expect(status()).toBe('Found 2 speakers.');
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
     expect(options.importText).toHaveBeenCalledWith('Ana (Ice Breaker)\nBen (Standard Speech)');
@@ -74,30 +75,41 @@ describe('a text a format reads', () => {
     expect(options.notify).toHaveBeenCalledWith('Imported 3 speaker(s). 1 needs a role', 'warning');
   });
 
-  it('says how many rows of an EasySpeak agenda need a role, in the words it uses for the other format', () => {
-    // The user removed built-in roles: some rows land on no role of theirs.
-    const { view } = setup({ match: () => ({ format: 'easyspeak', count: 9, needsRole: 6 }) });
-    type('EASY speak page');
-    expect(status()).toBe('EasySpeak agenda: 9 speakers found. 6 need a role: you pick it after import.');
+  it('says how many rows need a role, in the same words whatever way the agenda is laid out', () => {
+    // A row is matched by the name of its role: some rows land on no role of the user's.
+    const { view } = setup({ match: () => ({ recognised: true, count: 9, needsRole: 6, leftOut: 0 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 9 speakers. 6 need a role: you pick it after import.');
     view.unmount();
 
-    setup({ match: () => ({ format: 'easyspeak', count: 2, needsRole: 1 }) });
-    type('EASY speak page');
-    expect(status()).toBe('EasySpeak agenda: 2 speakers found. 1 needs a role: you pick it after import.');
+    setup({ match: () => ({ recognised: true, count: 2, needsRole: 1, leftOut: 0 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 2 speakers. 1 needs a role: you pick it after import.');
+  });
+
+  it('says how many rows it left out because the timer does not time their role', () => {
+    const { view } = setup({ match: () => ({ recognised: true, count: 9, needsRole: 9, leftOut: 5 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 9 speakers. 9 need a role: you pick it after import. 5 left out: the timer does not time those roles.');
+    view.unmount();
+
+    setup({ match: () => ({ recognised: true, count: 3, needsRole: 0, leftOut: 1 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 3 speakers. 1 left out: the timer does not time that role.');
   });
 
   it('names the main button after the count in the sheet, with Cancel first', () => {
     setup({}, 'sheet');
     expect(status()).toBe('Nothing found yet.');
-    type('EASY speak page');
+    type('TABLE of roles');
 
-    expect(status()).toBe('EasySpeak agenda: 2 speakers found.');
+    expect(status()).toBe('Found 2 speakers.');
     const buttons = screen.getAllByRole('button').map((button) => button.textContent);
     expect(buttons.indexOf('Cancel')).toBeLessThan(buttons.indexOf('Add 2 speakers'));
   });
 });
 
-describe('a text no format reads', () => {
+describe('a text the reader cannot read', () => {
   it('turns the main button into the AI read for a plan that has it', async () => {
     const { options } = setup();
     type('7:05 Speech by John Smith');
@@ -180,11 +192,12 @@ describe('a text no format reads', () => {
   it.each([
     ['usable', 'Read with AI'],
     ['locked', 'See Pro'],
-  ])('is not a dead end when a format claims the text and reads nobody (AI %s)', (ai, wayOut) => {
+  ])('is not a dead end when the text reads, with nobody to time in it (AI %s)', (ai, wayOut) => {
     const { options } = setup({ ai });
     type('NOBODY to time here');
 
-    // Nothing to import, so the same ways out as for a text no format knows.
+    expect(status()).toBe('Nobody to time here. 2 left out: the timer does not time those roles.');
+    // Nothing to import, so the same ways out as for a text the reader cannot read.
     expect(screen.getByTestId('agenda-import-unrecognised')).toBeTruthy();
     expect(screen.getByRole('button', { name: wayOut })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
@@ -249,22 +262,22 @@ describe('the review list', () => {
 
 describe('a picture or a file', () => {
   it('reads an uploaded document and names it in the list', async () => {
-    const { options } = setup({ read: vi.fn(async () => ({ ok: true, items: ITEMS, via: 'easyspeak', provider: null })) });
+    const { options } = setup({ read: vi.fn(async () => ({ ok: true, items: ITEMS, via: 'reader', provider: null })) });
     const file = pdf();
     fireEvent.change(screen.getByTestId('agenda-file-input'), { target: { files: [file] } });
 
     expect(status()).toBe('Reading agenda.pdf…');
     expect(await screen.findByText(/Found 2 speakers in agenda\.pdf/)).toBeTruthy();
     expect(options.read).toHaveBeenCalledWith({ file });
-    // A document read by a format is not a picture: no caution.
+    // A document the reader read is not a picture: no caution.
     expect(screen.queryByText(/Read from a picture/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
-    expect(options.importItems).toHaveBeenCalledWith(ITEMS, { via: 'easyspeak', source: 'file', provider: null });
+    expect(options.importItems).toHaveBeenCalledWith(ITEMS, { via: 'reader', source: 'file', provider: null });
   });
 
-  it('offers the AI\'s reading of a file a format read, and sends the same file for it', async () => {
-    const byFormat = { ok: true, items: ITEMS.slice(0, 1), via: 'easyspeak', provider: null };
+  it('offers the AI\'s reading of a file the reader read, and sends the same file for it', async () => {
+    const byFormat = { ok: true, items: ITEMS.slice(0, 1), via: 'reader', provider: null };
     const byAi = { ok: true, items: ITEMS, via: 'ai', provider: 'workers-ai' };
     const read = vi.fn(async (input) => (input.forceAi ? byAi : byFormat));
     const { options } = setup({ read });
@@ -321,7 +334,7 @@ describe('a picture or a file', () => {
     expect(options.read).not.toHaveBeenCalled();
   });
 
-  it('offers the upgrade for a text no format reads on a free plan', () => {
+  it('offers the upgrade for a text the reader cannot read on a free plan', () => {
     const { options } = setup({ ai: 'locked' });
     type('7:05 Speech by John Smith');
 

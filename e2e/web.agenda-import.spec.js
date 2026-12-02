@@ -40,20 +40,45 @@ async function openImport(page) {
   return page.getByRole('dialog', { name: 'Import Speakers' });
 }
 
-test('one box reads an EasySpeak agenda, with no format to pick', async ({ page }) => {
+test('one box reads a table of roles and names, with no format to pick', async ({ page }) => {
   const dialog = await openImport(page);
   await expect(dialog.getByRole('textbox')).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: 'Simple Format' })).toHaveCount(0);
 
-  await dialog.getByRole('textbox', { name: 'Agenda text' }).fill('1st Speaker\tSarah Chen\n1st Evaluator\tEmily Brown\nGrammarian\tPriya Sharma');
-  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 3 speakers found.');
+  // A role is matched by its own name, in any spelling: "ICE-BREAKER" is the default Ice Breaker,
+  // "1st Evaluator" is no role of this user's, and the Timer's row is left out.
+  await dialog.getByRole('textbox', { name: 'Agenda text' }).fill('Timer\tRachel Adams\nICE-BREAKER\tSarah Chen\n1st Evaluator\tEmily Brown\nstandardspeech\tPriya Sharma');
+  await expect(dialog.getByRole('status')).toHaveText(
+    'Found 3 speakers. 1 needs a role: you pick it after import. 1 left out: the timer does not time that role.'
+  );
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
 
-  await expect(page.getByText('Imported 3 speaker(s)')).toBeVisible();
-  await expect(page.getByText('Sarah Chen')).toBeVisible();
+  await expect(page.getByText('Imported 3 speaker(s). 1 needs a role')).toBeVisible();
+  await expect(page.getByText('(1st Evaluator) is not one of your roles')).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_agenda')));
+  expect(saved.map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+    ['Sarah Chen', 'Ice Breaker', true],
+    ['Emily Brown', '1st Evaluator', false],
+    ['Priya Sharma', 'Standard Speech', true],
+  ]);
 });
 
-test("an EasySpeak agenda lands on the user's own roles, and asks for the rows it has no role for", async ({ page }) => {
+test('one box reads a role set off by a dash, a colon or a bar', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('textbox', { name: 'Agenda text' }).fill('Ana - Ice Breaker\nStandard Speech: Ben\nCy | Speech Evaluation\nDee');
+  await expect(dialog.getByRole('status')).toHaveText('Found 4 speakers. 1 needs a role: you pick it after import.');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_agenda')));
+  expect(saved.map((item) => [item.name, item.role])).toEqual([
+    ['Ana', 'Ice Breaker'],
+    ['Ben', 'Standard Speech'],
+    ['Cy', 'Speech Evaluation'],
+    ['Dee', ''],
+  ]);
+});
+
+test("a table of roles lands on the user's own roles of those names, and asks for the rows it has no role for", async ({ page }) => {
   // A club that removed every built-in role and made two of its own.
   await page.addInitScript(() => {
     const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
@@ -69,7 +94,7 @@ test("an EasySpeak agenda lands on the user's own roles, and asks for the rows i
   await dialog
     .getByRole('textbox', { name: 'Agenda text' })
     .fill('1st Speaker\tSarah Chen\nGrammarian\tPriya Sharma\nGeneral Evaluator\tMichael Lee\nJoke Master\tSam Lee');
-  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 4 speakers found. 2 need a role: you pick it after import.');
+  await expect(dialog.getByRole('status')).toHaveText('Found 4 speakers. 2 need a role: you pick it after import.');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
 
   await expect(page.getByText('Imported 4 speaker(s). 2 need a role')).toBeVisible();
@@ -96,7 +121,7 @@ test('a format it does not know adds nothing, and each line can still be added',
   await expect(page.getByText('Imported 3 speaker(s). 3 need a role')).toBeVisible();
 });
 
-test('Pro: AI reads a text no format matched, on the cookie session', async ({ page }) => {
+test('Pro: AI reads a text the reader cannot, on the cookie session', async ({ page }) => {
   const calls = await signedIn(page, { plan: 'pro', status: 'active', entitled: true, source: 'subscription' });
   const dialog = await openImport(page);
   await dialog.getByRole('textbox', { name: 'Agenda text' }).fill(UNKNOWN_FORMAT);
