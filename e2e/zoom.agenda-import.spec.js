@@ -143,6 +143,36 @@ test("a table of roles lands on the user's own roles of those names, and asks fo
   expect((await savedAgenda(page))[8]).toMatchObject({ name: 'Jordan Blake', role: '1min Role', rules: { green: 30, yellow: 45, red: 60 } });
 });
 
+test('a role is matched however it is spelt and whatever sets it apart, and an untimed role is left out (IM-15)', async ({ page }) => {
+  // The two roles IM-14 adds on the real device, beside the built-ins.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'toastmaster_role_rules',
+      JSON.stringify({
+        Grammarian: { green: 15, yellow: 30, red: 45, graceAfterRed: 10 },
+        'Joke Master': { green: 60, yellow: 90, red: 120, graceAfterRed: 15 },
+      })
+    );
+    localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', 'Joke Master']));
+  });
+  const dialog = await openImport(page);
+
+  // After a dash, before a colon, in brackets; lower case, run together, a plus sign between the words.
+  await box(page).fill('Ana - grammarian\nJOKEMASTER: Ben\nCy (Joke+Master)\nRachel (Toastmaster)\nTimer: Sam');
+  await expect(dialog.getByRole('status')).toHaveText('Found 3 speakers. 2 left out: the timer does not time those roles.');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+
+  await expect(page.getByText('Imported 3 speaker(s)')).toBeVisible();
+  // Each row on the device's own role, with that role's rules; no row for Rachel or Sam.
+  await expect(agendaRows(page).locator('.font-medium')).toHaveText(['Ana', 'Ben', 'Cy']);
+  await expect(page.locator('[data-needs-role]')).toHaveCount(0);
+  expect((await savedAgenda(page)).map((item) => [item.name, item.role, item.rules?.green])).toEqual([
+    ['Ana', 'Grammarian', 15],
+    ['Ben', 'Joke Master', 60],
+    ['Cy', 'Joke Master', 60],
+  ]);
+});
+
 test('a format it does not know adds nothing, and each line can still be added', async ({ page }) => {
   const dialog = await openImport(page);
   await box(page).fill(UNKNOWN_FORMAT);
