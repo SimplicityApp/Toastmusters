@@ -180,7 +180,8 @@ card and "Up next: NL Two"; a Start there turns the video green at 0:30.
 Evidence: screenshots; `toastmaster_agenda`.
 Reviewed 2026-12-01 against the one reader: "NL Two (Table Topics Master)" would now be left
 out (the timer does not time that role), so the line names "Table Topics"; the counts are
-reworded. Not rerun yet.
+reworded. Not rerun, on the owner's call (2026-12-02): the change touches no Zoom client API,
+and `e2e/zoom.new-look.spec.js` pastes the same texts in design B with the SDK mocked.
 
 ### NL-14 · auto · Report: rows, copy, clear
 Do: finish two short speeches, one past red plus grace. Report tab → Copy report; Clear (cancel,
