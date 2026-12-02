@@ -405,10 +405,22 @@ imported role of the device's own on real video, so this step does not start the
   device's real role list in the client.
 - Roles EasySpeak import still leaves out or reads wrongly. The five the timer skips
   (Toastmaster, Chairperson, Timer, Table Topics Master, Sergeant at Arms) stay out even when
-  the device has a role of that name. "Moment of Humor" in the American spelling is not read
-  ("Moment of Humour" is). A role with nobody in it yet, pasted with the role on one line and
-  the name on the next, still takes the role line below it as its name; the tab-separated form
-  does not. All three are older than this spec; no step covers them.
+  the device has a role of that name. A role with nobody in it yet, pasted with the role on
+  one line and the name on the next, still takes the line below it as its name when the parser
+  cannot know that line for a role: a role it has no word for on a device with no role of that
+  name ("Jokemaster"), or a role it knows, worded another way ("Sergeant-at-Arms",
+  "Grammarian:"). Both are older than this spec; no step covers them.
+- "Moment of Humor", and a role with nobody in it yet (87ccc2e, 2026-12-01). The American
+  spelling is read now, as "Moment of Humour" always was. A role with nobody in it, pasted
+  with the role on one line and the name on the next, no longer takes the role line below it
+  as its name: not when that whole line is a role the parser knows (with or without a number
+  in front) or one of the device's own roles. A word in the line is not enough, so "Tim Timer"
+  is still a name. Two such roles in a row are read right too, which the tab-separated form
+  got wrong (an empty name cell leaves the role alone on its line). Unit tests in
+  `easySpeakParser.test.js`. Reviewed against 87ccc2e: no step pastes "Moment of Humor" or a
+  role with nobody in it (IM-07's file and IM-14's four rows have a name on every row), and
+  the parser reads every text a step pastes as it did before, on a device with the built-in
+  roles and on one without. No step's Do or Expect moves. Not rerun.
 - Which format a text is taken for (#111): `agendaImport.test.js` covers the rules. EasySpeak
   is known by its own header, by one "1st Speaker" row, or by its other role rows in numbers;
   a club's own "Speaker 1 <tab> Bob" table, a schedule whose lines end in "(5-7 min)" and a
