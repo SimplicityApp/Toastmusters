@@ -61,7 +61,7 @@ jobs:
           npm ci --prefix apps/zoom-app
           npm ci --prefix apps/web
           npm ci --prefix apps/table-topics
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - uses: anthropics/claude-code-action@v1
         id: claude
         if: steps.gate.outputs.issue
