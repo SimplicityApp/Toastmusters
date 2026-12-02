@@ -13,7 +13,7 @@ Who reads them: the `zoom-app-testing` skill (`.claude/skills/zoom-app-testing`)
 | Layer | Lives in | Proves |
 |---|---|---|
 | Unit | `*.test.js` beside the code (vitest) | logic |
-| Web e2e | `e2e/web.*.spec.js`, `e2e/zoom.*.spec.js` (Playwright) | UI in a plain browser, Zoom SDK mocked |
+| Web e2e | `e2e/web.*.spec.js`, `e2e/zoom.*.spec.js` (Playwright) | UI in a plain browser, Zoom SDK mocked; `zoom.*` in Chromium and WebKit |
 | Zoom client | `e2e/zoom-client/*.md` (these) | the real client: SDK bridge, real video, Zoom dialogs |
 
 Do not write a Zoom-client step for something a lower layer already proves. If a step can be

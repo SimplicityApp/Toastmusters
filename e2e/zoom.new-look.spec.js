@@ -464,8 +464,10 @@ test('agenda: Pro reads a paste no format matched with AI, from the sheet, and a
   expect(await noSidewaysScroll(page)).toBe(true);
 });
 
-test('report: empty, then a speech to copy; the rules sheet edits a role', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('report: empty, then a speech to copy; the rules sheet edits a role', async ({ page, context, browserName }) => {
+  // Headless Chromium refuses a clipboard write without these permissions. WebKit has no such
+  // permissions (granting them throws) and, like Safari, lets the click itself write.
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openPanel(page);
   await tab(page, 'Report').click();
   await expect(page.getByText('No speeches timed yet')).toBeVisible();
