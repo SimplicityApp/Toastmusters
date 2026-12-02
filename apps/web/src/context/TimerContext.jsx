@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, parseSimpleFormatText, agendaItemNeedsRole } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, parseSimpleFormatText, agendaItemNeedsRole, matchAgendaFormat } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports } from '@toastmaster-timer/shared';
 import { parseEasySpeakText, insertAfter } from '@toastmaster-timer/shared';
@@ -327,6 +327,53 @@ export function TimerProvider({ children }) {
     return newItems.length;
   }, [roleRules]);
 
+  // One paste box (#111): the text is read by whichever format it is in, with
+  // that format's own import, so the rows are the ones its tab used to add.
+  // A text no format claims adds nothing; the dialog asks what to do with it.
+  const importAgendaText = useCallback((text) => {
+    const { format } = matchAgendaFormat(text, roleOptions);
+    if (format === 'easyspeak') return { format, count: importEasySpeakSpeakers(text), needsRole: 0 };
+    if (format === 'simple') return { format, ...importBulkSpeakers(text) };
+    return { format: null, count: 0, needsRole: 0 };
+  }, [roleOptions, importEasySpeakSpeakers, importBulkSpeakers]);
+
+  // Rows the Worker read (#111): an AI read of a text no format matched, or an
+  // uploaded photo or document. As for Simple Format, a row gets a role only
+  // when it is one the dropdown offers; any other keeps the role as written,
+  // with no rules, and the Agenda tab asks for one (#91).
+  const importAgendaItems = useCallback((items, { via = 'ai', source = 'paste', provider = null } = {}) => {
+    const stamp = Date.now();
+    const newItems = (items ?? []).map(({ name, role, roleText, originalShortRole }, index) => {
+      const listed = roleOptions.includes(role) ? role : null;
+      const shortRole = originalShortRole || (listed === 'Short Roles' && roleText && roleText !== listed ? roleText : null);
+      // With no role, the row shows the slot as the agenda worded it. Not when
+      // that wording happens to be one of the user's roles ("Ice Breaker",
+      // "Custom"): the reader was asked and did not give it, and the row would
+      // pass for that role with no rules behind it.
+      const written = roleText || role || '';
+      return {
+        id: `${stamp}-${index}`,
+        name,
+        role: listed ?? (roleOptions.includes(written) ? '' : written),
+        ...(listed && roleRules[listed] && { rules: roleRules[listed] }),
+        ...(listed && shortRole && { originalShortRole: shortRole }),
+        completed: false,
+      };
+    });
+    const needsRole = newItems.filter((item) => agendaItemNeedsRole(item, roleOptions)).length;
+    setAgenda(prev => [...prev, ...newItems]);
+    trackEvent('agenda_imported', {
+      import_type: via === 'ai' ? 'ai' : 'file',
+      source,
+      format: via,
+      provider,
+      items_count: newItems.length,
+      custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
+      needs_role_count: needsRole,
+    });
+    return { count: newItems.length, needsRole };
+  }, [roleRules, roleOptions, customRoleNames]);
+
   const formatPassedRedComment = useCallback((elapsedSeconds, redThreshold) => {
     if (elapsedSeconds <= redThreshold) return '';
     const overTime = elapsedSeconds - redThreshold;
@@ -509,6 +556,8 @@ export function TimerProvider({ children }) {
     loadSpeakerFromAgenda,
     importBulkSpeakers,
     importEasySpeakSpeakers,
+    importAgendaText,
+    importAgendaItems,
     clearAllAgenda,
     addReport,
     finishCurrentSpeech,
@@ -544,6 +593,8 @@ export function TimerProvider({ children }) {
     loadSpeakerFromAgenda,
     importBulkSpeakers,
     importEasySpeakSpeakers,
+    importAgendaText,
+    importAgendaItems,
     clearAllAgenda,
     addReport,
     finishCurrentSpeech,

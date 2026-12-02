@@ -133,7 +133,7 @@ Evidence: PostHog `timer_started` from that account with no `audience_size`; deb
 Human because it needs a second signed-in Zoom account.
 
 ### TC-13 · auto · The Live tab does not time an agenda row that needs a role (#91)
-Do: Agenda tab → Import Text → "Simple Format". Click the textarea and type these three lines
+Do: Agenda tab → Import Text (one text box since #111; it reads "Name (Role)" lines by itself). Click the textarea and type these three lines
 (`cliclick t:` per line, `kp:return` between them), then press Import.
 ```
 Bob (Ice Breaker)
@@ -187,8 +187,8 @@ so the card set was its own 'Custom 1' (CLUB BLUE / CLUB RED art) and no club ba
 step here needs the club. Log: test-runs/2026-11-19-design-b-stack-final/run.md.
 
 ### TC-14 · auto · On-the-spot speakers: edit in place, add after the loaded row, quick timing (#168)
-Deploy with FLAGS_FORCE "1,new_look=0" (today's panel). Agenda tab → Import Text → "Simple
-Format", type these three lines (`cliclick t:` per line, `kp:return` between), press Import:
+Deploy with FLAGS_FORCE "1,new_look=0" (today's panel). Agenda tab → Import Text (one text
+box since #111), type these three lines (`cliclick t:` per line, `kp:return` between), press Import:
 ```
 Ana (Standard Speech)
 Jordan (Ice Breaker)
@@ -359,3 +359,15 @@ the merge, so `status: stale` until it is.
   clamp into the exported `badgeCentre`, with the same arithmetic, so the badge on the video
   is unchanged and no step here moves (`clubBadge.test.js` checks the canvas still draws at
   `badgeCentre`).
+- Agenda import's one paste box and AI rows (#111, `TimerContext.jsx`): `importAgendaText`
+  picks the format and calls the same `importBulkSpeakers` / `importEasySpeakSpeakers` as
+  before, and `importAgendaItems` adds rows an AI read or an upload found. Reviewed: TC-13 and
+  TC-14 now open Import Text without picking the "Simple Format" tab (reworded above); the rows
+  they import, and everything the Live tab does with them, are unchanged. Not rerun for it. See
+  [agenda-import](agenda-import.md).
+- `importAgendaItems` after the code review of #111 (9a7dd3a, `TimerContext.jsx`): a row an AI
+  read or an upload gave no role is stored with an empty role when its wording happens to be
+  one of the user's roles, so it asks for a role instead of passing for that one with no rules.
+  Reviewed: only rows from the Worker's reader go through it. TC-13 and TC-14 type "Name
+  (Role)" lines, which `importBulkSpeakers` adds as before, and what the Live tab does with a
+  row that needs a role (TC-13) is the same code. No step moves. Not rerun for it.

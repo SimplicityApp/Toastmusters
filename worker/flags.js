@@ -53,6 +53,12 @@ export const FLAG_FALLBACKS = Object.freeze({
   // own flag because production needs Zoom's review of the poll scopes first.
   // removeBy: 2027-06-30
   polls_zoom: false,
+  // AI agenda import (Pro, #111): "Read with AI" for a pasted agenda that no
+  // format matches, uploading a photo or a document, and
+  // POST /api/agenda/import behind them (worker/agenda-import.js). The single
+  // paste box itself is not flagged.
+  // removeBy: 2027-06-30
+  agenda_ai: false,
 });
 
 // The ingestion host, called directly rather than through the browser's

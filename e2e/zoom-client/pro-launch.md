@@ -127,3 +127,8 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 - The web timer: it has no Pro announcement. Its prompts are unchanged.
 - The 28-day end of the footer dot (`PRO_LAUNCH_BADGE_DAYS`): unit-tested with a pinned clock.
 - A link for club officers: there is no page about Pro on the website to point at yet.
+- AI agenda import (#111, `UpgradeModal.jsx`): while `agenda_ai` is on, the Upgrade dialog's
+  benefit list has one more line, "AI reads any agenda: paste it, or upload a photo or a
+  file", after the sounds line. Reviewed: PL-02 checks the "New: Pro for your club" window's
+  own lines and only how the Upgrade dialog's list starts, so nothing a step looks at moves.
+  Under FLAGS_FORCE "1" the line is there; see [agenda-import](agenda-import.md) IM-12.

@@ -1,16 +1,28 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { trackEvent } from '../utils/posthog';
+import { getSessionToken } from '../utils/zoomIdentity';
 import { KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, agendaItemNeedsRole } from '@toastmaster-timer/shared';
+import {
+  DEFAULT_ROLE_RULES,
+  DEFAULT_CUSTOM_RULES,
+  loadTimeInputMode,
+  agendaItemNeedsRole,
+  agendaReadRoles,
+  agendaReadRoleTimes,
+  matchAgendaFormat,
+  readAgendaForImport,
+} from '@toastmaster-timer/shared';
+import { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
+import { useAgendaAiAccess } from './useAgendaAi';
 
 /**
- * Everything the Agenda tab does, apart from how it looks: importing an
- * EasySpeak or one-per-line agenda, adding, editing, reordering and removing
- * rows, picking a role for a row that needs one, and loading a row onto the
- * timer.
+ * Everything the Agenda tab does, apart from how it looks: importing an agenda
+ * from one paste box (and, for Pro, with an AI read or an upload, #111),
+ * adding, editing, reordering and removing rows, picking a role for a row that
+ * needs one, and loading a row onto the timer.
  *
  * Lifted out of AgendaTab unchanged so design B's Agenda tab (plan 13) draws
  * the same agenda without a second copy of the logic.
@@ -28,7 +40,8 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     updateAgendaItem,
     loadSpeakerFromAgenda,
     importBulkSpeakers,
-    importEasySpeakSpeakers,
+    importAgendaText,
+    importAgendaItems,
     clearAllAgenda,
     roleRules,
     roleOptions,
@@ -42,9 +55,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [importTab, setImportTab] = useState('easyspeak'); // 'simple' | 'easyspeak'
-  const [importText, setImportText] = useState('');
-  const [easySpeakText, setEasySpeakText] = useState('');
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [newSpeakerRole, setNewSpeakerRole] = useState(defaultRole);
@@ -80,26 +91,52 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     }
   };
 
-  const handleSimpleImport = () => {
-    if (importText.trim()) {
-      const { count, needsRole: unmatched } = importBulkSpeakers(importText);
-      if (unmatched > 0) {
-        showToast(`Imported ${count} speaker(s). ${unmatched} need${unmatched === 1 ? 's' : ''} a role`, 'warning');
-      } else {
-        showToast(`Imported ${count} speaker(s)`, 'success');
-      }
-      setImportText('');
-      setShowImportModal(false);
-    }
+  // The import dialog (#111). The format matcher counts what a paste holds
+  // before it is added; the AI reader is told the roles this user can pick.
+  const aiAccess = useAgendaAiAccess();
+  const matchImport = useCallback(
+    (text) => {
+      const { format, items } = matchAgendaFormat(text, roleOptions);
+      // Counted the way importBulkSpeakers will store the rows: the matched role, else the text in the brackets.
+      const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
+      return { format, count: items.length, needsRole: items.filter(needs).length };
+    },
+    [roleOptions]
+  );
+  // A row the Worker read has a role only when it names one of this user's roles.
+  const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
+  const readImport = useCallback(
+    (input) =>
+      readAgendaForImport({
+        ...input,
+        roles: agendaReadRoles(roleOptions),
+        roleTimes: agendaReadRoleTimes(roleOptions, roleRules),
+        getToken: getSessionToken,
+      }),
+    [roleOptions, roleRules]
+  );
+  const importFlow = useAgendaImport({
+    match: matchImport,
+    importText: importAgendaText,
+    importLines: importBulkSpeakers,
+    importItems: importAgendaItems,
+    read: readImport,
+    itemNeedsRole: readRowNeedsRole,
+    ai: aiAccess,
+    notify: showToast,
+    onUpgrade: () => {
+      trackEvent('agenda_ai_upgrade_opened', {});
+      setShowUpgrade(true);
+    },
+    onDone: () => setShowImportModal(false),
+  });
+  const openImport = () => {
+    importFlow.reset();
+    setShowImportModal(true);
   };
-
-  const handleEasySpeakImport = () => {
-    if (easySpeakText.trim()) {
-      const count = importEasySpeakSpeakers(easySpeakText);
-      showToast(`Imported ${count} speaker(s)`, 'success');
-      setEasySpeakText('');
-      setShowImportModal(false);
-    }
+  const closeImport = () => {
+    importFlow.reset();
+    setShowImportModal(false);
   };
 
   const handleAdd = () => {
@@ -231,15 +268,13 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     needsRole,
     needsRoleCount,
     showImportModal,
-    setShowImportModal,
+    importFlow,
+    openImport,
+    closeImport,
+    showUpgrade,
+    setShowUpgrade,
     showAddModal,
     setShowAddModal,
-    importTab,
-    setImportTab,
-    importText,
-    setImportText,
-    easySpeakText,
-    setEasySpeakText,
     editItem,
     setEditItem,
     newSpeakerName,
@@ -257,8 +292,6 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     setShowClearAllConfirm,
     sensors,
     handleDragEnd,
-    handleSimpleImport,
-    handleEasySpeakImport,
     handleAdd,
     handleEdit,
     handleUpdate,

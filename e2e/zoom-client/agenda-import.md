@@ -1,17 +1,26 @@
 ---
 id: agenda-import
-title: Simple Format import takes exact role names and asks for the rest in the Zoom client
-status: current
+title: Agenda import in the Zoom client, one paste box, exact role names, and for Pro an AI read and an upload
+status: stale
 covers:
   - packages/shared/simpleFormatParser.js
+  - packages/shared/easySpeakParser.js
+  - packages/shared/agendaImport.js
+  - packages/ui/AgendaImport.jsx
   - apps/zoom-app/src/context/TimerContext.jsx
   - apps/zoom-app/src/components/AgendaTab.jsx
   - apps/zoom-app/src/hooks/useAgendaEditor.js
+  - apps/zoom-app/src/hooks/useAgendaAi.js
+  - worker/agenda-import.js
 automated:
   - packages/shared/__tests__/simpleFormatParser.test.js
+  - packages/shared/__tests__/agendaImport.test.js
+  - packages/ui/AgendaImport.test.jsx
   - apps/zoom-app/src/context/TimerContext.test.jsx
   - apps/zoom-app/src/components/AgendaTab.test.jsx
+  - worker/agenda-import.test.js
   - e2e/zoom.timer-flow.spec.js
+  - e2e/zoom.agenda-import.spec.js
 needs:
   - dev deployed
   - camera on, in a meeting
@@ -20,19 +29,31 @@ needs:
   - built-in roles not hidden on this device (Standard Speech, Ice Breaker and Table Topics Speech in the role dropdown); a hidden one is highlighted as "not one of your roles" in IM-02, IM-05 and IM-06. Then IM-03, IM-05 and IM-06 use a listed role with the same thresholds where possible in its place (see the 2026-11-13 run under IM-06)
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 7e05b9a
-verified_on: 2026-11-16 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0")
+  - IM-09 to IM-11 and IM-13 (AI import, #111) need `agenda_ai` and `pro` on (FLAGS_FORCE "1,new_look=0"),
+    a device on Pro (club Pro counts), and the dev Worker's `AI` binding (in wrangler.jsonc since #111);
+    IM-08 needs `agenda_ai` off ("1,new_look=0,agenda_ai=0", or "0"); IM-12 needs a free Zoom account
+  - the sample agenda in `e2e/zoom-client/fixtures/agenda-import/` (`agenda.txt`, `agenda.pdf`,
+    `agenda.docx`, `agenda.png`, all made from `agenda.html`; the names in it are invented)
+  - `agenda.txt` has curly quotes and dashes: put it on the clipboard with a UTF-8 locale
+    (`LC_ALL=en_US.UTF-8 pbcopy < agenda.txt`); under the C locale they reach the box as mojibake
+verified_at: 8ca49d0
+verified_on: 2026-11-30 (Zoom 7.2.5, macOS 26.7.2, dev with FLAGS_FORCE "1,new_look=0"; IM-08 on "1,new_look=0,agenda_ai=0")
 ---
 
-# Simple Format import takes exact role names and asks for the rest in the Zoom client
+# Agenda import in the Zoom client: one paste box, exact role names, and for Pro an AI read and an upload
 
-Added for #77 (PR #93), rewritten for #91. Agenda → Import Text → Simple Format reads the role
+Added for #77 (PR #93), rewritten for #91, widened for #111. Agenda → Import Text opens one
+text box with no format tabs: the app works out whether the text is an EasySpeak agenda or
+"Name (Role)" lines (IM-07, IM-02). For "Name (Role)" it reads the role
 from the last `(...)` group. It takes the role only when the text names one of the roles in the
 role dropdown (same words; case, spacing and punctuation ignored). Every other row is
 highlighted on the Agenda tab with a "Pick a role" list, and is not timed until a role is
 picked. The parser is unit-tested. This spec proves the deployed Zoom build does the same with
 text pasted into the real webview, and that an imported or picked role drives the video with
-its own thresholds. The Live tab's own ways onto the agenda (its suggestions, the Full-Screen
+its own thresholds. For Pro (#111, behind `agenda_ai`) a text in no known format is read by an
+AI model, and a PDF, a Word file or a picture can be uploaded; what it finds is listed for
+review and added only on confirm (IM-09 to IM-11, IM-13). A free plan sees those controls
+locked (IM-12), and nothing of them shows while `agenda_ai` is off (IM-08). The Live tab's own ways onto the agenda (its suggestions, the Full-Screen
 Timer's speaker list, the auto-advance after FINISH) refuse a highlighted row too; that is
 [timer-core](timer-core.md) TC-13.
 
@@ -40,7 +61,11 @@ Timer's speaker list, the auto-advance after FINISH) refuse a highlighted row to
 Catches an import that guesses: a row that silently lands on a near-miss custom role, a keyword
 role, a hidden built-in or Standard Speech (5/6/7 min). The club then sees the card change at
 the wrong time on real video. It also catches a paste that does not reach the Zoom webview's
-textarea, and a highlighted row that still opens in the Live tab.
+textarea, and a highlighted row that still opens in the Live tab. For #111 it catches a paste
+read as the wrong format, an upload control that opens no file dialog inside Zoom's embedded
+browser, a file that never reaches the Worker from the `zoom.` host, a model that answers
+nothing usable in production conditions, and AI rows that land in the agenda before the user
+confirmed them.
 
 ## Steps
 
@@ -53,8 +78,8 @@ Evidence: page script: `localStorage.toastmaster_role_order` is
 `["Opening","Closing Remarks","Hand over"]`, and `toastmaster_role_rules.Opening` has
 `green: 15, yellow: 30, red: 45` (seconds).
 
-### IM-02 · auto · Simple Format paste lands each line on the right role
-Do: Agenda tab → Import Text. The modal opens on EasySpeak, so pick the "Simple Format" tab.
+### IM-02 · auto · A "Name (Role)" paste lands each line on the right role
+Do: Agenda tab → Import Text. The dialog has one text box and no format tabs (#111).
 Put these six lines on the clipboard with `pbcopy` (`cliclick t:` cannot type newlines). Click
 the textarea, paste with ⌘V, then press Import.
 ```
@@ -65,7 +90,8 @@ Sam - Introduce Speakers (hand over)
 Bob (Ice Breaker)
 Lee (Moment of Reflection)
 ```
-Expect: toast "Imported 6 speaker(s). 3 need a role". A red banner above the list reads "3 rows
+Expect: before Import, the line under the box reads "Found 6 speakers, one per line. 3 need a
+role: you pick it after import." Then: toast "Imported 6 speaker(s). 3 need a role". A red banner above the list reads "3 rows
 need a role". The agenda shows these rows in this order (the "#77–#90" column is the guess the
 app used to make, so a row showing that role is the bug):
 
@@ -112,7 +138,7 @@ Evidence: page script: `toastmaster_agenda` is empty or absent, and
 `toastmaster_role_order` is `[]`.
 
 ### IM-05 · auto · A built-in role in the brackets beats a keyword in the name
-Do: first run IM-04 (clean device). Agenda tab → Import Text → "Simple Format". Put these two
+Do: first run IM-04 (clean device). Agenda tab → Import Text. Put these two
 lines on the clipboard with `pbcopy`, click the textarea, paste with ⌘V, press Import.
 ```
 Tim Timer (Standard Speech)
@@ -132,7 +158,7 @@ expectation (Dominique → Table Topics). The Live-tab half could not be checked
 the built-in roles. See the `needs` line.
 
 ### IM-06 · auto · A row that needs a role is picked by hand, then times with that role (#91)
-Do: first run IM-04 (clean device). Agenda tab → Import Text → "Simple Format". Put these
+Do: first run IM-04 (clean device). Agenda tab → Import Text. Put these
 three lines on the clipboard with `pbcopy`, click the textarea, paste with ⌘V, press Import.
 ```
 David Kim (Table Topics Speech)
@@ -171,6 +197,136 @@ with the 11-13 substitutions (the device still runs its copy of the club list, b
 hidden). Lines were typed with `cliclick`, not pasted, to leave the clipboard alone.
 Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
 
+### IM-07 · auto · An EasySpeak agenda is read in the same box (#111)
+Do: first run IM-04 (clean device). Agenda tab → Import Text. Put `demo-agenda-easyspeak.txt`
+(repo root) on the clipboard with `pbcopy`, click the text box, paste with ⌘V, then press Import.
+Expect: no format had to be picked. Before Import, the line under the box reads "EasySpeak
+agenda: 7 speakers found." Then: toast "Imported 7 speaker(s)" and seven rows in this order:
+Priya Sharma (Short Roles - Grammarian), Sarah Chen (Ice Breaker), James Wilson and Maria
+Garcia (Standard Speech), Emily Brown, Alex Thompson and Natalie Foster (Speech Evaluation).
+No row for the Toastmaster, Chairperson, Timer, Table Topics Master or Sergeant at Arms. These
+are the rows the EasySpeak tab added before #111 (see Not covered for the two it misses). On
+a device whose role list hides the built-ins, every row is highlighted instead (see `needs`);
+the names and the count still hold.
+Evidence: page script: `toastmaster_agenda` has those seven `name` values. PostHog
+`agenda_imported` from this device with `import_type: "easyspeak"`, `items_count: 7`.
+Then Clear All in the Agenda tab.
+
+### IM-08 · auto · A format it does not know adds nothing, and each line can still be added (#111)
+Do: deploy with `agenda_ai` off (see `needs`). Agenda tab → Import Text. Paste
+`fixtures/agenda-import/agenda.txt` (`pbcopy`, ⌘V). Then press "Add each line as a speaker".
+Expect: after the paste, the line under the box reads "We don't recognise this format." and
+Import is greyed out. The dialog shows no "Read with AI", no "Upload a photo or file" and no
+"See Pro". An amber note offers "Add each line as a speaker". Nothing is in the agenda yet.
+After the press: toast "Imported 22 speaker(s). 22 need a role" and 22 highlighted rows, one
+per line of the file.
+Evidence: screenshot of the dialog; page script: `toastmaster_agenda` is empty or absent
+before the press and has 22 items after. The request log has no `POST /api/agenda/import`.
+Then Clear All in the Agenda tab.
+
+### IM-09 · auto · Pro: a text no format matched is read by AI and added only on confirm (#111)
+Do: deploy with `agenda_ai` and `pro` on, on a Pro device (see `needs`). First run IM-04.
+Agenda tab → Import Text. Paste `fixtures/agenda-import/agenda.txt`. Press "Read with AI".
+When the list appears, press "Add N speakers" (N as shown).
+Expect: after the paste, "We don't recognise this format.", the main button reads "Read with
+AI", and "Upload a photo or file" with a PRO tag sits under it. After the press: "Reading your
+agenda…" for a few seconds (3 to 18 s on 2026-11-30, usually about 5; past 20 s the Worker
+stops waiting for Workers AI and asks OpenRouter, so a slow read can take about 25 s and
+comes back with `provider: "openrouter"`), then "AI found N speakers. Check the
+list, then add it." with a list. The list has, each on its own row with the right name:
+Amara Nwosu, Dmitri Volkov and Priyanka Rao (the three speeches), Sofia Marchetti, Kwame
+Mensah and Ingrid Halvorsen (their evaluators), and Beatrice Dubois (General Evaluator). It
+has no row for Helen Okafor as Toastmaster, Marcus Bell, Joon-ho Park or Yuki Tanaka (the
+roles the timer does not time). Short-role rows (Tomas Lindqvist, Lucas Ferreira) may or may
+not be there: a model's answer varies, so note what it listed. Each row shows one of this
+device's roles, or is red with the slot as written. The Agenda tab behind the dialog is still
+empty. After "Add N speakers": toast "Imported N speaker(s)" (with "K need a role" when rows
+were red) and N rows in the agenda.
+Evidence: screenshots of the list and of the agenda. Request log: one `POST
+/api/agenda/import` → 200 from the `zoom.` host. PostHog from this device: `agenda_imported`
+with `import_type: "ai"`, `source: "paste"`, `items_count: N` and `provider` (`workers-ai`
+normally, `openrouter` when Workers AI was out). Page script: `toastmaster_agenda` empty or
+absent before the confirm, N items after. With the webview inspector on, the request's JSON
+carries `roleTimes` beside `roles`: each listed role's green, yellow and red in seconds, with
+no entry for Take a Break (since 7ec6ec8).
+Then Clear All in the Agenda tab.
+
+### IM-10 · auto · Pro: the upload opens the system file dialog, and a PDF is read (#111)
+Do: same deploy and device as IM-09. Agenda tab → Import Text → "Upload a photo or file".
+In the macOS file dialog press ⌘⇧G, type the path of `fixtures/agenda-import/agenda.pdf`,
+Return, then Open (the Open button has at times needed a second click in this client). When the list
+appears, press "Add N speakers".
+Expect: the system file dialog opens over the Zoom window. After Open: "Reading agenda.pdf…",
+then "AI found N speakers in agenda.pdf." with the same people as IM-09. After the confirm,
+N rows in the agenda.
+Evidence: screenshot of the file dialog over Zoom, and of the list. Request log: one `POST
+/api/agenda/import` → 200. PostHog `agenda_imported` with `import_type: "ai"`, `source:
+"file"`.
+Repeat once with `agenda.docx` if time allows (same expectation), then Clear All.
+
+### IM-11 · auto · Pro: a picture of the agenda is read, with a caution to check the rows (#111)
+Do: same deploy and device. Agenda tab → Import Text → "Upload a photo or file" → pick
+`fixtures/agenda-import/agenda.png` in the file dialog as in IM-10.
+Expect: "Reading agenda.png…", then the list, with an amber line above it: "Read from a
+picture: check that each name sits beside the right role." The speeches, their evaluators and
+the General Evaluator are there with the right names, as in IM-09 (the picture is a clean
+screenshot; see Not covered for photographs). Press Back: the dialog returns to the text box
+and the agenda is unchanged.
+Evidence: screenshot of the list. Request log: one `POST /api/agenda/import` → 200. The
+picture is taller than wide, so the request carries two `file` parts (the two bands it was
+cut into): with the webview inspector on, the request's form data shows `agenda-1.jpg` and
+`agenda-2.jpg`; with it off, the list itself is the evidence.
+
+### IM-12 · human · A free plan sees the AI read and the upload locked (#111)
+Do: on a Zoom account with no Pro and in no Pro club, with `agenda_ai` and `pro` on: Agenda
+tab → Import Text, paste `fixtures/agenda-import/agenda.txt`. Press "See Pro", close the
+Upgrade dialog, then press "Upload a photo or file".
+Expect: no "Read with AI"; Import is greyed out; the amber note reads "With Pro, AI reads any
+agenda, and photos and files too. See Pro" and still offers "Add each line as a speaker". The
+upload button shows a lock and a PRO tag. "See Pro" and the upload button both open the
+Upgrade dialog, whose list includes "AI reads any agenda: paste it, or upload a photo or a
+file". No file dialog opens.
+Evidence: screenshots. The request log has no `POST /api/agenda/import`.
+Human because it needs a second, free Zoom account signed in (the test device is on club Pro).
+
+### IM-13 · auto · Pro: a screenshot pasted into the box is read as a picture (#111)
+Do: same deploy and device as IM-09. Put `fixtures/agenda-import/agenda.png` on the clipboard
+as an image (`osascript -e 'set the clipboard to (read (POSIX file "<path>") as «class PNGf»)'`).
+Agenda tab → Import Text, click the text box, press ⌘V.
+Expect: nothing is typed into the box. "Reading image.png…" (the name Zoom's webview gives a
+pasted picture), then "AI found N speakers in image.png." and the list with the caution line,
+as in IM-11.
+Evidence: screenshot of the list. Request log: one `POST /api/agenda/import` → 200.
+This replaces whatever was on the clipboard: say so before running it.
+
+Run 2026-11-30 (feat/111-agenda-import 8ca49d0, dev a7c62fb3; FLAGS_FORCE "1,new_look=0", then
+"1,new_look=0,agenda_ai=0" for IM-08): the first run on the one-box dialog. IM-01 to IM-11,
+IM-13 and IM-08 passed; IM-12 not run (human). A run earlier that day was blocked before the
+first click by a locked screen. The device still ran its copy of the club list with the
+built-ins hidden, so the 11-13 substitutions applied and IM-07's seven rows were all
+highlighted (Priya's reads "(Short Roles) is not one of your roles"; the toast still reads
+"Imported 7 speaker(s)", the banner says "7 rows need a role"). The reads: IM-09 gave 10 rows
+in 6.9 s, the PDF 10 in 4.7 s, the Word file 10 in 6.0 s, the picture 11 in 6.5 s (the
+eleventh was "Helen Okafor · Guest & Awards · Awards and close": the device has that role).
+IM-13's read waited out Workers AI's 20 s and was answered by OpenRouter (23.5 s, the same 11
+people, `provider: "openrouter"`). The Open button took the first click each time. All eight
+requests came from the `zoom.` host → 200. PostHog showed `agenda_imported` (bulk, easyspeak,
+ai with `source` paste and file) and the Worker's `agenda_ai_read`. Inspector off: on-screen
+rows, the request log and PostHog stood in for page scripts, and the picture request's two
+parts were not read. Log: test-runs/2026-11-30-111-agenda-import-zoom/run.md.
+
+Stale since 2026-12-01 (7ec6ec8, #111): a read now also sends each listed role's green,
+yellow and red times, and Workers AI's model sees them beside the role ("1min Role (runs 30
+sec to 1 min)"), so it can choose between roles by the length the agenda gives a slot. The
+OpenRouter fallback still reads by names. No step's Do moves, and each Expect still holds
+(every row shows one of the device's roles, or is red). What a rerun will see differently from
+the 11-30 run on that device: the one-minute reports on "1min Role" where they were on
+"1-2min Role", an evaluator on whichever evaluation role is nearest its 2-3 minutes, and a
+text or PDF read listing the "Awards and close" row that only the pictures had. Measured
+against the real models on a remote preview of the dev Worker (2026-12-01, five reads each
+way), not in the Zoom client: the owner put the Zoom rerun off. IM-09 to IM-11 and IM-13 are
+due a rerun on it before release.
+
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
   order. The PR now covers these too (`customRoleNames` comes from the dropdown, not from
@@ -181,8 +337,65 @@ Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
   deleted custom role in brackets, rows saved before #91 as `Table Topics`, and the Edit
   modal's "Pick a role…" start. Unit tests in `simpleFormatParser.test.js`,
   `TimerContext.test.jsx` and `AgendaTab.test.jsx` cover these; the client adds nothing.
-- EasySpeak import. Its role mapping did not change; a row whose mapped role is hidden is
-  highlighted like any other. No spec yet.
+- EasySpeak's role mapping itself (which EasySpeak role becomes which app role, both "show
+  speech details" modes): unit tests in `easySpeakParser.test.js`. IM-07 proves the one box
+  reads an EasySpeak paste in the client; a row whose mapped role is hidden is highlighted
+  like any other. The parser leaves out two rows of `demo-agenda-easyspeak.txt` that it should
+  take, the General Evaluator (read as the speech details of the row above it) and the Ah
+  Counter (not one of its role rows). #111 did not change the parser, so IM-07 expects seven
+  rows; when that is fixed, IM-07's count goes to nine.
+- Which format a text is taken for (#111): `agendaImport.test.js` covers the rules. EasySpeak
+  is known by its own header, by one "1st Speaker" row, or by its other role rows in numbers;
+  a club's own "Speaker 1 <tab> Bob" table, a schedule whose lines end in "(5-7 min)" and a
+  paste EasySpeak can read nobody from are all left unrecognised, with the same ways out as
+  IM-08 and IM-09. The client adds nothing to that.
+- A file is matched more strictly than a paste (#111), because nobody sees its text: only
+  EasySpeak's own header, or "Name (Role)" lines where most roles are the user's, count;
+  everything else goes to the model. When a format did read a file, its list offers "Read it
+  with AI" and sends the same file again. Unit tests and `e2e/zoom.agenda-import.spec.js`; the
+  fixture files here are in no known format, so IM-10 and IM-11 always reach the model.
+- What the Worker does with a read (#111): the session, flag and Pro checks, the 6-a-minute
+  limit and the daily count of about 50 (kept in KV, so approximate: a burst can pass more),
+  the file types, the document converter, the format match on a file's text, Workers AI and
+  the OpenRouter fallback, and that nothing of an agenda is stored or logged. All in
+  `worker/agenda-import.test.js`. The fallback ran against the real service
+  once, on a remote preview with Workers AI forced to fail (2026-11-30: text by
+  `baidu/ernie-5.5-flash-preview:free`, a picture by `nvidia/nemotron-3.5-super-vl:free`), and
+  once unforced in the real client the same day (IM-13's read, see the run note under it).
+- The roles' times in a read (#111, 7ec6ec8): which are sent (`agendaReadRoleTimes`: every
+  listed role but Custom and Take a Break), which the Worker keeps (`cleanRoleTimes`: three
+  rising numbers for a listed role), how the prompt words them, and that the fallback models do
+  not get them. Unit tests in `agendaImport.test.js` and `worker/agenda-import.test.js`;
+  `e2e/zoom.agenda-import.spec.js` checks the request the dialog sends. What they do to a
+  model's choice was measured on a remote preview with the real models (2026-12-01), same
+  agenda, with and without the times: a club's own role list put the three one-minute reports
+  on "1min Role" (5 of 5; "1-2min Role" 5 of 5 without); five roles whose names say nothing
+  got the role of the right length on 10 of 10 rows (none without); the built-in list read
+  the same both ways; the PDF and the picture read as the text did. The free fallback models
+  misused the times ("Awards and close" on an evaluation role of the same length, a call to
+  order on a one-minute role), which is why they are not sent them.
+- How well a model reads a photograph (#111). Measured 2026-11-30 on the fixture: pasted text,
+  the PDF, the Word file and a clean screenshot gave the right people. A copy of the page
+  photographed at a 3° slant put two names one row off (Gemma 4 26B, Llama 4 Scout and
+  Nemotron 3.5 Super VL all did), which is why a picture's list carries the "check each name"
+  line. No step asserts a photograph's rows.
+- The file dialog on Windows and on the mobile clients (#111). IM-10 proves macOS. Windows
+  embeds WebView2 or CEF, where a file input normally works; nobody has run it. The mobile
+  clients are unknown.
+- A file dragged onto the dialog (#111): `packages/ui/AgendaImport.test.jsx` and, for a real
+  drop target, nothing yet. Zoom's panel may not take a drop at all.
+- The new look's paste sheet draws the same dialog body: [new-look](new-look.md) NL-13 and NL-24.
+- The dialog's own failure paths (#111): a read that fails or throws returns to the text with a
+  message and adds nothing; a read that answers after Cancel is dropped; the Worker cuts a body
+  off at its size limit; the matcher claims nothing for a line over 2,000 characters. Reviewed
+  against 9fed28d and b182db5: unit tests cover them (`AgendaImport.test.jsx`,
+  `agenda-import.test.js`, `agendaImport.test.js`), and no step's Do or Expect moves. IM-09's
+  happy path is the only read a step makes.
+- The fixes from the code review of #111 (2026-11-30): the stricter format rules above; no
+  dead end when a format reads nobody; a 402 shows its message and locks the controls without
+  opening the Upgrade dialog by itself (IM-12 opens it by a click, as written); a row the
+  reader gave no role never borrows one from its wording; one-pass text helpers. Reviewed: no
+  step's Do or Expect moves.
 - The web app (`apps/web`) runs the same shared parser. Unit tests cover it in
   `apps/web/src/context/TimerContext.test.jsx`, and `e2e/web.agenda-flow.spec.js` runs this
   import (IM-01, IM-02) in a plain browser.

@@ -4,6 +4,8 @@
 source "$(dirname "$0")/_env.sh"
 KV=""; [ "$1" = "--kv" ] && KV=$2
 fail=0; ok(){ echo "✅ $1"; }; bad(){ echo "❌ $1"; echo "   fix: $2"; fail=1; }; warn(){ echo "⚠️  $1"; [ -n "$2" ] && echo "   note: $2"; }
+screen_locked && bad "the Mac's screen is locked: Zoom can show no window and take no clicks" "the user has to unlock it (human-only). The run is blocked until then: don't deploy or flip flags for it yet" \
+  || ok "screen unlocked"
 T=$(mktemp -t zt).png
 screencapture -x "$T" 2>/dev/null && [ -s "$T" ] && ok "Screen Recording (screencapture works)" \
   || bad "screencapture fails ('could not create image from display')" "System Settings → Privacy & Security → Screen & System Audio Recording → enable Claude, then quit & reopen Claude"

@@ -87,6 +87,28 @@ describe('Sheet', () => {
     expect(last).toHaveFocus();
   });
 
+  it('keeps Tab inside the sheet when its last element is a hidden file input', () => {
+    // The upload buttons in the Cards and Paste agenda sheets each keep a
+    // display:none file input after them. It can never take focus, so as the
+    // loop's "last" control it let Tab leave the sheet.
+    render(
+      <Harness>
+        <button type="button">Upload a photo or file</button>
+        <input type="file" className="hidden" data-testid="file" />
+      </Harness>
+    );
+    openSheet();
+    const close = screen.getByRole('button', { name: 'Close' });
+    const upload = screen.getByRole('button', { name: 'Upload a photo or file' });
+
+    upload.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(upload).toHaveFocus();
+  });
+
   it('does not close for a press inside the sheet', () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);

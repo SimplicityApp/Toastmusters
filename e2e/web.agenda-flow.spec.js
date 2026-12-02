@@ -91,11 +91,10 @@ test('Simple Format import assigns custom roles', async ({ page }) => {
   await addCustomRoles(page, CUSTOM_ROLES);
   await expect(page.locator('select option')).toContainText(CUSTOM_ROLES.map((role) => role.name));
 
-  // Agenda tab -> Import Text; the modal opens on EasySpeak, so switch to Simple Format
+  // Agenda tab -> Import Text: one box, which reads "Name (Role)" lines by itself (#111)
   await page.getByRole('button', { name: /AGENDA/i }).click();
   await page.getByRole('button', { name: /Import Text/i }).click();
-  await page.getByRole('button', { name: 'Simple Format' }).click();
-  await page.getByPlaceholder('John Doe (Ice Breaker)').fill(SIMPLE_FORMAT_TEXT);
+  await page.getByRole('textbox', { name: 'Agenda text' }).fill(SIMPLE_FORMAT_TEXT);
   await page.getByRole('button', { name: 'Import', exact: true }).click();
 
   await expect(page.getByText('Imported 6 speaker(s). 3 need a role')).toBeVisible();

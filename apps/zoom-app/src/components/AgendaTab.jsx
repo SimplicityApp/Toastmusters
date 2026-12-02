@@ -1,12 +1,15 @@
-import { memo } from 'react';
+import { memo, lazy, Suspense } from 'react';
 import { Plus, Upload, X, Edit2, Trash2, GripVertical, Check, AlertTriangle } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
+import AgendaImportPanel from '@toastmaster-timer/ui/AgendaImport';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaEditor } from '../hooks/useAgendaEditor';
+
+const UpgradeModal = lazy(() => import('./UpgradeModal'));
 
 function SortableItem({ item, isActive, isCompleted, needsRole, roleOptions, onPickRole, onEdit, onDelete, onClick }) {
   const {
@@ -117,15 +120,13 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     needsRole,
     needsRoleCount,
     showImportModal,
-    setShowImportModal,
+    importFlow,
+    openImport,
+    closeImport,
+    showUpgrade,
+    setShowUpgrade,
     showAddModal,
     setShowAddModal,
-    importTab,
-    setImportTab,
-    importText,
-    setImportText,
-    easySpeakText,
-    setEasySpeakText,
     editItem,
     setEditItem,
     newSpeakerName,
@@ -143,8 +144,6 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     setShowClearAllConfirm,
     sensors,
     handleDragEnd,
-    handleSimpleImport,
-    handleEasySpeakImport,
     handleAdd,
     handleEdit,
     handleUpdate,
@@ -162,12 +161,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     <div className="p-4 space-y-4">
       <div className="flex gap-2">
         <button
-          onClick={() => {
-            setImportTab('easyspeak');
-            setImportText('');
-            setEasySpeakText('');
-            setShowImportModal(true);
-          }}
+          onClick={openImport}
           className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
         >
           <Upload className="h-4 w-4" />
@@ -242,132 +236,29 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
         </>
       )}
 
-      {/* Import Modal */}
+      {/* Import Modal: one paste box for every format (#111) */}
       {showImportModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">Import Speakers</h3>
               <button
-                onClick={() => {
-                  setShowImportModal(false);
-                  setImportText('');
-                  setEasySpeakText('');
-                  setImportTab('easyspeak');
-                }}
+                onClick={closeImport}
+                aria-label="Close import"
                 className="text-gray-400 hover:text-gray-600"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            
-            {/* Tabs */}
-            <div className="flex border-b border-gray-200 mb-4">
-              <button
-                onClick={() => setImportTab('easyspeak')}
-                className={`px-4 py-2 font-medium text-sm transition-colors ${
-                  importTab === 'easyspeak'
-                    ? 'border-b-2 border-blue-500 text-blue-600'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                EasySpeak Format
-              </button>
-              <button
-                onClick={() => setImportTab('simple')}
-                className={`px-4 py-2 font-medium text-sm transition-colors ${
-                  importTab === 'simple'
-                    ? 'border-b-2 border-blue-500 text-blue-600'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                Simple Format
-              </button>
-            </div>
-
-            {/* Tab Content */}
-            {importTab === 'easyspeak' ? (
-              <div>
-                <div className="mb-3 space-y-2">
-                  <p className="text-sm text-gray-700 font-medium">
-                    EasySpeak Format
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Paste meeting details from EasySpeak website. Supports both "show speech details" and "hide speech details" modes.
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    Roles will be automatically detected and mapped to timing rules.
-                  </p>
-                </div>
-                <textarea
-                  value={easySpeakText}
-                  onChange={(e) => setEasySpeakText(e.target.value)}
-                  placeholder="Paste EasySpeak meeting details here..."
-                  className="w-full h-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
-                />
-                <div className="flex gap-2 mt-4">
-                  <button
-                    onClick={handleEasySpeakImport}
-                    className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
-                  >
-                    Import
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowImportModal(false);
-                      setImportText('');
-                      setEasySpeakText('');
-                      setImportTab('easyspeak');
-                    }}
-                    className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="mb-3 space-y-2">
-                  <p className="text-sm text-gray-700 font-medium">
-                    Simple Format
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Enter one speaker per line with the role in parentheses, spelled as in your role list. A row
-                    whose role isn&apos;t in the list is highlighted so you can pick one.
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    Example: "John Doe (Ice Breaker)" or "Sarah Smith (Standard Speech)"
-                  </p>
-                </div>
-                <textarea
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                  placeholder="John Doe (Ice Breaker)&#10;Sarah Smith (Standard Speech)&#10;Alex (Table Topics Speech)"
-                  className="w-full h-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
-                />
-                <div className="flex gap-2 mt-4">
-                  <button
-                    onClick={handleSimpleImport}
-                    className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
-                  >
-                    Import
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowImportModal(false);
-                      setImportText('');
-                      setEasySpeakText('');
-                      setImportTab('easyspeak');
-                    }}
-                    className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
+            <AgendaImportPanel flow={importFlow} variant="modal" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
           </div>
         </div>
+      )}
+
+      {showUpgrade && (
+        <Suspense fallback={null}>
+          <UpgradeModal isOpen onClose={() => setShowUpgrade(false)} source="agenda_ai" />
+        </Suspense>
       )}
 
       {/* Add/Edit Modal */}

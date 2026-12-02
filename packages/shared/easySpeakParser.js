@@ -1,4 +1,20 @@
-import { DEFAULT_ROLE_RULES } from './timingRules';
+import { DEFAULT_ROLE_RULES } from './timingRules.js';
+
+/**
+ * Whether a line holds a Pathways project reference, "( ... #1 ... )": an
+ * opening bracket, later a "#" and a digit, later a closing bracket.
+ *
+ * What /\(.*#\d+.*\)/ tests, in one pass. That pattern backtracks cubically
+ * on a long line of brackets and hashes (2 s for 18 KB), and since #111 the
+ * Worker runs this parser on uploaded files.
+ */
+export function hasProjectRef(line) {
+  const open = line.indexOf('(');
+  if (open < 0) return false;
+  const hash = line.slice(open + 1).search(/#\d/);
+  if (hash < 0) return false;
+  return line.indexOf(')', open + 1 + hash + 2) >= 0;
+}
 
 /**
  * Extracts the original short role name from EasySpeak role
@@ -152,7 +168,7 @@ function parseTabSeparatedRoleName(line) {
 
     // Check if second part looks like a name (not too long, doesn't contain role indicators)
     const looksLikeName = potentialName.length < 100 &&
-                          !potentialName.match(/\(.*#\d+.*\)/i) &&
+                          !hasProjectRef(potentialName) &&
                           !potentialName.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
                           !potentialName.toLowerCase().includes('effective coaching') &&
                           !potentialName.toLowerCase().includes('dynamic leadership');
@@ -180,7 +196,7 @@ function parseTabSeparatedRoleName(line) {
 
     // Check if second part looks like a name
     const looksLikeName = potentialName.length < 100 &&
-                          !potentialName.match(/\(.*#\d+.*\)/i) &&
+                          !hasProjectRef(potentialName) &&
                           !potentialName.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
                           !potentialName.toLowerCase().includes('effective coaching') &&
                           !potentialName.toLowerCase().includes('dynamic leadership');
@@ -287,7 +303,7 @@ export function parseEasySpeakText(text) {
         const looksLikeSpeechDetails = nextLine &&
                                        !nextLine.match(/^\d+(st|nd|rd|th)\s+/i) &&
                                        !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
-                                       (nextLine.match(/\(.*#\d+.*\)/i) ||
+                                       (hasProjectRef(nextLine) ||
                                         nextLine.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) ||
                                         nextLine.toLowerCase().includes('effective coaching') ||
                                         nextLine.toLowerCase().includes('dynamic leadership') ||
@@ -357,7 +373,7 @@ export function parseEasySpeakText(text) {
           const looksLikeName = nextLine.length < 100 &&
                                 !nextLine.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
                                 !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
-                                !nextLine.match(/\(.*#\d+.*\)/i) &&
+                                !hasProjectRef(nextLine) &&
                                 !nextLine.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
                                 !nextLine.toLowerCase().includes('deliver a speech') &&
                                 !nextLine.toLowerCase().includes('present either') &&
@@ -400,7 +416,7 @@ export function parseEasySpeakText(text) {
       // Stop collecting if we hit what looks like a new name (indented line that looks like a name)
       // This handles the case where multiple speakers have the same role
       if (isIndented && line.length < 100 &&
-          !line.match(/\(.*#\d+.*\)/i) &&
+          !hasProjectRef(line) &&
           !line.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
           !line.toLowerCase().includes('effective coaching') &&
           !line.toLowerCase().includes('dynamic leadership') &&
@@ -446,7 +462,7 @@ export function parseEasySpeakText(text) {
                      !name.match(/^\d+(st|nd|rd|th)\s+/i) && // Not a role header
                      !name.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) && // Not a date
                      !name.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) && // Not username + date
-                     !name.match(/\(.*#\d+.*\)/i) && // Not project path
+                     !hasProjectRef(name) && // Not project path
                      !name.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) && // Not time range
                      !name.toLowerCase().includes('deliver a speech') &&
                      !name.toLowerCase().includes('present either') &&
@@ -472,7 +488,7 @@ export function parseEasySpeakText(text) {
                                      !line.match(/^\d+(st|nd|rd|th)\s+/i) && // Not a role header
                                      !line.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) && // Not username + date
                                      !isRoleHeader && // Not a role header
-                                     (line.match(/\(.*#\d+.*\)/i) || // Contains project path
+                                     (hasProjectRef(line) || // Contains project path
                                       line.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) || // Contains time range
                                       line.toLowerCase().includes('effective coaching') ||
                                       line.toLowerCase().includes('dynamic leadership') ||
