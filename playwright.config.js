@@ -27,6 +27,15 @@ export default defineConfig({
       testMatch: /zoom\..*\.spec\.js/,
     },
     {
+      // The same Zoom specs in WebKit. Zoom's macOS client shows apps in WKWebView, its Windows
+      // client in WebView2 or CEF (both Chromium): https://developers.zoom.us/docs/zoom-apps/architecture/
+      // ("Embedded browser versions"). This catches an engine difference in CI instead of in the
+      // real client on a Mac. Playwright's WebKit is the engine, not Apple's WKWebView build.
+      name: 'zoom-webkit',
+      use: { ...devices['Desktop Safari'], baseURL: 'http://localhost:3000' },
+      testMatch: /zoom\..*\.spec\.js/,
+    },
+    {
       // The static Table Topics site, built under /tabletopics (e2e/serve-tabletopics.mjs).
       name: 'tabletopics',
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3002' },

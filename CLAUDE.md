@@ -6,7 +6,9 @@ Dev is the `dev` branch, production is `master`.
 
 ## Commands
 - `npm test` — vitest across all projects
-- `npm run test:e2e` — Playwright (`e2e/*.spec.js`, plain browser, Zoom SDK mocked)
+- `npm run test:e2e` — Playwright (`e2e/*.spec.js`, plain browser, Zoom SDK mocked). The Zoom
+  specs run twice, in Chromium (`zoom`) and WebKit (`zoom-webkit`): Zoom shows apps in Chromium
+  on Windows and WKWebView on macOS. First run: `npx playwright install chromium webkit`.
 - `npm run test:specs` — validate the Zoom-client specs (below)
 - `npm run cf:deploy:dev` — build and deploy the dev Worker
 
@@ -14,7 +16,7 @@ Dev is the `dev` branch, production is `master`.
 | Layer | Where | Proves |
 |---|---|---|
 | Unit | `*.test.js` beside the code | logic |
-| Web e2e | `e2e/*.spec.js` | UI in a plain browser |
+| Web e2e | `e2e/*.spec.js` | UI in a plain browser: Chromium, and WebKit too for `zoom.*` |
 | Zoom-client specs | `e2e/zoom-client/*.md` | the real Zoom client: SDK bridge, real video, Zoom dialogs |
 | Reviewer plan | `docs/ZOOM_TEST_PLAN.md` | Marketplace reviewers only; a subset, not our source of truth |
 

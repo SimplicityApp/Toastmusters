@@ -60,7 +60,15 @@ test.describe('Zoom App — Card Switch Performance @performance', () => {
     });
   }
 
-  test('Custom set: overlay decode pipeline per card', async ({ page }) => {
+  test('Custom set: overlay decode pipeline per card', async ({ page, browserName }) => {
+    // Playwright's WebKit contexts are ephemeral, and ephemeral WebKit refuses to store a Blob
+    // in IndexedDB. A persistent WebKit profile stores it, and so does Zoom on macOS: the
+    // club-card-sets spec (CC-01) shows an uploaded card on the video. The built-in sets above
+    // still run the same decode pipeline in WebKit.
+    test.skip(
+      browserName === 'webkit',
+      'Playwright WebKit contexts are ephemeral: IndexedDB put(Blob) fails with "UnknownError: Error preparing Blob/File data to be stored in object store"'
+    );
     // Seed a realistic custom set straight into the stores the app reads
     // (1280x720 JPEGs in IndexedDB, v3 metadata in localStorage), then open
     // the app so its own init loads it. Seed from a static page on the same
