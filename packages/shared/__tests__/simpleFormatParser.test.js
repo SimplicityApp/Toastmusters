@@ -1,4 +1,4 @@
-import { parseSimpleFormatText, findRoleByName, agendaItemNeedsRole } from '../simpleFormatParser.js';
+import { parseSimpleFormatText, findRoleByName, roleFinder, agendaItemNeedsRole } from '../simpleFormatParser.js';
 import { ROLE_OPTIONS, BREAK_ROLE } from '../timingRules.js';
 
 // The dropdown a user with every built-in visible and two custom roles sees.
@@ -162,6 +162,28 @@ describe('findRoleByName', () => {
     expect(findRoleByName('A', [])).toBeNull();
     expect(findRoleByName('A', undefined)).toBeNull();
     expect(findRoleByName('A', ['', null, '!!!', 'A'])).toBe('A');
+  });
+});
+
+describe('roleFinder', () => {
+  it('answers as findRoleByName does, for every text against every list', () => {
+    const lists = [
+      ['Opening Remarks'],
+      ['Table Topics Speech', 'Q&A'],
+      ['Opening', 'OPENING'],
+      ['', null, '!!!', 'A'],
+      ['Ah-Counter', 'ah counter', 'Grammarian'],
+      [],
+      undefined,
+    ];
+    const texts = [
+      'Opening Remarks', 'Remarks Opening', 'Opening', 'Opening Remarks - 2 min', 'Table-Topics Speech',
+      'Q and A', 'Q&A', 'opening', '', ' - ', 'A', 'Ah Counter', 'AH  COUNTER!', 'Counter', '1st Speaker', null,
+    ];
+    for (const list of lists) {
+      const find = roleFinder(list);
+      for (const text of texts) expect([list, text, find(text)]).toEqual([list, text, findRoleByName(text, list)]);
+    }
   });
 });
 

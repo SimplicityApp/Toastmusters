@@ -561,24 +561,39 @@ export function TimerProvider({ children }) {
     return { count: newItems.length, needsRole };
   }, [roleRules, roleOptions, customRoleNames]);
 
+  // EasySpeak import. As for Simple Format, a row gets a role only when it is
+  // one the dropdown offers: the user's own role with the name the agenda uses,
+  // else the built-in the row maps to while they still have it. Any other row
+  // keeps the agenda's wording, with no rules, and the Agenda tab asks for its
+  // role (#91). It used to get Standard Speech's rules under a role the user
+  // had removed.
   const importEasySpeakSpeakers = useCallback((text) => {
-    const parsedItems = parseEasySpeakText(text);
-    const newItems = parsedItems.map((item, index) => {
-      const role = item.role;
-      const rules = roleRules[role] || DEFAULT_ROLE_RULES['Standard Speech'];
-      return { id: `${Date.now()}-${index}`, name: item.name, role, originalShortRole: item.originalShortRole || null, rules, completed: false };
-    });
+    const stamp = Date.now();
+    const newItems = parseEasySpeakText(text, roleOptions).map(({ name, role, roleText, originalShortRole }, index) => ({
+      id: `${stamp}-${index}`,
+      name,
+      role: role ?? roleText,
+      originalShortRole: originalShortRole || null,
+      ...(role && roleRules[role] && { rules: roleRules[role] }),
+      completed: false,
+    }));
+    const needsRole = newItems.filter((item) => agendaItemNeedsRole(item, roleOptions)).length;
     setAgenda(prev => [...prev, ...newItems]);
-    trackEvent('agenda_imported', { import_type: 'easyspeak', items_count: newItems.length });
-    return newItems.length;
-  }, [roleRules]);
+    trackEvent('agenda_imported', {
+      import_type: 'easyspeak',
+      items_count: newItems.length,
+      custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
+      needs_role_count: needsRole,
+    });
+    return { count: newItems.length, needsRole };
+  }, [roleRules, roleOptions, customRoleNames]);
 
   // One paste box (#111): the text is read by whichever format it is in, with
   // that format's own import, so the rows are the ones its tab used to add.
   // A text no format claims adds nothing; the dialog asks what to do with it.
   const importAgendaText = useCallback((text) => {
     const { format } = matchAgendaFormat(text, roleOptions);
-    if (format === 'easyspeak') return { format, count: importEasySpeakSpeakers(text), needsRole: 0 };
+    if (format === 'easyspeak') return { format, ...importEasySpeakSpeakers(text) };
     if (format === 'simple') return { format, ...importBulkSpeakers(text) };
     return { format: null, count: 0, needsRole: 0 };
   }, [roleOptions, importEasySpeakSpeakers, importBulkSpeakers]);

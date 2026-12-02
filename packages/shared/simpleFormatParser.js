@@ -33,6 +33,20 @@ export function findRoleByName(text, roleNames) {
 }
 
 /**
+ * findRoleByName for many texts against one list: the words of each name are
+ * worked out once, not once per text. `roleFinder(roleNames)(text)` answers as
+ * `findRoleByName(text, roleNames)` does.
+ */
+export function roleFinder(roleNames) {
+  const byWords = new Map();
+  for (const name of Array.isArray(roleNames) ? roleNames : []) {
+    const key = name ? roleWords(name).join(' ') : '';
+    if (key && !byWords.has(key)) byWords.set(key, name);
+  }
+  return (text) => byWords.get(roleWords(text).join(' ')) ?? null;
+}
+
+/**
  * Parses Simple Format agenda text ("Name (Role)", one per line).
  *
  * Returns `{ name, role, roleText }` per non-blank line:

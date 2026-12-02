@@ -26,14 +26,13 @@ const EASYSPEAK_DEMO = demo('demo-agenda-easyspeak.txt');
 const SIMPLE_DEMO = demo('demo-agenda-simple.txt');
 
 describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
-  it('reads the demo EasySpeak agenda as the EasySpeak tab did', () => {
+  it('reads every timed row of the demo EasySpeak agenda', () => {
     const match = matchAgendaFormat(EASYSPEAK_DEMO, ROLE_OPTIONS);
 
     expect(match.format).toBe('easyspeak');
     expect(match.strong).toBe(true);
-    // The rows the EasySpeak tab added before #111, written out. The parser
-    // misses the General Evaluator and the Ah Counter of this file (a gap of
-    // its own, older than #111); when that is fixed, this list grows by two.
+    // The seven rows the EasySpeak tab added before #111, and the two its
+    // parser dropped until it was fixed: the General Evaluator and the Ah Counter.
     expect(match.items.map((item) => [item.name, item.role, item.originalShortRole])).toEqual([
       ['Priya Sharma', 'Short Roles', 'Grammarian'],
       ['Sarah Chen', 'Ice Breaker', null],
@@ -42,15 +41,41 @@ describe('matchAgendaFormat: EasySpeak (#111 AC-1)', () => {
       ['Emily Brown', 'Speech Evaluation', null],
       ['Alex Thompson', 'Speech Evaluation', null],
       ['Natalie Foster', 'Speech Evaluation', null],
+      ['Michael Lee', 'General Evaluation', null],
+      ['Jordan Blake', 'Short Roles', 'Ah Counter'],
     ]);
   });
 
-  it('carries the short role as the role text', () => {
+  it('carries the role as the agenda words it as the role text', () => {
     const match = matchAgendaFormat('Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen', ROLE_OPTIONS);
     expect(match.items).toEqual([
       { name: 'Priya Sharma', role: 'Short Roles', roleText: 'Grammarian', originalShortRole: 'Grammarian' },
-      { name: 'Sarah Chen', role: 'Standard Speech', roleText: 'Standard Speech', originalShortRole: null },
+      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
     ]);
+  });
+
+  it("gives an EasySpeak row a role from the user's list only: their own role of that name, else the built-in they still have", () => {
+    const text = 'Grammarian\tPriya Sharma\n1st Speaker\tSarah Chen\nGeneral Evaluator\tMichael Lee\nJoke Master\tSam Lee';
+    // Their own Grammarian beside the built-ins: it wins over "Short Roles - Grammarian".
+    expect(matchAgendaFormat(text, [...ROLE_OPTIONS, 'Grammarian']).items).toEqual([
+      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
+      { name: 'Sarah Chen', role: 'Standard Speech', roleText: '1st Speaker', originalShortRole: null },
+      { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluator', originalShortRole: null },
+    ]);
+    // Every built-in removed: a row lands on a role of theirs with its name, or on none.
+    expect(matchAgendaFormat(text, ['Grammarian', 'Joke Master', '1min Role']).items).toEqual([
+      { name: 'Priya Sharma', role: 'Grammarian', roleText: 'Grammarian', originalShortRole: null },
+      { name: 'Sarah Chen', role: null, roleText: '1st Speaker', originalShortRole: null },
+      { name: 'Michael Lee', role: null, roleText: 'General Evaluator', originalShortRole: null },
+      { name: 'Sam Lee', role: 'Joke Master', roleText: 'Joke Master', originalShortRole: null },
+    ]);
+  });
+
+  it('still reads an EasySpeak agenda when it is given no roles: every row then needs one', () => {
+    const match = matchAgendaFormat(EASYSPEAK_DEMO);
+    expect(match.format).toBe('easyspeak');
+    expect(match.items).toHaveLength(9);
+    expect(match.items.every((item) => item.role === null && item.roleText)).toBe(true);
   });
 
   it('knows it by either of the lines EasySpeak prints above its table', () => {
@@ -318,6 +343,20 @@ describe('matchAgendaFormat: what it costs on the worst text it accepts', () => 
 
   it('stays bounded on unclosed brackets, the Simple parser\'s worst case', () => {
     within(400, () => matchAgendaFormat(longLines(`A (x)\n${'('.repeat(1999)}`), ROLE_OPTIONS));
+  });
+
+  it("looks a line up in the user's roles without going through the list for each line", () => {
+    // Sixty roles of the user's own, and an EasySpeak text in the shortest
+    // lines it can have, ten times as long as the Worker lets a file's text
+    // be. Going through the list for every line cost 110 to 130 ms on the
+    // Worker's 20,000 characters, so over a second here; with each role's
+    // words worked out once it is about 3 ms there and 30 ms here.
+    const roles = Array.from({ length: 60 }, (_, i) => `Custom Role Number ${i} With Several Words`);
+    const header = 'Actual Meeting Roles\n1st Speaker\tA\n';
+    const oneWord = header + Array.from({ length: 66_000 }, () => 'ab').join('\n');
+    const twoCells = header + Array.from({ length: 39_900 }, () => 'x\ty').join('\n');
+    within(400, () => matchAgendaFormat(oneWord, roles, { strict: true }));
+    within(400, () => matchAgendaFormat(twoCells, roles, { strict: true }));
   });
 });
 

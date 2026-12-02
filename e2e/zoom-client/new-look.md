@@ -167,9 +167,12 @@ Do: Agenda tab → Paste your agenda (one text box, no format tabs, since #111);
 `demo-agenda-easyspeak.txt`; Add. Then Paste, and in the same box:
 `NL One (Short Roles)` and `NL Two (Table Topics Master)`; Add. Pick Table Topics
 Speech on NL Two's red row. Tap NL One.
-Expect: the counts match ("EasySpeak agenda: 7 speakers found." and "Add 7 speakers"; then
+Expect: the counts match ("EasySpeak agenda: 9 speakers found." and "Add 9 speakers"; then
 "Found 2 speakers, one per line. 1 needs a role: you pick it after import." and "Add 2
-speakers"); NL Two is red with "(Table Topics Master) is not
+speakers"). On a device whose role list hides the built-ins, the EasySpeak line also ends "K
+need a role: you pick it after import." for the K rows that land on none of its roles, and
+those rows are red in the agenda's words ("(2nd Speaker) is not one of your roles"); see
+[agenda-import](agenda-import.md) IM-07. NL Two is red with "(Table Topics Master) is not
 one of your roles" until a role is picked; tapping NL One opens the Timer tab with NL One on the
 card and "Up next: NL Two"; a Start there turns the video green at 0:30.
 Evidence: screenshots; `toastmaster_agenda`.

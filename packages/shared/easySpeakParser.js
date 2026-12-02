@@ -1,4 +1,5 @@
-import { DEFAULT_ROLE_RULES } from './timingRules.js';
+import { BREAK_ROLE, DEFAULT_ROLE_RULES } from './timingRules.js';
+import { roleFinder } from './simpleFormatParser.js';
 
 /**
  * Whether a line holds a Pathways project reference, "( ... #1 ... )": an
@@ -35,6 +36,7 @@ function extractOriginalShortRole(easySpeakRole) {
     'toastmaster',
     'sergeant at arms',
     'ah counter',
+    'ah-counter',
   ];
 
   for (const shortRole of shortRoles) {
@@ -43,9 +45,9 @@ function extractOriginalShortRole(easySpeakRole) {
       const index = normalized.indexOf(shortRole);
       if (index !== -1) {
         const extracted = easySpeakRole.substring(index, index + shortRole.length);
-        // Capitalize first letter of each word for better display
+        // Capitalize first letter of each word for better display ("Ah-Counter" has two)
         return extracted.split(' ').map(word =>
-          word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+          word.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join('-')
         ).join(' ');
       }
       // Fallback: capitalize the shortRole
@@ -97,6 +99,27 @@ function mapEasySpeakRoleToAppRole(easySpeakRole, speechDetails = null) {
 }
 
 /**
+ * The role a row gets from the roles the user can pick, tried in this order:
+ *  1. `named`, the role the agenda names: the one with the same words as the
+ *     agenda's own wording, as findRoleByName reads them ("Ah Counter" is
+ *     "ah-counter"; "1st Speaker" is not "Speaker");
+ *  2. the built-in the row maps to above, while the user still has it;
+ *  3. none. `role` is null and the row keeps the agenda's wording, for the
+ *     Agenda tab to ask (#91). Timing it as some other role would be a guess.
+ *
+ * `roleText` is the role as the agenda words it. A row left with no role also
+ * says when its speech is an Ice Breaker: that is all the agenda tells about
+ * how long it runs.
+ */
+function listedRole(wording, mapped, roleNames, named) {
+  if (named) return { role: named, originalShortRole: null, roleText: wording };
+  if (roleNames.includes(mapped.role)) {
+    return { role: mapped.role, originalShortRole: mapped.originalShortRole || null, roleText: wording };
+  }
+  return { role: null, originalShortRole: null, roleText: mapped.role === 'Ice Breaker' ? `${wording} - Ice Breaker` : wording };
+}
+
+/**
  * Checks if a role should be excluded from the agenda
  * Non-timing roles that don't need to be tracked
  */
@@ -142,11 +165,21 @@ export function isEasySpeakFormat(text) {
   );
 }
 
+// Two short roles the mapping above knows, as EasySpeak prints them: alone in
+// the role cell or on a line, with or without a number. The whole text, not a
+// word in it: "Public Speaking Tips for Beginners" is a speech title, and
+// "Sarah Counter" is a person.
+const AH_COUNTER_OR_TIP = /^(?:\d+(?:st|nd|rd|th)\s+)?(?:ah[\s-]counter|public\s+speaking\s+tip)$/i;
+
 /**
  * Checks if a line contains both role and name separated by tab or multiple spaces
  * Returns { role, name } if found, null otherwise
+ *
+ * `ownRole` finds the role the user added that a text names (roleFinder). A
+ * row whose role cell names one is a role row too, though this parser has no
+ * word for the role.
  */
-function parseTabSeparatedRoleName(line) {
+function parseTabSeparatedRoleName(line, ownRole = () => null) {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
@@ -161,10 +194,12 @@ function parseTabSeparatedRoleName(line) {
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
       /moment\s+of\s+(humour|reflection)/i,
-      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i
+      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
+      AH_COUNTER_OR_TIP
     ];
 
-    const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole));
+    const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole)) ||
+                          ownRole(potentialRole) !== null;
 
     // Check if second part looks like a name (not too long, doesn't contain role indicators)
     const looksLikeName = potentialName.length < 100 &&
@@ -189,10 +224,12 @@ function parseTabSeparatedRoleName(line) {
       /^\d+(st|nd|rd|th)\s+speaker/i,
       /^\d+(st|nd|rd|th)\s+evaluator/i,
       /moment\s+of\s+(humour|reflection)/i,
-      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i
+      /timer|grammarian|toast|table\s+topics\s+master|chairperson|toastmaster|sergeant\s+at\s+arms|general\s+evaluator/i,
+      AH_COUNTER_OR_TIP
     ];
 
-    const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole));
+    const looksLikeRole = rolePatterns.some(pattern => pattern.test(potentialRole)) ||
+                          ownRole(potentialRole) !== null;
 
     // Check if second part looks like a name
     const looksLikeName = potentialName.length < 100 &&
@@ -212,8 +249,16 @@ function parseTabSeparatedRoleName(line) {
 /**
  * Parses EasySpeak meeting details format
  * Supports both "show speech details" and "hide speech details" modes
+ *
+ * `roleNames` are the roles the user can pick (the built-in ones when it is
+ * left out). Each row comes back as `{name, role, roleText, originalShortRole,
+ * speechDetails}`: `role` is one of `roleNames` or null (see listedRole),
+ * `roleText` the role as the agenda words it. A row whose role this parser has
+ * no word for ("Joke Master") is read when a role the user added has exactly
+ * that name, and left out otherwise. The roles the timer skips stay out
+ * whatever the user has.
  */
-export function parseEasySpeakText(text) {
+export function parseEasySpeakText(text, roleNames = Object.keys(DEFAULT_ROLE_RULES)) {
   const lines = text.split('\n');
   const items = [];
   let currentRole = null;
@@ -222,6 +267,42 @@ export function parseEasySpeakText(text) {
   let collectingSpeechDetails = false;
   let showSpeechDetailsMode = false;
   let skipPreviousEvaluators = false;
+
+  const roles = Array.isArray(roleNames) ? roleNames : [];
+  // The roles the user added. A built-in's name ("Ice Breaker", "Custom") is
+  // the app's wording, never EasySpeak's, and can be the title of a speech.
+  const ownRole = roleFinder(roles.filter((name) => !(name in DEFAULT_ROLE_RULES) && name !== BREAK_ROLE));
+  const namedRole = roleFinder(roles);
+  const roleRow = (line) => parseTabSeparatedRoleName(line, ownRole);
+
+  // Whether the line after `index` can be the name of the role on it. Not when
+  // it is a role row of its own: this role has nobody in it yet, and the row
+  // below would be used up as its name.
+  const nameFollows = (index) => {
+    if (index + 1 >= lines.length) return false;
+    const nextLine = lines[index + 1].trim();
+    if (!nextLine || nextLine.match(/^\d+(st|nd|rd|th)\s+/i) || roleRow(nextLine)) return false;
+    return nextLine.length < 100 &&
+           !nextLine.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
+           !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
+           !hasProjectRef(nextLine) &&
+           !nextLine.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
+           !nextLine.toLowerCase().includes('deliver a speech') &&
+           !nextLine.toLowerCase().includes('present either') &&
+           !nextLine.toLowerCase().includes('effective coaching') &&
+           !nextLine.toLowerCase().includes('dynamic leadership') &&
+           !nextLine.toLowerCase().includes('pathways') &&
+           !nextLine.toLowerCase().includes('previous evaluators');
+  };
+
+  // Puts the row in hand on the list, with the role it gets from `roles`.
+  const pushItem = () => {
+    items.push({
+      name: currentName,
+      ...listedRole(currentRole, mapEasySpeakRoleToAppRole(currentRole, speechDetails), roles, namedRole(currentRole)),
+      speechDetails: showSpeechDetailsMode ? speechDetails : null
+    });
+  };
 
   // Detect if we're in "show speech details" mode
   // This mode has speech titles and project info after speaker names
@@ -240,13 +321,7 @@ export function parseEasySpeakText(text) {
     if (!line) {
       // If we were collecting speech details, finalize the current item (only if not excluded)
       if (currentName && currentRole && collectingSpeechDetails && !shouldExcludeRole(currentRole)) {
-        const roleMapping = mapEasySpeakRoleToAppRole(currentRole, speechDetails);
-        items.push({
-          name: currentName,
-          role: roleMapping.role,
-          originalShortRole: roleMapping.originalShortRole || null,
-          speechDetails: showSpeechDetailsMode ? speechDetails : null
-        });
+        pushItem();
         currentName = null;
         currentRole = null;
         speechDetails = null;
@@ -267,17 +342,11 @@ export function parseEasySpeakText(text) {
     }
 
     // First, check if this line contains both role and name (tab or space-separated)
-    const tabSeparated = parseTabSeparatedRoleName(originalLine);
+    const tabSeparated = roleRow(originalLine);
     if (tabSeparated) {
       // Finalize previous item if exists (only if not excluded)
       if (currentName && currentRole && !shouldExcludeRole(currentRole)) {
-        const roleMapping = mapEasySpeakRoleToAppRole(currentRole, speechDetails);
-        items.push({
-          name: currentName,
-          role: roleMapping.role,
-          originalShortRole: roleMapping.originalShortRole || null,
-          speechDetails: showSpeechDetailsMode ? speechDetails : null
-        });
+        pushItem();
       }
 
       // Process the tab-separated role and name
@@ -297,10 +366,14 @@ export function parseEasySpeakText(text) {
       collectingSpeechDetails = false;
       skipPreviousEvaluators = false;
 
-      // Check if next line starts speech details (in show speech details mode)
+      // Check if next line starts speech details (in show speech details mode).
+      // A line that is itself a role row never is, however long: taken here,
+      // "General Evaluator<TAB>Michael Lee" became the details of the row above
+      // and the General Evaluator was never read.
       if (showSpeechDetailsMode && i + 1 < lines.length) {
         const nextLine = lines[i + 1].trim();
         const looksLikeSpeechDetails = nextLine &&
+                                       !roleRow(nextLine) &&
                                        !nextLine.match(/^\d+(st|nd|rd|th)\s+/i) &&
                                        !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
                                        (hasProjectRef(nextLine) ||
@@ -333,19 +406,16 @@ export function parseEasySpeakText(text) {
       trimmedLine.toLowerCase().includes('table topics master') ||
       trimmedLine.toLowerCase().includes('chairperson') ||
       trimmedLine.toLowerCase().includes('toastmaster') ||
-      (trimmedLine.toLowerCase().includes('sergeant') && trimmedLine.toLowerCase().includes('arms'))
+      (trimmedLine.toLowerCase().includes('sergeant') && trimmedLine.toLowerCase().includes('arms')) ||
+      AH_COUNTER_OR_TIP.test(trimmedLine) ||
+      // One of the roles the user added, alone on its line with a name under it.
+      (ownRole(trimmedLine) !== null && nameFollows(i))
     );
 
     if (isRoleHeader) {
       // Finalize previous item if exists (only if not excluded)
       if (currentName && currentRole && !shouldExcludeRole(currentRole)) {
-        const roleMapping = mapEasySpeakRoleToAppRole(currentRole, speechDetails);
-        items.push({
-          name: currentName,
-          role: roleMapping.role,
-          originalShortRole: roleMapping.originalShortRole || null,
-          speechDetails: showSpeechDetailsMode ? speechDetails : null
-        });
+        pushItem();
       }
 
       // Start new role (use trimmed line to remove indentation)
@@ -366,28 +436,9 @@ export function parseEasySpeakText(text) {
       skipPreviousEvaluators = false;
 
       // Check if next line contains a name (even if not indented)
-      if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1].trim();
-        if (nextLine && !nextLine.match(/^\d+(st|nd|rd|th)\s+/i)) {
-          // Check if next line looks like a name
-          const looksLikeName = nextLine.length < 100 &&
-                                !nextLine.match(/^\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
-                                !nextLine.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i) &&
-                                !hasProjectRef(nextLine) &&
-                                !nextLine.match(/\(\d+:\d+-\d+:\d+\s+min\)/i) &&
-                                !nextLine.toLowerCase().includes('deliver a speech') &&
-                                !nextLine.toLowerCase().includes('present either') &&
-                                !nextLine.toLowerCase().includes('effective coaching') &&
-                                !nextLine.toLowerCase().includes('dynamic leadership') &&
-                                !nextLine.toLowerCase().includes('pathways') &&
-                                !nextLine.toLowerCase().includes('previous evaluators');
-
-          if (looksLikeName) {
-            currentName = nextLine;
-            i++; // Skip next line since we're processing it
-            continue;
-          }
-        }
+      if (nameFollows(i)) {
+        currentName = lines[i + 1].trim();
+        i++; // Skip next line since we're processing it
       }
 
       continue;
@@ -427,13 +478,7 @@ export function parseEasySpeakText(text) {
           !line.match(/^[a-z0-9]+\s+\d+\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i)) {
         // This might be a new name, finalize current item (only if not excluded)
         if (!shouldExcludeRole(currentRole)) {
-          const roleMapping = mapEasySpeakRoleToAppRole(currentRole, speechDetails);
-          items.push({
-            name: currentName,
-            role: roleMapping.role,
-            originalShortRole: roleMapping.originalShortRole || null,
-            speechDetails: showSpeechDetailsMode ? speechDetails : null
-          });
+          pushItem();
         }
         currentName = null;
         currentRole = null;
@@ -508,13 +553,7 @@ export function parseEasySpeakText(text) {
 
   // Finalize last item if exists (only if not excluded)
   if (currentName && currentRole && !shouldExcludeRole(currentRole)) {
-    const roleMapping = mapEasySpeakRoleToAppRole(currentRole, speechDetails);
-    items.push({
-      name: currentName,
-      role: roleMapping.role,
-      originalShortRole: roleMapping.originalShortRole || null,
-      speechDetails: showSpeechDetailsMode ? speechDetails : null
-    });
+    pushItem();
   }
 
   return items;

@@ -365,6 +365,13 @@ the merge, so `status: stale` until it is.
   TC-14 now open Import Text without picking the "Simple Format" tab (reworded above); the rows
   they import, and everything the Live tab does with them, are unchanged. Not rerun for it. See
   [agenda-import](agenda-import.md).
+- EasySpeak rows and the role list (`TimerContext.jsx` `importEasySpeakSpeakers`): an EasySpeak
+  row now takes one of the user's roles or none, as a "Name (Role)" line does, and a row with
+  none is stored with the agenda's wording and no rules where it used to carry Standard
+  Speech's. `importAgendaText` hands on the count of rows that need a role. Reviewed: TC-13 and
+  TC-14 type "Name (Role)" lines, which `importBulkSpeakers` adds as before; what the Live tab
+  does with a row that needs a role (TC-13) does not depend on which import made it. No step
+  here moves. Not rerun for it. See [agenda-import](agenda-import.md) IM-07 and IM-14.
 - `importAgendaItems` after the code review of #111 (9a7dd3a, `TimerContext.jsx`): a row an AI
   read or an upload gave no role is stored with an empty role when its wording happens to be
   one of the user's roles, so it asks for a role instead of passing for that one with no rules.

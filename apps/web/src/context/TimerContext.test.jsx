@@ -3,6 +3,7 @@ import { ToastProvider } from './ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from './TimerContext';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { trackEvent } from '../utils/posthog';
+import { DEFAULT_ROLE_RULES } from '@toastmaster-timer/shared';
 
 // Convenience hook for tests: merges both contexts into one object so all
 // existing test assertions continue to work without modification.
@@ -515,6 +516,111 @@ describe('TimerContext', () => {
         items_count: 2,
         custom_role_count: 1,
         needs_role_count: 0,
+      });
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // importAgendaText (EasySpeak)
+  // ---------------------------------------------------------------------------
+  describe('importAgendaText: an EasySpeak agenda and the roles the user has', () => {
+    // The Toastmaster is a role the timer skips; "Joke Master" is one the parser has no word for.
+    const AGENDA = [
+      'Toastmaster\tRachel Adams',
+      'Grammarian\tPriya Sharma',
+      '1st Speaker\tSarah Chen',
+      '1st Evaluator\tEmily Brown',
+      'General Evaluator\tMichael Lee',
+      'Ah Counter\tJordan Blake',
+      'Joke Master\tSam Lee',
+    ].join('\n');
+
+    it("puts each row on the built-in role it maps to, with that role's rules", () => {
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      expect(summary).toEqual({ format: 'easyspeak', count: 5, needsRole: 0 });
+      expect(result.current.agenda.map((item) => [item.name, item.role, item.originalShortRole, item.rules])).toEqual([
+        ['Priya Sharma', 'Short Roles', 'Grammarian', DEFAULT_ROLE_RULES['Short Roles']],
+        ['Sarah Chen', 'Standard Speech', null, DEFAULT_ROLE_RULES['Standard Speech']],
+        ['Emily Brown', 'Speech Evaluation', null, DEFAULT_ROLE_RULES['Speech Evaluation']],
+        ['Michael Lee', 'General Evaluation', null, DEFAULT_ROLE_RULES['General Evaluation']],
+        ['Jordan Blake', 'Short Roles', 'Ah Counter', DEFAULT_ROLE_RULES['Short Roles']],
+      ]);
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'easyspeak',
+        items_count: 5,
+        custom_role_count: 0,
+        needs_role_count: 0,
+      });
+    });
+
+    it("puts a row on the user's own role of that name, with its rules, ahead of the built-in", () => {
+      const grammarian = { green: 15, yellow: 30, red: 45, graceAfterRed: 10 };
+      const jokeMaster = { green: 60, yellow: 90, red: 120, graceAfterRed: 15 };
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+
+      act(() => {
+        result.current.addRoleRules('Grammarian', grammarian);
+      });
+      act(() => {
+        result.current.addRoleRules('Joke Master', jokeMaster);
+      });
+      let summary;
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      // Sam Lee is read now: one of the user's roles has his role's name.
+      expect(summary).toEqual({ format: 'easyspeak', count: 6, needsRole: 0 });
+      const row = Object.fromEntries(result.current.agenda.map((item) => [item.name, item]));
+      expect(row['Priya Sharma']).toMatchObject({ role: 'Grammarian', originalShortRole: null, rules: grammarian });
+      expect(row['Sam Lee']).toMatchObject({ role: 'Joke Master', rules: jokeMaster });
+      // No role of theirs is called "Ah Counter": the built-in, as before.
+      expect(row['Jordan Blake']).toMatchObject({ role: 'Short Roles', originalShortRole: 'Ah Counter', rules: DEFAULT_ROLE_RULES['Short Roles'] });
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'easyspeak',
+        items_count: 6,
+        custom_role_count: 2,
+        needs_role_count: 0,
+      });
+    });
+
+    it("keeps a row in the agenda's words, with no rules, when the user has no role for it", () => {
+      // Every built-in removed in Edit Rules, and two roles of the club's own.
+      const grammarian = { green: 15, yellow: 30, red: 45, graceAfterRed: 10 };
+      localStorage.setItem('toastmaster_hidden_builtin_roles', JSON.stringify(Object.keys(DEFAULT_ROLE_RULES)));
+      localStorage.setItem(
+        'toastmaster_role_rules',
+        JSON.stringify({ Grammarian: grammarian, '1min Role': { green: 30, yellow: 45, red: 60, graceAfterRed: 15 } })
+      );
+      localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', '1min Role']));
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      expect(summary).toEqual({ format: 'easyspeak', count: 5, needsRole: 4 });
+      // Not Standard Speech's 5/6/7 minutes under a role the user does not have:
+      // a row with no role has no rules, and the Agenda tab asks (#91).
+      expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+        ['Priya Sharma', 'Grammarian', grammarian],
+        ['Sarah Chen', '1st Speaker', undefined],
+        ['Emily Brown', '1st Evaluator', undefined],
+        ['Michael Lee', 'General Evaluator', undefined],
+        ['Jordan Blake', 'Ah Counter', undefined],
+      ]);
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'easyspeak',
+        items_count: 5,
+        custom_role_count: 1,
+        needs_role_count: 4,
       });
     });
   });

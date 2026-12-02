@@ -53,6 +53,37 @@ test('one box reads an EasySpeak agenda, with no format to pick', async ({ page 
   await expect(page.getByText('Sarah Chen')).toBeVisible();
 });
 
+test("an EasySpeak agenda lands on the user's own roles, and asks for the rows it has no role for", async ({ page }) => {
+  // A club that removed every built-in role and made two of its own.
+  await page.addInitScript(() => {
+    const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
+    localStorage.setItem(
+      'toastmaster_hidden_builtin_roles',
+      JSON.stringify(['Short Roles', 'Table Topics Speech', 'Table Topics Evaluation', 'Standard Speech', 'Ice Breaker', 'Speech Evaluation', 'General Evaluation', 'Custom'])
+    );
+    localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Grammarian: oneMinute, 'Joke Master': oneMinute }));
+    localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', 'Joke Master']));
+  });
+  const dialog = await openImport(page);
+
+  await dialog
+    .getByRole('textbox', { name: 'Agenda text' })
+    .fill('1st Speaker\tSarah Chen\nGrammarian\tPriya Sharma\nGeneral Evaluator\tMichael Lee\nJoke Master\tSam Lee');
+  await expect(dialog.getByRole('status')).toHaveText('EasySpeak agenda: 4 speakers found. 2 need a role: you pick it after import.');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+
+  await expect(page.getByText('Imported 4 speaker(s). 2 need a role')).toBeVisible();
+  await expect(page.getByText('(1st Speaker) is not one of your roles')).toBeVisible();
+  await expect(page.getByText('(General Evaluator) is not one of your roles')).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_agenda')));
+  expect(saved.map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+    ['Sarah Chen', '1st Speaker', false],
+    ['Priya Sharma', 'Grammarian', true],
+    ['Michael Lee', 'General Evaluator', false],
+    ['Sam Lee', 'Joke Master', true],
+  ]);
+});
+
 test('a format it does not know adds nothing, and each line can still be added', async ({ page }) => {
   const dialog = await openImport(page);
   await dialog.getByRole('textbox', { name: 'Agenda text' }).fill(UNKNOWN_FORMAT);
