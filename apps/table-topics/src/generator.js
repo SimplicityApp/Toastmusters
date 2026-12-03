@@ -1,8 +1,18 @@
 // Browser behaviour for the generator card and the Today page. The build
-// inlines ./lib/rng.js, ./lib/picker.js and ./lib/links.js above this code
-// (imports are stripped), so this file must only use their exported names.
+// inlines ./lib/rng.js, ./lib/picker.js, ./lib/links.js and ./lib/themeMatch.js
+// above this code (imports are stripped), so this file must only use their
+// exported names.
 import { drawSet, flattenQuestions, todaySet, utcDateString } from './lib/picker.js';
 import { timerDeepLink, shareLink } from './lib/links.js';
+import {
+  SHORTLIST_SIZE,
+  THEME_MIN_LENGTH,
+  buildThemeQueue,
+  cleanThemeInput,
+  moreThemeMatches,
+  replaceThemeQuestion,
+  themeMatchCount,
+} from './lib/themeMatch.js';
 
 const TIMER_APP_URL = '__TIMER_APP_URL__';
 // The path the site is served under ('' at a host root, '/tabletopics' on
@@ -50,6 +60,22 @@ function loadBank() {
   return bankPromise;
 }
 
+// Theme tags (question id -> tags) for the offline quick match. Fetched on the
+// first theme search only; without them the quick match uses question text.
+let tagsPromise = null;
+function loadTags() {
+  if (!tagsPromise) {
+    tagsPromise = fetch(`${BASE_PATH}/tags.json`, { cache: 'force-cache' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`tags.json ${r.status}`))))
+      .catch((err) => {
+        console.warn('Table Topics: could not load theme tags', err);
+        tagsPromise = null; // try again on the next search
+        return {};
+      });
+  }
+  return tagsPromise;
+}
+
 function randomSeed() {
   const buf = new Uint32Array(1);
   (window.crypto || window.msCrypto).getRandomValues(buf);
@@ -86,10 +112,66 @@ function renderItem(q, index) {
   </li>`;
 }
 
+// One shortlist entry in theme mode: the reason it matched, and Pick / Replace.
+function renderThemeItem(q, index, picked) {
+  const isPicked = picked.has(q.id);
+  return `<li class="tt-set-item tt-theme-item${isPicked ? ' is-picked' : ''}" data-tt-item data-tt-id="${escapeHtml(q.id)}" data-tt-source="${escapeHtml(q.source)}">
+    <span class="tt-set-num" aria-hidden="true">${index + 1}</span>
+    <div class="tt-set-body">
+      <p class="tt-question" data-tt-text>${escapeHtml(q.text)}</p>
+      <p class="tt-set-meta">
+        <span class="tt-why tt-why-${escapeHtml(q.source)}" data-tt-why>${escapeHtml(q.why || 'General pick')}</span>
+        <span aria-hidden="true">·</span>
+        <a href="${BASE_PATH}/topics/${escapeHtml(q.category)}/" data-tt-category-link>${escapeHtml(q.categoryName)}</a>
+        <span aria-hidden="true">·</span>
+        <a class="tt-set-time" data-tt-time href="${escapeHtml(timerDeepLink(q.text, TIMER_APP_URL))}" rel="nofollow noopener">Time this</a>
+      </p>
+    </div>
+    <div class="tt-theme-actions">
+      <button type="button" class="tt-mini${isPicked ? ' is-on' : ''}" data-tt-pick aria-pressed="${isPicked ? 'true' : 'false'}">${isPicked ? 'Picked ✓' : 'Pick'}</button>
+      <button type="button" class="tt-mini" data-tt-replace aria-label="Replace question ${index + 1}">Replace</button>
+    </div>
+  </li>`;
+}
+
+const MATCH_TIMEOUT_MS = 30000;
+
+// Ask the Worker to rank the bank. Never throws: every failure comes back as
+// { picks: [], status } and the caller falls back to the offline quick match.
+async function fetchThemePicks(theme) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), MATCH_TIMEOUT_MS) : null;
+  try {
+    const res = await fetch(`${BASE_PATH}/api/match`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme }),
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    if (!res.ok) return { picks: [], status: String(res.status) };
+    const body = await res.json();
+    const picks = Array.isArray(body.picks) ? body.picks.filter((p) => p && typeof p.id === 'string') : [];
+    return { picks, status: body.cached ? 'cached' : 'ok', model: body.model || null };
+  } catch (err) {
+    return { picks: [], status: err && err.name === 'AbortError' ? 'timeout' : 'error' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function initGenerator(root) {
   const setEl = root.querySelector('[data-tt-set]');
   const statusEl = root.querySelector('[data-tt-status]');
+  const kickerEl = root.querySelector('[data-tt-kicker]');
+  const newBtn = root.querySelector('[data-tt-new]');
   const chips = Array.from(root.querySelectorAll('[data-tt-chip]'));
+  const themeFormEl = root.querySelector('[data-tt-theme-form]');
+  const themeInput = root.querySelector('[data-tt-theme-input]');
+  const themeSubmit = root.querySelector('[data-tt-theme-submit]');
+  const themeClear = root.querySelector('[data-tt-theme-clear]');
+  const themeNote = root.querySelector('[data-tt-theme-note]');
+  const kickerText = kickerEl ? kickerEl.textContent : '';
+  const newText = newBtn.textContent;
   const fixedCategory = root.dataset.ttCategory || '';
   let category = fixedCategory;
   // What is on screen. Before the bank loads we only know ids and texts from the HTML.
@@ -104,14 +186,27 @@ function initGenerator(root) {
   for (const q of current) seen.add(q.id);
   saveSeen(seen);
 
-  function setStatus(msg) {
+  // Theme mode: the shortlist on screen, the ranked queue it draws from, and
+  // what has been picked or already shown.
+  const themed = { on: false, theme: '', queue: [], picked: new Set(), used: new Set(), search: 0 };
+
+  function setStatus(msg, sticky) {
     statusEl.textContent = msg;
     clearTimeout(statusTimer);
-    if (msg) statusTimer = setTimeout(() => (statusEl.textContent = ''), 2600);
+    if (msg && !sticky) statusTimer = setTimeout(() => (statusEl.textContent = ''), 2600);
   }
 
   function ids() {
     return current.map((q) => q.id);
+  }
+
+  function setUrl(params) {
+    const url = new URL(window.location.href);
+    for (const [k, v] of Object.entries(params)) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    }
+    history.replaceState(null, '', url);
   }
 
   function render(questions, source) {
@@ -121,9 +216,7 @@ function initGenerator(root) {
     setEl.classList.add('is-changing');
     setEl.innerHTML = questions.map(renderItem).join('');
     setTimeout(() => setEl.classList.remove('is-changing'), 120);
-    const url = new URL(window.location.href);
-    url.searchParams.set('q', ids().join(','));
-    history.replaceState(null, '', url);
+    setUrl({ q: ids().join(','), theme: '' });
     track('tt_set_shown', { question_ids: ids(), category: category || 'all', source, count: questions.length });
     questions.forEach((q, i) => track('tt_question_shown', { question_id: q.id, category: q.category, source, position: i + 1 }));
   }
@@ -142,23 +235,161 @@ function initGenerator(root) {
     pool = category ? all.filter((q) => q.category === category) : all;
   }
 
-  root.querySelector('[data-tt-new]').addEventListener('click', () => {
+  // ── Theme of the day ────────────────────────────────────────────────────
+  function pickedInOrder() {
+    return current.filter((q) => themed.picked.has(q.id));
+  }
+
+  function renderTheme() {
+    setEl.innerHTML = current.map((q, i) => renderThemeItem(q, i, themed.picked)).join('');
+    for (const q of current) themed.used.add(q.id);
+    const shareIds = (themed.picked.size ? pickedInOrder() : current).map((q) => q.id);
+    setUrl({ theme: themed.theme, q: shareIds.join(',') });
+  }
+
+  function showThemeNote(text) {
+    if (!themeNote) return;
+    themeNote.textContent = text;
+    themeNote.hidden = !text;
+  }
+
+  function enterThemeUi() {
+    themed.on = true;
+    if (kickerEl) kickerEl.textContent = `Best matches for “${themed.theme}”`;
+    newBtn.textContent = 'More matches';
+    if (themeClear) themeClear.hidden = false;
+    chips.forEach((c) => {
+      c.classList.remove('is-active');
+      c.setAttribute('aria-pressed', 'false');
+    });
+  }
+
+  function exitTheme() {
+    if (!themed.on) return;
+    themed.on = false;
+    themed.theme = '';
+    themed.queue = [];
+    themed.picked = new Set();
+    themed.used = new Set();
+    themed.search++;
+    if (kickerEl) kickerEl.textContent = kickerText;
+    newBtn.textContent = newText;
+    if (themeClear) themeClear.hidden = true;
+    if (themeInput) themeInput.value = '';
+    showThemeNote('');
+    chips.forEach((c) => {
+      const active = c.dataset.ttChip === category;
+      c.classList.toggle('is-active', active);
+      c.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  async function searchTheme(raw, via, sharedIds) {
+    const theme = cleanThemeInput(raw);
+    if (theme.length < THEME_MIN_LENGTH) {
+      setStatus(`Type a theme of at least ${THEME_MIN_LENGTH} letters`);
+      return;
+    }
+    const search = ++themed.search;
+    const started = Date.now();
+    if (themeSubmit) themeSubmit.disabled = true;
+    setEl.classList.add('is-changing');
+    setStatus(`Finding questions for “${theme}”…`, true);
+    const [bank, ai, tags] = await Promise.all([loadBank(), fetchThemePicks(theme), loadTags()]);
+    if (search !== themed.search) return; // a newer search or Clear won
+    if (themeSubmit) themeSubmit.disabled = false;
+    setEl.classList.remove('is-changing');
+    if (!bank) {
+      setStatus('Questions could not be loaded — try again');
+      return;
+    }
+    if (!all.length) {
+      all = flattenQuestions(bank.categories);
+      rebuildPool();
+    }
+    category = '';
+    root.dataset.ttCategory = '';
+    rebuildPool();
+
+    themed.theme = theme;
+    themed.queue = buildThemeQueue(all, theme, ai.picks, randomSeed(), tags);
+    themed.picked = new Set();
+    themed.used = new Set();
+    const byId = new Map(themed.queue.map((q) => [q.id, q]));
+    const lead = (sharedIds || []).map((id) => byId.get(id)).filter(Boolean);
+    const leadIds = new Set(lead.map((q) => q.id));
+    current = [...lead, ...themed.queue.filter((q) => !leadIds.has(q.id))].slice(0, SHORTLIST_SIZE);
+    enterThemeUi();
+    renderTheme();
+
+    const matched = themeMatchCount(themed.queue);
+    const aiCount = themed.queue.filter((q) => q.source === 'ai').length;
+    if (!matched) showThemeNote(`No close matches for “${theme}”. Here are versatile questions you can tie to the theme.`);
+    else if (matched < SHORTLIST_SIZE) showThemeNote(`Only ${matched} question${matched === 1 ? '' : 's'} match “${theme}” closely; the rest are general picks.`);
+    else if (!aiCount) showThemeNote('Quick match: smart matching is not available right now.');
+    else showThemeNote('');
+    setStatus('');
+    themeInput && (themeInput.value = theme);
+    track('tt_theme_searched', {
+      theme: theme.toLowerCase(),
+      via,
+      ai_status: ai.status,
+      ai_model: ai.model || null,
+      ai_count: aiCount,
+      tag_count: themed.queue.filter((q) => q.source === 'tag').length,
+      matched,
+      fallback: matched === 0,
+      ms: Date.now() - started,
+    });
+    current.forEach((q, i) => track('tt_question_shown', { question_id: q.id, category: q.category, source: `theme_${q.source}`, position: i + 1 }));
+  }
+
+  if (themeFormEl) {
+    themeFormEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      searchTheme(themeInput ? themeInput.value : '', 'typed');
+    });
+  }
+  if (themeClear) {
+    themeClear.addEventListener('click', () => {
+      exitTheme();
+      track('tt_theme_cleared', {});
+      if (pool.length) render(draw(), 'random');
+      else setUrl({ theme: '', q: '' });
+      if (themeInput) themeInput.focus();
+    });
+  }
+
+  newBtn.addEventListener('click', () => {
+    if (themed.on) {
+      const { shown, cycled } = moreThemeMatches(themed.queue, current, themed.picked, themed.used);
+      current = shown;
+      setEl.classList.add('is-changing');
+      renderTheme();
+      setTimeout(() => setEl.classList.remove('is-changing'), 120);
+      if (cycled) setStatus('That was every match — starting over');
+      track('tt_theme_more', { theme: themed.theme, picked: themed.picked.size });
+      return;
+    }
     if (!pool.length) return setStatus('Questions are still loading…');
     render(draw(), 'random');
   });
 
   root.querySelector('[data-tt-copy]').addEventListener('click', async () => {
-    const text = current.map((q, i) => `${i + 1}. ${q.text}`).join('\n');
+    const list = themed.on && themed.picked.size ? pickedInOrder() : current;
+    const text = list.map((q, i) => `${i + 1}. ${q.text}`).join('\n');
     const ok = await copyText(text);
-    setStatus(ok ? `${current.length} questions copied` : 'Copy failed — select the text instead');
-    track('tt_question_copied', { question_ids: ids(), ok });
+    setStatus(ok ? `${list.length} question${list.length === 1 ? '' : 's'} copied` : 'Copy failed — select the text instead');
+    track('tt_question_copied', { question_ids: list.map((q) => q.id), ok, theme: themed.on ? themed.theme : null });
   });
 
   root.querySelector('[data-tt-share]').addEventListener('click', async () => {
-    const link = shareLink(window.location.origin, window.location.pathname, ids().join(','));
+    const list = themed.on && themed.picked.size ? pickedInOrder() : current;
+    let link = shareLink(window.location.origin, window.location.pathname, list.map((q) => q.id).join(','));
+    if (themed.on) link += `&theme=${encodeURIComponent(themed.theme)}`;
     const ok = await copyText(link);
     setStatus(ok ? 'Link copied' : link);
-    track('tt_share_copied', { question_ids: ids(), ok });
+    track('tt_share_copied', { question_ids: list.map((q) => q.id), ok, theme: themed.on ? themed.theme : null });
   });
 
   root.querySelector('[data-tt-print]').addEventListener('click', () => {
@@ -167,14 +398,38 @@ function initGenerator(root) {
   });
 
   setEl.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-tt-time]');
-    if (!a) return;
-    const li = a.closest('[data-tt-item]');
-    track('tt_timer_deeplink_clicked', { question_id: li?.dataset.ttId || null, category: category || 'all', source: 'set' });
+    const li = e.target.closest('[data-tt-item]');
+    if (!li) return;
+    if (e.target.closest('[data-tt-time]')) {
+      track('tt_timer_deeplink_clicked', { question_id: li.dataset.ttId || null, category: category || 'all', source: themed.on ? 'theme' : 'set' });
+      return;
+    }
+    if (!themed.on) return;
+    const index = current.findIndex((q) => q.id === li.dataset.ttId);
+    if (index < 0) return;
+    const q = current[index];
+    if (e.target.closest('[data-tt-pick]')) {
+      if (themed.picked.has(q.id)) themed.picked.delete(q.id);
+      else themed.picked.add(q.id);
+      renderTheme();
+      const n = themed.picked.size;
+      setStatus(n ? `${n} picked — Copy all and Copy link use your picks` : 'Nothing picked');
+      track('tt_theme_question_picked', { question_id: q.id, position: index + 1, source: q.source, picked: themed.picked.has(q.id), theme: themed.theme });
+      const again = setEl.querySelector(`[data-tt-id="${CSS.escape(q.id)}"] [data-tt-pick]`);
+      if (again) again.focus();
+    } else if (e.target.closest('[data-tt-replace]')) {
+      themed.picked.delete(q.id);
+      current = replaceThemeQuestion(themed.queue, current, index, themed.used);
+      renderTheme();
+      track('tt_theme_question_replaced', { question_id: q.id, position: index + 1, source: q.source, theme: themed.theme });
+      const again = setEl.querySelectorAll('[data-tt-replace]')[index];
+      if (again) again.focus();
+    }
   });
 
   chips.forEach((chip) => {
     chip.addEventListener('click', () => {
+      exitTheme();
       category = chip.dataset.ttChip;
       chips.forEach((c) => {
         const active = c === chip;
@@ -188,15 +443,21 @@ function initGenerator(root) {
     });
   });
 
+  const params = new URLSearchParams(window.location.search);
+  const linkedTheme = themeFormEl ? cleanThemeInput(params.get('theme') || '') : '';
+  const linkedIds = (params.get('q') || '').split(',').map((id) => id.trim()).filter(Boolean);
+  if (linkedTheme) {
+    if (themeInput) themeInput.value = linkedTheme;
+    searchTheme(linkedTheme, 'link', linkedIds);
+  }
+
   loadBank().then((bank) => {
     if (!bank) return;
-    all = flattenQuestions(bank.categories);
+    if (!all.length) all = flattenQuestions(bank.categories);
     rebuildPool();
+    if (linkedTheme) return; // searchTheme owns the list
     const byId = new Map(all.map((q) => [q.id, q]));
-    const shared = (new URLSearchParams(window.location.search).get('q') || '')
-      .split(',')
-      .map((id) => byId.get(id.trim()))
-      .filter((q) => q && (!fixedCategory || q.category === fixedCategory));
+    const shared = linkedIds.map((id) => byId.get(id)).filter((q) => q && (!fixedCategory || q.category === fixedCategory));
     const sharedIds = shared.map((q) => q.id).join(',');
     if (shared.length && sharedIds !== ids().join(',')) {
       render(shared, 'share');

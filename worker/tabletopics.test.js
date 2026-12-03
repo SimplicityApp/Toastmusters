@@ -86,12 +86,14 @@ describe('www.toastmusters.com/tabletopics', () => {
     expect(res.headers.get('x-asset-path')).toBe('/tabletopics/404.html');
   });
 
-  it('caches hashed assets immutably and questions.json for an hour', async () => {
-    const env = makeEnv(['/tabletopics/assets/generator.abc12345.js', '/tabletopics/questions.json'], PROD);
+  it('caches hashed assets immutably, and questions.json and tags.json for an hour', async () => {
+    const env = makeEnv(['/tabletopics/assets/generator.abc12345.js', '/tabletopics/questions.json', '/tabletopics/tags.json'], PROD);
     const a = await worker.fetch(get('https://www.toastmusters.com/tabletopics/assets/generator.abc12345.js'), env, ctx);
     expect(a.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     const q = await worker.fetch(get('https://www.toastmusters.com/tabletopics/questions.json'), env, ctx);
     expect(q.headers.get('cache-control')).toBe('public, max-age=3600');
+    const t = await worker.fetch(get('https://www.toastmusters.com/tabletopics/tags.json'), env, ctx);
+    expect(t.headers.get('cache-control')).toBe('public, max-age=3600');
   });
 
   it('marks the dev host noindex', async () => {

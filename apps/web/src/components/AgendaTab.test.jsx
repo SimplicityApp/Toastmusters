@@ -1,7 +1,37 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { resetEntitlementForTests, resetFlagsForTests, setEntitlement, setFlags } from '@toastmaster-timer/shared';
 import AgendaTab from './AgendaTab';
 import { renderWithProviders } from '../test/helpers';
+
+/** Agenda tab -> Import Text, paste into the one box, press Import. */
+const openImport = (user) => user.click(screen.getByRole('button', { name: /import text/i }));
+const pasteAgenda = async (user, text) => {
+  await openImport(user);
+  await user.click(screen.getByRole('textbox', { name: 'Agenda text' }));
+  await user.paste(text);
+};
+const importPaste = async (user, text) => {
+  await pasteAgenda(user, text);
+  await user.click(screen.getByRole('button', { name: /^import$/i }));
+};
+const savedAgenda = () => JSON.parse(localStorage.getItem('toastmaster_agenda'));
+
+// A schedule in no format the app reads: clock times and free wording.
+const UNKNOWN_FORMAT = [
+  '6:30 PM  Call to order, Sergeant at Arms: Mike',
+  '6:40 PM  Speech 1: "My Journey" by John Smith, 5 to 7 minutes',
+  '6:50 PM  Evaluation of speech 1 by Mary Jones',
+].join('\n');
+
+beforeEach(() => {
+  resetFlagsForTests();
+  resetEntitlementForTests();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('AgendaTab', () => {
   describe('empty state', () => {
@@ -154,15 +184,8 @@ describe('AgendaTab', () => {
   });
 
   describe('roles that need picking (#91)', () => {
-    const importSimple = async (user, text) => {
-      await user.click(screen.getByRole('button', { name: /import text/i }));
-      await user.click(screen.getByRole('button', { name: 'Simple Format' }));
-      await user.click(screen.getByRole('textbox'));
-      await user.paste(text);
-      await user.click(screen.getByRole('button', { name: /^import$/i }));
-    };
+    const importSimple = importPaste;
     const row = (name) => screen.getByText(name, { selector: '.font-medium' }).closest('[data-needs-role], div.flex');
-    const savedAgenda = () => JSON.parse(localStorage.getItem('toastmaster_agenda'));
     const banner = () => screen.queryByText(/a role\. Nothing was guessed/);
 
     it('highlights lines whose role is not one of yours, and says how many', async () => {
@@ -272,6 +295,149 @@ describe('AgendaTab', () => {
       await user.click(screen.getByRole('button', { name: /^add$/i }));
 
       expect(row('Kai')).not.toHaveAttribute('data-needs-role');
+    });
+  });
+
+  describe('one paste box, one reader (#111)', () => {
+    it('has one text box and no format tabs', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await openImport(user);
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Speakers' });
+      expect(within(dialog).getAllByRole('textbox')).toHaveLength(1);
+      expect(within(dialog).queryByRole('button', { name: 'EasySpeak Format' })).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Simple Format' })).not.toBeInTheDocument();
+    });
+
+    it('reads a table of roles and names, and says what it left out', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, 'Timer\tRachel Adams\n1st Speaker\tSarah Chen\nIce Breaker\tEmily Brown');
+      // A role is matched by its own name: "Ice Breaker" is one of the default roles, "1st Speaker" is not.
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Found 2 speakers. 1 needs a role: you pick it after import. 1 left out: the timer does not time that role.'
+      );
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 2 speaker(s). 1 needs a role')).toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+        ['Sarah Chen', '1st Speaker', false],
+        ['Emily Brown', 'Ice Breaker', true],
+      ]);
+    });
+
+    it('reads a role set off by a dash or a colon, and a role in any spelling', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, 'Ana - Ice Breaker\nSTANDARDSPEECH: Ben\nCy | speech-evaluation');
+      expect(screen.getByRole('status')).toHaveTextContent('Found 3 speakers.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 3 speaker(s)')).toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role])).toEqual([
+        ['Ana', 'Ice Breaker'],
+        ['Ben', 'Standard Speech'],
+        ['Cy', 'Speech Evaluation'],
+      ]);
+    });
+
+    it("puts the rows of a table on the user's own roles of those names, and asks for the rest", async () => {
+      // A club that removed every built-in role and made its own.
+      const oneMinute = { green: 30, yellow: 45, red: 60, graceAfterRed: 15 };
+      localStorage.setItem(
+        'toastmaster_hidden_builtin_roles',
+        JSON.stringify(['Short Roles', 'Table Topics Speech', 'Table Topics Evaluation', 'Standard Speech', 'Ice Breaker', 'Speech Evaluation', 'General Evaluation', 'Custom'])
+      );
+      localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Grammarian: { green: 15, yellow: 30, red: 45, graceAfterRed: 10 }, '1min Role': oneMinute }));
+      localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', '1min Role']));
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, '1st Speaker\tSarah Chen\nGrammarian\tPriya Sharma\nAh Counter\tJordan Blake');
+      expect(screen.getByRole('status')).toHaveTextContent('Found 3 speakers. 2 need a role: you pick it after import.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+
+      expect(await screen.findByText('Imported 3 speaker(s). 2 need a role')).toBeInTheDocument();
+      // The Grammarian landed on the club's own Grammarian; the other two say what the agenda called them.
+      expect(screen.getByText('(1st Speaker) is not one of your roles')).toBeInTheDocument();
+      expect(screen.getByText('(Ah Counter) is not one of your roles')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Pick a role for Priya Sharma' })).not.toBeInTheDocument();
+      expect(savedAgenda().map((item) => [item.name, item.role, Boolean(item.rules)])).toEqual([
+        ['Sarah Chen', '1st Speaker', false],
+        ['Priya Sharma', 'Grammarian', true],
+        ['Jordan Blake', 'Ah Counter', false],
+      ]);
+
+      // Picked by hand, a row times with that role's own rules.
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Pick a role for Jordan Blake' }), '1min Role');
+      await waitFor(() => expect(savedAgenda()[2]).toMatchObject({ name: 'Jordan Blake', role: '1min Role', rules: oneMinute }));
+    });
+
+    it('adds nothing from a text it cannot tell the rows of, and offers each line as a speaker', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, UNKNOWN_FORMAT);
+
+      expect(screen.getByRole('status')).toHaveTextContent("We don't recognise this format.");
+      expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /upload a photo or file/i })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+      expect(await screen.findByText('Imported 3 speaker(s). 3 need a role')).toBeInTheDocument();
+    });
+  });
+
+  describe('AI import (#111)', () => {
+    const AI_ITEMS = [
+      { name: 'John Smith', role: 'Standard Speech', roleText: 'Speech 1' },
+      { name: 'Raj Patel', role: null, roleText: 'Word of the day' },
+    ];
+    const answer = (body, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+    it('reads a text no format matched with the cookie session, and adds it on confirm', async () => {
+      setFlags({ pro: true, agenda_ai: true });
+      setEntitlement({ plan: 'pro', entitled: true, source: 'subscription' });
+      const fetchMock = answer({ items: AI_ITEMS, via: 'ai', provider: 'openrouter' });
+      vi.stubGlobal('fetch', fetchMock);
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+
+      await pasteAgenda(user, UNKNOWN_FORMAT);
+      await user.click(screen.getByRole('button', { name: 'Read with AI' }));
+      expect(await screen.findByRole('list', { name: 'Speakers found' })).toBeInTheDocument();
+
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('/api/agenda/import');
+      // No bearer on the web: the session is the cookie.
+      expect(init.headers.Authorization).toBeUndefined();
+      expect(init.credentials).toBe('same-origin');
+
+      await user.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
+      expect(await screen.findByText('Imported 2 speaker(s). 1 needs a role')).toBeInTheDocument();
+      expect(savedAgenda()).toMatchObject([
+        { name: 'John Smith', role: 'Standard Speech' },
+        { name: 'Raj Patel', role: 'Word of the day' },
+      ]);
+    });
+
+    it('opens the account page beside the timer for a free plan, and keeps the pasted text', async () => {
+      setFlags({ pro: true, agenda_ai: true });
+      setEntitlement({ plan: 'free', entitled: false });
+      const opened = vi.fn();
+      vi.stubGlobal('open', opened);
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await pasteAgenda(user, UNKNOWN_FORMAT);
+
+      await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
+
+      // A new tab: going to /account in this one would unmount the timer.
+      expect(opened).toHaveBeenCalledWith('/account', '_blank', 'noopener');
+      expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
     });
   });
 

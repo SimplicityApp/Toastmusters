@@ -11,7 +11,7 @@ import {
   Play,
 } from 'lucide-react'
 import { trackEvent } from '../utils/posthog'
-import { TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
+import { PATRON_URL, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
 import DemoDialog from '../components/DemoDialog'
 import AccountMenu from '../components/AccountMenu'
 
@@ -120,7 +120,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: 'Load your agenda',
-    body: 'Paste your list of speakers, or paste the meeting page straight from EasySpeak. Every speaker comes in with the right role and time limits, and you can drag them into order.',
+    body: 'Paste your list of speakers, or paste the meeting page straight from EasySpeak. A speaker whose role is in your role list comes in with its time limits, you pick the role for the rest, and you can drag them into order.',
     src: '/zoom/tutorial/02-agenda-import.jpg',
     hint: 'Agenda tab with the import box and a filled agenda',
   },
@@ -132,7 +132,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: 'Name the speaker',
-    body: 'Pick whoever is up next from your agenda, or straight from the people in the meeting. Someone who is not on the list? Type their name and press Enter to add them. Type over a name and press Enter to fix a spelling, and they keep their place in the running order.',
+    body: 'Pick whoever is up next from your agenda, or straight from the people in the meeting. Someone picked on the spot? Tap "Add a speaker" and they go right after the speaker on the timer. Type over a name, or change the role, then tap Update (or press Enter) to fix it, and they keep their place in the running order.',
     src: '/zoom/tutorial/04-speaker-name.jpg',
     hint: 'Speaker name field with the suggestion list open, showing agenda names and people in the meeting',
   },
@@ -230,7 +230,7 @@ const FEATURES = [
     icon: ClipboardPaste,
     dot: 'bg-timer-red',
     title: 'Quick import',
-    body: 'Paste your meeting roles — or the whole EasySpeak page — and the agenda loads itself, roles and time limits included.',
+    body: 'Paste your meeting roles — or the whole EasySpeak page — and the agenda loads itself. A role that is in your role list brings its time limits; you pick the rest.',
   },
   {
     icon: Monitor,
@@ -1016,6 +1016,7 @@ export default function Landing() {
               <li><a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Add to Zoom</a></li>
               <li><Link to="/timer/app" onClick={trackCta('web_timer', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Web timer</Link></li>
               <li><a href={ZOOM_MARKETPLACE_LISTING_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('marketplace', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Zoom Marketplace</a></li>
+              <li><a href={PATRON_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('patron', 'footer')} className="text-sm text-stone-500 hover:text-ink transition-colors">Buy me a coffee</a></li>
             </ul>
           </div>
           <div>

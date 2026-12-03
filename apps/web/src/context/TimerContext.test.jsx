@@ -3,6 +3,7 @@ import { ToastProvider } from './ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from './TimerContext';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { trackEvent } from '../utils/posthog';
+import { DEFAULT_ROLE_RULES } from '@toastmaster-timer/shared';
 
 // Convenience hook for tests: merges both contexts into one object so all
 // existing test assertions continue to work without modification.
@@ -520,6 +521,152 @@ describe('TimerContext', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // importAgendaText
+  // ---------------------------------------------------------------------------
+  describe('importAgendaText: a table of roles and the roles the user has', () => {
+    // The Toastmaster is a role the timer does not time. No default role is
+    // named as this agenda names its roles.
+    const AGENDA = [
+      'Toastmaster\tRachel Adams',
+      'Grammarian\tPriya Sharma',
+      '1st Speaker\tSarah Chen',
+      '1st Evaluator\tEmily Brown',
+      'General Evaluator\tMichael Lee',
+      'Ah Counter\tJordan Blake',
+      'Joke Master\tSam Lee',
+    ].join('\n');
+
+    it('reads every row and maps none onto a default role: a role is matched by its own name', () => {
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      // Six rows that each ask for a role, and the Toastmaster's left out.
+      expect(summary).toEqual({ count: 6, needsRole: 6, leftOut: 1 });
+      expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+        ['Priya Sharma', 'Grammarian', undefined],
+        ['Sarah Chen', '1st Speaker', undefined],
+        ['Emily Brown', '1st Evaluator', undefined],
+        ['Michael Lee', 'General Evaluator', undefined],
+        ['Jordan Blake', 'Ah Counter', undefined],
+        ['Sam Lee', 'Joke Master', undefined],
+      ]);
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'bulk',
+        items_count: 6,
+        custom_role_count: 0,
+        needs_role_count: 6,
+        left_out_count: 1,
+      });
+    });
+
+    it("puts a row on the user's role of that name, with its rules, however either is spelt", () => {
+      const grammarian = { green: 15, yellow: 30, red: 45, graceAfterRed: 10 };
+      const jokeMaster = { green: 60, yellow: 90, red: 120, graceAfterRed: 15 };
+      const toastmaster = { green: 120, yellow: 150, red: 180, graceAfterRed: 30 };
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+
+      act(() => {
+        result.current.addRoleRules('GRAMMARIAN', grammarian);
+      });
+      act(() => {
+        result.current.addRoleRules('joke-master', jokeMaster);
+      });
+      act(() => {
+        result.current.addRoleRules('Toastmaster', toastmaster);
+      });
+      let summary;
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      // With a role of that name, the Toastmaster is timed like anyone else.
+      expect(summary).toEqual({ count: 7, needsRole: 4, leftOut: 0 });
+      const row = Object.fromEntries(result.current.agenda.map((item) => [item.name, item]));
+      expect(row['Rachel Adams']).toMatchObject({ role: 'Toastmaster', rules: toastmaster });
+      expect(row['Priya Sharma']).toMatchObject({ role: 'GRAMMARIAN', rules: grammarian });
+      expect(row['Sam Lee']).toMatchObject({ role: 'joke-master', rules: jokeMaster });
+      // No role of theirs is called "Ah Counter" or "1st Speaker": those rows ask.
+      expect([row['Jordan Blake'].role, row['Jordan Blake'].rules]).toEqual(['Ah Counter', undefined]);
+      expect([row['Sarah Chen'].role, row['Sarah Chen'].rules]).toEqual(['1st Speaker', undefined]);
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'bulk',
+        items_count: 7,
+        custom_role_count: 3,
+        needs_role_count: 4,
+        left_out_count: 0,
+      });
+    });
+
+    it("keeps a row in the agenda's words, with no rules, when the user has no role for it", () => {
+      // Every built-in removed in Edit Rules, and two roles of the club's own.
+      const grammarian = { green: 15, yellow: 30, red: 45, graceAfterRed: 10 };
+      localStorage.setItem('toastmaster_hidden_builtin_roles', JSON.stringify(Object.keys(DEFAULT_ROLE_RULES)));
+      localStorage.setItem(
+        'toastmaster_role_rules',
+        JSON.stringify({ Grammarian: grammarian, '1min Role': { green: 30, yellow: 45, red: 60, graceAfterRed: 15 } })
+      );
+      localStorage.setItem('toastmaster_role_order', JSON.stringify(['Grammarian', '1min Role']));
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText(AGENDA);
+      });
+
+      expect(summary).toEqual({ count: 6, needsRole: 5, leftOut: 1 });
+      // A row with no role has no rules, and the Agenda tab asks (#91).
+      expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+        ['Priya Sharma', 'Grammarian', grammarian],
+        ['Sarah Chen', '1st Speaker', undefined],
+        ['Emily Brown', '1st Evaluator', undefined],
+        ['Michael Lee', 'General Evaluator', undefined],
+        ['Jordan Blake', 'Ah Counter', undefined],
+        ['Sam Lee', 'Joke Master', undefined],
+      ]);
+      expect(trackEvent).toHaveBeenCalledWith('agenda_imported', {
+        import_type: 'bulk',
+        items_count: 6,
+        custom_role_count: 1,
+        needs_role_count: 5,
+        left_out_count: 1,
+      });
+    });
+
+    it('reads the roles the same way whatever sets them apart from the names', () => {
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText('Priya Sharma (ICEBREAKER)\nSarah Chen - Standard Speech\nspeech-evaluation: Emily Brown\nRachel Adams (Toastmaster)');
+      });
+
+      expect(summary).toEqual({ count: 3, needsRole: 0, leftOut: 1 });
+      expect(result.current.agenda.map((item) => [item.name, item.role, item.rules])).toEqual([
+        ['Priya Sharma', 'Ice Breaker', DEFAULT_ROLE_RULES['Ice Breaker']],
+        ['Sarah Chen', 'Standard Speech', DEFAULT_ROLE_RULES['Standard Speech']],
+        ['Emily Brown', 'Speech Evaluation', DEFAULT_ROLE_RULES['Speech Evaluation']],
+      ]);
+    });
+
+    it('adds nothing for a text it cannot tell the rows of', () => {
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+      let summary;
+
+      act(() => {
+        summary = result.current.importAgendaText('6:30 PM  Call to order\n6:40 PM  Speech 1: "My Journey" by John Smith');
+      });
+
+      expect(summary).toEqual({ count: 0, needsRole: 0, leftOut: 0 });
+      expect(result.current.agenda).toEqual([]);
+      expect(trackEvent).not.toHaveBeenCalledWith('agenda_imported', expect.anything());
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // finishCurrentSpeech / reports
   // ---------------------------------------------------------------------------
   describe('finishCurrentSpeech', () => {
@@ -712,5 +859,84 @@ describe('TimerContext', () => {
 
       expect(result.current.roleOptions).toContain('Short Roles');
     });
+  });
+});
+
+// #168 (AC-12): the web Live tab follows the Zoom app, so its context grows the
+// same agenda calls: addToAgenda(speaker, { activate, insertAfter }) and
+// renameAgendaSpeaker(id, name). Without insertAfter, an add still appends (the
+// Agenda tab's form and the imports build the running order that way).
+describe('agenda calls for on-the-spot speakers (#168)', () => {
+  const SEED = [
+    { id: 'a', name: 'Ana', role: 'Standard Speech', rules: { green: 300, yellow: 360, red: 420, graceAfterRed: 30 }, completed: false },
+    { id: 'b', name: 'Jordan', role: 'Ice Breaker', rules: { green: 240, yellow: 300, red: 360, graceAfterRed: 30 }, completed: false },
+    { id: 'c', name: 'Cole', role: 'Standard Speech', rules: { green: 300, yellow: 360, red: 420, graceAfterRed: 30 }, completed: false },
+  ];
+  const TABLE_TOPICS = { green: 60, yellow: 90, red: 120, graceAfterRed: 30 };
+  const names = (agenda) => agenda.map((item) => item.name);
+
+  beforeEach(() => {
+    localStorage.setItem('toastmaster_agenda', JSON.stringify(SEED));
+  });
+
+  it('AC-1: addToAgenda inserts right after the given row; without it, appends', () => {
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+
+    act(() => {
+      result.current.addToAgenda({ name: 'Dana', role: 'Table Topics Speech' }, { insertAfter: 'b' });
+    });
+    expect(names(result.current.agenda)).toEqual(['Ana', 'Jordan', 'Dana', 'Cole']);
+    expect(result.current.agenda[2]).toMatchObject({ name: 'Dana', role: 'Table Topics Speech', rules: TABLE_TOPICS });
+
+    act(() => {
+      result.current.addToAgenda({ name: 'Eve', role: 'Standard Speech' });
+    });
+    expect(names(result.current.agenda)).toEqual(['Ana', 'Jordan', 'Dana', 'Cole', 'Eve']);
+  });
+
+  it('AC-1: with activate, the new speaker is loaded under their own rules', () => {
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    act(() => {
+      result.current.loadSpeakerFromAgenda('b');
+    });
+
+    let id;
+    act(() => {
+      id = result.current.addToAgenda({ name: 'Dana', role: 'Table Topics Speech' }, { insertAfter: 'b', activate: true });
+    });
+
+    expect(names(result.current.agenda)).toEqual(['Ana', 'Jordan', 'Dana', 'Cole']);
+    expect(result.current.activeSpeakerId).toBe(id);
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Dana', role: 'Table Topics Speech', rules: TABLE_TOPICS });
+  });
+
+  it('AC-13: without activate, the loaded speaker stays', () => {
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    act(() => {
+      result.current.loadSpeakerFromAgenda('b');
+    });
+    act(() => {
+      result.current.addToAgenda({ name: 'Dana', role: 'Table Topics Speech' }, { insertAfter: 'b' });
+    });
+
+    expect(names(result.current.agenda)).toEqual(['Ana', 'Jordan', 'Dana', 'Cole']);
+    expect(result.current.activeSpeakerId).toBe('b');
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Jordan', role: 'Ice Breaker' });
+  });
+
+  it('renameAgendaSpeaker renames in place, and the loaded speaker follows', () => {
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    expect(typeof result.current.renameAgendaSpeaker, 'the web context offers renameAgendaSpeaker()').toBe('function');
+    act(() => {
+      result.current.loadSpeakerFromAgenda('b');
+    });
+
+    act(() => {
+      result.current.renameAgendaSpeaker('b', 'Dana');
+    });
+
+    expect(names(result.current.agenda)).toEqual(['Ana', 'Dana', 'Cole']);
+    expect(result.current.agenda[1]).toMatchObject({ id: 'b', role: 'Ice Breaker' });
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Dana', role: 'Ice Breaker' });
   });
 });

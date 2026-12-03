@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Claude Code Stop hook. On a factory/ branch, refuses the first stop when the branch changes
 // files a Zoom-client spec `covers` and no test-runs/*/run.md written since then names that
-// spec. Running those specs is part of done (CLAUDE.md "Definition of done").
+// spec. Running those specs is part of done when the change reaches the Zoom-only surface
+// (CLAUDE.md "When a change needs the real Zoom client"); a file path cannot tell that, so the
+// block asks, and the second stop goes through either way.
 // Lets the stop through when: not a factory/ branch, CI or FACTORY_STATION is set (headless
 // stations hand off to the Zoom station instead), or this stop already follows a block
 // (stop_hook_active), so a blocked run can explain itself and end.
@@ -29,7 +31,7 @@ export function decide({ branch, env = {}, stopHookActive, hits, changedAt, runs
   const list = missing.map((h) => `${h.id} (${h.files.join(', ')})`).join('; ');
   return {
     block: true,
-    reason: `Not done yet (CLAUDE.md "Definition of done"). This branch changes files covered by Zoom-client spec(s): ${list}, and no test-runs/*/run.md written since names them. Run them now with the zoom-app-testing skill: deploy the branch to dev (npm run cf:deploy:dev), .claude/skills/zoom-app-testing/scripts/zoom-up.sh, run the specs, log to run.md. If you are blocked (Mac in use, Zoom sign-in or app authorization, deploy failure): set the spec's status: stale, write the blocker under "Not verified" in the PR, label the PR needs:zoom-test, then stop.`,
+    reason: `Not done yet (CLAUDE.md "Definition of done"). This branch changes files covered by Zoom-client spec(s): ${list}, and no test-runs/*/run.md written since names them. If the change reaches the Zoom-only surface (CLAUDE.md "When a change needs the real Zoom client"), run them now with the zoom-app-testing skill: deploy the branch to dev (npm run cf:deploy:dev), .claude/skills/zoom-app-testing/scripts/zoom-up.sh, run the specs, log to run.md. If it reaches none of it, add each spec's review note naming the Playwright tests that stand in, leave verified_at alone, say so under "Not verified" in the PR, then stop. If you are blocked (Mac in use, Zoom sign-in or app authorization, deploy failure): set the spec's status: stale, write the blocker under "Not verified" in the PR, label the PR needs:zoom-test, then stop.`,
   };
 }
 

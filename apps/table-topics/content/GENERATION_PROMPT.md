@@ -53,6 +53,32 @@ weak questions is a separate, human-led task driven by usage analytics.
 - New `added` = today's date.
 - Keep the file's existing key order (`id`, `text`, `added`) and two-space JSON
   indentation. Do not reformat untouched lines.
+- Give every new question its theme tags in `content/tags.json` (next section),
+  one line per id, appended after the last id of the same category.
+
+## Theme tags
+
+`content/tags.json` maps each question id to 5–8 theme tags. The "theme of the
+day" search uses them when the LLM ranking is unavailable, so a question without
+tags is still listed but is harder to find by theme. Tags are lowercase English
+words or two-word phrases a Table Topics Master might type as the meeting's
+theme and be glad to see this question for. Mix three kinds:
+
+- 2–3 **abstract themes** the question really serves, even if the word is not in
+  the text (e.g. gratitude, forgiveness, second chance, courage, belonging,
+  change, patience).
+- 2–3 **concrete topics** it is about (e.g. ocean, beach, boss, first job,
+  grandparent, kitchen, rain, music, airport).
+- 1–2 **near-synonyms or related words** a Master might type instead (e.g. for a
+  travel mishap: "trip gone wrong"; for a mentor: "role model").
+
+Rules: singular nouns where natural; reuse a tag already in the file when it
+fits rather than a near-variant ("first job", not "first employment"); no
+category names as tags ("hypothetical", "icebreaker", "would you rather"); no
+tag that fits most of the bank ("life", "people", "time", "memory", "choice")
+unless it is the point; precision over volume. The validator checks the shape
+(5–8 unique tags, lowercase letters, spaces and hyphens, at most 30 characters)
+and lists questions that have no tags.
 
 ## Steps
 
@@ -60,14 +86,15 @@ weak questions is a separate, human-led task driven by usage analytics.
    list the existing ones so you avoid near-duplicates, then write up to `N`
    new ones that widen the range of angles
    (time frames, senses, people, places, emotions, "why" vs "how" vs "when").
-2. Append them and run, from the repo root:
+2. Append them, add their tags to `content/tags.json`, and run, from the repo root:
 
    ```
    npm run validate:tabletopics
    npx vitest run --project apps/table-topics
    ```
 
-   Fix every reported problem and rerun until both pass.
+   Fix every reported problem and rerun until both pass. The validator also
+   warns about questions with no tags: tag the ones you added.
 3. Create branch `content/tt-questions-YYYY-MM-DD`, commit
    `content(tabletopics): +<total> questions for YYYY-MM-DD`, push, and open a
    pull request against `master` titled the same, whose body lists the number

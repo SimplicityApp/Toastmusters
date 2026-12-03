@@ -3,7 +3,7 @@ import { Check, Lock, Sparkles } from 'lucide-react';
 import { trackEvent } from '../utils/posthog';
 
 // What Pro will bring, in a few words each. Keep it short: it opens in the
-// footer of a 400px side panel.
+// footer of a 360-400px side panel.
 export const PRO_COMING_SOON_ITEMS = Object.freeze([
   'Sounds: a chime at each colour, music for breaks',
   "Your club's card sets on every club timer",
@@ -12,7 +12,7 @@ export const PRO_COMING_SOON_ITEMS = Object.freeze([
 export const PRO_COMING_SOON_MORE = "And more: your club's logo, shared timings, meeting history.";
 
 /**
- * The footer's Pro button before Pro is released: greyed, with a lock. Pointing
+ * The footer's middle column before Pro is released: greyed, with a lock. Pointing
  * at it or clicking it opens a short list of what is coming. A click keeps the
  * list open until the next click, Escape or a click elsewhere, so it works
  * without a mouse too.
@@ -69,13 +69,12 @@ export default function ProComingSoon() {
         onClick={handleClick}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label="Pro (coming soon)"
-        className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-400 hover:text-gray-500 hover:bg-gray-50 rounded-md transition-colors duration-150"
+        className="flex min-h-[48px] w-full flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-xs whitespace-nowrap text-gray-400 hover:bg-gray-50 hover:text-gray-500 transition-colors duration-150"
       >
-        {/* The lock takes the sparkle's place, so the button is exactly as wide
-            as the launched one and the footer still fits one line at 400px. */}
-        <Lock className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-        <span>Pro</span>
+        {/* The lock takes the sparkle's place: the footer's middle column,
+            the same size as the launched Upgrade to Pro (#160). */}
+        <Lock className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+        <span>Pro coming soon</span>
       </button>
       {open && (
         <div
@@ -83,7 +82,7 @@ export default function ProComingSoon() {
           role="dialog"
           aria-label="Pro is coming soon"
           data-testid="pro-coming-soon"
-          className="absolute bottom-full right-0 z-40 mb-2 w-64 rounded-lg border border-gray-200 bg-white p-3 text-left shadow-lg"
+          className="absolute bottom-full left-1/2 z-40 mb-2 w-64 -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-3 text-left shadow-lg"
         >
           <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
             <Sparkles className="h-4 w-4 text-amber-500" aria-hidden="true" />

@@ -81,6 +81,41 @@ export function validateBank(bank, rules = {}) {
   return problems;
 }
 
+export const TAG_RULES = { min: 5, max: 8, maxLen: 30 };
+const TAG_RE = /^[a-z][a-z '-]*[a-z]$/;
+
+/**
+ * Validate content/tags.json (question id -> theme tags) against the bank.
+ * Returns { problems, untagged, unknown }:
+ *  - problems: malformed entries; the build and the validator stop on these;
+ *  - untagged: bank ids with no tags (they still match on their text and through
+ *    the LLM, so this is a warning, not a failure);
+ *  - unknown: tagged ids that are not in this bank, e.g. questions that are on
+ *    master but not yet on this branch (harmless; the build drops them).
+ * Pure: no I/O.
+ */
+export function validateTags(tags, bank) {
+  const problems = [];
+  if (!tags || typeof tags !== 'object' || Array.isArray(tags)) return { problems: ['tags must be an object of id -> tag list'], untagged: [], unknown: [] };
+  const bankIds = new Set((bank?.categories || []).flatMap((c) => (c.questions || []).map((q) => q.id)));
+  for (const [id, list] of Object.entries(tags)) {
+    if (!Array.isArray(list)) {
+      problems.push(`${id}: tags must be an array`);
+      continue;
+    }
+    if (list.length < TAG_RULES.min || list.length > TAG_RULES.max) problems.push(`${id}: ${list.length} tags, expected ${TAG_RULES.min}–${TAG_RULES.max}`);
+    const seen = new Set();
+    for (const tag of list) {
+      if (typeof tag !== 'string' || !TAG_RE.test(tag) || tag.length > TAG_RULES.maxLen || /\s{2,}/.test(tag)) problems.push(`${id}: bad tag ${JSON.stringify(tag)} (lowercase letters, spaces, hyphens; at most ${TAG_RULES.maxLen} chars)`);
+      else if (seen.has(tag)) problems.push(`${id}: duplicate tag "${tag}"`);
+      else seen.add(tag);
+    }
+  }
+  const untagged = [...bankIds].filter((id) => !Object.prototype.hasOwnProperty.call(tags, id));
+  const unknown = Object.keys(tags).filter((id) => !bankIds.has(id));
+  return { problems, untagged, unknown };
+}
+
 /** Next free id for a category, e.g. 'travel-021'. */
 export function nextId(category) {
   let max = 0;
