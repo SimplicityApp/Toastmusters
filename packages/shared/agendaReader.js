@@ -59,6 +59,9 @@ const TRAILING_NUMBER = /^\p{L}[\p{L}\p{N} '&-]*\s#?\d{1,2}$/u;
 // What follows the number of any other counted role: a few plain words, with
 // no mark among them ("3rd Table Topics Speaker", not "1st Speaker: Alice").
 const SLOT_WORDS = /^\p{L}[\p{L}\p{N} '&-]*$/u;
+// A hyphen beside a space sets two parts apart ("1st Speaker - Sarah Chen"): no
+// slot is worded with one. A hyphen inside a word ("Table-Topics") is the role's own.
+const SPACED_HYPHEN = /\s-|-\s/;
 // A length in brackets ("4-6 min", "5:00-7:00 min", "3 min"): not a role.
 const LENGTH = /^\d+(?::\d+)?\s*(?:(?:-|–|—|to)\s*\d+(?::\d+)?\s*)?min(?:ute)?s?\.?$/i;
 // Words of the lines that describe a speech, under its speaker's row.
@@ -71,7 +74,7 @@ const HEAD_OTHER = new Set(['cl', 'time', 'length', 'notes', 'duration', 'min', 
 const SEPARATORS = new Set([':', '|', ';', ',', '/', '\\', '+', '*', '=', '<', '>', '~', '·', '•', '→', '–', '—', '[', ']', '{', '}', '(', ')', '\t']);
 const isGap = (ch) => ch === ' ' || ch === '-' || SEPARATORS.has(ch);
 
-const nothing = () => ({ ok: false, items: [], leftOut: 0 });
+const nothing = () => ({ ok: false, items: [], leftOut: 0, unused: 0 });
 
 /**
  * Whether a line holds a Pathways project reference, "( ... #1 ... )": an
@@ -196,9 +199,9 @@ function roleBook(roleNames) {
     if (KNOWN_KEYS.has(key)) return 'known';
     if (rest !== text) {
       if (key === 'speaker' || key === 'evaluator') return 'signature';
-      return SLOT_WORDS.test(rest) && rest.split(' ').length <= 6 ? 'slot' : null;
+      return SLOT_WORDS.test(rest) && !SPACED_HYPHEN.test(rest) && rest.split(' ').length <= 6 ? 'slot' : null;
     }
-    return TRAILING_NUMBER.test(text) && text.split(' ').length <= 6 ? 'slot' : null;
+    return TRAILING_NUMBER.test(text) && !SPACED_HYPHEN.test(text) && text.split(' ').length <= 6 ? 'slot' : null;
   };
   /** Whether a row with this role is left out: untimed, and no role of the user's has the name. */
   const untimed = (roleText) => !named(roleText) && UNTIMED_KEYS.has(roleKey(roleText.replace(ORDINAL, '')));
@@ -374,10 +377,15 @@ function tableOf(shapes) {
  * or a role alone on its line with the name on a line under it. Every other
  * line describes the row above it (a speech's title, its project, the people
  * who evaluated the speaker before) and is passed over.
+ *
+ * `unused` counts the lines it took nothing from and does not know for a
+ * speech's details, a time or a header: a second name under a role line, a
+ * line of notes. The user is told, and can add each line as a speaker.
  */
 function readTable(shapes, book, table) {
   const items = [];
   let leftOut = 0;
+  let unused = 0;
   // The role of a role line that has no name yet.
   let pending = null;
   const add = (roleText, name) => {
@@ -423,9 +431,12 @@ function readTable(shapes, book, table) {
     if (pending !== null && canBeName(shape, table)) {
       add(pending, shape.text);
       pending = null;
+    } else if (!describesRow(shape.text) && !describesSpeech(shape.text) && !hasClockTime(shape.text) && lineRow(shape, i, book)) {
+      // Not a time, nor only a length or a project in brackets: a line nobody was read from.
+      unused += 1;
     }
   }
-  return { items, leftOut };
+  return { items, leftOut, unused };
 }
 
 // ---------------------------------------------------------------------------
@@ -594,7 +605,8 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
     if (!everyLine && row.how !== 'plain' && book.untimed(row.roleText)) leftOut += 1;
     else items.push(book.item(row.name, row.roleText));
   }
-  return { items, leftOut };
+  // Every line is a row here, or only a length or a project in brackets.
+  return { items, leftOut, unused: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -606,7 +618,9 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
  * `{name, role, roleText}`: `role` is the entry of `roleNames` the agenda
  * names for that row, or null; `roleText` is the role as the agenda words it
  * ('' when it gives none). `leftOut` counts the rows left out because the
- * timer does not time their role. `ok` is false, with no items, when the
+ * timer does not time their role. `unused` counts the lines no row was read
+ * from that the reader does not know for a header, a time or a speech's
+ * details (readTable). `ok` is false, with no items, when the
  * reader cannot tell the rows of the text.
  *
  * `strict` is for a text nobody is looking at: an uploaded file's, in the
@@ -619,7 +633,7 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
  * @param {string} text
  * @param {string[]} [roleNames]
  * @param {{strict?: boolean}} [options]
- * @returns {{ok: boolean, items: Array<{name: string, role: string|null, roleText: string}>, leftOut: number}}
+ * @returns {{ok: boolean, items: Array<{name: string, role: string|null, roleText: string}>, leftOut: number, unused: number}}
  */
 export function readAgendaText(text, roleNames = [], { strict = false } = {}) {
   const book = roleBook(roleNames);
@@ -636,7 +650,7 @@ export function readAgendaText(text, roleNames = [], { strict = false } = {}) {
     const withRole = read.items.filter((item) => item.role).length;
     if (withRole === 0 || withRole * 2 < read.items.length || shapes.some((shape) => hasClockTime(shape.text))) return nothing();
   }
-  return { ok: true, items: read.items, leftOut: read.leftOut };
+  return { ok: true, items: read.items, leftOut: read.leftOut, unused: read.unused };
 }
 
 /**

@@ -17,7 +17,7 @@ const OWN_ONLY = ['Speech 5-7', 'Evaluation', 'General Evaluator', 'Grammarian',
 /** What a text reads as: [name, role, role as written] per row. */
 const rows = (text, roles = BUILT_INS, options) => readAgendaText(text, roles, options).items.map((item) => [item.name, item.role, item.roleText]);
 const names = (text, roles = BUILT_INS) => readAgendaText(text, roles).items.map((item) => item.name);
-const NOTHING = { ok: false, items: [], leftOut: 0 };
+const NOTHING = { ok: false, items: [], leftOut: 0, unused: 0 };
 
 describe('readAgendaText: the role a row gets', () => {
   it('is the role in the user\'s list with the name the agenda uses, and no other', () => {
@@ -83,6 +83,7 @@ describe('readAgendaText: the role a row gets', () => {
       ok: true,
       items: [{ name: 'Alice', role: '1st Speaker', roleText: '1st Speaker' }],
       leftOut: 0,
+      unused: 0,
     });
   });
 });
@@ -123,6 +124,7 @@ describe('readAgendaText: one speaker per line, the role in brackets', () => {
     expect(readAgendaText(LINES_DEMO, BUILT_INS)).toEqual({
       ok: true,
       leftOut: 0,
+      unused: 0,
       items: [
         { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Ice Breaker' },
         { name: 'James Wilson', role: 'Standard Speech', roleText: 'Standard Speech' },
@@ -323,6 +325,7 @@ describe('readAgendaText: one speaker per line, the role set off by anything els
     expect(readAgendaText('Alice Johnson\nBob\n\nCarol - Ice Breaker', BUILT_INS)).toEqual({
       ok: true,
       leftOut: 0,
+      unused: 0,
       items: [
         { name: 'Alice Johnson', role: null, roleText: '' },
         { name: 'Bob', role: null, roleText: '' },
@@ -362,6 +365,7 @@ describe('readAgendaText: a table of roles and names', () => {
     expect(readAgendaText(TABLE_DEMO, BUILT_INS)).toEqual({
       ok: true,
       leftOut: 5,
+      unused: 0,
       items: [
         { name: 'Priya Sharma', role: null, roleText: 'Grammarian' },
         { name: 'Sarah Chen', role: null, roleText: '1st Speaker' },
@@ -396,6 +400,7 @@ describe('readAgendaText: a table of roles and names', () => {
     expect(readAgendaText(table, BUILT_INS)).toEqual({
       ok: true,
       leftOut: 1,
+      unused: 0,
       items: [
         { name: 'Bob', role: null, roleText: 'Speaker 1' },
         { name: 'Carol', role: null, roleText: 'Speaker 2' },
@@ -631,6 +636,7 @@ describe('readAgendaText: roles the timer does not time', () => {
       ok: true,
       items: [{ name: 'G', role: null, roleText: 'Ah Counter' }],
       leftOut: 6,
+      unused: 0,
     });
   });
 
@@ -645,6 +651,7 @@ describe('readAgendaText: roles the timer does not time', () => {
         { name: 'F', role: null, roleText: '1st Speaker' },
       ],
       leftOut: 2,
+      unused: 0,
     });
   });
 
@@ -658,12 +665,14 @@ describe('readAgendaText: roles the timer does not time', () => {
       ok: true,
       items: [{ name: 'Bob', role: 'Ice Breaker', roleText: 'Ice Breaker' }],
       leftOut: 1,
+      unused: 0,
     });
     expect(readAgendaText('Timer: Sam\nBob - Ice Breaker\nKim | sergeant at arms', BUILT_INS)).toMatchObject({ items: [{ name: 'Bob' }], leftOut: 2 });
     expect(readAgendaText('Timer\nShuhao Zhang\nGrammarian\nPriya Sharma', BUILT_INS)).toEqual({
       ok: true,
       items: [{ name: 'Priya Sharma', role: null, roleText: 'Grammarian' }],
       leftOut: 1,
+      unused: 0,
     });
     expect(readAgendaText('Rachel (Toastmaster)\nBob (Ice Breaker)', [...BUILT_INS, 'Toastmaster']).items.map((item) => item.role)).toEqual(['Toastmaster', 'Ice Breaker']);
   });
@@ -676,7 +685,66 @@ describe('readAgendaText: roles the timer does not time', () => {
   });
 
   it('reads nobody from a text that has only such rows, and says what it left out', () => {
-    expect(readAgendaText('Toastmaster\tRachel Adams\nTimer\tSam Lee', BUILT_INS)).toEqual({ ok: true, items: [], leftOut: 2 });
+    expect(readAgendaText('Toastmaster\tRachel Adams\nTimer\tSam Lee', BUILT_INS)).toEqual({ ok: true, items: [], leftOut: 2, unused: 0 });
+  });
+});
+
+describe('readAgendaText: a counted role and a name set apart by a spaced hyphen', () => {
+  const ROLES_SEEN = ['Standard Speech', 'Ice Breaker', 'Table Topics Speech', 'Speech Evaluation', 'General Evaluation', 'Table Topics Master'];
+  const LINES = ['1st Speaker - Sarah Chen', '2nd Speaker - James Wilson', '1st Evaluator - Emily Brown', 'Grammarian - Priya Sharma'];
+
+  it('reads each line as the colon form reads it, and loses nobody', () => {
+    const colon = LINES.map((line) => line.replace(' - ', ': ')).join('\n');
+    expect(readAgendaText(LINES.join('\n'), ROLES_SEEN)).toEqual(readAgendaText(colon, ROLES_SEEN));
+    expect(rows(LINES.join('\n'), ROLES_SEEN)).toEqual([
+      ['Sarah Chen', null, '1st Speaker'],
+      ['James Wilson', null, '2nd Speaker'],
+      ['Emily Brown', null, '1st Evaluator'],
+      ['Priya Sharma', null, 'Grammarian'],
+    ]);
+  });
+
+  it('reads the name first the same way, with the number before or after the role', () => {
+    expect(rows('Sarah Chen - 1st Speaker\nJames Wilson - Speaker 2')).toEqual([
+      ['Sarah Chen', null, '1st Speaker'],
+      ['James Wilson', null, 'Speaker 2'],
+    ]);
+  });
+
+  it('still reads a counted role with a hyphen inside its own name', () => {
+    expect(rows('1st Table-Topics Speaker\nPat Lee\nWord-Master 2\nSam Lee')).toEqual([
+      ['Pat Lee', null, '1st Table-Topics Speaker'],
+      ['Sam Lee', null, 'Word-Master 2'],
+    ]);
+  });
+});
+
+describe('readAgendaText: lines it takes nothing from', () => {
+  it('counts a line that is no row, no name under a role and no detail of a row', () => {
+    // A role heading takes one name: Bob Ray, on the next line, is not used, and the count says so.
+    const text = ['Ice Breaker', 'Sarah Chen', 'Table Topics Speech', 'Ann Lee', 'Bob Ray', 'General Evaluation', 'Michael Lee'].join('\n');
+    expect(readAgendaText(text, BUILT_INS)).toEqual({
+      ok: true,
+      items: [
+        { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Ice Breaker' },
+        { name: 'Ann Lee', role: 'Table Topics Speech', roleText: 'Table Topics Speech' },
+        { name: 'Michael Lee', role: 'General Evaluation', roleText: 'General Evaluation' },
+      ],
+      leftOut: 0,
+      unused: 1,
+    });
+    expect(readAgendaText(['1st Speaker', 'Sarah Chen', 'My Journey', 'A talk about moving'].join('\n'), BUILT_INS).unused).toBe(2);
+  });
+
+  it('does not count the lines it knows: headers, untimed rows, role lines, a speech\'s details', () => {
+    expect(readAgendaText(TABLE_DEMO, BUILT_INS).unused).toBe(0);
+    expect(readAgendaText('Actual Meeting Roles\nRole\tCL\tPresenter\n1st Speaker\t\tSarah Chen', BUILT_INS).unused).toBe(0);
+    expect(readAgendaText('Grammarian\nToastmaster\nRachel\n1st Speaker\nAlice\n(5:00-7:00 min)\nDeliver a speech that does a thing', BUILT_INS).unused).toBe(0);
+  });
+
+  it('counts none in a list of speakers, where every line is a row', () => {
+    expect(readAgendaText(LINES_DEMO, BUILT_INS).unused).toBe(0);
+    expect(readAgendaText('Bob (Ice Breaker)\n(4-6 min)\nCarol (Standard Speech)', BUILT_INS).unused).toBe(0);
   });
 });
 

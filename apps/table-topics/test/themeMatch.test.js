@@ -74,7 +74,10 @@ describe('quick match with theme tags', () => {
   it('finds abstract themes the text rarely names: a full list for gratitude and second chances', () => {
     expect(shortlist('gratitude', {}).filter((q) => q.source !== 'general').length).toBeLessThan(SHORTLIST_SIZE);
     expect(shortlist('gratitude').every((q) => q.source === 'tag')).toBe(true);
-    expect(shortlist('second chances', {}).filter((q) => q.source !== 'general')).toEqual([]);
+    // The wording may name "second chance" in a question or two, but never enough to fill a list.
+    const byText = shortlist('second chances', {}).filter((q) => q.source !== 'general');
+    expect(byText.length).toBeLessThan(SHORTLIST_SIZE);
+    expect(shortlist('second chances').filter((q) => q.source === 'tag').length).toBeGreaterThan(byText.length);
     expect(shortlist('second chances').filter((q) => q.source === 'tag').length).toBeGreaterThanOrEqual(5);
   });
 

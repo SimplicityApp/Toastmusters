@@ -94,10 +94,10 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   // AI read or an upload. The web session is a cookie, so the read needs no token.
   const aiAccess = useAgendaAiAccess();
   const matchImport = useCallback((text) => {
-    const { ok, items, leftOut } = readAgendaText(text, roleOptions);
+    const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions);
     // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
     const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
-    return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut };
+    return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut, unused };
   }, [roleOptions]);
   // A row the Worker read has a role only when it names one of this user's roles.
   const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
