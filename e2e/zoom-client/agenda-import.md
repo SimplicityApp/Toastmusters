@@ -434,6 +434,19 @@ demo table: "Found 9 speakers. 9 need a role: you pick it after import. 5 left o
 does not time those roles."). `verified_at` stays where it was: the next real-client run of
 this spec (the release check lists it) covers IM-02, IM-07, IM-14 and IM-15.
 
+Reviewed 2026-12-02 (fix/pre-master-blockers, lost speakers): the reader no longer takes
+"1st Speaker - Sarah Chen" (a counted role, a spaced hyphen, a name) for a role line with no
+name, so such lines read as their colon form does; and it counts the lines it took nothing from
+and does not know for a header, a time or a speech's details (a second name under a role line,
+a line of notes). When that count is above zero the line under the box ends "N line(s) not
+used." and the dialog offers "Add each line as a speaker" under it, as it does for a text it
+cannot read. A role line still takes one name. No step's paste has such a line (IM-02, IM-07,
+IM-14 and IM-15 read with none unused), so no Do or Expect moves. Logic only, no Zoom-only
+surface: not run in the real client. Stand-ins: `agendaReader.test.js` ("a counted role and a
+name set apart by a spaced hyphen", "lines it takes nothing from") and `AgendaImport.test.jsx`
+("says how many lines it did not use…"); the Playwright pastes in
+`e2e/zoom.agenda-import.spec.js` and `e2e/web.agenda-import.spec.js` assert unchanged lines.
+
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
   order. The PR now covers these too (`customRoleNames` comes from the dropdown, not from

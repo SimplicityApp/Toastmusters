@@ -98,6 +98,26 @@ describe('a text the reader can read', () => {
     expect(status()).toBe('Found 3 speakers. 1 left out: the timer does not time that role.');
   });
 
+  it('says how many lines it did not use, and offers to add each line as a speaker', () => {
+    const { options, view } = setup({ match: () => ({ recognised: true, count: 3, needsRole: 0, leftOut: 0, unused: 1 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 3 speakers. 1 line not used.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+    expect(options.importLines).toHaveBeenCalledWith('TABLE of roles');
+    expect(options.importText).not.toHaveBeenCalled();
+    view.unmount();
+
+    setup({ match: () => ({ recognised: true, count: 2, needsRole: 1, leftOut: 1, unused: 4 }) });
+    type('TABLE of roles');
+    expect(status()).toBe('Found 2 speakers. 1 needs a role: you pick it after import. 1 left out: the timer does not time that role. 4 lines not used.');
+  });
+
+  it('offers each line as a speaker only when it found something to offer it for', () => {
+    setup();
+    type('TABLE of roles');
+    expect(screen.queryByRole('button', { name: 'Add each line as a speaker' })).toBeNull();
+  });
+
   it('names the main button after the count in the sheet, with Cancel first', () => {
     setup({}, 'sheet');
     expect(status()).toBe('Nothing found yet.');

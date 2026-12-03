@@ -20,13 +20,14 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 const plural = (count) => `${count} ${count === 1 ? 'speaker' : 'speakers'}`;
 
-const NOTHING_FOUND = { recognised: false, count: 0, needsRole: 0, leftOut: 0 };
+const NOTHING_FOUND = { recognised: false, count: 0, needsRole: 0, leftOut: 0, unused: 0 };
 
 /**
  * @typedef {Object} AgendaImportOptions
- * @property {(text: string) => {recognised: boolean, count: number, needsRole: number, leftOut: number}} match -
+ * @property {(text: string) => {recognised: boolean, count: number, needsRole: number, leftOut: number, unused?: number}} match -
  *   whether the reader can tell the rows of a text, how many speakers it holds, how many of them
- *   need a role, and how many rows it leaves out (roles the timer does not time)
+ *   need a role, how many rows it leaves out (roles the timer does not time), and how many lines
+ *   it took nothing from
  * @property {(text: string) => {count: number, needsRole: number}} importText - add a text `match` recognised
  * @property {(text: string) => {count: number, needsRole: number}} importLines - add every line as a speaker
  * @property {(items: Object[], meta: Object) => {count: number, needsRole: number}} importItems - add rows the Worker read
@@ -297,8 +298,10 @@ function statusLine(flow, look) {
   const need = found.needsRole > 0 ? ` ${found.needsRole === 1 ? '1 needs' : `${found.needsRole} need`} a role: you pick it after import.` : '';
   // Rows for a role the timer does not time (the Toastmaster, the Timer) are left out, and said to be.
   const out = found.leftOut > 0 ? ` ${found.leftOut} left out: the timer does not time ${found.leftOut === 1 ? 'that role' : 'those roles'}.` : '';
-  if (found.recognised && found.count > 0) return `Found ${plural(found.count)}.${need}${out}`;
-  if (found.recognised && found.leftOut > 0) return `Nobody to time here.${out}`;
+  // Lines the reader took nothing from (a second name under a role, a line of notes) are said to be, never dropped quietly.
+  const unused = found.unused > 0 ? ` ${found.unused} ${found.unused === 1 ? 'line' : 'lines'} not used.` : '';
+  if (found.recognised && found.count > 0) return `Found ${plural(found.count)}.${need}${out}${unused}`;
+  if (found.recognised && found.leftOut > 0) return `Nobody to time here.${out}${unused}`;
   return "We don't recognise this format.";
 }
 
@@ -472,6 +475,15 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
             Add each line as a speaker
           </button>
         </div>
+      )}
+
+      {flow.recognised && flow.found.unused > 0 && !reading && (
+        // The lines not used may be people: they can still go in as they stand.
+        <p data-testid="agenda-import-unused" className={`${look.status} m-0`}>
+          <button type="button" onClick={flow.addLines} className={LINK}>
+            Add each line as a speaker
+          </button>
+        </p>
       )}
 
       {flow.recognised && aiUsable && !reading && (
