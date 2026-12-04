@@ -24,31 +24,34 @@ the free plan, Zoom ends a meeting with two people after 40 minutes.
 
 ### 1b. SSH, the Mac's key and Python
 Open PowerShell **as administrator** (Start, type PowerShell, Run as administrator) with the
-account you normally sign in to the PC with, and paste:
+account you normally sign in to the PC with. Paste the lines **one at a time** and wait for
+each: a long paste into Windows PowerShell can run only its first line and drop the rest
+(seen 2026-12-03). Running a line twice does no harm.
 
 ```powershell
-# OpenSSH server, started now and at every boot
+# 1. OpenSSH server (downloads from Windows Update: "Operation Running" for 2-10 minutes is normal)
 Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-Set-Service sshd -StartupType Automatic; Start-Service sshd
-if (-not (Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -Name OpenSSH-Server-In-TCP -DisplayName 'OpenSSH Server (sshd)' `
-    -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow }
-# Let the Mac's test key in. Windows reads the first file for administrator accounts and the
-# second for the others, so write both.
-$key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqwuOQ+YKVYb3CKoHw1/8QB4kzh43Bxv7Uh/r1Ar8u6 tt-machine-b (Mac -> Windows Zoom test PC)'
-$admin = "$env:ProgramData\ssh\administrators_authorized_keys"
-Add-Content -Path $admin -Value $key -Encoding ascii
-icacls.exe $admin /inheritance:r /grant '*S-1-5-32-544:F' /grant 'SYSTEM:F' | Out-Null
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
-Add-Content -Path "$env:USERPROFILE\.ssh\authorized_keys" -Value $key -Encoding ascii
-# Python: the agent uses only the standard library, so nothing else to install
+# 2. Start it now and at every boot; expect "Running  sshd"
+Set-Service sshd -StartupType Automatic; Start-Service sshd; Get-Service sshd
+# 3. Allow SSH from the home network only. Windows' own OpenSSH rule covers Private networks
+#    only, and Wi-Fi is often marked Public (it was on the test PC); expect "TT-SSH-LAN True"
+New-NetFirewallRule -Name TT-SSH-LAN -DisplayName 'SSH from home network (Toastmusters tests)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -Profile Any -RemoteAddress LocalSubnet | Select-Object Name, Enabled
+# 4. The Mac's key, for administrator accounts; expect "Successfully processed 1 files"
+$key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqwuOQ+YKVYb3CKoHw1/8QB4kzh43Bxv7Uh/r1Ar8u6 tt-machine-b (Mac -> Windows Zoom test PC)'; Add-Content "$env:ProgramData\ssh\administrators_authorized_keys" $key -Encoding ascii; icacls.exe "$env:ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant '*S-1-5-32-544:F' /grant 'SYSTEM:F'
+# 5. The same key for other accounts (same window, after 4); expect "key added"
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null; Add-Content "$env:USERPROFILE\.ssh\authorized_keys" $key -Encoding ascii; "key added"
+# 6. Python: the agent uses only the standard library, so nothing else to install
 winget install -e --id Python.Python.3.12 --scope user --accept-source-agreements --accept-package-agreements
-# What the Mac needs: the user name and the PC's address
-whoami
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object IPAddress, InterfaceAlias
+# 7. What the Mac needs: the user name and the PC's address (ignore 169.254.* and 172.*)
+whoami; (Get-NetIPAddress -AddressFamily IPv4).IPAddress
 ```
 
-No `winget` (older Windows 10): install Python 3.12 from python.org instead.
+No `winget` (older Windows 10): install Python 3.12 from python.org instead. If line 1 stays
+stuck past 15 minutes, Ctrl+C and install it from Settings → System → Optional features →
+View features → OpenSSH Server.
+
+If the Mac gets `Permission denied (publickey…)`, the PC's SSH log says why:
+`Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 5 | Format-List TimeCreated, Message`.
 
 The key is the public half of `~/.ssh/tt_machine_b` on the Mac, made for this PC only. To
 revoke it, delete that line from both files.
@@ -151,7 +154,13 @@ and `b.sh ping` there.
 ## 5. Limits
 - Human-only steps stay human: Zoom sign-in and app approval as B, and messages (meeting
   chat, invitations) unless the user has approved them for the test meeting.
-- The DevTools port depends on Zoom passing `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to its app
-  webview. Not yet proven: if `b.sh targets` lists nothing after `b.sh zoom-start`, B is
-  pixels only. It listens on the PC's 127.0.0.1 only; the Mac reaches it through the tunnel.
+- The DevTools port: Zoom honours `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (2026-12-03, Zoom
+  Workplace on Windows 11, WebView2 = Edge 133). The port was open 5 s after `b.sh
+  zoom-start`, `b.sh targets` listed Zoom's Home page, and `b.sh js … --match new-home-page`
+  read it. Not yet seen: the Timer app's own page on that port. If Zoom gives apps a separate
+  WebView2 browser, only the first one gets port 9222 and B's Timer is pixels only. It
+  listens on the PC's 127.0.0.1 only; the Mac reaches it through the tunnel. Zoom started any
+  other way (at sign-in, by the user) has no port: `b.sh quit`, then `b.sh zoom-start`.
+- The agent's screenshots and clicks need someone signed in at the PC: the install prints the
+  agent's session (5 on the test PC; 0 would mean no screen).
 - Sound (TS-07) is not captured yet.

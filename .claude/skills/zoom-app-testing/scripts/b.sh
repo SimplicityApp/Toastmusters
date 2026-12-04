@@ -38,13 +38,16 @@ tunnel() {
   need_cfg
   ssh "${SSHO[@]}" -O check "$DEST" 2>/dev/null && return 0
   local err; err=$(ssh "${SSHO[@]}" -f -N -M -o ControlPersist=yes -o ExitOnForwardFailure=yes \
-    -L "$LP:127.0.0.1:8765" -L "$LCDP:127.0.0.1:9222" "$DEST" 2>&1) \
+    -L "${LP}:127.0.0.1:8765" -L "${LCDP}:127.0.0.1:9222" "$DEST" 2>&1) \
     || { echo "⏭ machine B unreachable ($B_ADDR): ${err##*$'\n'}" >&2; exit 4; }
 }
 
 # PowerShell on the PC, whatever its SSH shell is (cmd or PowerShell): -EncodedCommand has no quoting.
-rps() { need_cfg; ssh "${SSHO[@]}" "$DEST" powershell -NoProfile -NonInteractive -EncodedCommand \
-  "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"; }
+# UTF-8 out (the test PC's Windows is Chinese: its console code page garbles text), no progress
+# records (they arrive as CLIXML on stderr).
+rps() { need_cfg; local s="\$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $1"
+  ssh "${SSHO[@]}" "$DEST" powershell -NoProfile -NonInteractive -EncodedCommand \
+  "$(printf '%s' "$s" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"; }
 
 token() {
   [ -n "$B_TOKEN" ] && { print -r -- "$B_TOKEN"; return; }
@@ -87,8 +90,10 @@ case $cmd in
     out=$(ssh "${SSHO[@]}" "$DEST" whoami 2>&1) && echo "✅ ssh works: $out" || { echo "❌ ssh $DEST: $out"; exit 4; } ;;
   install)
     need_cfg
-    scp -q "${SSHO[@]}" "$D/../machine-b/agent.py" "$DEST:tt-zoom-agent.py" \
-      && scp -q "${SSHO[@]}" "$D/../machine-b/install-agent.ps1" "$DEST:tt-zoom-agent-install.ps1" \
+    # ${DEST}: in braces. zsh reads "$DEST:t…" as the :t (tail) modifier, and scp then
+    # copies to a local file named after the host (seen 2026-12-03).
+    scp -q "${SSHO[@]}" "$D/../machine-b/agent.py" "${DEST}:tt-zoom-agent.py" \
+      && scp -q "${SSHO[@]}" "$D/../machine-b/install-agent.ps1" "${DEST}:tt-zoom-agent-install.ps1" \
       || { echo "❌ copying the agent to machine B failed"; exit 4; }
     ssh "${SSHO[@]}" "$DEST" powershell -NoProfile -ExecutionPolicy Bypass -File tt-zoom-agent-install.ps1; rc=$?
     [ $rc = 0 ] || exit $rc

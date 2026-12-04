@@ -6,6 +6,8 @@
 # sign-in, in the desktop session: a program started straight from SSH has no screen), and
 # restarts it. Safe to repeat; the token file is kept.
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'                 # progress arrives as CLIXML over SSH
+[Console]::OutputEncoding = [Text.Encoding]::UTF8        # readable on the Mac on any Windows language
 $task = 'TT Zoom Agent'
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dir = Join-Path $env:LOCALAPPDATA 'tt-zoom-agent'
@@ -43,7 +45,8 @@ if (-not $pyw) { Write-Output 'NO_PYTHON: install Python 3 (winget install -e --
 Stop-Agent
 Copy-Item -Force (Join-Path $src 'tt-zoom-agent.py') (Join-Path $dir 'agent.py')
 
-$user = "$env:USERDOMAIN\$env:USERNAME"
+# Not $env:USERDOMAIN: over SSH it reads WORKGROUP, which maps to no account (seen 2026-12-03).
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $pyw -Argument ('"{0}"' -f (Join-Path $dir 'agent.py')) -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
