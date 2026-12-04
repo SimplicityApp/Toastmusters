@@ -162,9 +162,15 @@ and `b.sh ping` there.
   each. Proven: `b.sh js` read B's dev Timer at `https://zoom.timer-dev.simple-tech.app/`
   (localStorage, the Approve modal). The ports listen on the PC's 127.0.0.1 only. Zoom
   started any other way (at sign-in, by the user) has none: `b.sh quit`, then `b.sh join`.
+- The agent's screenshots and clicks need someone signed in at the PC: the install prints the
+  agent's session (5 on the test PC; 0 would mean no screen).
+- Sound (TS-07) is not captured yet.
 
-## 6. Getting the dev Timer onto B
-B is a guest of the dev app until account B adds it. Proven 2026-12-03
+## 6. B is a guest of the dev app
+The dev app is unpublished, and an unpublished Zoom app can only be added (authorized) by the
+Zoom account that created it. Account B can't add it, so on dev **B is always a guest**: it
+opens the app from A's invitation and never approves it. The owner accepted this on
+2026-12-03: most second-account steps run with B as a guest. Proven the same day
 (`test-runs/2026-12-03-machine-b-app-invite/run.md`):
 1. Once per PC, with Zoom quit: `enableGuestModeTesting=true` under `[ZoomChat]` in
    `%APPDATA%\Zoom\data\Zoom.us.ini` (the Windows form of the Mac's `defaults write ZoomChat
@@ -175,17 +181,27 @@ B is a guest of the dev app until account B adds it. Proven 2026-12-03
 3. On B: the invitation (邀请你使用Zoom App, From: Zoom App, BETA) → 打开 (Open). Zoom then asks
    to update the virtual background (不允许 keeps the PC's own) and to read the saved ones
    (允许). The first click on each dialog only focuses it.
-4. B's Timer opens as a guest with the "Approve Toastmasters Timer in Zoom" modal.
+4. B's Timer opens as a guest with the "Approve Toastmasters Timer in Zoom" modal. Close the
+   modal (×), not Approve: on dev, Approve in Zoom → 添加 only opens `toastmusters.com`
+   (production) in the browser, and B's Apps panel never lists the dev Timer.
 
-Adding the app for B is still open: Approve in Zoom → 添加 opened `toastmusters.com`
-(production) in the browser instead of a consent page, and B's Apps panel never lists the
-dev Timer, so the in-client approve route is not there. What should work: in a browser
-signed in to zoom.us **as B**, the dev client's authorize URL (`zoomAuthorizeUrl` in
-`worker/auth.js`), e.g. dev web sign-in; signing in as B is the user's to do.
+What a guest is, in the code: the session has no `entitlement` (no Pro, no club,
+`zoomIdentity.js`); joining a club needs an account that approved the app (#167,
+`pendingClubCode.js`); a poll vote takes the `guest` path (a device token), not the `zoom`
+path by uid (`worker/polls.js`); and Zoom asks B to confirm every `setVirtualBackground`, so
+every card change on B's video opens an Allow dialog to answer (`zoomSdk.js`).
+
+### Which second-account steps machine B can run on dev
+| Step | On dev with B as guest |
+|---|---|
+| timer-core: a participant joins after the app opened; stage-club-badge: another participant sees A's video | ✅ B only needs to be in the meeting |
+| MP-15 B gets "Vote now" from Invite everyone; MP-17 a guest votes; MP-20 B's half; MP-21, MP-22 what a voter sees | ✅ as a guest voter (`path: "guest"`). Invite everyone sends an invitation: the user approves that per run |
+| connection-notice: the guest banner and the Approve modal at open | ✅ seen 2026-12-03 |
+| CM-10: guest mode refuses a typed code (`approve_required`) | ✅ the half before approving; the half after is ❌ |
+| CM-09: signed out of Zoom, nothing is sent | ⚠️ B can join signed out, but signing B back in is the user's |
+| TS-07: B hears the chimes through Share sound | ⚠️ B is there; hearing it needs a person or audio capture (not built) |
+| MP-16 one vote per account (`path: "zoom"`); CC-03, CC-04, CC-06, CC-07, CC-08 (B in the club); CM-15 (B blocked, then rejoins); RL-04 (where a guest lands after approving) | ❌ need B to approve the app: production only, or an account B inside the developer's Zoom account |
 
 A meeting with two people on B's free plan ends at 40 minutes; when B is host and its Zoom
 is quit, A becomes host and the meeting goes on. `zoom-up.sh` does not recognise the pre-join
 preview of another host's meeting with a non-English topic: click Join on the snap.
-- The agent's screenshots and clicks need someone signed in at the PC: the install prints the
-  agent's session (5 on the test PC; 0 would mean no screen).
-- Sound (TS-07) is not captured yet.
