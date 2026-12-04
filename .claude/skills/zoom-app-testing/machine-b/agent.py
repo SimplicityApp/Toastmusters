@@ -11,6 +11,7 @@ on any machine: `python3 agent.py --fake --port 18765 --home /tmp/agent-home`.
 """
 import argparse
 import ctypes
+import glob
 import hmac
 import json
 import logging
@@ -27,9 +28,16 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1"
-CDP_PORT = 9222          # Zoom's app webview DevTools port, when Zoom honours the env var
+VERSION = "2"
 HUMAN_QUIET_S = 20       # refuse input if the user touched the PC this recently
+
+
+def port_open(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 0.3).close()
+        return True
+    except OSError:
+        return False
 log = logging.getLogger("tt-zoom-agent")
 
 
@@ -84,11 +92,7 @@ class Base:
     def ping(self):
         x, y, w, h = self.screen()
         exe, title = self.foreground()
-        try:
-            socket.create_connection(("127.0.0.1", CDP_PORT), 0.3).close()
-            cdp = True
-        except OSError:
-            cdp = False
+        cdp = [c["port"] for c in self.cdp_ports()]
         idle = self.human_idle_s()
         return {
             "version": VERSION, "fake": isinstance(self, Fake), "locked": self.locked(),
@@ -416,12 +420,29 @@ class Win(Base):
                              capture_output=True, text=True, creationflags=0x08000000).stdout
         return '"zoom.exe"' in out.lower()
 
+    def cdp_ports(self):
+        """The DevTools port of each of Zoom's WebView2 browsers. Zoom runs one for its own pages
+        and another (under zWebview2Agent, profile '…_ipcmt') for apps in a meeting; with a fixed
+        port only the first got it (2026-12-03), so each picks its own (port 0) and writes it to
+        DevToolsActivePort in its profile."""
+        out = []
+        base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Zoom", "data")
+        for f in sorted(glob.glob(os.path.join(base, "WebviewCache*", "*", "EBWebView", "DevToolsActivePort"))):
+            try:
+                with open(f) as fh:
+                    port = int(fh.readline().strip())
+            except (OSError, ValueError):
+                continue
+            if port_open(port):   # the file outlives the browser
+                out.append({"port": port, "profile": os.path.basename(os.path.dirname(os.path.dirname(f)))})
+        return out
+
     def zoom_start(self, url=None):
         p = self.zoom_path()
         if not p:
             raise Refused(404, "Zoom is not installed on the PC")
         env = dict(os.environ)
-        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={CDP_PORT}"
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=0"
         subprocess.Popen([p] + ([f"--url={url}"] if url else []), env=env, close_fds=True,
                          creationflags=0x00000008 | 0x00000200)  # DETACHED, NEW_PROCESS_GROUP
 
@@ -438,6 +459,10 @@ class Fake(Base):
     def __init__(self):
         super().__init__()
         self.actions, self.front_exe, self.human_at, self.is_locked, self.zoom = [], "Zoom.exe", 0.0, False, False
+        self.cdp = []
+
+    def cdp_ports(self):
+        return [{"port": p, "profile": f"fake{i}"} for i, p in enumerate(self.cdp) if port_open(p)]
 
     def screen(self):
         return 0, 0, 1600, 900
@@ -567,7 +592,7 @@ def make_routes(B):
     def zoom_start(q, _):
         B.guard()
         if B.zoom_running():
-            return {"ok": True, "how": "already running", "cdp_note": "restart Zoom for the DevTools port"}
+            return {"ok": True, "how": "already running", "cdp_note": "restart Zoom for the DevTools ports"}
         B.zoom_start()
         return {"ok": True, "how": "started"}
 
@@ -591,6 +616,7 @@ def make_routes(B):
 
     routes = {
         ("GET", "/ping"): ping, ("GET", "/snap"): snap, ("GET", "/windows"): windows,
+        ("GET", "/cdp"): lambda q, _: B.cdp_ports(),
         ("POST", "/front"): front, ("POST", "/click"): click, ("POST", "/type"): type_,
         ("POST", "/key"): key, ("POST", "/scroll"): scroll, ("POST", "/awake"): awake,
         ("POST", "/zoom/start"): zoom_start, ("POST", "/zoom/join"): zoom_join,
@@ -606,6 +632,8 @@ def make_routes(B):
                 B.is_locked = q["locked"] == "1"
             if "zoom" in q:
                 B.zoom = q["zoom"] == "1"
+            if "cdp" in q:
+                B.cdp = [int(p) for p in q["cdp"].split(",") if p]
             return {"ok": True}
 
         routes[("POST", "/fake/set")] = fake_set

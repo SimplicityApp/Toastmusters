@@ -32,14 +32,34 @@ DEST="$B_USER@$B_ADDR"
 need_cfg() { [ -n "$B_USER" ] && [ -n "$B_ADDR" ] || { echo "machine B is not set up: b.sh config <user> <address>" >&2; exit 1; }; }
 urlenc() { jq -rn --arg v "$1" '$v|@uri'; }
 
-# The agent and the DevTools port listen on the PC's 127.0.0.1 only; one tunnel carries both.
+# The agent and the DevTools ports listen on the PC's 127.0.0.1 only; one SSH connection
+# carries them all (the DevTools forwards are added per call, see cdp_ports).
 tunnel() {
   [ -n "$B_DIRECT" ] && return 0
   need_cfg
   ssh "${SSHO[@]}" -O check "$DEST" 2>/dev/null && return 0
   local err; err=$(ssh "${SSHO[@]}" -f -N -M -o ControlPersist=yes -o ExitOnForwardFailure=yes \
-    -L "${LP}:127.0.0.1:8765" -L "${LCDP}:127.0.0.1:9222" "$DEST" 2>&1) \
+    -L "${LP}:127.0.0.1:8765" "$DEST" 2>&1) \
     || { echo "⏭ machine B unreachable ($B_ADDR): ${err##*$'\n'}" >&2; exit 4; }
+}
+
+# Zoom runs one WebView2 browser for its own pages and another for apps in a meeting, each on
+# a port it picks at start. Forward them to $LCDP, $LCDP+1, … and print those ports, comma-joined.
+cdp_ports() {
+  local js ports p spec lp=$LCDP out=() FWD="${TMPDIR%/}/tt-machine-b.fwd"
+  js=$(call GET /cdp) || exit $?
+  ports=(${(f)"$(jq -r '.[].port' <<<"$js")"})
+  [ ${#ports} -gt 0 ] || { echo "⏭ no DevTools port on machine B: Zoom has to be started by the agent (b.sh quit, then b.sh zoom-start or b.sh join)." >&2; exit 4; }
+  [ -n "$B_DIRECT" ] && { print -r -- "${(j:,:)ports}"; return; }
+  # The ports change with every Zoom start: drop the old forwards, add the current ones.
+  [ -f "$FWD" ] && while read -r spec; do ssh "${SSHO[@]}" -O cancel -L "$spec" "$DEST" 2>/dev/null; done < "$FWD"
+  : > "$FWD"
+  for p in $ports; do
+    spec="${lp}:127.0.0.1:${p}"
+    ssh "${SSHO[@]}" -O forward -L "$spec" "$DEST" >/dev/null 2>&1 && { print -r -- "$spec" >> "$FWD"; out+=($lp); }
+    lp=$((lp+1))
+  done
+  print -r -- "${(j:,:)out}"
 }
 
 # PowerShell on the PC, whatever its SSH shell is (cmd or PowerShell): -EncodedCommand has no quoting.
@@ -144,12 +164,12 @@ case $cmd in
     [ -n "$2" ] || { echo "usage: b.sh scroll X,Y <lines, negative = down>"; exit 1; }
     p=$1 n=$2; shift 2; opt_app "$@"
     call POST "/scroll?x=${p%,*}&y=${p#*,}&lines=$n&app=$(urlenc "$app")" >/dev/null && echo "scrolled $n at $p on machine B" ;;
-  targets) tunnel; node "$D/b-cdp.mjs" "$LCDP" targets ;;
+  targets) cp=$(cdp_ports) || exit $?; node "$D/b-cdp.mjs" "$cp" targets ;;
   js)
     [ -n "$1" ] || { echo "usage: b.sh js '<expression>' [--match <url text>]"; exit 1; }
     expr=$1; shift; opt_app "$@"
     margs=(); [ -n "$match" ] && margs=(--match "$match")
-    tunnel; node "$D/b-cdp.mjs" "$LCDP" eval "$expr" "${margs[@]}" ;;
+    cp=$(cdp_ports) || exit $?; node "$D/b-cdp.mjs" "$cp" eval "$expr" "${margs[@]}" ;;
   down) [ -n "$B_DIRECT" ] || { need_cfg; ssh "${SSHO[@]}" -O exit "$DEST" 2>&1; } ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || exit 1 ;;
 esac

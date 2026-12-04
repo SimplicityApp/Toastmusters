@@ -8,7 +8,7 @@ drives over SSH. One run, one log: the Mac session does A's steps itself and B's
 Mac (this repo, the run)                      Windows PC (Zoom signed in as B)
   b.sh ──ssh tunnel──► 127.0.0.1:8765  agent.py (runs in B's desktop session)
                                          screenshots, clicks, typing, Zoom start/join/quit
-  b.sh js ──tunnel──►  127.0.0.1:9222  Zoom's app webview (DevTools port, if Zoom honours it)
+  b.sh js ──tunnel──►  127.0.0.1:<port> Zoom's webviews (DevTools: Home, and apps in a meeting)
 ```
 
 The agent has to run inside the signed-in desktop session: a program started straight from
@@ -113,7 +113,7 @@ Every command needs an active run (`new-run.sh`), like `snap.sh`. Screenshots go
 | `b.sh click X,Y [--double] [--app Zoom.exe]` | click, refused unless that app is in front and nobody touched the PC in the last 20 s |
 | `b.sh type "text"` / `b.sh key enter [--mods ctrl] [--count n]` | typing and keys, same guard |
 | `b.sh scroll X,Y lines` | wheel; negative = down, as `scroll.sh` |
-| `b.sh targets` / `b.sh js '<expression>'` | DevTools pages / evaluate in the Timer page (localStorage, DOM) |
+| `b.sh targets` / `b.sh js '<expression>'` | DevTools pages of both Zoom webview browsers / evaluate in the Timer page (localStorage, DOM) |
 | `b.sh quit` | quit Zoom on the PC (end of every run) |
 | `b.sh down` | close the tunnel |
 
@@ -154,13 +154,38 @@ and `b.sh ping` there.
 ## 5. Limits
 - Human-only steps stay human: Zoom sign-in and app approval as B, and messages (meeting
   chat, invitations) unless the user has approved them for the test meeting.
-- The DevTools port: Zoom honours `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (2026-12-03, Zoom
-  Workplace on Windows 11, WebView2 = Edge 133). The port was open 5 s after `b.sh
-  zoom-start`, `b.sh targets` listed Zoom's Home page, and `b.sh js … --match new-home-page`
-  read it. Not yet seen: the Timer app's own page on that port. If Zoom gives apps a separate
-  WebView2 browser, only the first one gets port 9222 and B's Timer is pixels only. It
-  listens on the PC's 127.0.0.1 only; the Mac reaches it through the tunnel. Zoom started any
-  other way (at sign-in, by the user) has no port: `b.sh quit`, then `b.sh zoom-start`.
+- DevTools ports: Zoom honours `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (2026-12-03, Zoom
+  Workplace on Windows 11, WebView2 = Edge 133). It runs **two** WebView2 browsers: one for
+  its own pages (Home) and one for apps in a meeting (under `zWebview2Agent`, profile
+  `…_ipcmt`). A fixed port reached only the first, so the agent starts Zoom with port 0 and
+  reads each browser's `DevToolsActivePort`; `b.sh targets` / `js` forward them all and look in
+  each. Proven: `b.sh js` read B's dev Timer at `https://zoom.timer-dev.simple-tech.app/`
+  (localStorage, the Approve modal). The ports listen on the PC's 127.0.0.1 only. Zoom
+  started any other way (at sign-in, by the user) has none: `b.sh quit`, then `b.sh join`.
+
+## 6. Getting the dev Timer onto B
+B is a guest of the dev app until account B adds it. Proven 2026-12-03
+(`test-runs/2026-12-03-machine-b-app-invite/run.md`):
+1. Once per PC, with Zoom quit: `enableGuestModeTesting=true` under `[ZoomChat]` in
+   `%APPDATA%\Zoom\data\Zoom.us.ini` (the Windows form of the Mac's `defaults write ZoomChat
+   enableGuestModeTesting true`). Without it, opening the app answers "You are not allowed to
+   use this Zoom App in guest mode" (in Chinese on the test PC: 你未获准在访客模式下使用此Zoom App).
+2. A and B in one meeting. A opens the dev Timer → Zoom's **Share** at the top of the app →
+   Share app → pick B (or All participants: both accounts are named "Shuhao Zhang") → Share.
+3. On B: the invitation (邀请你使用Zoom App, From: Zoom App, BETA) → 打开 (Open). Zoom then asks
+   to update the virtual background (不允许 keeps the PC's own) and to read the saved ones
+   (允许). The first click on each dialog only focuses it.
+4. B's Timer opens as a guest with the "Approve Toastmasters Timer in Zoom" modal.
+
+Adding the app for B is still open: Approve in Zoom → 添加 opened `toastmusters.com`
+(production) in the browser instead of a consent page, and B's Apps panel never lists the
+dev Timer, so the in-client approve route is not there. What should work: in a browser
+signed in to zoom.us **as B**, the dev client's authorize URL (`zoomAuthorizeUrl` in
+`worker/auth.js`), e.g. dev web sign-in; signing in as B is the user's to do.
+
+A meeting with two people on B's free plan ends at 40 minutes; when B is host and its Zoom
+is quit, A becomes host and the meeting goes on. `zoom-up.sh` does not recognise the pre-join
+preview of another host's meeting with a non-English topic: click Join on the snap.
 - The agent's screenshots and clicks need someone signed in at the PC: the install prints the
   agent's session (5 on the test PC; 0 would mean no screen).
 - Sound (TS-07) is not captured yet.
