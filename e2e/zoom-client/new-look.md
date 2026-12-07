@@ -485,7 +485,10 @@ spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 - The break music line under the card (`BreakMusicRow`, board B-T13) naming the track a
   shuffle is on and its Next button (feat/sounds-voice-music): timer-sounds TS-14, and
   `e2e/zoom.timer-sounds.spec.js` ("design B says which track a shuffled break is playing")
-  in Chromium and WebKit. Reviewed: no NL step moves; NL-09's note gains "Voice on".
+  in Chromium and WebKit. Since 88a22bb the line is a "Break music" caption over the track's
+  name in full, because at Zoom's ~362 pt the one-line "Break music is playing: …" hid the name
+  (TS-14, 2026-12-07); the Playwright test runs at 362 px and checks that the name does not
+  overflow. Reviewed: no NL step moves; NL-09's note gains "Voice on".
 - The connection and club-renewal banners: unchanged by design B (they already sit at the top
   as the boards draw them); connection-notice and club-renewal-reminder cover them.
 - Dragging agenda rows: the same dnd-kit sorting as today's tab, covered by the e2e and unit tests.
