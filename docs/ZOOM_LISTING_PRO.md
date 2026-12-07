@@ -134,21 +134,26 @@ That is **no longer true**, and the change has to be declared:
 - **Timing reports are stored server-side** for a club that has Pro: speaker
   name as typed by the timer, role, duration and any comment, in the club's own
   archive. Free devices keep reports on the device only, exactly as before.
-- **A meeting poll is stored for at most 24 hours.** Opening a poll (Pro,
-  `polls` flag) sends its ballot to our server: the award names and the
-  speakers' names, which may have been picked from the meeting's participant
-  list. The poll's Durable Object keeps the ballot, the vote counts, and for
-  each voter only a hash keyed to that poll (of their Zoom user id, or of a
-  random device token for a guest or a vote on the web link), so nobody votes
-  twice. Anyone with the poll's link sees the names. Everything is deleted when
-  the poll expires, 24 hours after it opens at the latest.
+- **A meeting poll is stored for at most 24 hours, its result longer on a Pro
+  club.** Opening a poll (Pro, `polls` flag) sends its ballot to our server:
+  the award names and the speakers' names, which may have been picked from the
+  meeting's participant list. The poll's Durable Object keeps the ballot, the
+  vote counts, one-way hashes of the meeting id and the owner's Zoom user id,
+  and for each voter only a hash keyed to that poll (of their Zoom user id, or
+  of a random device token for a guest or a vote on the web link), so nobody
+  votes twice. Who voted for whom is not kept. Anyone with the poll's link sees
+  the names. The poll is deleted when it expires, 24 hours after it opens at the
+  latest. On a device in a Pro club, closing the poll also saves its result
+  (names, counts, winners) to the club's archive in Cloudflare KV
+  (`poll:<clubId>:<meetingId>:<pollId>`), kept with the club's timing reports,
+  and a shared report link shows the winners.
 - Still unchanged: the Zoom user id is an opaque identifier, participant names
   read from a meeting are used in the app and reach our servers only as a
   speaker's name on a Pro club's report or a poll's ballot, and card numbers are
   never seen by us.
 
-The privacy policy (`apps/zoom-app/public/privacy.html`) carries all of these
-except meeting polls. Add them before submitting the poll APIs.
+The privacy policy (`apps/zoom-app/public/privacy.html`) must carry all of
+these, meeting polls included, before the poll APIs are submitted.
 
 ## Links Zoom asks for
 
@@ -230,9 +235,9 @@ Operator steps. None of them changes the app's code.
    the contact as soon as the scope is granted.
 4. **Ship the privacy policy first.** The updated `privacy.html` must be live
    before the scope update is approved, because the install door saves the
-   contact the moment Zoom starts returning it. It does not describe meeting
-   polls yet: add the poll entry from
-   [What is stored](#what-is-stored-for-the-data-handling-questionnaire) first.
+   contact the moment Zoom starts returning it. Check that it also has the
+   meeting-poll entry from
+   [What is stored](#what-is-stored-for-the-data-handling-questionnaire).
 5. **Turn the flags on for the review.** The reviewer steps run on the dev app
    (step 2's test card) and need `pro`, `contact_capture` and `polls`. Dev's
    `FLAGS_FORCE` is `"0"`, which turns every flag off: set it to `"1"` in
