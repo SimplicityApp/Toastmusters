@@ -29,6 +29,8 @@ import { useState } from 'react';
  * @param {string|null} [props.error]
  * @param {(name: string) => void} [props.onCreate]
  * @param {(what: 'code'|'link') => void} [props.onCopied]
+ * @param {(text: string) => Promise<boolean>} [props.copy] - puts a value on the
+ *   clipboard and says whether it did; the Zoom app passes `copyText`
  * @param {() => void} [props.onManageClub] - opens the officer's console
  * @param {number|null} [props.placesUsed] - how many of the code's places are
  *   taken; shown beside the code when known, which is for admins only
@@ -80,20 +82,34 @@ function UsersMark({ className }) {
   );
 }
 
+/**
+ * The browser's own clipboard. Zoom refuses its apps this one, so the Zoom app
+ * passes `copyText` from packages/shared instead (this package imports nothing
+ * but React).
+ *
+ * @param {string} value
+ * @returns {Promise<boolean>} whether it copied
+ */
+async function writeClipboard(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** One copyable value. The confirmation is the button's own label. */
-function CopyRow({ label, value, tone, onCopy }) {
+function CopyRow({ label, value, tone, copyValue, onCopy }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      onCopy?.();
-    } catch {
-      // Clipboard refused (permissions, insecure context). The value is on
-      // screen and selectable, so there is nothing to recover from.
-    }
+    // Refused: the value is on screen and selectable, so there is nothing to
+    // recover from.
+    if (!(await copyValue(value))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    onCopy?.();
   };
 
   return (
@@ -128,6 +144,7 @@ export default function ClubSetupCard({
   error = null,
   onCreate,
   onCopied,
+  copy = writeClipboard,
   onManageClub,
   placesUsed = null,
   placesTotal = null,
@@ -155,9 +172,9 @@ export default function ClubSetupCard({
           </p>
         )}
 
-        <CopyRow label="Club code" value={code} tone={t} onCopy={() => onCopied?.('code')} />
+        <CopyRow label="Club code" value={code} tone={t} copyValue={copy} onCopy={() => onCopied?.('code')} />
         {shareUrl && (
-          <CopyRow label="Invite link" value={shareUrl} tone={t} onCopy={() => onCopied?.('link')} />
+          <CopyRow label="Invite link" value={shareUrl} tone={t} copyValue={copy} onCopy={() => onCopied?.('link')} />
         )}
 
         {/* In Zoom this opens the system browser: an officer reading a roster is

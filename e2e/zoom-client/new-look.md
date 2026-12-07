@@ -16,6 +16,7 @@ covers:
   - apps/zoom-app/src/components/ClubSurveyModal.jsx
   - apps/zoom-app/src/components/UpgradeModal.jsx
   - apps/zoom-app/src/components/Footer.jsx
+  - packages/shared/copyText.js
 automated:
   - e2e/zoom.new-look.spec.js
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -28,6 +29,8 @@ automated:
   - apps/zoom-app/src/hooks/useNewLook.test.js
   - e2e/zoom.new-look.speakers.spec.js
   - apps/zoom-app/src/b/TimerTab.speakerEntry.test.jsx
+  - e2e/zoom.copy.spec.js
+  - packages/shared/__tests__/copyText.test.js
   - apps/zoom-app/src/components/Footer.test.jsx
 needs:
   - dev deployed
@@ -187,10 +190,14 @@ and `e2e/zoom.new-look.spec.js` pastes the same texts in design B with the SDK m
 Do: finish two short speeches, one past red plus grace. Report tab → Copy report; Clear (cancel,
 then confirm).
 Expect: one row per speech with its colour dot, time and last colour, "OVER TIME" on the long
-one and the grace note under the list; the clipboard holds the tab-separated report, or where
-Zoom refuses the app the clipboard (desktop 7.2.5 does) a "Copy the report" sheet shows that text
-to select; Clear asks first and then empties the list.
-Evidence: screenshots; clipboard text; `toastmaster_reports`.
+one and the grace note under the list; Copy report turns to "Copied", no "Copy the report"
+sheet opens, and the clipboard holds the tab-separated report (header `Name Role Duration
+Status Over time Comments`, one line per speech). Zoom refuses the app `navigator.clipboard`
+(desktop 7.2.5 does), so the button copies the way Ctrl+C does (`packages/shared/copyText.js`).
+Only if that is refused too does the sheet open, its text already selected for Ctrl+C / ⌘C.
+Clear asks first and then empties the list.
+Evidence: screenshots; `pbpaste` right after the copy (save the clipboard before, restore it
+after); `toastmaster_reports`.
 
 ### NL-15 · auto · Report for a club with Pro: archive, history, share
 Do: with FLAGS_FORCE "1" on the club device, finish a speech; Report tab → History, open the
@@ -465,3 +472,9 @@ the roles in its list may differ from this run's. Not rerun on it.
   Tab loop no longer counts a hidden file input as its last control (the Cards sheet has one
   too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
   Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.
+- Copy in Zoom (`fix/zoom-copy-native`): every Copy button that copies text now copies the way
+  Ctrl+C does, falling back to `navigator.clipboard`, then to the selected text (Copy image
+  still tries the clipboard, then downloads: the command copies text only). NL-14 checks it
+  in the real client. NL-15's Copy link uses the same helper (`useReportView.js`) and is not
+  clicked in a run; `e2e/zoom.copy.spec.js` copies the report in both looks and a poll's link,
+  with `navigator.clipboard` refusing as Zoom's does, in Chromium and WebKit.

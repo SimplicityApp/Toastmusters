@@ -400,12 +400,15 @@ export default memo(function ReportTab() {
             </div>
 
             <p className="text-sm text-gray-600 mb-4">
-              Clipboard access is not available. Please manually copy the text below:
+              Clipboard access is not available. Press Ctrl+C (⌘C on a Mac) to copy the selected text below:
             </p>
 
+            {/* Opens selected, so one Ctrl+C / ⌘C copies it. */}
             <textarea
               value={clipboardText}
               readOnly
+              autoFocus
+              onFocus={(e) => e.target.select()}
               className="w-full h-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
               onClick={(e) => e.target.select()}
             />

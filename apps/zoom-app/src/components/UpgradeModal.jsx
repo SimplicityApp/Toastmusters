@@ -12,6 +12,7 @@ import {
   lapsedClubName,
   markPromptAnswered,
   PRO_LAUNCH_PROMPT,
+  copyText,
 } from '@toastmaster-timer/shared';
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard';
 import { trackEvent } from '../utils/posthog';
@@ -388,12 +389,8 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(checkoutUrl);
-      setError(null);
-    } catch {
-      setError('Copy failed. Select the link and copy it yourself.');
-    }
+    if (await copyText(checkoutUrl)) setError(null);
+    else setError('Copy failed. Select the link and copy it yourself.');
   };
 
   const clubName = club?.club?.name || 'your club';
@@ -419,6 +416,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
       <div className="mt-4 pt-4 border-t border-gray-200">
         <ClubSetupCard
           tone="light"
+          copy={copyText}
           code={shareCode}
           shareUrl={shareUrl}
           busy={setupBusy}

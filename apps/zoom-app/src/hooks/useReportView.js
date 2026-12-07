@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { clubFeaturesOn, fetchHistory, fetchMeeting, endMeetingAndShare, copyReportImage, loadPollResults, savePollResult, recordPollResults, setStageWinners } from '@toastmaster-timer/shared';
+import { clubFeaturesOn, fetchHistory, fetchMeeting, endMeetingAndShare, copyReportImage, copyText, loadPollResults, savePollResult, recordPollResults, setStageWinners } from '@toastmaster-timer/shared';
 import { useClub, useOutboxPending } from './useClub';
 import { getSessionToken } from '../utils/zoomIdentity';
 import { trackEvent } from '../utils/posthog';
@@ -104,13 +104,9 @@ export function useReportView() {
       return true;
     }
     if (channel === 'link') {
-      try {
-        await navigator.clipboard.writeText(result.url);
-        return true;
-      } catch {
-        showToast('Could not copy the link', 'warning');
-        return false;
-      }
+      if (await copyText(result?.url)) return true;
+      showToast('Could not copy the link', 'warning');
+      return false;
     }
     return true;
   };
@@ -155,24 +151,17 @@ export function useReportView() {
     // others so "reports that travel" is one funnel rather than two.
     trackEvent('report_shared', { channel: 'text', surface: 'zoom' });
 
-    try {
-      // Check if clipboard API is available
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-        showToast('Copied to clipboard', 'success');
-      } else {
-        // Fallback: show modal with text
-        setClipboardText(text);
-        setShowClipboardFallback(true);
-      }
-    } catch (error) {
-      console.error('Failed to copy:', error);
-      // Fallback: show modal with text
-      setClipboardText(text);
-      setShowClipboardFallback(true);
+    // Straight from the click, before any await: Zoom refuses its apps
+    // navigator.clipboard, and copyText copies the way Ctrl+C does instead.
+    if (await copyText(text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      showToast('Copied to clipboard', 'success');
+      return;
     }
+    // Both refused: show the text, selected, for the timer to copy.
+    setClipboardText(text);
+    setShowClipboardFallback(true);
   };
 
   const handleClear = () => {

@@ -84,7 +84,7 @@ Evidence: `toastmaster_role_rules` gains "Humorous Speech Contest"; `role_added`
 
 ### MP-04 · human · The voting link is posted to the meeting chat
 Do: with "Post the voting link in the meeting chat" on, click "Open poll". The user confirms the chat message (it sends a message to the meeting).
-Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows.
+Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows. Copy link says "Link copied." and `pbpaste` shows the link.
 Evidence: `POST /api/polls` 201 in the Worker log; `poll_opened` in PostHog; screenshot of the chat.
 
 ### MP-05 · human · A second device votes through the link
@@ -195,3 +195,7 @@ Evidence: screenshot of the open poll.
   `NewLookShell.jsx` mounts the three-column footer (Feedback, the Pro slot, Buy me a coffee) under
   every tab. MP-20's one-line Agenda, Timer, Report, Poll row only gains room. MP-01 now says which
   "Upgrade to Pro" it means, since the footer's Pro slot reads the same. No other step moves.
+- Copy link (`fix/zoom-copy-native`): Zoom refuses the app `navigator.clipboard`, so Copy link now
+  copies the way Ctrl+C does (`packages/shared/copyText.js`). MP-04 says what it shows. Stood in
+  for by `e2e/zoom.copy.spec.js` (the link copied with `navigator.clipboard` refusing, Chromium and
+  WebKit); the same helper is run in the real client by [new-look](new-look.md) NL-14. Not rerun.
