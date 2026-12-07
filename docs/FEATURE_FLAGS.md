@@ -191,6 +191,13 @@ Revert and restore also set the person property `new_look_reverted` (true / fals
 while the events count the clicks. Learn-more rate: `new_look_learn_more_clicked` over
 `new_look_banner_shown`, unique persons.
 
+Dashboard: PostHog → [New look: banner, tour and reverts](https://us.posthog.com/project/295629/dashboard/2471752).
+Production Zoom app only: every tile leaves out `$host` containing `timer-dev` and the
+project's test-account filter (localhost). Top row: saw the banner, Learn more rate, revert
+rate (last 30 days), and people on the old look now (their last choice was a revert, all
+time); then the weekly responses, where the tour ended (`step`, `how`), and reverts by
+`took_tour`.
+
 ## Finding your uid
 
 - **PostHog → Persons**, search `zoom:`. The Zoom app identifies as
