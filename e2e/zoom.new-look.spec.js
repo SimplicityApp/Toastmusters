@@ -222,23 +222,34 @@ test('the count-up chip hides its controls until pointed at', async ({ page }) =
   await expect(controls).toHaveCSS('opacity', '1');
 });
 
-// 2026-11-16 Zoom run (NL-04): with the chip at the bottom right, the card's
-// status line covered − / +, and the eye hung outside the panel. Playwright's
-// click fails on a covered button, so a plain click proves the fix.
-test('at the bottom right of the preview the chip\'s buttons still take clicks and stay in the panel', async ({ page }) => {
+// 2026-11-16 Zoom run (NL-04): with the chip at the bottom right, over the
+// card's status line, the status line covered − / +, and the eye hung outside
+// the panel. Playwright's click fails on a covered button, so a plain click
+// proves the fix. Dropped on the status line's height, wherever the clock
+// puts it (centred since 2026-12-07), so the buttons on the chip's left sit
+// over its text.
+test('over the status line at the right of the preview the chip\'s buttons still take clicks and stay in the panel', async ({ page }) => {
   await openPanel(page);
   const chip = page.getByRole('button', { name: 'Drag to place the count-up participants see on your video' });
   const preview = await page.getByTestId('video-preview').boundingBox();
+  const status = await page.getByTestId('timer-status').boundingBox();
   const start = await chip.boundingBox();
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
   await page.mouse.down();
-  await page.mouse.move(preview.x + preview.width * 0.85, preview.y + preview.height * 0.85, { steps: 5 });
+  await page.mouse.move(preview.x + preview.width * 0.85, status.y + status.height / 2, { steps: 5 });
   await page.mouse.up();
 
   const scale = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_overlay_time_readout') || '{}').scale ?? null);
   const before = await scale();
   await chip.hover();
+  // The buttons have to sit over the status line, or the clicks prove nothing.
+  const [plus, line] = await Promise.all([
+    page.getByRole('button', { name: 'Make the count-up larger' }).boundingBox(),
+    page.getByTestId('timer-status').boundingBox(),
+  ]);
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlaps(plus, line)).toBe(true);
   await page.getByRole('button', { name: 'Make the count-up larger' }).click();
   await expect.poll(scale).not.toBe(before);
 
@@ -256,6 +267,26 @@ test('at the bottom right of the preview the chip\'s buttons still take clicks a
       return parts.length === 4 ? Number(parts[3]) : 1;
     });
   expect(alpha).toBeGreaterThanOrEqual(0.85);
+});
+
+// 2026-12-07: with the count-up chip on the preview, the clock and its status
+// line sat at the bottom of the preview instead of in the middle.
+test('the clock and its status line sit in the middle of the preview, idle and running', async ({ page }) => {
+  await openPanel(page);
+  await expect(page.getByRole('button', { name: 'Drag to place the count-up participants see on your video' })).toBeVisible();
+  const offCentre = async () => {
+    const [frame, clock, status] = await Promise.all([
+      page.getByTestId('video-preview').boundingBox(),
+      page.getByTestId('timer-display').boundingBox(),
+      page.getByTestId('timer-status').boundingBox(),
+    ]);
+    const block = (clock.y + status.y + status.height) / 2;
+    return Math.abs(block - (frame.y + frame.height / 2));
+  };
+  expect(await offCentre(), 'idle').toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  expect(await offCentre(), 'running').toBeLessThanOrEqual(1);
 });
 
 // 2026-11-17 Zoom run: dropped at the preview's right edge, the chip hung off
