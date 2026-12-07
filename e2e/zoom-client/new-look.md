@@ -430,6 +430,15 @@ Since 7ec6ec8 (2026-12-01) the read also sends each role's times and Workers AI'
 between roles by length (see [agenda-import](agenda-import.md)): NL-24's Do and Expect hold,
 the roles in its list may differ from this run's. Not rerun on it.
 
+Run 2026-12-07 (fix/zoom-copy-native 23ff191, NL-14 only; dev a5691d0b with FLAGS_FORCE "1,pro=0",
+Zoom 7.2.5 on macOS 26.7.3, ChairToast1 0:30 · 0:45 · 1:00): passed. Two speeches, 0:11 and 1:43
+(OVER TIME, with the grace note under the list); 17 speeches on the device. Copy report gave
+"Copied to clipboard" and "✓ Copied" with no "Copy the report" sheet, and `pbpaste` (a sentinel
+on the clipboard before the click) held the header and 17 tab-separated rows, today's two
+included: the copy that Zoom refused on 2026-11-19 now lands. Clear asked first; cancelled, not
+confirmed (it would empty the device's 17-speech report). The other steps were not rerun, so the
+spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
+
 ## Not covered
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
