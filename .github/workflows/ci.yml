@@ -49,8 +49,10 @@ jobs:
         run: node scripts/factory/check-oracle.mjs --base origin/${{ github.base_ref || 'dev' }}
       - name: Build
         run: npm run build
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      # WebKit for the zoom-webkit project: the Zoom specs again in the engine of Zoom's macOS
+      # client (playwright.config.js).
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
       - name: Web e2e
         run: npm run test:e2e
       - uses: actions/upload-artifact@v4

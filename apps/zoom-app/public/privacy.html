@@ -74,7 +74,7 @@
 <body>
     <div class="container">
         <h1>Privacy Policy</h1>
-        <p class="last-updated">Last Updated: October 4, 2026</p>
+        <p class="last-updated">Last Updated: December 7, 2026</p>
 
         <h2>1. Introduction</h2>
         <p>
@@ -86,13 +86,15 @@
         <p>Toastmaster Timer is designed with privacy in mind. We collect minimal information:</p>
         <ul>
             <li><strong>Local Storage Data:</strong> The app stores timing rules, agenda items, reports and any card artwork you upload in your browser's local storage. On a free device, meeting reports stay on your device only; on a device that has joined a Pro club, they are also saved to that club's archive, as described below.</li>
-            <li><strong>Zoom Participant Information:</strong> When you use the app in a Zoom meeting, we may access participant names to help you select speakers. Participant names are used only within the app and are not sent to our servers.</li>
+            <li><strong>Zoom Participant Information:</strong> When you use the app in a Zoom meeting, we may access participant names to help you select speakers. Participant names are used within the app and are not otherwise sent to our servers: a name reaches us only as a speaker on a Pro club's timing report or on a meeting poll's ballot, as described below.</li>
             <li><strong>Zoom User Identifier:</strong> When you open the app, Zoom provides a signed context containing your Zoom user ID. We use it to recognise you as a returning user so your settings can follow you between devices, and to count returning users in our product analytics. On its own it is an opaque identifier: it is not your name or your email address. If you use the app as an unauthenticated guest, Zoom does not provide it and we do not identify you at all.</li>
             <li><strong>Zoom Account Email and Name:</strong> When you approve the app in Zoom — when you first add it, when you approve it again after an update, or when the app asks Zoom for your approval while you use it — and when you sign in on our website, Zoom tells us the email address and the first and last name on your Zoom account. If you have already approved the app, Zoom may pass these details on when the app asks, without showing you its approval screen again. We store them against your Zoom user ID so we can contact you about the app: important changes, new features, and occasional requests for feedback. Every such email includes a way to stop receiving them, and you can also opt out at any time by writing to us at the address below. We never show these details to other users, we do not share or sell them, and if Zoom does not provide an email address we simply store none.</li>
             <li><strong>Subscription Status:</strong> If you subscribe to the Pro plan, we store your plan, its status and renewal date, and the identifiers of your Stripe customer and subscription, against your Zoom user ID. We never see or store your card number: payment details are entered on Stripe's own pages and held by Stripe.</li>
             <li><strong>Billing Email Address:</strong> If you subscribe to the Pro plan, we store the email address you entered on Stripe's checkout page, against your Stripe customer identifier. It is stored for one purpose: a Pro subscription covers a whole club, and the club's officers change, so the club's settings page can be reached by a sign-in link sent to the address that pays. We do not use it for marketing and we do not share it. It is kept separately from your Zoom account email, described above.</li>
             <li><strong>Club Information (Pro):</strong> A Pro subscription creates a club record holding the club's name, an optional logo you upload, a colour, the club's shared timing presets, and a list of the devices and Zoom user IDs that have joined the club with its code. A club member's role (admin, editor or member) is stored against their Zoom user ID.</li>
             <li><strong>Timing Reports (Pro clubs only):</strong> On a device that has joined a Pro club, each finished speech is saved to that club's archive on our servers: the speaker name as the timer typed it, the role, the duration, and any comment the timer added. Speaker names on the timing report are typed by the timer, so please enter only what your club is comfortable recording. On a free device, reports stay on the device and are never sent to us. If a club shares a report as a link, that report becomes readable by anyone holding the link.</li>
+            <li><strong>Meeting Polls (Pro, optional):</strong> When you open a poll, such as Best Speaker, its ballot is sent to our servers: the award names and the names on it, which you may have picked from the meeting's participant list. The poll keeps the ballot, the vote counts, and one-way codes for the meeting's ID and your Zoom user ID, so people in the meeting can find the poll and only you can close it. It never keeps who voted for whom: to stop anyone voting twice, it keeps for each voter only a one-way code made for that poll alone, from their Zoom user ID, or from a random token their device creates if they are a guest or vote on the web link. Anyone holding the poll's link can see the names on the ballot, and the counts or the winners if you choose to show them. The poll is deleted when it expires, at most 24 hours after it opens. On a device that has joined a Pro club, closing a poll also saves its result (the award names, the names on the ballot, the vote counts and the winners) to the club's archive beside that meeting's timing reports, where it is kept like a report, and a shared link to that meeting's report shows the winners.</li>
+            <li><strong>AI Agenda Import (Pro, optional):</strong> An agenda the app can read by itself (a table of roles and names such as an EasySpeak page, or one speaker per line) is read on your device and is not sent anywhere. If you ask the app to read an agenda with AI, or you upload a photo or a file of one, that text or file is sent to our servers and on to an AI model, which lists the speakers and roles it finds. The names of your timing roles, and the times you set for them, are sent with it so the model can choose a role for each speaker. It is used to answer that one request and nothing else: we do not store it and we do not log it. An agenda names the people speaking, so please import only what your club is comfortable sharing in this way.</li>
             <li><strong>Sign-in on the web (optional):</strong> On our website you can sign in with your Zoom account. Zoom then tells us your Zoom user ID and your Zoom account email and name, as described above, so your settings and plan are the same on the web and in Zoom. We do not receive your password, and we do not keep the access token Zoom issues.</li>
             <li><strong>Usage Data:</strong> We collect anonymous product analytics — which features are used, how many speeches are timed, and approximate country — to understand how the app is used and what to improve. We do not sell this data or use it for advertising.</li>
         </ul>
@@ -108,6 +110,7 @@
             <li>Know whether you have an active Pro subscription, so the paid features work</li>
             <li>Deliver your club's shared timing presets and branding to every device that has joined it with the club code (Pro plan)</li>
             <li>Keep your club's timing reports so the club can look back at them and share them (Pro plan)</li>
+            <li>Run meeting polls, count the votes once per voter, and keep a closed poll's result with the club's reports (Pro plan)</li>
             <li>Send a sign-in link to the club's billing address when someone asks for one, so a club is never locked out of its own settings (Pro plan)</li>
             <li>Contact you by email about the app — important changes, new features and requests for feedback — unless you opt out</li>
         </ul>
@@ -137,6 +140,11 @@
             anyone holding that link.
         </p>
         <p>
+            A meeting poll is held on Cloudflare infrastructure while it runs and is deleted when it
+            expires, at most 24 hours after it opens. Its result is kept after that only when a
+            device that has joined a Pro club closes it, in that club's archive, as described above.
+        </p>
+        <p>
             You can remove everything stored on your device by clearing your browser's local
             storage. You can have the synced copy of your settings and your Zoom account email and
             name deleted, and you can have a
@@ -158,16 +166,27 @@
             <a href="https://zoom.us/privacy" target="_blank">Zoom's Privacy Policy</a>.
         </p>
         <p>
-            We use three service providers and no others: <a href="https://posthog.com/privacy" target="_blank">PostHog</a>
+            We use four service providers and no others: <a href="https://posthog.com/privacy" target="_blank">PostHog</a>
             for the product analytics described above,
             <a href="https://www.cloudflare.com/privacypolicy/" target="_blank">Cloudflare</a> to host
-            the app and store synced settings, contact details and subscription status, and
+            the app, store synced settings, contact details and subscription status, and run the
+            AI model behind AI Agenda Import,
             <a href="https://stripe.com/privacy" target="_blank">Stripe</a> to process payments for
-            the Pro plan. When you subscribe, Stripe collects your payment details and email address
+            the Pro plan, and <a href="https://openrouter.ai/privacy" target="_blank">OpenRouter</a>
+            as the backup for AI Agenda Import. When you subscribe, Stripe collects your payment details and email address
             for receipts under its own privacy policy; we receive your plan status, opaque Stripe
             identifiers, and the email address you entered, which we store for the club sign-in link
             described above. Sign-in emails are sent through Cloudflare. We do not sell your
             information or share it with advertisers.
+        </p>
+        <p>
+            AI Agenda Import is processed by Cloudflare's Workers AI, which does not keep what it is
+            sent and does not use it to train AI models. Only when that service cannot answer, the
+            same request is sent through OpenRouter to one of the AI model providers it routes to.
+            Those providers handle it under their own policies, which may include keeping the request
+            or using it to improve their models. If your club would rather not have an agenda
+            processed this way, paste it in a format the app reads by itself, or add the speakers by
+            hand: neither sends anything to an AI model.
         </p>
 
         <h2>7. Data Security</h2>

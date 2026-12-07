@@ -51,10 +51,12 @@ function makeKv() {
   };
 }
 
-function get(url, { host, method = 'GET', cookie } = {}) {
+function get(url, { host, method = 'GET', cookie, visitor } = {}) {
   const parsed = new URL(url);
   const headers = { host: host ?? parsed.host };
   if (cookie) headers.cookie = cookie;
+  // Cloudflare's edge sends the visitor's scheme; wrangler dev does not.
+  if (visitor) headers['cf-visitor'] = JSON.stringify({ scheme: visitor });
   return new Request(url, { method, headers });
 }
 
@@ -62,6 +64,8 @@ const setCookies = (res) => res.headers.getSetCookie?.() ?? [res.headers.get('se
 
 // The "approved before" mark the install landing sets (worker/reconnect.js).
 const APPROVED_SET_COOKIE = /^tt_approved=1; Path=\/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax$/;
+// The same landing clears a reconnect-page dismissal, and sets no other cookie.
+const CLEAR_DISMISSED_SET_COOKIE = 'tt_reconnect_dismissed=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax';
 
 describe('canonical host redirect', () => {
   it('301s the bare apex host to www, preserving path and query', async () => {
@@ -216,7 +220,7 @@ describe('the old toastmusters.com timer hosts move to www.toastmusters.com', ()
     expect(res.status).not.toBe(301);
   });
 
-  it('does nothing without ROOT_ORIGIN (dev) or over http (wrangler dev)', async () => {
+  it('does nothing without ROOT_ORIGIN (dev) or over local http (wrangler dev, no CF-Visitor)', async () => {
     const dev = await worker.fetch(get('https://www.timer.toastmusters.com/'), makeEnv(['/index.html']), ctx);
     const local = await worker.fetch(get('http://www.timer.toastmusters.com/'), prod(), ctx);
 
@@ -374,12 +378,72 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     expect(res.status).not.toBe(301);
   });
 
-  it('does nothing without ROOT_ORIGIN (dev) or over http (wrangler dev)', async () => {
+  it('does nothing without ROOT_ORIGIN (dev) or over local http (wrangler dev, no CF-Visitor)', async () => {
     const noRoot = await worker.fetch(get('https://www.timer.simple-tech.app/'), makeEnv(['/index.html']), ctx);
     const local = await worker.fetch(get('http://www.timer.simple-tech.app/'), prod(), ctx);
 
     expect(noRoot.status).toBe(200);
     expect(local.status).toBe(200);
+  });
+});
+
+// Plain http that reached Cloudflare's edge (#149). Google's Change of Address
+// check tests http://timer.simple-tech.app/, and these used to answer 200. Each
+// now takes one hop, straight to its https target: never http -> https on the
+// old host -> the new site. Local wrangler dev traffic (no CF-Visitor) is
+// covered by 'does not redirect local wrangler dev traffic' above.
+describe('plain http through the edge 301s to https in one hop', () => {
+  const prod = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' });
+  const dev = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.timer-dev.toastmusters.com' });
+
+  it.each([
+    // The moved hosts land on the main site, as their https URLs do.
+    ['http://timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.simple-tech.app/toastmasters-timing-chart/?x=1', 'https://www.toastmusters.com/toastmasters-timing-chart?x=1', prod],
+    ['http://www.timer.simple-tech.app/tabletopics/', 'https://www.toastmusters.com/tabletopics/', prod],
+    ['http://timer.toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://www.timer.toastmusters.com/app', 'https://www.toastmusters.com/timer/app', prod],
+    ['http://tabletopics.toastmusters.com/', 'https://www.toastmusters.com/tabletopics/', prod],
+    ['http://www.tabletopics.toastmusters.com/topics/x/', 'https://www.toastmusters.com/tabletopics/topics/x/', prod],
+    ['http://www.timer-dev.simple-tech.app/', 'https://www.timer-dev.toastmusters.com/', dev],
+    // The apex goes to https www in one hop.
+    ['http://toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://timer.simple-tech.app/timer/app', 'https://www.timer.simple-tech.app/timer/app', prod],
+    // Everything else on a web host goes to its own https address.
+    ['http://www.toastmusters.com/', 'https://www.toastmusters.com/', prod],
+    ['http://www.toastmusters.com/tabletopics/?q=1', 'https://www.toastmusters.com/tabletopics/?q=1', prod],
+    ['http://www.timer.simple-tech.app/timer/app?role=x', 'https://www.timer.simple-tech.app/timer/app?role=x', prod],
+  ])('%s -> %s', async (from, to, makeEnvFor) => {
+    const env = makeEnvFor();
+    const res = await worker.fetch(get(from, { visitor: 'http' }), env, ctx);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(to);
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  it('upgrades even without ROOT_ORIGIN, keeping the host', async () => {
+    const res = await worker.fetch(get('http://www.timer.simple-tech.app/', { visitor: 'http' }), makeEnv(['/index.html']), ctx);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/');
+  });
+
+  // The Zoom client only loads zoom.<domain> over https; its hosts are left as they were.
+  it.each([
+    'http://zoom.timer.simple-tech.app/',
+    'http://zoom.timer.toastmusters.com/',
+  ])('leaves %s alone', async (url) => {
+    const res = await worker.fetch(get(url, { visitor: 'http' }), { ...makeEnv(['/zoom/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' }, ctx);
+
+    expect(res.status).not.toBe(301);
+  });
+
+  it('never redirects an API call, whose POST body a 301 would drop', async () => {
+    const res = await worker.fetch(get('http://www.timer.toastmusters.com/api/stats', { visitor: 'http' }), prod(), ctx);
+
+    expect(res.status).not.toBe(301);
   });
 });
 
@@ -402,6 +466,31 @@ describe('/add-to-zoom', () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('https://marketplace.zoom.us/apps/sWHvcm4YShyr6SXQQI8DFw');
+  });
+});
+
+// #160: the Zoom app can only open allow-listed domains, so its "Buy me a
+// coffee" opens www.toastmusters.com/coffee and the Worker sends it on. A 302,
+// not a 301, so browsers don't cache it and the target can change later.
+describe('/coffee', () => {
+  const PATRON_URL = 'https://buymeacoffee.com/shuhao';
+
+  it.each(['https://www.toastmusters.com/coffee', 'https://www.timer-dev.simple-tech.app/coffee'])(
+    '302s %s to the Buy Me a Coffee page',
+    async (url) => {
+      const env = makeEnv(['/index.html', '/404.html']);
+      const res = await worker.fetch(get(url), env, ctx);
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(PATRON_URL);
+    }
+  );
+
+  it('leaves the zoom host\'s sidebar routing alone', async () => {
+    const env = makeEnv(['/zoom/index.html']);
+    const res = await worker.fetch(get('https://zoom.timer-dev.simple-tech.app/coffee'), env, ctx);
+
+    expect(res.headers.get('location')).not.toBe(PATRON_URL);
   });
 });
 
@@ -774,8 +863,9 @@ describe('/oauth/redirect: sign-in callback vs Marketplace install', () => {
       expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/oauth/redirect?welcome=new');
       expect(res.headers.get('cache-control')).toBe('no-store');
       const cookies = setCookies(res);
-      expect(cookies).toHaveLength(1);
+      expect(cookies).toHaveLength(2);
       expect(cookies[0]).toMatch(APPROVED_SET_COOKIE);
+      expect(cookies[1]).toBe(CLEAR_DISMISSED_SET_COOKIE);
       expect(env.ASSETS.fetch).not.toHaveBeenCalled();
     }
   });
@@ -829,8 +919,9 @@ describe('/oauth/redirect: sign-in callback vs Marketplace install', () => {
         const res = await worker.fetch(get('https://www.timer.simple-tech.app/oauth/redirect?code=abc'), env, backgroundCtx);
         expect(res.status).toBe(302);
         expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/oauth/redirect?welcome=new');
-        expect(setCookies(res)).toHaveLength(1);
+        expect(setCookies(res)).toHaveLength(2);
         expect(setCookies(res)[0]).toMatch(APPROVED_SET_COOKIE);
+        expect(setCookies(res)[1]).toBe(CLEAR_DISMISSED_SET_COOKIE);
         expect(kv.store.size).toBe(0);
         expect(backgroundCtx.pending()).toBe(1);
 
@@ -1072,9 +1163,43 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     }
   });
 
-  // "Go to the homepage" on the reconnect page is /?home, and marketing links
-  // carry ?utm_…: a query string always reaches the homepage.
-  it.each(['/?home', '/?utm_source=newsletter'])('serves a marked browser the homepage at %s', async (path) => {
+  // "Go to the homepage" on the reconnect page is /?home: the Worker remembers
+  // the choice and the next bare / is the homepage, not the reconnect page.
+  it('remembers a marked browser leaving for the homepage', async () => {
+    const env = makeEnv(['/index.html']);
+    const first = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: MARK }), env, ctx);
+
+    expect(first.status).toBe(302);
+    expect(first.headers.get('location')).toBe('https://www.timer.simple-tech.app/');
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+
+    const cookie = `${MARK}; ${setCookies(first)[0].split(';')[0]}`;
+    for (const path of ['/', '/?home']) {
+      const res = await worker.fetch(get(`https://www.timer.simple-tech.app${path}`, { cookie }), makeEnv(['/index.html']), ctx);
+
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('x-asset-path')).toBe('/index.html');
+      expect(res.headers.get('location')).toBeNull();
+    }
+  });
+
+  // The next approval clears the dismissal, so the reconnect page comes back.
+  it('sends a dismissed browser to the reconnect page again after it re-approves', async () => {
+    const landing = await worker.fetch(
+      get('https://www.timer.simple-tech.app/oauth/redirect?code=abc', { cookie: `${MARK}; tt_reconnect_dismissed=1` }),
+      makeEnv(['/index.html']),
+      createCtx()
+    );
+    expect(setCookies(landing)).toContain('tt_reconnect_dismissed=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+
+    const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), makeEnv(['/index.html']), ctx);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+  });
+
+  // Marketing links carry ?utm_…: any other query string reaches the homepage.
+  it.each(['/?utm_source=newsletter'])('serves a marked browser the homepage at %s', async (path) => {
     const res = await worker.fetch(get(`https://www.timer.simple-tech.app${path}`, { cookie: MARK }), makeEnv(['/index.html']), ctx);
 
     expect(res.status).toBe(200);
@@ -1103,8 +1228,25 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
       expect(res.headers.get('cache-control')).toBe('no-store');
     });
 
-    it('301s a marked /?home to the main site homepage', async () => {
-      const res = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: MARK }), env(), ctx);
+    // "Go to the homepage": the dismissal is written here, on the old host,
+    // because the cookie is host-only. Then a bare / moves to the main site.
+    it('remembers a marked /?home on the old host, then 301s / to the main site', async () => {
+      const first = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: MARK }), env(), ctx);
+
+      expect(first.status).toBe(302);
+      expect(first.headers.get('location')).toBe('https://www.timer.simple-tech.app/');
+      const dismissed = setCookies(first)[0].split(';')[0];
+      expect(dismissed).toBe('tt_reconnect_dismissed=1');
+
+      const next = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: `${MARK}; ${dismissed}` }), env(), ctx);
+
+      expect(next.status).toBe(301);
+      expect(next.headers.get('location')).toBe('https://www.toastmusters.com/');
+      expect(next.headers.get('cache-control')).toBe('no-store');
+    });
+
+    it('301s an already dismissed /?home to the main site homepage', async () => {
+      const res = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: `${MARK}; tt_reconnect_dismissed=1` }), env(), ctx);
 
       expect(res.status).toBe(301);
       expect(res.headers.get('location')).toBe('https://www.toastmusters.com/?home');
@@ -1270,5 +1412,41 @@ describe('zoom launch marker', () => {
     const res = await worker.fetch(zoomRequest(), htmlEnv(), ctx);
 
     expect(res.headers.get('content-security-policy')).toContain('appssdk.zoom.us');
+  });
+});
+
+// The backup voting link (#80). Worker-rendered HTML, like /r/<token>: an
+// unknown id is a real 404, never the SPA shell, and never indexed.
+describe('/vote/<id>', () => {
+  it('never serves the SPA shell, and answers an id nobody minted with a real 404', async () => {
+    const { PollRoom } = await import('./index.js');
+    const { makeDurableObjectNamespace, makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    const env = { ...makeEnv(['/index.html', '/404.html']), PROFILES: makeFullKv() };
+    env.POLL_ROOM = makeDurableObjectNamespace(PollRoom, () => env);
+
+    const res = await worker.fetch(get('https://www.timer.simple-tech.app/vote/ABCDEFGHJKMNPQRS'), env, ctx);
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-asset-path')).toBeNull();
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+    expect(res.headers.get('x-robots-tag') ?? (await res.text())).toMatch(/noindex/);
+  });
+
+  it('keeps the poll API reachable from the zoom. host, ahead of host routing', async () => {
+    const env = makeEnv(['/zoom/index.html']);
+
+    const res = await worker.fetch(
+      new Request('https://zoom.timer.simple-tech.app/api/polls', {
+        method: 'POST',
+        headers: { host: 'zoom.timer.simple-tech.app', 'content-type': 'application/json' },
+        body: JSON.stringify({ ballot: { categories: [] } }),
+      }),
+      env,
+      ctx
+    );
+
+    // No session: the poll handler's own answer, not the sidebar app's shell.
+    expect(res.status).toBe(401);
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 });

@@ -13,7 +13,7 @@ Who reads them: the `zoom-app-testing` skill (`.claude/skills/zoom-app-testing`)
 | Layer | Lives in | Proves |
 |---|---|---|
 | Unit | `*.test.js` beside the code (vitest) | logic |
-| Web e2e | `e2e/web.*.spec.js`, `e2e/zoom.*.spec.js` (Playwright) | UI in a plain browser, Zoom SDK mocked |
+| Web e2e | `e2e/web.*.spec.js`, `e2e/zoom.*.spec.js` (Playwright) | UI in a plain browser, Zoom SDK mocked; `zoom.*` in Chromium and WebKit |
 | Zoom client | `e2e/zoom-client/*.md` (these) | the real client: SDK bridge, real video, Zoom dialogs |
 
 Do not write a Zoom-client step for something a lower layer already proves. If a step can be
@@ -57,7 +57,9 @@ Step IDs are stable: never renumber, so run logs and bug reports keep pointing a
 
 ## Keeping it current
 
-1. Behaviour change in a `covers` path → edit the spec's steps in the same PR.
+1. Behaviour change in a `covers` path → edit the spec's steps in the same PR. Whether it also
+   needs a real run is CLAUDE.md's "When a change needs the real Zoom client". When it does
+   not, add a note naming the Playwright tests that stand in; the release check runs it.
 2. `npm run test:specs` fails if a spec is malformed or a `covers` path no longer exists.
 3. Two different staleness signals:
    - **Drift** (blocks a push): a `covers` file was committed *after* the spec itself was last

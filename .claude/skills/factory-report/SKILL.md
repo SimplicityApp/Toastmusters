@@ -6,7 +6,8 @@ argument-hint: <issue number>
 
 # Station: report
 
-**In:** a factory PR whose Zoom run is done (or that no Zoom-client spec covers).
+**In:** a factory PR whose Zoom run is done, or that needs none (no Zoom-client spec covers
+it, or the change reaches no part of the Zoom-only surface, CLAUDE.md).
 **Out:** the PR body as the report, PR out of draft, label `ready-for-review`.
 
 1. **Gather:** the issue, the plan, `.factory/oracles/<n>.json`, `git diff --stat
@@ -16,7 +17,8 @@ argument-hint: <issue number>
 2. **Write the body** in the shape of `.github/pull_request_template.md`, the way PR #128
    reads: Why from the issue's problem and evidence; What changes behaviour first; Testing
    with real counts; Evidence from `run.md`, quoting non-pixel proof (request lines, KV,
-   localStorage) since screenshots stay local in `test-runs/`; Not verified listing every ⏭
+   localStorage) since screenshots stay local in `test-runs/`, or, with no run, the Playwright
+   tests that stood in and why no real run was needed (the station's note); Not verified listing every ⏭
    and anything else not run; Look here first with 1–3 file:line links to the hunks most
    worth a human's read (riskHigh paths first).
 3. **Publish:** `scripts/factory/gh.sh pr edit <pr> --body-file …`, `gh.sh pr ready <pr>`,

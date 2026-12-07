@@ -1,8 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, parseSimpleFormatText, agendaItemNeedsRole } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports } from '@toastmaster-timer/shared';
-import { parseEasySpeakText } from '@toastmaster-timer/shared';
+import { insertAfter } from '@toastmaster-timer/shared';
 import { recordSpeechFinished } from '@toastmaster-timer/shared';
 import { recordSpeech } from '@toastmaster-timer/shared';
 import { resolveActiveRules, resolveActiveHiddenBuiltins, resolveActiveRoleOrder } from '@toastmaster-timer/shared';
@@ -50,6 +50,24 @@ export function TimerProvider({ children }) {
   // --- stable state ---
   const [currentSpeaker, setCurrentSpeaker] = useState(null);
   const [activeSpeakerId, setActiveSpeakerId] = useState(null);
+  // Two things the Live tab's speaker controls keep here rather than in the
+  // tab, which unmounts on every tab switch (#168, as in the Zoom app): the row
+  // let go of for a quick timing ("Back to agenda", and where a speaker added
+  // meanwhile goes), and an edit of the loaded row not yet saved with Update. A
+  // ref for the draft: it is read once when the tab mounts, so a keystroke need
+  // not re-render everything that reads the timer.
+  const [releasedRowId, setReleasedRowId] = useState(null);
+  // Speakers added without going on the timer (a speech was in progress): they
+  // wait on the agenda in the order added, so the next one goes behind them
+  // (afterQueue), not in front.
+  const [waitingSpeakerIds, setWaitingSpeakerIds] = useState([]);
+  const speakerDraftRef = useRef(null);
+  const rememberSpeakerDraft = useCallback((draft) => { speakerDraftRef.current = draft; }, []);
+  const recallSpeakerDraft = useCallback(() => speakerDraftRef.current, []);
+  // Back on the agenda, so there is nothing to go back to.
+  useEffect(() => {
+    if (activeSpeakerId) setReleasedRowId(null);
+  }, [activeSpeakerId]);
 
   // --- lazy localStorage initializers (1f) ---
   const [agenda, setAgenda] = useState(() => {
@@ -198,13 +216,26 @@ export function TimerProvider({ children }) {
     resetTimer();
   }, [roleRules, resetTimer]);
 
-  const addToAgenda = useCallback((speaker) => {
+  /**
+   * @param {Object} speaker
+   * @param {{activate?: boolean, insertAfter?: string|null}} [options] - activate
+   *   makes the new item the speaker the timer is on; insertAfter puts it right
+   *   after that agenda id (#168: a speaker picked on the spot speaks next).
+   *   Without insertAfter the item is appended, which is what the Agenda tab's
+   *   form and the imports rely on. Same calls as the Zoom app's context.
+   */
+  const addToAgenda = useCallback((speaker, { activate = false, insertAfter: afterId = null } = {}) => {
     const id = Date.now().toString();
     const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setAgenda(prev => [...prev, { id, name: speaker.name, role: speaker.role, rules, completed: false }]);
+    setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, rules, completed: false }));
+    if (!activate && afterId) setWaitingSpeakerIds(prev => [...prev, id]);
+    if (activate) {
+      setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules });
+      setActiveSpeakerId(id);
+    }
     trackEvent('speaker_added', { speaker_name: speaker.name || 'Unnamed', role: speaker.role });
     return id;
-  }, [roleRules]);
+  }, [roleRules, setCurrentSpeakerAction]);
 
   const removeFromAgenda = useCallback((id) => {
     const itemToRemove = agenda.find(item => item.id === id);
@@ -214,6 +245,18 @@ export function TimerProvider({ children }) {
   }, [activeSpeakerId, agenda]);
 
   const reorderAgenda = useCallback((newOrder) => setAgenda(newOrder), []);
+
+  /**
+   * Rename an agenda speaker in place, keeping their position and role. The
+   * current speaker follows along when it is the one being renamed, as in the
+   * Zoom app's context.
+   * @param {string} id - Agenda item id
+   * @param {string} name - Corrected name
+   */
+  const renameAgendaSpeaker = useCallback((id, name) => {
+    setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name } : item)));
+    setCurrentSpeaker(prev => (prev && activeSpeakerId === id ? { ...prev, name } : prev));
+  }, [activeSpeakerId]);
 
   // Edit a speaker in place so their position in the agenda is preserved
   const updateAgendaItem = useCallback((id, speaker) => {
@@ -248,13 +291,14 @@ export function TimerProvider({ children }) {
     }
   }, [agenda, setCurrentSpeakerAction]);
 
-  // Simple Format import. A line gets a role only when its bracket names one
-  // the dropdown offers. Any other line keeps the text as written, with no
-  // rules, and the Agenda tab asks for its role: a guess times the speaker
-  // with the wrong colours and nobody notices until the card changes (#91).
-  const importBulkSpeakers = useCallback((text) => {
+  // Rows read out of an agenda's text, written to the agenda. A row gets a
+  // role only when the agenda names one the dropdown offers, by that role's
+  // own name. Any other row keeps the role as written, with no rules, and the
+  // Agenda tab asks for its role: a guess times the speaker with the wrong
+  // colours and nobody notices until the card changes (#91).
+  const addReadRows = useCallback((rows, extra = {}) => {
     const stamp = Date.now();
-    const newItems = parseSimpleFormatText(text, roleOptions).map(({ name, role, roleText }, index) => ({
+    const newItems = rows.map(({ name, role, roleText }, index) => ({
       id: `${stamp}-${index}`,
       name,
       role: role ?? roleText,
@@ -268,21 +312,61 @@ export function TimerProvider({ children }) {
       items_count: newItems.length,
       custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
       needs_role_count: needsRole,
+      ...extra,
     });
     return { count: newItems.length, needsRole };
   }, [roleRules, roleOptions, customRoleNames]);
 
-  const importEasySpeakSpeakers = useCallback((text) => {
-    const parsedItems = parseEasySpeakText(text);
-    const newItems = parsedItems.map((item, index) => {
-      const role = item.role;
-      const rules = roleRules[role] || DEFAULT_ROLE_RULES['Standard Speech'];
-      return { id: `${Date.now()}-${index}`, name: item.name, role, originalShortRole: item.originalShortRole || null, rules, completed: false };
+  // Every line as a speaker: for a text the reader can tell no rows of, when
+  // the user asks for it added as it is.
+  const importBulkSpeakers = useCallback((text) => addReadRows(readAgendaLines(text, roleOptions)), [addReadRows, roleOptions]);
+
+  // One paste box, one reader (#111): whatever way the agenda is laid out, the
+  // rows the reader finds are the rows that are added, so the count under the
+  // box is the count in the toast. A text it cannot tell the rows of adds
+  // nothing; the dialog asks what to do with it.
+  const importAgendaText = useCallback((text) => {
+    const read = readAgendaText(text, roleOptions);
+    if (!read.ok || read.items.length === 0) return { count: 0, needsRole: 0, leftOut: read.leftOut };
+    return { ...addReadRows(read.items, { left_out_count: read.leftOut }), leftOut: read.leftOut };
+  }, [roleOptions, addReadRows]);
+
+  // Rows the Worker read (#111): an AI read of a text the reader could not tell
+  // the rows of, or an uploaded photo or document. As for a paste, a row gets a role only
+  // when it is one the dropdown offers; any other keeps the role as written,
+  // with no rules, and the Agenda tab asks for one (#91).
+  const importAgendaItems = useCallback((items, { via = 'ai', source = 'paste', provider = null } = {}) => {
+    const stamp = Date.now();
+    const newItems = (items ?? []).map(({ name, role, roleText, originalShortRole }, index) => {
+      const listed = roleOptions.includes(role) ? role : null;
+      const shortRole = originalShortRole || (listed === 'Short Roles' && roleText && roleText !== listed ? roleText : null);
+      // With no role, the row shows the slot as the agenda worded it. Not when
+      // that wording happens to be one of the user's roles ("Ice Breaker",
+      // "Custom"): the reader was asked and did not give it, and the row would
+      // pass for that role with no rules behind it.
+      const written = roleText || role || '';
+      return {
+        id: `${stamp}-${index}`,
+        name,
+        role: listed ?? (roleOptions.includes(written) ? '' : written),
+        ...(listed && roleRules[listed] && { rules: roleRules[listed] }),
+        ...(listed && shortRole && { originalShortRole: shortRole }),
+        completed: false,
+      };
     });
+    const needsRole = newItems.filter((item) => agendaItemNeedsRole(item, roleOptions)).length;
     setAgenda(prev => [...prev, ...newItems]);
-    trackEvent('agenda_imported', { import_type: 'easyspeak', items_count: newItems.length });
-    return newItems.length;
-  }, [roleRules]);
+    trackEvent('agenda_imported', {
+      import_type: via === 'ai' ? 'ai' : 'file',
+      source,
+      format: via,
+      provider,
+      items_count: newItems.length,
+      custom_role_count: newItems.filter((item) => customRoleNames.includes(item.role)).length,
+      needs_role_count: needsRole,
+    });
+    return { count: newItems.length, needsRole };
+  }, [roleRules, roleOptions, customRoleNames]);
 
   const formatPassedRedComment = useCallback((elapsedSeconds, redThreshold) => {
     if (elapsedSeconds <= redThreshold) return '';
@@ -443,6 +527,11 @@ export function TimerProvider({ children }) {
     currentSpeaker,
     agenda,
     activeSpeakerId,
+    releasedRowId,
+    waitingSpeakerIds,
+    setReleasedRowId,
+    rememberSpeakerDraft,
+    recallSpeakerDraft,
     reports,
     roleRules,
     roleOptions,
@@ -455,11 +544,13 @@ export function TimerProvider({ children }) {
     addToAgenda,
     removeFromAgenda,
     reorderAgenda,
+    renameAgendaSpeaker,
     updateAgendaItem,
     markCompleted,
     loadSpeakerFromAgenda,
     importBulkSpeakers,
-    importEasySpeakSpeakers,
+    importAgendaText,
+    importAgendaItems,
     clearAllAgenda,
     addReport,
     finishCurrentSpeech,
@@ -473,6 +564,10 @@ export function TimerProvider({ children }) {
     currentSpeaker,
     agenda,
     activeSpeakerId,
+    releasedRowId,
+    waitingSpeakerIds,
+    rememberSpeakerDraft,
+    recallSpeakerDraft,
     reports,
     roleRules,
     roleOptions,
@@ -485,11 +580,13 @@ export function TimerProvider({ children }) {
     addToAgenda,
     removeFromAgenda,
     reorderAgenda,
+    renameAgendaSpeaker,
     updateAgendaItem,
     markCompleted,
     loadSpeakerFromAgenda,
     importBulkSpeakers,
-    importEasySpeakSpeakers,
+    importAgendaText,
+    importAgendaItems,
     clearAllAgenda,
     addReport,
     finishCurrentSpeech,

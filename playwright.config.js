@@ -1,4 +1,9 @@
+import { register } from 'node:module';
 import { defineConfig, devices } from '@playwright/test';
+
+// The Worker imports `cloudflare:workers` (worker/club-places.js); outside
+// workerd it resolves to the test stub, as in vitest.
+register('./e2e/support/cloudflare-workers-hooks.mjs', import.meta.url);
 
 export default defineConfig({
   testDir: './e2e',
@@ -21,6 +26,21 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3000' },
       testMatch: /zoom\..*\.spec\.js/,
     },
+    {
+      // The same Zoom specs in WebKit. Zoom's macOS client shows apps in WKWebView, its Windows
+      // client in WebView2 or CEF (both Chromium): https://developers.zoom.us/docs/zoom-apps/architecture/
+      // ("Embedded browser versions"). This catches an engine difference in CI instead of in the
+      // real client on a Mac. Playwright's WebKit is the engine, not Apple's WKWebView build.
+      name: 'zoom-webkit',
+      use: { ...devices['Desktop Safari'], baseURL: 'http://localhost:3000' },
+      testMatch: /zoom\..*\.spec\.js/,
+    },
+    {
+      // The static Table Topics site, built under /tabletopics (e2e/serve-tabletopics.mjs).
+      name: 'tabletopics',
+      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:3002' },
+      testMatch: /tabletopics\..*\.spec\.js/,
+    },
   ],
   webServer: [
     {
@@ -31,6 +51,11 @@ export default defineConfig({
     {
       command: 'npm run dev:zoom',
       url: 'http://localhost:3000',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'node e2e/serve-tabletopics.mjs 3002',
+      url: 'http://localhost:3002/tabletopics/',
       reuseExistingServer: !process.env.CI,
     },
   ],

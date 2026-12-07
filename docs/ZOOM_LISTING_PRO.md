@@ -1,8 +1,9 @@
 # Zoom Marketplace listing — Pro plan update
 
 Submit together with the `user:read:user` scope (web sign-in, and saving each
-user's Zoom email and name) and the `authorize` / `onAuthorized` SDK APIs. One
-re-review. The operator steps are in [Before submitting](#before-submitting).
+user's Zoom email and name), the `authorize` / `onAuthorized` SDK APIs and the
+meeting poll scopes (`meeting:read:meeting`, `meeting:write:poll`,
+`meeting:read:list_poll_results`). One re-review. The operator steps are in [Before submitting](#before-submitting).
 
 ## Pricing disclosure (listing → Pricing)
 
@@ -10,8 +11,9 @@ Free plan: the full timer — speech timing, agenda, roles, reports, timing
 cards on your video, virtual backgrounds. No account, no sign-in.
 
 Pro plan (paid, per Zoom user, monthly or yearly, billed by Stripe outside
-Zoom): one Pro account for a whole Toastmasters club. The club's shared timing
-presets arrive on every timer's device; the club's name, logo and colour render
+Zoom): one Pro account for a whole Toastmasters club, shared with up to 3 other
+Zoom accounts through a club code. The club's shared timing presets follow each of
+those accounts to every computer it signs in on; the club's name, logo and colour render
 on the timing cards and on the timing report; every meeting is saved to the
 club's archive and can be shared as a branded image or link. The buyer's own
 timing rules, roles, agenda and display options also follow them between
@@ -20,10 +22,10 @@ at checkout.
 
 ## Description paragraph to add
 
-> **Pro (optional):** One Pro account for your whole club. Your club's timing
-> presets and branding arrive on every timer's device — they enter a short club
-> code once, no sign-in needed — and every meeting is saved to your club's
-> archive and shareable in one tap. Your own setup also follows you between
+> **Pro (optional):** One Pro account for your whole club. Share a short club
+> code with up to 3 other Zoom accounts: your club's timing presets and branding
+> follow each of them to every computer they sign in on, and every meeting is
+> saved to your club's archive and shareable in one tap. Your own setup also follows you between
 > computers, in Zoom and at timer.simple-tech.app. The timer itself stays free.
 
 ## Scopes / capabilities to declare and justify
@@ -56,6 +58,32 @@ at checkout.
 - `onAuthorized` (Zoom Apps SDK) — receive the authorization code that
   `authorize` produces. Events whose `state` this page did not send are ignored.
 
+### Meeting polls (#80): the native Zoom poll
+
+Optional scopes, used only when a meeting host clicks **Create as Zoom poll**
+(behind the `polls_zoom` flag). The Marketplace "Scope description" field holds
+one text for every scope (2,000 characters); the full text submitted is the
+justification for each scope here plus `user:read:user` above and
+`zoomapp:inmeeting` ("runs the timer app in the meeting's side panel; no data
+is read through this scope").
+
+- `meeting:read:meeting` — `GET /v2/meetings/{meetingId}` once, to check that
+  the meeting is scheduled (Zoom polls do not work in instant meetings) and to
+  read its UUID, kept until the results are fetched, 24 hours at most.
+- `meeting:write:poll` — `POST /v2/meetings/{meetingId}/polls`: one
+  single-choice question per award (for example Best Speaker), with the
+  meeting's speakers as answers. Nothing from the response is stored.
+- `meeting:read:list_poll_results` — `GET /v2/past_meetings/{uuid}/polls`
+  about 5 minutes after `meeting.ended` (retried at +15 and +60 minutes). Only
+  the number of votes per answer is kept; who voted for whom is discarded. The
+  counts go to the host's meeting report and, for a club on Pro, the club's
+  archive (Cloudflare KV, encrypted at rest).
+- **Tokens:** the host's refresh token is stored encrypted (AES-256-GCM, key
+  derived with HKDF, the poll id as associated data) in that poll's Durable
+  Object, and deleted once the results are fetched, after 24 hours at the
+  latest, or on `app_deauthorized`. Access tokens are never stored. This is the
+  one exception to "we do not store Zoom access or refresh tokens" above.
+
 ## What is stored, for the data-handling questionnaire
 
 Previous versions of this document said "No email or profile data is stored".
@@ -87,7 +115,7 @@ The privacy policy (`apps/zoom-app/public/privacy.html`) carries all of these.
 
 ## Links Zoom asks for
 
-- Privacy policy: https://www.timer.simple-tech.app/privacy (updated Oct 4, 2026 — Zoom account email and name, email opt-out, deletion on uninstall; Sep 27, 2026 — billing email, club records, club report archive)
+- Privacy policy: https://www.timer.simple-tech.app/privacy (updated Dec 7, 2026 — meeting polls, and participant names on a poll's ballot or a Pro club's report; Dec 1, 2026 — AI agenda import; Oct 4, 2026 — Zoom account email and name, email opt-out, deletion on uninstall; Sep 27, 2026 — billing email, club records, club report archive)
 - Terms of use with billing and refunds: https://www.timer.simple-tech.app/terms-of-use
 - Support: https://www.timer.simple-tech.app/support
 
@@ -116,8 +144,10 @@ the system browser follows the 301 after it has left Zoom. The Zoom app itself
    features on top: shared presets, club branding on cards and reports, and the
    club archive.
 5. To see the club layer without paying, ask us for a test club code and enter it
-   under **Upgrade → "Already on Pro through your club?"**. It works with no
-   sign-in at all.
+   under **Upgrade → "Already on Pro with your club?"**, signed in to Zoom with the
+   app approved. The club then follows that Zoom account to any computer it signs
+   in on. Signed out, the panel asks to sign in to Zoom first; in guest mode it
+   offers Approve and sends the code once approved.
 6. To see the `authorize` request, open the app with an account that has added
    it but has not yet approved the updated scopes, and leave the timer idle for
    a few seconds. Zoom's consent screen opens. Close it without approving (or

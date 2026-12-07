@@ -172,3 +172,45 @@ describe('fieldsToApplyLocally', () => {
     expect(fieldsToApplyLocally(null, remote)).toEqual({ toastmaster_agenda: entry('a', 1) });
   });
 });
+
+// #168 AC-4: where a new speaker goes and what Enter does follow the user, so the
+// Zoom app's two looks and the web Live tab agree on another device too.
+describe('speaker entry settings sync (#168)', () => {
+  const INSERT_KEY = 'toastmaster_speaker_insert_position';
+  const ENTER_KEY = 'toastmaster_speaker_enter_action';
+
+  it('lists both keys among the synced ones', () => {
+    expect(SYNCED_KEYS).toContain(INSERT_KEY);
+    expect(SYNCED_KEYS).toContain(ENTER_KEY);
+  });
+
+  it('keeps them in a stored profile rather than dropping them as unknown', () => {
+    const result = normalizeProfile(profile({ [INSERT_KEY]: entry('end', 100), [ENTER_KEY]: entry('add', 100) }));
+    expect(result.fields).toEqual({ [INSERT_KEY]: entry('end', 100), [ENTER_KEY]: entry('add', 100) });
+  });
+
+  it('a change made on another device reaches this one', () => {
+    const local = profile({ [INSERT_KEY]: entry('afterActive', 100) });
+    const remote = profile({ [INSERT_KEY]: entry('end', 200), [ENTER_KEY]: entry('add', 200) });
+    expect(fieldsToApplyLocally(local, remote)).toEqual({
+      [INSERT_KEY]: entry('end', 200),
+      [ENTER_KEY]: entry('add', 200),
+    });
+  });
+});
+
+// Meeting polls (#80, AC-11): a Pro user without a club keeps their ballot
+// setup on every device. The meeting's own draft and results stay local.
+describe('the personal poll template', () => {
+  it('syncs through the profile', () => {
+    expect(SYNCED_KEYS).toContain('toastmaster_poll_template');
+    const merged = normalizeProfile(profile({ toastmaster_poll_template: entry({ categories: [], options: {} }, 100) }));
+    expect(merged.fields).toHaveProperty('toastmaster_poll_template');
+  });
+
+  it('keeps one meeting\'s draft, results and the club\'s copy out of it', () => {
+    expect(SYNCED_KEYS).not.toContain('toastmaster_poll_draft');
+    expect(SYNCED_KEYS).not.toContain('toastmaster_poll_results');
+    expect(SYNCED_KEYS).not.toContain('toastmaster_club_poll_template');
+  });
+});
