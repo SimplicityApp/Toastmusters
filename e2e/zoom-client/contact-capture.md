@@ -20,6 +20,8 @@ needs:
   - authorize and onAuthorized in the dev app's API list
   - wrangler access to the PROFILES KV namespace (dev)
   - in a meeting, an account that has not approved the updated scopes
+  - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
+    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: never
 verified_on: never
 ---
@@ -125,5 +127,8 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Meeting polls (#80) added three optional APIs to `zoomSdk.js` and reuse
+  `requestZoomAuthorizeCode` for the native Zoom poll. Reviewed 2026-11-15: contact capture is
+  unchanged; see [meeting-polls](meeting-polls.md) MP-13, MP-14.
 - Zoom clients older than the one that supports `authorize` / `onAuthorized`.
 - Accounts where the admin blocks the scopes.

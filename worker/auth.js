@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import { verifySessionToken, readBearerToken, mintSessionToken } from './session-token.js';
-import { verifyClubToken, readClubHeader } from './club-token.js';
 import { json, notFound, notConfigured, methodNotAllowed } from './http.js';
 import { flagEnabled } from './flags.js';
 // contact.js imports the Zoom round trips from here; the cycle is safe because
@@ -119,25 +118,6 @@ export function readSession(request, env) {
   if (!passesCsrf(request)) return null;
   const session = verifySessionToken(token, env.SESSION_SIGNING_KEY);
   return session ? { ...session, via: 'cookie' } : null;
-}
-
-/**
- * Which club, if any, this request claims to belong to.
- *
- * Sits beside readSession rather than inside it: the two credentials are
- * independent, and a request may carry either, both, or neither. No CSRF check
- * is needed — the club token travels in a custom header a cross-site form
- * cannot set, and it is never attached by the browser on its own.
- *
- * @param {Request} request
- * @param {Object} env - SESSION_SIGNING_KEY
- * @returns {{clubId: string, deviceId: string, uid: string|null, ver: number,
- *   iat: number|null, exp: number}|null}
- */
-export function readClub(request, env) {
-  const token = readClubHeader(request);
-  if (!token) return null;
-  return verifyClubToken(token, env.SESSION_SIGNING_KEY);
 }
 
 // ---------------------------------------------------------------------------
@@ -405,10 +385,14 @@ export async function handleAuthStart(request, url, env, { now = Date.now(), ctx
  * @param {Object} env - ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET
  * @param {string} code
  * @param {string} redirectUri
- * @param {{codeVerifier?: string, fetchImpl?: typeof fetch}} [options]
- * @returns {Promise<{ok: boolean, accessToken: string|null, status: number, scope: string|null}>}
+ * The refresh token is dropped unless `returnRefreshToken` asks for it: only
+ * the native Zoom poll (polls-zoom.js) keeps one, briefly and encrypted.
+ *
+ * @param {{codeVerifier?: string, returnRefreshToken?: boolean, fetchImpl?: typeof fetch}} [options]
+ * @returns {Promise<{ok: boolean, accessToken: string|null, status: number, scope: string|null,
+ *   refreshToken?: string|null}>}
  */
-export async function exchangeZoomCode(env, code, redirectUri, { codeVerifier, fetchImpl = fetch } = {}) {
+export async function exchangeZoomCode(env, code, redirectUri, { codeVerifier, returnRefreshToken = false, fetchImpl = fetch } = {}) {
   const basic = Buffer.from(`${env.ZOOM_CLIENT_ID}:${env.ZOOM_CLIENT_SECRET}`).toString('base64');
   const form = new URLSearchParams({
     grant_type: 'authorization_code',
@@ -432,7 +416,9 @@ export async function exchangeZoomCode(env, code, redirectUri, { codeVerifier, f
   const tokens = await tokenRes.json();
   const accessToken = typeof tokens?.access_token === 'string' && tokens.access_token ? tokens.access_token : null;
   const scope = typeof tokens?.scope === 'string' ? tokens.scope : null;
-  return { ok: Boolean(accessToken), accessToken, status: tokenRes.status, scope };
+  const result = { ok: Boolean(accessToken), accessToken, status: tokenRes.status, scope };
+  if (returnRefreshToken) result.refreshToken = typeof tokens?.refresh_token === 'string' ? tokens.refresh_token : null;
+  return result;
 }
 
 /**

@@ -72,7 +72,8 @@ export function withTableTopicsHeaders(response, url) {
   if (url.pathname.startsWith(`${BASE_PATH}/assets/`)) {
     // Content-hashed by the build.
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-  } else if (url.pathname === `${BASE_PATH}/questions.json`) {
+  } else if (url.pathname === `${BASE_PATH}/questions.json` || url.pathname === `${BASE_PATH}/tags.json`) {
+    // Change when the bank does (weekly); tags.json is what the theme box's offline match reads.
     headers.set('Cache-Control', 'public, max-age=3600');
   }
 

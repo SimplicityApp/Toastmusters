@@ -43,6 +43,34 @@
 .tt-btn-ghost:hover { border-color: var(--muted); color: var(--ink); }
 .tt-status { min-height: 1.4em; margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--green); }
 
+/* Theme of the day (#166) */
+.tt-theme { max-width: 46rem; margin: 0 auto 1.4rem; text-align: left; }
+.tt-theme-label { display: block; font-weight: 600; color: var(--ink); margin: 0 0 0.45rem; font-size: 0.95rem; }
+.tt-theme-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tt-theme-input {
+  flex: 1 1 15rem; min-width: 0; font: inherit; font-size: 1rem; color: var(--ink);
+  background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 0.6rem 1rem;
+}
+.tt-theme-input:focus { outline: 2px solid var(--ink); outline-offset: 1px; border-color: var(--ink); }
+.tt-theme-row .tt-btn[disabled] { opacity: 0.6; cursor: progress; }
+.tt-theme-note { margin: 0.6rem 0 0; font-size: 0.86rem; color: var(--body-text); }
+.tt-theme-item { align-items: flex-start; }
+.tt-theme-item.is-picked { background: var(--cream); box-shadow: inset 3px 0 0 var(--green); padding-left: 0.6rem; border-radius: 0 10px 10px 0; }
+.tt-theme-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.15rem; }
+.tt-mini {
+  font: inherit; font-size: 0.8rem; font-weight: 500; white-space: nowrap; cursor: pointer;
+  background: transparent; color: var(--body-text); border: 1px solid var(--border); border-radius: 999px; padding: 0.3rem 0.75rem;
+}
+.tt-mini:hover { border-color: var(--muted); color: var(--ink); }
+.tt-mini.is-on { background: var(--green); border-color: var(--green); color: #fff; }
+.tt-why { color: var(--body-text); font-style: italic; }
+.tt-why-general { color: var(--muted); font-style: normal; }
+@media (max-width: 560px) {
+  .tt-theme-item { flex-wrap: wrap; }
+  .tt-theme-item .tt-set-body { flex: 1 1 0; }
+  .tt-theme-actions { flex-direction: row; flex-basis: 100%; padding-left: 2.9rem; margin-top: 0; }
+}
+
 .tt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.85rem; margin: 1.25rem 0; }
 .tt-card {
   display: flex; flex-direction: column; gap: 0.35rem; padding: 1rem 1.1rem; text-decoration: none; color: inherit;
@@ -72,7 +100,7 @@
 .tt-related li span { color: var(--faint); font-size: 0.82rem; margin-left: 0.25rem; }
 
 @media print {
-  .static-header, .static-footer, .static-breadcrumb, .tt-actions, .tt-chips, .tt-status, .tt-list-actions, .tt-set-time, .tt-today-teaser, .tt-zoom-pitch, .tt-related { display: none !important; }
+  .static-header, .static-footer, .static-breadcrumb, .tt-actions, .tt-chips, .tt-theme, .tt-theme-actions, .tt-why, .tt-status, .tt-list-actions, .tt-set-time, .tt-today-teaser, .tt-zoom-pitch, .tt-related { display: none !important; }
   .static-card { box-shadow: none; border: 0; page-break-inside: avoid; }
   .tt-list li { border-bottom: 1px solid #ddd; }
   body { background: #fff; }

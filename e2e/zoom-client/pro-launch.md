@@ -4,6 +4,7 @@ title: Pro launch announcement
 status: stale
 covers:
   - apps/zoom-app/src/components/ProLaunchModal.jsx
+  - apps/zoom-app/src/components/UpgradeModal.jsx
   - apps/zoom-app/src/components/PeriodicPrompts.jsx
   - apps/zoom-app/src/components/Footer.jsx
   - packages/shared/promptScheduler.js
@@ -11,12 +12,15 @@ automated:
   - e2e/zoom.pro-launch.spec.js
   - apps/zoom-app/src/components/PeriodicPrompts.test.jsx
   - apps/zoom-app/src/components/Footer.test.jsx
+  - e2e/zoom.new-look.spec.js
   - packages/shared/__tests__/promptScheduler.test.js
 needs:
   - dev deployed with `VITE_ENABLE_DEBUG_PANEL=true` (PL-02, PL-03 use the debug panel's prompt controls)
   - FLAGS_FORCE "1" on dev (the announcement is behind `pro`)
   - camera on, in a meeting
   - PL-04 only, a Zoom account on the Free plan with no club on the device
+  - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
+    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: eeaa840
 verified_on: 2026-11-13 (Zoom 7.2.5, macOS 26.7.2, dev c8774483)
 ---
@@ -35,9 +39,9 @@ Upgrade dialog in Zoom's webview.
 
 ### PL-01 · auto · Footer dot in the Zoom panel
 Do: open the app on a device that is not Pro, with the `pro` flag on.
-Expect: the footer reads "Send Us Feedback", "Review", "Upgrade" on one line where the panel is
-wide enough, and the sparkle icon on Upgrade carries a small red dot. On a Pro device the
-button reads "Pro" with no dot.
+Expect: the footer's three columns read "Feedback", "Upgrade to Pro" and "Buy me a coffee"
+(#160), each label in full on one line, and the sparkle icon on Upgrade to Pro carries a small
+red dot. On a Pro device the middle column reads "Pro" with no dot.
 Evidence: screenshot of the footer; for a Pro device, which plan the panel shows.
 
 ### PL-02 · auto · The window in the Zoom panel, and the hand-off to Upgrade
@@ -54,7 +58,7 @@ Evidence: screenshots; PostHog from this device: `pro_launch_learn_more`, then
 `upgrade_prompt_shown` with `source: "pro_launch"`.
 
 ### PL-03 · auto · A Pro device is not told about Pro
-Do: on a device that is Pro (a club code or a subscription), debug panel → Reset history, then
+Do: signed in with an account that is Pro (in a club, or a subscription), debug panel → Reset history, then
 time one short speech and press FINISH. Wait 5 s.
 Expect: no announcement. The debug panel reads "Pro launch: 0/1 asks". No other prompt is due
 after a single speech.
@@ -62,7 +66,7 @@ Evidence: screenshot after the wait; PostHog has no `periodic_prompt_shown` with
 `prompt: "pro_launch"` from this device for the run.
 
 ### PL-04 · human · A free device sees it once, after FINISH
-Do: sign in to Zoom with a Free account that has no club on the device. With prompt history
+Do: sign in to Zoom with a Free account that is in no club. With prompt history
 reset (debug panel), START a speech, wait for green, FINISH. Answer Zoom's background prompt if
 it shows. Wait 3 s. Close the window with "Not now". Time and finish another speech.
 Expect: nothing appears while the timer runs or on the FINISH click itself; about 2.5 s after
@@ -72,15 +76,59 @@ Evidence: screenshots; PostHog `periodic_prompt_shown` and `periodic_prompt_dism
 `prompt: "pro_launch"`, once each.
 Human because it needs a second, Free Zoom account signed in on the test computer.
 
+Run 2026-11-24 (factory/167 9d094d6, dev 19f7a29c, the owner of a club): PL-01 Pro half, PL-02
+and PL-03 passed; PL-01 free half, PL-04 and PL-05 not run (PL-05 needs a free
+device; the second pass had none either). Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 Run 2026-11-13 (eeaa840, Zoom on macOS, device Pro through its own subscription): PL-02 and
 PL-03 passed; PL-01 only its Pro half (no dot on "Pro"); PL-04 not run (needs a Free account).
 Log: test-runs/2026-11-13-pro-launch/run.md.
+Run 2026-11-28 (factory/160 c5fe7f9, dev 1a4bf9e9 with FLAGS_FORCE "1,new_look=0" and the debug panel,
+club Pro device): PL-01's Pro half (Feedback, the amber "Pro" with no dot, Buy me a coffee), PL-02 (the
+window fits; hand-off to the device's own plan; "Pro launch: 0/1 asks, answered"; `pro_launch_learn_more`,
+`upgrade_prompt_shown` `pro_launch`), PL-03 (nothing 5.5 s after FINISH; "Pro launch: 0/1 asks · due", as
+before) and PL-06 (Rate the app from the Feedback menu: the listing in a new tab, "Review ask: 0/3 asks,
+answered", `review_prompt_accepted` `footer`) passed. PL-01's free half, PL-04 and PL-05 not run: no free
+device. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
+
+### PL-05 · auto · On the new look: the dot is on the footer's Upgrade to Pro, the window is a card
+Do: with FLAGS_FORCE "1" on a free device (`new_look` and `pro` on), open the app; FINISH a speech.
+Expect: the red dot sits on the footer's "Upgrade to Pro" (#160: the top row has no Pro chip any
+more). 2.5 s after FINISH the window shows the four timing cards over "NEW · Pro for your club"
+with the same words as PL-02; "See what's in Pro" opens Upgrade as a sheet from the bottom edge.
+Evidence: screenshots; `pro_launch_learn_more` in PostHog.
+Not run 2026-11-16 (design B pass): the only test device is in Claude Test Club, so it has no
+free plan to show the window to.
+
+### PL-06 · auto · Rate the app from the footer's Feedback menu (#160)
+Do: with FLAGS_FORCE "1,new_look=0", press the footer's Feedback, then "Rate the app". Close the
+browser tab and come back to the panel.
+Expect: the menu closes and the browser opens the app's Zoom Marketplace listing. The periodic
+review ask is retired: `toastmaster_prompts` marks the review prompt answered. The footer still
+reads Feedback, the Pro slot and Buy me a coffee.
+Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
+`source: "footer"`; `toastmaster_prompts` before and after.
 
 ## Not covered
 - The footer while `pro` is off: since the merge with dev (2026-11-14) it shows the locked
   "Pro (coming soon)" button instead of nothing. See [pro-coming-soon](pro-coming-soon.md).
-- The purchase and club-code flows inside the Upgrade dialog (the pro-club area is not
-  migrated to a spec yet; see `INDEX.md`).
+- The purchase flow inside the Upgrade dialog (the pro-club area is not migrated to a spec yet;
+  see `INDEX.md`). Joining a club with its code there is
+  [club-membership](club-membership.md).
+- Reviewed against #167 (club Pro by Zoom account): the footer now fetches the Upgrade dialog
+  right after the first paint so the code field is there on the click, and the Review button's
+  accessible name starts with its visible "Review" ("Review Toastmusters Timer on the Zoom App
+  Marketplace"). Nothing a step looks at moves.
+- Reviewed against #167's verify fixes: the Footer keeps the open Upgrade dialog's component
+  until it closes, so `upgrade_prompt_shown` fires once per open even when the preload lands
+  after the click (it fired twice). PL-02's evidence is unchanged.
+- Reviewed against the #160 implementation: the Upgrade to Pro column keeps the dot and the
+  preloaded dialog; Rate the app moved into the Feedback menu with the same events and the same
+  "only once the listing opened" rule. PL-01, PL-05 and PL-06 already say so.
 - The web timer: it has no Pro announcement. Its prompts are unchanged.
 - The 28-day end of the footer dot (`PRO_LAUNCH_BADGE_DAYS`): unit-tested with a pinned clock.
 - A link for club officers: there is no page about Pro on the website to point at yet.
+- AI agenda import (#111, `UpgradeModal.jsx`): while `agenda_ai` is on, the Upgrade dialog's
+  benefit list has one more line, "AI reads any agenda: paste it, or upload a photo or a
+  file", after the sounds line. Reviewed: PL-02 checks the "New: Pro for your club" window's
+  own lines and only how the Upgrade dialog's list starts, so nothing a step looks at moves.
+  Under FLAGS_FORCE "1" the line is there; see [agenda-import](agenda-import.md) IM-12.

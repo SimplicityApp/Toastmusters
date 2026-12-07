@@ -1,6 +1,6 @@
 ---
 name: factory-zoom
-description: Factory station "zoom" (this Mac only). Take the dev lock, deploy a factory PR's branch to dev, run the Zoom-client specs its diff touches in the real Zoom client with the zoom-app-testing skill, record the evidence, restore dev, then run factory-report. Use for "/factory-zoom <n>", the daily scheduled Zoom run, or when scripts/factory/state.mjs says next is zoom.
+description: Factory station "zoom" (this Mac only). Take the dev lock, deploy a factory PR's branch to dev, run the Zoom-client specs its diff touches in the real Zoom client with the zoom-app-testing skill when the change reaches the Zoom-only surface (CLAUDE.md), record the evidence, restore dev, then run factory-report. Use for "/factory-zoom <n>", the daily scheduled Zoom run, or when scripts/factory/state.mjs says next is zoom.
 argument-hint: <issue number> | next
 ---
 
@@ -15,7 +15,11 @@ re-verified, then `factory-report`. Needs this Mac: `cliclick`, the Zoom client,
 2. **Lock.** One Mac, one Zoom client, one dev host. If any open PR has `zoom:testing`, end
    (busy). Otherwise add `zoom:testing` to this PR.
 3. **Which specs.** Check out the branch, pull, `node scripts/factory/stop-gate.mjs --hits`.
-   None → note "no Zoom-client spec covers this change" and skip to step 7.
+   Keep the hits whose change reaches the Zoom-only surface (CLAUDE.md "When a change needs
+   the real Zoom client"); when you can't tell, keep it. For each hit you drop, add the spec's
+   review note (the Playwright tests that stand in for its moved steps), commit and push it.
+   None left → note "no Zoom-client spec needs a real run for this change" with the reason, and
+   skip to step 7.
 4. **Deploy.** Apply each spec's `needs` (flag values) to `env.dev.vars` in `wrangler.jsonc`
    without committing, then `npm run cf:deploy:dev`. Note the version id it prints.
 5. **Run** the specs with the `zoom-app-testing` skill, run name `<date>-<n>-<slug>`: its

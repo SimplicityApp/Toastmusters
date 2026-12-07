@@ -1,5 +1,6 @@
 import { esc, attr } from './layout.mjs';
 import { timerDeepLink } from '../lib/links.js';
+import { THEME_MIN_LENGTH, THEME_MAX_LENGTH } from '../lib/themeMatch.js';
 
 /**
  * The interactive generator card. Rendered with a real question so the page
@@ -27,10 +28,13 @@ export function widget(config, { categories, categorySlug, initial, showChips })
             .join('\n          ')}
         </div>`
     : '';
+  // Theme of the day (#166): only where the whole bank is in play, i.e. with the chips.
+  const theme = showChips ? themeForm() : '';
   return `
       <section class="static-card tt-generator" data-tt-generator data-tt-category="${attr(categorySlug)}" data-tt-initial="${attr(initial.map((q) => q.id).join(','))}" aria-labelledby="tt-your-set">
+        ${theme}
         ${chips}
-        <p class="tt-kicker" id="tt-your-set">Your ${initial.length === 1 ? 'question' : `set of ${initial.length}`}</p>
+        <p class="tt-kicker" id="tt-your-set" data-tt-kicker>Your ${initial.length === 1 ? 'question' : `set of ${initial.length}`}</p>
         <ol class="tt-set" data-tt-set>
           ${initial.map((q, i) => setItem(config, q, i)).join('\n          ')}
         </ol>
@@ -43,6 +47,22 @@ export function widget(config, { categories, categorySlug, initial, showChips })
         <p class="tt-status" data-tt-status role="status" aria-live="polite"></p>
         <noscript><p class="static-note">Enable JavaScript for new random sets, or scroll down: every question is listed on its category page.</p></noscript>
       </section>`;
+}
+
+/**
+ * The theme box. Without JavaScript it submits ?theme= to the same page, which
+ * does nothing; with it, src/generator.js asks the Worker for the best matches.
+ */
+export function themeForm() {
+  return `<form class="tt-theme" data-tt-theme-form role="search" aria-label="Find questions for a theme">
+          <label class="tt-theme-label" for="tt-theme-input">Theme of the day</label>
+          <div class="tt-theme-row">
+            <input id="tt-theme-input" class="tt-theme-input" name="theme" type="search" minlength="${THEME_MIN_LENGTH}" maxlength="${THEME_MAX_LENGTH}" placeholder="e.g. gratitude, first jobs, travel disasters" autocomplete="off" enterkeyhint="search" data-tt-theme-input />
+            <button type="submit" class="static-cta-primary tt-btn" data-tt-theme-submit>Find questions</button>
+            <button type="button" class="tt-btn tt-btn-ghost" data-tt-theme-clear hidden>Clear theme</button>
+          </div>
+          <p class="tt-theme-note" data-tt-theme-note hidden></p>
+        </form>`;
 }
 
 /** One question inside the set. Mirrored in src/generator.js renderItem(). */

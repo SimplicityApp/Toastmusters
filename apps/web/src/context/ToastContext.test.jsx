@@ -77,6 +77,38 @@ describe('ToastContext', () => {
     });
   });
 
+  describe('when the provider goes away', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('leaves no auto-remove timer behind', () => {
+      vi.useFakeTimers();
+      const { result, unmount } = renderHook(() => useToast(), { wrapper });
+
+      act(() => {
+        result.current.showToast('Still on screen', 'info', 3000);
+        result.current.showToast('And this one', 'warning', 6000);
+      });
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('starts no timer for a toast asked for afterwards', () => {
+      vi.useFakeTimers();
+      const { result, unmount } = renderHook(() => useToast(), { wrapper });
+      const { showToast } = result.current;
+
+      unmount();
+      const id = showToast('Too late', 'info', 3000);
+
+      expect(typeof id).toBe('string');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   describe('removeToast', () => {
     it('removes a toast immediately by id', () => {
       const { result } = renderHook(() => useToast(), { wrapper });

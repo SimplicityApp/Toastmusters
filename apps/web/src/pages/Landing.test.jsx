@@ -286,3 +286,36 @@ describe('Landing footer tools', () => {
     expect(screen.getByText(/Toastmusters Timer \(this site\)/)).toBeInTheDocument();
   });
 });
+
+// #160: a low-key thank-you link beside Pro. It unlocks nothing.
+describe('Landing footer "Buy me a coffee"', () => {
+  const PATRON_URL = 'https://buymeacoffee.com/shuhao';
+  const coffeeLink = () =>
+    screen.getAllByRole('link', { name: 'Buy me a coffee' }).find((a) => a.closest('footer'));
+
+  it('links to the Buy Me a Coffee page in a new tab', () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    const link = coffeeLink();
+    expect(link).toBeDefined();
+    expect(link).toHaveAttribute('href', PATRON_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('records the click as a patron call to action from the footer', () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(coffeeLink());
+
+    expect(trackEvent).toHaveBeenCalledWith('cta_clicked', { cta: 'patron', location: 'footer', page: '/' });
+  });
+});

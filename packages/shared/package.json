@@ -8,8 +8,8 @@
     ".": "./index.js",
     "./timerLogic": "./timerLogic.js",
     "./timingRules": "./timingRules.js",
-    "./easySpeakParser": "./easySpeakParser.js",
-    "./simpleFormatParser": "./simpleFormatParser.js",
+    "./roleNames": "./roleNames.js",
+    "./agendaReader": "./agendaReader.js",
     "./storage": "./storage.js",
     "./cardImages": "./cardImages.js",
     "./promptScheduler": "./promptScheduler.js",
@@ -26,6 +26,7 @@
     "./clubPresets": "./clubPresets.js",
     "./clubCards": "./clubCards.js",
     "./clubArchive": "./clubArchive.js",
-    "./reportImage": "./reportImage.js"
+    "./reportImage": "./reportImage.js",
+    "./speakerEntry": "./speakerEntry.js"
   }
 }

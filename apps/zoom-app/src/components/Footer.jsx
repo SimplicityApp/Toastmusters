@@ -1,9 +1,10 @@
-import { useEffect, useState, lazy, Suspense, memo } from 'react';
-import { MessageSquare, Star, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, lazy, Suspense, memo } from 'react';
+import { Coffee, MessageSquare, Sparkles, Star } from 'lucide-react';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import {
   FEEDBACK_SURVEY_ID,
+  PATRON_REDIRECT_URL,
   REVIEW_PROMPT,
   REVIEW_SURVEY_ID,
   ZOOM_MARKETPLACE_REVIEW_URL,
@@ -15,24 +16,71 @@ import {
 import { trackEvent } from '../utils/posthog';
 import { openExternalUrl } from '../utils/zoomSdk';
 import { useToast } from '../context/ToastContext';
+import { moveFocusWithArrows, usePopover } from '../b/usePopover';
 import ProComingSoon from './ProComingSoon';
 const FeedbackModal = lazy(() => import('./FeedbackModal'));
-const UpgradeModal = lazy(() => import('./UpgradeModal'));
+// The Pro panel is where a club code is typed, so it opens on the click itself
+// rather than a chunk-load later: kept out of the first paint, fetched right
+// after it, and rendered directly once it has arrived.
+const loadUpgradeModal = () => import('./UpgradeModal');
+const LazyUpgradeModal = lazy(loadUpgradeModal);
+let LoadedUpgradeModal = null;
 
-export default memo(function Footer() {
+// One footer column: an icon above a short label, all three the same width.
+const FOOTER_COLUMN =
+  'flex min-h-[48px] w-full flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-xs whitespace-nowrap transition-colors duration-150';
+const MENU_ITEM =
+  'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-gray-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none';
+
+const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
+
+/**
+ * The panel's footer, in both looks (#160): three equal columns, left to
+ * right, Feedback (a small menu: Send feedback, Rate the app), the Pro slot and
+ * Buy me a coffee. The coffee is a thank-you only: it unlocks nothing.
+ *
+ * @param {{look?: 'classic' | 'new'}} props
+ */
+export default memo(function Footer({ look = 'classic' }) {
   const { showToast } = useToast();
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
+  const feedbackButtonRef = useRef(null);
+  const feedbackMenuRef = useRef(null);
+  usePopover(feedbackMenuOpen, () => setFeedbackMenuOpen(false), [feedbackButtonRef, feedbackMenuRef]);
+  // The panel's component is picked when it opens and kept until it closes,
+  // so a preload that lands while it is open never swaps it for another
+  // component type, which would remount it and lose a typed code.
+  const [OpenUpgradeModal, setOpenUpgradeModal] = useState(null);
   const { isPro, known } = useEntitlement();
   const { enabled: proEnabled, known: flagsKnown } = useFlag('pro');
   // Prompt history, for the "New" badge: it goes the moment any Upgrade dialog
   // marks the Pro announcement answered.
   const [promptState, setPromptState] = useState(loadPromptState);
   useEffect(() => subscribeToPromptState(setPromptState), []);
+  useEffect(() => {
+    loadUpgradeModal()
+      .then((module) => {
+        LoadedUpgradeModal = module.default;
+      })
+      .catch(() => {});
+  }, []);
   const showNewBadge = !isPro && isProLaunchBadgeDue(promptState);
 
+  const openFeedbackMenu = () => {
+    setFeedbackMenuOpen(true);
+    // Focus the first item once it is drawn, so arrows work straight away.
+    setTimeout(() => feedbackMenuRef.current?.querySelector('[role="menuitem"]')?.focus(), 0);
+  };
+
+  const chooseFeedbackItem = (action) => () => {
+    setFeedbackMenuOpen(false);
+    feedbackButtonRef.current?.focus();
+    action();
+  };
+
   const handleFeedbackClick = () => {
-    (window.requestIdleCallback || setTimeout)(() => {
+    idle(() => {
       trackEvent('feedback_button_clicked');
       trackEvent('survey shown', { $survey_id: FEEDBACK_SURVEY_ID });
     });
@@ -64,43 +112,69 @@ export default memo(function Footer() {
     markPromptAnswered(REVIEW_PROMPT);
   };
 
+  // buymeacoffee.com is not on the Marketplace allow list, so this opens the
+  // toastmusters.com redirect to it (worker/index.js, /coffee).
+  const handleCoffeeClick = async () => {
+    idle(() => trackEvent('cta_clicked', { cta: 'patron', location: 'zoom-footer', look }));
+    if (!(await openExternalUrl(PATRON_REDIRECT_URL))) {
+      showToast('Could not open the browser. You can buy me a coffee at buymeacoffee.com/shuhao.', 'error', 6000);
+    }
+  };
+
   return (
     <>
-      {/* Labels stay short: this panel is 400px wide in the Zoom client. */}
-      <footer className="w-full border-t border-gray-200 bg-white px-2 py-2 flex items-center justify-center gap-1">
-        <button
-          id="feedback-button"
-          onClick={handleFeedbackClick}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md transition-colors duration-150"
-          aria-label="Provide feedback or request features"
-        >
-          <MessageSquare className="w-4 h-4 flex-shrink-0" />
-          <span>Send Us Feedback</span>
-        </button>
-        <button
-          onClick={handleReviewClick}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md transition-colors duration-150"
-          aria-label="Leave a review on the Zoom App Marketplace"
-        >
-          <Star className="w-4 h-4 flex-shrink-0" />
-          <span>Review</span>
-        </button>
+      {/* Three equal columns, so every label fits in full on one line in a
+          360px panel; four inline buttons did not fit 400px. */}
+      <footer className="grid w-full grid-cols-3 gap-1 border-t border-gray-200 bg-white px-2 py-1.5">
+        <div className="relative">
+          <button
+            ref={feedbackButtonRef}
+            id="feedback-button"
+            type="button"
+            onClick={() => (feedbackMenuOpen ? setFeedbackMenuOpen(false) : openFeedbackMenu())}
+            aria-haspopup="menu"
+            aria-expanded={feedbackMenuOpen}
+            className={`${FOOTER_COLUMN} text-gray-600 hover:bg-gray-50 hover:text-gray-900 ${feedbackMenuOpen ? 'bg-gray-100' : ''}`}
+          >
+            <MessageSquare className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+            <span>Feedback</span>
+          </button>
+          {feedbackMenuOpen && (
+            <div
+              ref={feedbackMenuRef}
+              role="menu"
+              aria-label="Feedback"
+              onKeyDown={(event) => moveFocusWithArrows(event, feedbackMenuRef.current, '[role="menuitem"]')}
+              className="absolute bottom-full left-0 z-40 mb-1.5 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-[0_12px_28px_rgba(15,23,42,0.22)]"
+            >
+              <button type="button" role="menuitem" className={MENU_ITEM} onClick={chooseFeedbackItem(handleFeedbackClick)}>
+                <MessageSquare className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+                Send feedback
+              </button>
+              <button type="button" role="menuitem" className={MENU_ITEM} onClick={chooseFeedbackItem(handleReviewClick)}>
+                <Star className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+                Rate the app
+              </button>
+            </div>
+          )}
+        </div>
         {/* Hidden until the server has said which plan this is, so a Pro user
             never sees "Upgrade" flash before the answer lands — and, the same
-            way, until it has said whether Pro billing is released at all. */}
-        {known && flagsKnown && proEnabled && (
+            way, until it has said whether Pro billing is released at all. The
+            empty cell keeps Buy me a coffee in the right-hand column meanwhile. */}
+        {known && flagsKnown && proEnabled ? (
           <button
-            onClick={() => setShowUpgradeModal(true)}
-            className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors duration-150 ${
-              isPro ? 'text-amber-600 hover:bg-amber-50' : 'text-blue-600 hover:text-blue-700 hover:bg-blue-50 font-medium'
+            type="button"
+            onClick={() => setOpenUpgradeModal(() => LoadedUpgradeModal ?? LazyUpgradeModal)}
+            className={`${FOOTER_COLUMN} ${
+              isPro ? 'text-amber-600 hover:bg-amber-50' : 'font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700'
             }`}
             aria-label={isPro ? 'Manage your Pro plan' : 'Upgrade to Pro'}
           >
-            {/* A dot, not a "New" pill: a pill pushes "Send Us Feedback" onto
-                two lines in the narrow Zoom panel. The word stays for screen
-                readers. */}
+            {/* A dot, not a "New" pill: a pill would not fit the column. The
+                word stays for screen readers. */}
             <span className="relative flex-shrink-0">
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />
               {showNewBadge && (
                 <span
                   aria-hidden="true"
@@ -109,17 +183,28 @@ export default memo(function Footer() {
                 />
               )}
             </span>
-            <span>{isPro ? 'Pro' : 'Upgrade'}</span>
+            <span>{isPro ? 'Pro' : 'Upgrade to Pro'}</span>
             {showNewBadge && <span className="sr-only">New</span>}
           </button>
+        ) : flagsKnown && !proEnabled ? (
+          // Before Pro is released: the same place, locked, saying what is
+          // coming. Nothing can be bought yet, so there is no upgrade here.
+          <ProComingSoon />
+        ) : (
+          <div />
         )}
-        {/* Before Pro is released: the same place, locked, saying what is
-            coming. Nothing can be bought yet, so there is no upgrade here. */}
-        {flagsKnown && !proEnabled && <ProComingSoon />}
+        <button
+          type="button"
+          onClick={handleCoffeeClick}
+          className={`${FOOTER_COLUMN} text-gray-600 hover:bg-gray-50 hover:text-gray-900`}
+        >
+          <Coffee className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+          <span>Buy me a coffee</span>
+        </button>
       </footer>
-      {showUpgradeModal && (
+      {OpenUpgradeModal && (
         <Suspense fallback={null}>
-          <UpgradeModal isOpen={showUpgradeModal} onClose={() => setShowUpgradeModal(false)} source="footer" />
+          <OpenUpgradeModal isOpen onClose={() => setOpenUpgradeModal(null)} source="footer" />
         </Suspense>
       )}
       {showFeedbackModal && (

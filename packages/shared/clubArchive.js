@@ -1,4 +1,4 @@
-import { clubFeaturesOn, loadClub, clubHeaders, clubKit, getClubLogoImage } from './club.js';
+import { clubFeaturesOn, loadClub, clubKit, getClubLogoImage } from './club.js';
 import { renderReportPng, reportImageFilename, isOvertime } from './reportImage.js';
 
 /**
@@ -280,9 +280,13 @@ function newSpeechId() {
  */
 export function recordSpeech(speech, { getToken, fetchImpl, now = Date.now() } = {}) {
   const club = loadClub();
-  if (!club?.clubToken || !clubFeaturesOn(club) || !speech) return null;
+  if (!club?.club?.id || !clubFeaturesOn(club) || !speech) return null;
 
   const entry = {
+    // Whose archive this belongs in. The upload is credited to the club of
+    // whoever is signed in when it goes out, so an entry is only ever sent
+    // while that is still this club (see `drainOutbox`).
+    clubId: club.club.id,
     speechId: typeof speech.speechId === 'string' && speech.speechId ? speech.speechId : newSpeechId(),
     meetingId:
       typeof speech.meetingId === 'string' && speech.meetingId
@@ -308,6 +312,48 @@ export function recordSpeech(speech, { getToken, fetchImpl, now = Date.now() } =
 
   return entry;
 }
+
+/**
+ * Queue a closed poll's results for the meeting this device is timing.
+ *
+ * The same outbox as speeches, so the results survive a reload and go out in
+ * the order things happened. The Worker keys them by `pollId`, so a retry
+ * rewrites the same record. Same rules as `recordSpeech`: no club, or a lapsed
+ * one, queues nothing.
+ *
+ * @param {{pollId: string, closedAt?: number, categories: Array}} results
+ * @param {{getToken?: () => string|null, fetchImpl?: typeof fetch, now?: number}} [options]
+ * @returns {Object|null} the queued entry, or null when there was no club
+ */
+export function recordPollResults(results, { getToken, fetchImpl, now = Date.now() } = {}) {
+  const club = loadClub();
+  if (!club?.club?.id || !clubFeaturesOn(club) || !results?.pollId) return null;
+
+  const entry = {
+    kind: 'poll',
+    // Whose archive it belongs in, as for a speech (see `drainOutbox`).
+    clubId: club.club.id,
+    pollId: String(results.pollId),
+    // The meeting the poll was closed in. A native poll's answers come back
+    // after "End meeting & share" has moved on to the next meeting, and must
+    // land beside the votes they belong to.
+    meetingId:
+      typeof results.meetingId === 'string' && results.meetingId
+        ? results.meetingId
+        : deriveMeetingId({ now, timezone: club.timezone ?? null }),
+    closedAt: typeof results.closedAt === 'number' ? results.closedAt : now,
+    categories: Array.isArray(results.categories) ? results.categories : [],
+  };
+
+  const queued = [...readOutbox(), entry];
+  writeOutbox(queued.length > MAX_OUTBOX_ENTRIES ? queued.slice(-MAX_OUTBOX_ENTRIES) : queued);
+  notify();
+  drainOutbox({ getToken, fetchImpl }).catch(() => {});
+  return entry;
+}
+
+/** What identifies an outbox entry: a speech by its id, a poll by its. */
+const entryKey = (entry) => (entry.kind === 'poll' ? `poll:${entry.pollId}` : entry.speechId);
 
 // One request in flight at a time, the same discipline the overlay queue and
 // the profile push already use. Concurrent callers share the running drain.
@@ -349,17 +395,20 @@ function withDeadline(promise, ms, controller) {
 async function uploadOne(entry, { getToken, fetchImpl }) {
   const token = getToken?.();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const request = (fetchImpl ?? fetch)(`${MEETINGS_ENDPOINT}/${encodeURIComponent(entry.meetingId)}/speeches`, {
+  const isPoll = entry.kind === 'poll';
+  const route = isPoll ? 'polls' : 'speeches';
+  const request = (fetchImpl ?? fetch)(`${MEETINGS_ENDPOINT}/${encodeURIComponent(entry.meetingId)}/${route}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...clubHeaders(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     credentials: 'same-origin',
     cache: 'no-store',
     ...(controller ? { signal: controller.signal } : {}),
-    body: JSON.stringify({
+    // A poll's counts and winners are read from its room by the Worker; the id
+    // is all it needs from here.
+    body: JSON.stringify(isPoll ? { pollId: entry.pollId } : {
       speechId: entry.speechId,
       name: entry.name,
       role: entry.role,
@@ -446,11 +495,22 @@ function stopListeningForWake() {
 }
 
 /**
- * Hand over everything queued, oldest first, one request at a time.
+ * Hand over everything queued, oldest first, one request at a time, with the
+ * session: the server credits the speech to the club the account is in.
  *
- *   200       → drop from the outbox
- *   4xx       → drop from the outbox; the server will never accept this entry
- *   5xx / net → keep it, and stop draining; the next trigger tries again
+ *   200             → drop from the outbox
+ *   401             → keep it, and stop: the session is not there yet, the
+ *                     speech is fine
+ *   other 4xx       → drop from the outbox; the server will never accept this
+ *                     entry (403: the account is in no club any more)
+ *   5xx / net       → keep it, and stop draining; the next trigger tries again
+ *
+ * An entry timed for another club than the one this device holds now is
+ * dropped unsent: the server would file it under the signed-in account's club.
+ *
+ * A caller that passes `getToken` (the Zoom app) sends nothing until it
+ * returns a token, which is how a speech finished before the Zoom session
+ * existed waits for it. The web app passes none: its session is the cookie.
  *
  * Stopping on the first retryable failure rather than pushing on keeps the
  * order the speeches were timed in, and keeps an offline device from making one
@@ -476,7 +536,18 @@ export function drainOutbox({ getToken, fetchImpl } = {}) {
       const queue = readOutbox();
       if (!queue.length) break;
       const entry = queue[0];
-      if (!loadClub()?.clubToken) break;
+      const clubId = loadClub()?.club?.id;
+      if (!clubId) break;
+      // Timed for another club: the account left it, or another account signed
+      // in on this device. Sending it now would file it in this club's archive,
+      // names and comments included, so it goes no further.
+      if (entry.clubId && entry.clubId !== clubId) {
+        writeOutbox(readOutbox().filter((queued) => entryKey(queued) !== entryKey(entry)));
+        notify();
+        continue;
+      }
+      // No session yet: the speech waits for one rather than being refused.
+      if (getToken && !getToken()) break;
 
       let response;
       try {
@@ -494,9 +565,15 @@ export function drainOutbox({ getToken, fetchImpl } = {}) {
         reportFailure('http_5xx');
         break;
       }
+      // So is a 401: the session expired or has not been minted yet. The
+      // next drain with a session sends it.
+      if (response.status === 401) {
+        reportFailure('http_401');
+        break;
+      }
       // Anything else — accepted, or refused in a way a retry cannot fix —
       // means this entry is done travelling.
-      const remaining = readOutbox().filter((queued) => queued.speechId !== entry.speechId);
+      const remaining = readOutbox().filter((queued) => entryKey(queued) !== entryKey(entry));
       writeOutbox(remaining);
       notify();
       if (response.ok) sent += 1;
@@ -530,16 +607,13 @@ export function drainOutbox({ getToken, fetchImpl } = {}) {
 
 async function getJson(path, { getToken, fetchImpl }) {
   const club = loadClub();
-  if (!club?.clubToken) return { ok: false, error: 'no_club' };
+  if (!club?.club?.id) return { ok: false, error: 'no_club' };
 
   let response;
   try {
     const token = getToken?.();
     response = await (fetchImpl ?? fetch)(path, {
-      headers: {
-        ...clubHeaders(),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       credentials: 'same-origin',
       cache: 'no-store',
     });
@@ -603,7 +677,7 @@ export async function fetchMeeting(meetingId, { getToken, fetchImpl } = {}) {
  */
 export async function shareMeeting(meetingId, { title, png, previewPng, getToken, fetchImpl } = {}) {
   const club = loadClub();
-  if (!club?.clubToken) return { ok: false, error: 'no_club' };
+  if (!club?.club?.id) return { ok: false, error: 'no_club' };
   if (!meetingId) return { ok: false, error: 'not_found' };
 
   const form = new FormData();
@@ -621,11 +695,8 @@ export async function shareMeeting(meetingId, { title, png, previewPng, getToken
     const token = getToken?.();
     response = await (fetchImpl ?? fetch)(`${MEETINGS_ENDPOINT}/${encodeURIComponent(meetingId)}/share`, {
       method: 'POST',
-      headers: {
-        // Deliberately no Content-Type: the boundary is generated with the body.
-        ...clubHeaders(),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      // Deliberately no Content-Type: the boundary is generated with the body.
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       credentials: 'same-origin',
       cache: 'no-store',
       body: form,
@@ -723,7 +794,7 @@ function isRepeatShare(localIds, last) {
  *
  * @param {{title?: string|null, speeches?: Array<Object>, meetingId?: string,
  *   getToken?: () => string|null, fetchImpl?: typeof fetch, now?: number,
- *   createCanvas?: Function}} [options]
+ *   createCanvas?: Function, polls?: Array<Object>}} [options]
  * @returns {Promise<{meetingId: string, date: string|null, title: string|null,
  *   speeches: number, overtime: number, blob: Blob|null, filename: string,
  *   url: string|null, token: string|null, error: string|null}>}
@@ -736,6 +807,7 @@ export async function endMeetingAndShare({
   fetchImpl,
   now = Date.now(),
   createCanvas,
+  polls = [],
 } = {}) {
   const club = loadClub();
   const kit = clubKit();
@@ -785,7 +857,9 @@ export async function endMeetingAndShare({
   result.speeches = shown.length;
   result.overtime = shown.filter(isOvertime).length;
 
-  const report = { club, kit, meeting: { meetingId: id, date, title: cleanTitle }, speeches: shown };
+  // This device's closed polls draw the Winners block; the /r/ page reads the
+  // same results from the archive.
+  const report = { club, kit, meeting: { meetingId: id, date, title: cleanTitle }, speeches: shown, polls };
   const draw = { logo: getClubLogoImage(), ...(createCanvas ? { createCanvas } : {}) };
   let previewPng = null;
   try {

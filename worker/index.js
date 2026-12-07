@@ -2,19 +2,30 @@ import { handleZoomWebhook } from './zoom-webhook.js';
 import { handleStats } from './stats.js';
 import { handleZoomSession } from './session.js';
 import { handleZoomContact, captureInstallContact } from './contact.js';
-import { installLandingRedirect, reconnectRedirect } from './reconnect.js';
+import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
 import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
-import { ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
+import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
+import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
+import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
 import { oldWebHostTarget } from './old-web-host.js';
+import { publicUrl } from './edge-http.js';
 import { handleBilling } from './billing.js';
 import { handleClub } from './club.js';
 import { handleClubAsset } from './club-assets.js';
 import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
+import { handlePolls, handleVotePage } from './polls.js';
+
+// The Durable Object class must be exported from the entry point to be bound.
+export { PollRoom } from './poll-room.js';
+
+// The Durable Object class behind the CLUB_PLACES binding (wrangler.jsonc). The
+// runtime finds a Durable Object class among the entry point's exports.
+export { ClubPlaces } from './club-places.js';
 
 // Content-Security-Policy for the marketing + web app (root). Mirrors the
 // "/(.*)" rule from the old vercel.json.
@@ -185,6 +196,19 @@ export default {
       return handleClub(request, url, env, { ctx });
     }
 
+    // Meeting polls. Ahead of the www redirect like every POST, and ahead of
+    // host routing so the Zoom app reaches it from the zoom.<domain> host.
+    if (pathname === '/api/polls' || pathname.startsWith('/api/polls/')) {
+      return handlePolls(request, url, env, ctx);
+    }
+
+    // AI agenda import (Pro, #111): a pasted agenda no format matched, or an
+    // uploaded photo or document. Ahead of the www redirect like every POST,
+    // and ahead of host routing so the Zoom app reaches it from zoom.<domain>.
+    if (pathname === AGENDA_IMPORT_PATH) {
+      return handleAgendaImport(request, env, ctx);
+    }
+
     // Identity + entitlement re-check (polled after a purchase). The web app's
     // identity call adds ?flags=1 for the release flags; the polls do not.
     if (pathname === '/api/me') {
@@ -231,26 +255,41 @@ export default {
       if (landing) return landing;
     }
 
+    // The address this request has on the public web, which the redirects below
+    // (2a to 2d) build on: the https URL itself, the https twin of a plain-http
+    // request that came through Cloudflare's edge, or null for `wrangler dev`
+    // traffic, which none of them touch (worker/edge-http.js, #149). So an old
+    // host answers plain http with the same single hop as https.
+    const site = publicUrl(request, url);
+
     // 2a. The old toastmusters.com timer hosts move to the main site. After
     //     every API route above (a 301 would drop a POST body) and before the
     //     apex rule below, so timer.toastmusters.com takes one hop, not two.
-    //     https only, for the same wrangler dev reason as the apex rule.
-    if (url.protocol === 'https:' && env.ROOT_ORIGIN && LEGACY_TIMER_HOST_PATTERN.test(url.hostname)) {
+    //     Not for wrangler dev traffic, for the same reason as the apex rule.
+    if (site && env.ROOT_ORIGIN && LEGACY_TIMER_HOST_PATTERN.test(url.hostname)) {
       return Response.redirect(legacyTimerTarget(url, env.ROOT_ORIGIN), 301);
     }
 
     // 2b. The old tabletopics.toastmusters.com hosts (and the dev twin) move to
     //     /tabletopics on the main site, same rule and same reason as above.
-    if (url.protocol === 'https:' && env.ROOT_ORIGIN && isLegacyTableTopicsHost(url.hostname)) {
+    if (site && env.ROOT_ORIGIN && isLegacyTableTopicsHost(url.hostname)) {
       return Response.redirect(legacyTableTopicsTarget(url, env.ROOT_ORIGIN), 301);
     }
+
+    // 2c-pre. "Go to the homepage" on the reconnect page (/?home) from a marked
+    //     browser: remember the choice, so its bare / is the homepage again
+    //     (worker/reconnect.js). Ahead of 2c, which would otherwise move /?home
+    //     to the main site, where this host-only cookie cannot be written.
+    const dismissal = reconnectDismissal(request, url);
+    if (dismissal) return dismissal;
 
     // 2c. The old web host's public pages move to the main site (#98). Only the
     //     public pages: sign-in, Stripe and the Zoom install all come back to
     //     WEB_ORIGIN on this host, so its app routes keep being served. After
     //     every API route above (a 301 would drop a POST body) and before the
     //     apex rule, so the bare timer.simple-tech.app/ takes one hop, not two.
-    //     The helper holds the https and ROOT_ORIGIN guards. Built by hand
+    //     The helper holds the https and ROOT_ORIGIN guards, and gets the
+    //     https address, so plain http moves in the same one hop. Built by hand
     //     because Response.redirect() cannot carry Cache-Control, and without
     //     one Chromium keeps a 301 until the user clears the cache. A day
     //     still reads as a permanent move to Google, and lets a rollback reach
@@ -262,7 +301,7 @@ export default {
     //     For the same reason the bare / 301 is never cached: its answer
     //     depends on the cookie, and a browser that cached it before it was
     //     marked would skip the reconnect page.
-    const moved = reconnectRedirect(request, url) ? null : oldWebHostTarget(url, env);
+    const moved = !site || reconnectRedirect(request, url) ? null : oldWebHostTarget(site, env);
     if (moved) {
       const bareRoot = url.pathname === '/' && !url.search;
       return new Response(null, {
@@ -274,14 +313,26 @@ export default {
     // 2. Canonical host: apex -> www (301). The zoom.<domain> host is a
     //    separate app and is left alone.
     //
-    //    The https check is what keeps local development working. `wrangler
+    //    The `site` check is what keeps local development working. `wrangler
     //    dev` rewrites BOTH the request URL and the Host header to the first
     //    configured route (timer.simple-tech.app), so a host-only check would
     //    bounce every localhost request to production. Local dev is served
-    //    over http; deployed traffic is always https (see HSTS below).
-    if (url.protocol === 'https:' && APEX_HOST_PATTERN.test(url.hostname)) {
-      url.hostname = `www.${url.hostname}`;
-      return Response.redirect(url.toString(), 301);
+    //    over plain http without Cloudflare's CF-Visitor header, so `site` is
+    //    null for it; deployed plain http has the header and lands on https
+    //    www in one hop.
+    if (site && APEX_HOST_PATTERN.test(url.hostname)) {
+      site.hostname = `www.${site.hostname}`;
+      return Response.redirect(site.toString(), 301);
+    }
+
+    // 2d. Every other plain-http request that came through the edge moves to
+    //     its https address: same host, path and query (#149). The edge-level
+    //     "Always Use HTTPS" would do the same, but as a second hop in front of
+    //     the redirects above. Not on the zoom.<domain> hosts: the Zoom client
+    //     only loads them over https, and a change to the Zoom app's hosts is
+    //     its own decision (#81).
+    if (site && site !== url && !host.startsWith('zoom.')) {
+      return Response.redirect(site.toString(), 301);
     }
 
     // 3. robots.txt on the zoom.<domain> host. Without this the host-based
@@ -298,6 +349,8 @@ export default {
     //     fallback or security headers below. Not on the zoom.<domain> host,
     //     which is the Zoom app.
     if (!host.startsWith('zoom.') && isTableTopicsPath(pathname)) {
+      // Its one dynamic route: rank the question bank against a theme (#166).
+      if (pathname === MATCH_PATH) return handleThemeMatch(request, env, ctx);
       return serveTableTopics(request, env, url);
     }
 
@@ -308,6 +361,13 @@ export default {
     //     asset lookup so /r/<token> never falls through to the shell.
     if (pathname.startsWith('/r/')) {
       return withSecurityHeaders(await handleSharedReport(request, url, env), request, url);
+    }
+
+    // 3c. The backup voting link for a meeting poll. Worker-rendered like /r/,
+    //     so a phone never loads the web bundle to vote, and an unknown id is a
+    //     real 404 rather than the shell.
+    if (pathname.startsWith('/vote/')) {
+      return withSecurityHeaders(await handleVotePage(request, url, env), request, url);
     }
 
     // 4. The web timer lives at /timer/app. /app (its old path) moves
@@ -345,6 +405,18 @@ export default {
       return new Response(null, {
         status: 302,
         headers: { Location: target, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+      });
+    }
+
+    // 4c. "Buy me a coffee" from the Zoom app (#160). zoomSdk.openUrl only
+    //     opens allow-listed domains, and buymeacoffee.com is not one, so the
+    //     app opens this path and it sends the browser on. A 302, so browsers
+    //     don't cache it and the target can change. Not on the zoom.<domain>
+    //     host, where every path is the sidebar app.
+    if ((pathname === '/coffee' || pathname === '/coffee/') && !host.startsWith('zoom.')) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: PATRON_URL, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
       });
     }
 

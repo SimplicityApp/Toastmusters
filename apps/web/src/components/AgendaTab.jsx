@@ -1,4 +1,4 @@
-import { useState, memo } from 'react';
+import { useState, useCallback, memo } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { Plus, Upload, X, Edit2, Trash2, GripVertical, Check, AlertTriangle } from 'lucide-react';
@@ -19,8 +19,10 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport } from '@toastmaster-timer/shared';
+import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
+import { useAgendaAiAccess } from '../hooks/useAgendaAi';
 
 import { trackEvent } from '../utils/posthog';
 
@@ -58,7 +60,7 @@ function SortableItem({ item, isActive, isCompleted, needsRole, roleOptions, onP
 }
 
 export default memo(function AgendaTab({ onSwitchToLive }) {
-  const { agenda, activeSpeakerId, addToAgenda, removeFromAgenda, reorderAgenda, updateAgendaItem, loadSpeakerFromAgenda, importBulkSpeakers, importEasySpeakSpeakers, clearAllAgenda, roleRules, roleOptions } = useTimer();
+  const { agenda, activeSpeakerId, addToAgenda, removeFromAgenda, reorderAgenda, updateAgendaItem, loadSpeakerFromAgenda, importBulkSpeakers, importAgendaText, importAgendaItems, clearAllAgenda, roleRules, roleOptions } = useTimer();
   const { showToast } = useToast();
   // Standard Speech unless it was removed in Edit Rules; then the first listed
   // role, so the picker never shows one role while saving another.
@@ -67,9 +69,6 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   const needsRoleCount = agenda.filter(needsRole).length;
   const [showImportModal, setShowImportModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [importTab, setImportTab] = useState('easyspeak');
-  const [importText, setImportText] = useState('');
-  const [easySpeakText, setEasySpeakText] = useState('');
   const [editItem, setEditItem] = useState(null);
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [newSpeakerRole, setNewSpeakerRole] = useState(defaultRole);
@@ -91,23 +90,37 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     trackEvent('agenda_reordered', { items_count: newOrder.length });
   };
 
-  const handleSimpleImport = () => {
-    if (importText.trim()) {
-      const { count, needsRole: unmatched } = importBulkSpeakers(importText);
-      if (unmatched > 0) showToast(`Imported ${count} speaker(s). ${unmatched} need${unmatched === 1 ? 's' : ''} a role`, 'warning');
-      else showToast(`Imported ${count} speaker(s)`, 'success');
-      setImportText('');
-      setShowImportModal(false);
-    }
-  };
-  const handleEasySpeakImport = () => {
-    if (easySpeakText.trim()) {
-      const count = importEasySpeakSpeakers(easySpeakText);
-      showToast(`Imported ${count} speaker(s)`, 'success');
-      setEasySpeakText('');
-      setShowImportModal(false);
-    }
-  };
+  // The import dialog (#111): one paste box, one reader and, for Pro, an
+  // AI read or an upload. The web session is a cookie, so the read needs no token.
+  const aiAccess = useAgendaAiAccess();
+  const matchImport = useCallback((text) => {
+    const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions);
+    // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
+    const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
+    return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut, unused };
+  }, [roleOptions]);
+  // A row the Worker read has a role only when it names one of this user's roles.
+  const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
+  const readImport = useCallback(
+    (input) => readAgendaForImport({ ...input, roles: agendaReadRoles(roleOptions), roleTimes: agendaReadRoleTimes(roleOptions, roleRules) }),
+    [roleOptions, roleRules]
+  );
+  const importFlow = useAgendaImport({
+    match: matchImport,
+    importText: importAgendaText,
+    importLines: importBulkSpeakers,
+    importItems: importAgendaItems,
+    read: readImport,
+    itemNeedsRole: readRowNeedsRole,
+    ai: aiAccess,
+    notify: showToast,
+    // In a new tab: the account page is another route, and going there in this
+    // one would unmount the timer, a running speech and the pasted agenda with it.
+    onUpgrade: () => { trackEvent('agenda_ai_upgrade_opened', {}); window.open('/account', '_blank', 'noopener'); },
+    onDone: () => setShowImportModal(false),
+  });
+  const openImport = () => { importFlow.reset(); setShowImportModal(true); };
+  const closeImport = () => { importFlow.reset(); setShowImportModal(false); };
 
   const handleAdd = () => {
     if (newSpeakerName.trim()) {
@@ -183,7 +196,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   return (
     <div className="p-4 space-y-4">
       <div className="flex gap-2">
-        <button onClick={() => { setImportTab('easyspeak'); setImportText(''); setEasySpeakText(''); setShowImportModal(true); }} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+        <button onClick={openImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
           <Upload className="h-4 w-4" /> Import Text
         </button>
         <button onClick={() => { setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); setShowAddModal(true); }} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
@@ -218,34 +231,12 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
 
       {showImportModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">Import Speakers</h3>
-              <button onClick={() => { setShowImportModal(false); setImportText(''); setEasySpeakText(''); setImportTab('easyspeak'); }} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+              <button onClick={closeImport} aria-label="Close import" className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
             </div>
-            <div className="flex border-b border-gray-200 mb-4">
-              <button onClick={() => setImportTab('easyspeak')} className={`px-4 py-2 font-medium text-sm ${importTab === 'easyspeak' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'}`}>EasySpeak Format</button>
-              <button onClick={() => setImportTab('simple')} className={`px-4 py-2 font-medium text-sm ${importTab === 'simple' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'}`}>Simple Format</button>
-            </div>
-            {importTab === 'easyspeak' ? (
-              <div>
-                <p className="text-sm text-gray-600 mb-3">Paste meeting details from EasySpeak website.</p>
-                <textarea value={easySpeakText} onChange={(e) => setEasySpeakText(e.target.value)} placeholder="Paste EasySpeak meeting details here..." className="w-full h-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm" />
-                <div className="flex gap-2 mt-4">
-                  <button onClick={handleEasySpeakImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg">Import</button>
-                  <button onClick={() => { setShowImportModal(false); setImportText(''); setEasySpeakText(''); }} className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg">Cancel</button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <p className="text-sm text-gray-600 mb-3">One speaker per line with the role in parentheses, spelled as in your role list. Example: John Doe (Ice Breaker). A row whose role isn&apos;t in the list is highlighted so you can pick one.</p>
-                <textarea value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="John Doe (Ice Breaker)&#10;Sarah Smith (Standard Speech)" className="w-full h-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm" />
-                <div className="flex gap-2 mt-4">
-                  <button onClick={handleSimpleImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg">Import</button>
-                  <button onClick={() => { setShowImportModal(false); setImportText(''); }} className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg">Cancel</button>
-                </div>
-              </div>
-            )}
+            <AgendaImportPanel flow={importFlow} variant="modal" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
           </div>
         </div>
       )}
