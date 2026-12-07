@@ -208,3 +208,9 @@ Evidence: screenshot of the open poll.
   copies the way Ctrl+C does (`packages/shared/copyText.js`). MP-04 says what it shows. Stood in
   for by `e2e/zoom.copy.spec.js` (the link copied with `navigator.clipboard` refusing, Chromium and
   WebKit); the same helper is run in the real client by [new-look](new-look.md) NL-14. Not rerun.
+- New-look banner (`feat/new-look-banner`, 2026-12-07): `NewLookShell.jsx` mounts "The new look is
+  in." above the top row, with Learn more (a tour) and Revert to old look; `App.jsx`'s today's panel
+  mounts an "Old look:" note only on a device that reverted; `TopBar.jsx` gains a `data-tour`
+  attribute. Reviewed: MP-20's top row and "Vote now" under it do not move, and no poll step
+  reverts. Panel UI only; [new-look](new-look.md) NL-20, NL-25 and NL-26 and
+  `e2e/zoom.new-look.banner.spec.js` cover it. Not rerun.
