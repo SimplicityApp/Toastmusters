@@ -211,7 +211,21 @@ export function BreakMusicRow({ isRunning, role }) {
   return (
     <div className="flex items-center gap-2.5 rounded-[10px] border border-gray-200 px-3 py-2.5 text-[13px] text-slate-700">
       <Music className="h-[18px] w-[18px] flex-shrink-0 text-blue-600" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{stopped ? 'Break music stopped' : `Break music is playing: ${label}`}</span>
+      {/* The track gets a line of its own: beside Next and Stop music, Zoom's
+          sidebar (about 362 pt) left room for "Break music is playing: …" and
+          not the name (timer-sounds TS-14, 2026-12-07). */}
+      <span className="min-w-0 flex-1">
+        {stopped ? (
+          'Break music stopped'
+        ) : (
+          <>
+            <span className="block text-[11px] leading-4 text-slate-500">Break music</span>
+            <span className="block truncate font-medium" title={label} data-testid="break-music-track">
+              {label}
+            </span>
+          </>
+        )}
+      </span>
       {!stopped && settings.shuffle && (
         <button
           type="button"

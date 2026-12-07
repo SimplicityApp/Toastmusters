@@ -205,18 +205,23 @@ test('design B says which track a shuffled break is playing, and skips on Next',
     const saved = JSON.parse(localStorage.getItem('toastmaster_sound_settings') || '{}');
     localStorage.setItem('toastmaster_sound_settings', JSON.stringify({ ...saved, shuffle: true }));
   });
-  await page.setViewportSize({ width: 400, height: 860 });
+  // Zoom's sidebar on the Mac: about 362 pt, and it cannot be dragged wider.
+  await page.setViewportSize({ width: 362, height: 860 });
   await page.goto('/zoom/');
   await expect(page.getByTestId('timer-card')).toBeVisible();
   await page.getByRole('button', { name: /Timing role/ }).click();
   await page.getByRole('listbox', { name: 'Timing role' }).getByRole('option', { name: /Take a Break/ }).click();
   await page.getByRole('button', { name: 'Start' }).click();
 
-  const row = page.getByText(/^Break music is playing: /);
-  await expect(row).toBeVisible();
-  const before = await row.textContent();
+  await expect(page.getByText('Break music', { exact: true })).toBeVisible();
+  const track = page.getByTestId('break-music-track');
+  await expect(track).toHaveText(/\S/);
+  // The whole name shows, not "…" (TS-14 in the real client, 2026-12-07).
+  expect(await track.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const before = await track.textContent();
   await page.getByRole('button', { name: 'Next track' }).click();
-  await expect(row).not.toHaveText(before);
+  await expect(track).not.toHaveText(before);
+  expect(await track.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Stop music' }).click();
   await expect(page.getByText('Break music stopped')).toBeVisible();
 });

@@ -175,7 +175,7 @@ Evidence: the user confirms by ear; screenshot after Remove; `myTracks` is `[]`.
 ### TS-14 · auto · Design B names the shuffled track and skips on Next
 Do: with FLAGS_FORCE "1" (design B), Shuffle and music on, pick Take a Break from the role
 chip and Start. Press Next on the music line under the card, then Stop music.
-Expect: the line reads "Break music is playing: <track>" with Next and Stop music; Next
+Expect: the line reads "Break music" over the track's name, in full, with Next and Stop music; Next
 changes the track name; Stop music reads "Break music stopped" and Next goes away.
 Evidence: screenshots before and after Next.
 
@@ -185,6 +185,9 @@ Evidence: screenshots before and after Next.
   same either way. `e2e/zoom.announcement-banner.spec.js` and the unit tests cover that pair.
 - Meeting polls (#80, `LiveTab.jsx` passes poll winners to the Stage). Reviewed 2026-11-15: no
   effect on sounds; see [meeting-polls](meeting-polls.md). Not rerun for it.
+- The Content-Security-Policy TS-12 depends on (`media-src 'self' blob:` in `ZOOM_CSP`,
+  `worker/index.js`) is not in `covers`: any Worker change would drift this spec.
+  `worker/csp.test.js` guards it instead.
 - Licensed break music shipped as files under `apps/zoom-app/public/music/`. None ships;
   the seven built-in tracks are synthesized. File playback itself is covered by your own
   music (TS-12, TS-13) and by `e2e/zoom.timer-sounds.spec.js`.
@@ -232,3 +235,16 @@ unticked, survived a close and reopen, re-ticked); TS-08 passed with "1,new_look
 (grey locked icon, "Hold tight! Sounds are coming soon.", no Upgrade link, amber Pro in the
 footer); TS-09 passed with "0". TS-01 not run (needs a free account); TS-02/03/04/06/07 human
 (audio). Still stale for TS-01 only. Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+
+Run 2026-12-07 (feat/sounds-voice-music e95d249, then 23b3b27; dev ce59fb83 → 5d97ea79 with
+"1,new_look=0", aa7faf7d with "1" for TS-14; Mac Zoom, BETA entry, club Pro device). TS-10 passed:
+no "no voice" note, so Zoom's macOS webview has speechSynthesis. TS-11 passed (7 tracks in
+order; shuffle Now: Sunny marimba → Calm ambient → Music box). TS-12 failed first with "That
+file can't be played here": the zoom. CSP had no `media-src`, so blob: audio fell back to
+`default-src 'self'`. Fixed in 23b3b27 (`media-src 'self' blob:`, guarded by
+`worker/csp.test.js`); TS-12 passed on 5d97ea79, own track kept across a close and reopen. TS-05
+and TS-13's on-screen part passed. TS-14 ⚠️: works, but at the sidebar's width the line showed
+"Break music is playing: …" without the name. Fixed after the run (the name on its own line;
+Playwright checks it at 362 px in Chromium and WebKit); not rerun in Zoom. Not run: the human
+audio steps (TS-02/03/04/06/07, TS-13's listening part) and TS-01/08/09 (lock text unchanged).
+Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.

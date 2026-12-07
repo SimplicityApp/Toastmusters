@@ -462,7 +462,8 @@ describe('the break music row', () => {
     updateSoundSettings({ myTracks: [{ id: 'mine-1', name: 'Club song' }], track: 'mine-1' });
     vi.spyOn(soundEngine, 'getNowPlaying').mockReturnValue({ trackId: 'mine-1' });
     render(<BreakMusicRow isRunning role={BREAK_ROLE} />);
-    expect(screen.getByText('Break music is playing: Club song')).toBeInTheDocument();
+    expect(screen.getByText('Break music', { exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId('break-music-track')).toHaveTextContent('Club song');
     expect(screen.queryByRole('button', { name: 'Next track' })).toBeNull();
   });
 
@@ -471,7 +472,7 @@ describe('the break music row', () => {
     vi.spyOn(soundEngine, 'getNowPlaying').mockReturnValue({ trackId: 'lofi-chill' });
     vi.spyOn(soundEngine, 'skipTrack').mockImplementation(() => {});
     render(<BreakMusicRow isRunning role={BREAK_ROLE} />);
-    expect(screen.getByText('Break music is playing: Lo-fi chill')).toBeInTheDocument();
+    expect(screen.getByTestId('break-music-track')).toHaveTextContent('Lo-fi chill');
     fireEvent.click(screen.getByRole('button', { name: 'Next track' }));
     expect(soundEngine.skipTrack).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Stop music' }));
