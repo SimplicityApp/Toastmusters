@@ -138,9 +138,10 @@ Expect: see MP-13. The native poll's Worker path is covered by `worker/polls-zoo
 Evidence: none needed.
 
 ### MP-15 · human · The open poll is found in the meeting, and "Invite everyone" reaches B
-Do: as A, click "Invite everyone". The user confirms on B's machine that the invitation arrives and opens the app.
-Expect: B's app shows "Vote now" and opens the POLL tab on the ballot; A's own app shows no "Vote now".
+Do: as A, click "Invite everyone" and answer Zoom's "Toastmasters Timer wants to send an invitation to all meeting participants" with Allow. On B (machine B, or the user on another computer), open the invitation.
+Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now". A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
 Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE "1,new_look=0"): the invitation reached B only after Allow on Zoom's prompt, which opens mid-window; B opened it, saw Vote now on LIVE, and the banner opened the ballot. No `poll_invite_sent` reached PostHog for this run, and the event has never been recorded in this project. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-16 · human · A second participant votes inside Zoom, once per account
 Do: on B, vote in one category; then try the same category again from B's account on another device.
@@ -151,6 +152,7 @@ Evidence: Worker log votes 200 then 409, then `GET /api/polls/<id>/outcome` ever
 Do: on the guest device (Guest Mode Testing on), join the meeting as a guest and open the app.
 Expect: the guest finds the poll and votes; A's split counts it under "guest".
 Evidence: `poll_vote_cast` with `path: "guest"`.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): B voted from its app; A's split read "guest 1" and PostHog has `poll_vote_cast` `path: guest`. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-18 · auto · Retired: native poll results after the meeting
 Do: nothing; kept so run logs that name MP-18 still resolve.
@@ -170,16 +172,19 @@ Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only):
 Timer, Report, Poll on one line with no Pro chip, and A's Poll tab showed the setup above the three-column
 footer. B's half and opening a poll not run: a second computer, and Open poll posts in the meeting chat.
 Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 0ba71d7b with FLAGS_FORCE "1"): B's half passes: the same one-line top row on B, "Vote now" under it, B's vote counted as guest; A's `tab_viewed` `tab_name: poll`, `look: b`. B's `poll_vote_cast` is in PostHog (server-side). Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-21 · human · Voters see the winners when A closes (default visibility)
 Do: with "Who sees the results" left at "Everyone, once you close the poll", A opens a poll; B votes in Zoom and a phone votes on the link; A clicks Close poll.
 Expect: within about 5 s B's POLL tab shows "Winners" with each category's names (no counts), B's banner reads "The poll results are in" if B is on another tab, and the phone's `/vote/<id>` page shows the winners after its vote and on reload.
 Evidence: B's and the phone's `GET /api/polls/<id>/outcome` 200 with `winners`; no `counts` in them.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app; the phone was a second browser): passes. B, on LIVE, got "The poll results are in" 3 s after Close; both outcome bodies had `winners` and no `counts`. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-22 · human · Live and private visibility
 Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both.
 Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll.
 Evidence: `GET /api/polls/<id>/outcome` bodies: `counts` for live, neither `counts` nor `winners` for private.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): passes, live counts on B followed a link vote without a reload. Each new poll was found only after B left the POLL tab: a voter who stays on POLL after a close is not told about the next poll (the 15 s check runs only on other tabs). Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-23 · auto · The POLL tab points at Zoom's Share button
 Do: as A, open a poll.

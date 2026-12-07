@@ -35,6 +35,11 @@ Expect: amber banner "Zoom asks permission on every color change until you appro
 and the "Approve Toastmusters Timer in Zoom" modal once per session.
 Evidence: screenshot; PostHog `zoom_connection_degraded` with `connection_state: unauthorized`,
 `detected: on_open`.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE
+"1,new_look=0"): the banner and the modal show on B. B opened the app from A's in-meeting Share
+invitation, not the App Launcher: on dev only the developer account can add the app. PostHog not
+proven: B's Timer sent no PostHog events at all (not even `$pageview`), so the event is unchecked.
+Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### CN-02 · human · Approve in the client clears it
 Do: click **Approve in Zoom**, then approve in Zoom's own prompt.

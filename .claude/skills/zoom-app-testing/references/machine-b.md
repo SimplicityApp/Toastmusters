@@ -202,6 +202,18 @@ every card change on B's video opens an Allow dialog to answer (`zoomSdk.js`).
 | TS-07: B hears the chimes through Share sound | ⚠️ B is there; hearing it needs a person or audio capture (not built) |
 | MP-16 one vote per account (`path: "zoom"`); CC-03, CC-04, CC-06, CC-07, CC-08 (B in the club); CM-15 (B blocked, then rejoins); RL-04 (where a guest lands after approving) | ❌ need B to approve the app: production only, or an account B inside the developer's Zoom account |
 
+Run on 2026-12-06 (`test-runs/2026-12-06-machine-b-guest-steps/run.md`):
+- B joins A's instant meeting with its number and passcode: on the Mac, Zoom's menu bar
+  Meeting → Copy invite link puts `…/j/<number>?pwd=<passcode>` on the clipboard (save and
+  restore the user's clipboard around it), then `b.sh join <number> <passcode>`.
+- Invite everyone (MP-15) opens Zoom's "Toastmasters Timer wants to send an invitation to all
+  meeting participants" in the middle of A's window; snap the whole screen after the click.
+  Until it is answered, another click fails with the app's own warning.
+- Every Timer change on B that touches the video (opening the app, switching to LIVE or Timer)
+  asks 想要更新你的虚拟背景: answer 不允许 (two clicks).
+- B's Timer sent no PostHog events at all (no `$pageview` from Windows), so B's PostHog evidence
+  can't be checked: prove B's steps with `b.sh js` and the Worker log instead.
+
 A meeting with two people on B's free plan ends at 40 minutes; when B is host and its Zoom
 is quit, A becomes host and the meeting goes on. `zoom-up.sh` does not recognise the pre-join
 preview of another host's meeting with a non-English topic: click Join on the snap.
