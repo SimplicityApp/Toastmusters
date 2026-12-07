@@ -155,7 +155,9 @@ adds the app):
 1. Marketplace → the dev app → **Features**: enable **Guest Mode** *and*
    **Guest Mode Testing**.
 2. On any Mac that will be B: `defaults write ZoomChat enableGuestModeTesting true`,
-   then fully quit Zoom. With the flag **off**, a dev app refuses guests
+   then fully quit Zoom. On Windows (machine B, 2026-12-03): with Zoom quit, add
+   `enableGuestModeTesting=true` under `[ZoomChat]` in
+   `%APPDATA%\Zoom\data\Zoom.us.ini`. With the flag **off**, a dev app refuses guests
    outright: *"You are not allowed to use this Zoom App in guest mode…"*
    ([Zoom staff: required until the app is published](https://devforum.zoom.us/t/guest-mode-error-in-unpublished-app/77031)).
 3. A starts a meeting and opens the timer; B joins signed in.
