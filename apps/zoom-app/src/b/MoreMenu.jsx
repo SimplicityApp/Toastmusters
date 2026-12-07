@@ -70,6 +70,7 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
         type="button"
         onClick={() => (open ? close() : openMenu())}
         aria-label="More"
+        data-tour="more"
         aria-haspopup="menu"
         aria-expanded={open}
         className={`flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 ${open ? 'bg-slate-200' : ''}`}

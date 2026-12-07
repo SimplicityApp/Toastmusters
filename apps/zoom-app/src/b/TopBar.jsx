@@ -39,7 +39,7 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
 
   return (
     <div className="flex items-center gap-1 px-3 py-2">
-      <nav aria-label="Sections" className="flex min-w-0 flex-1 gap-0.5 rounded-[9px] bg-slate-100 p-[3px]">
+      <nav aria-label="Sections" data-tour="tabs" className="flex min-w-0 flex-1 gap-0.5 rounded-[9px] bg-slate-100 p-[3px]">
         {tabs.map((tab) => {
           const active = tab.id === activeTab;
           return (

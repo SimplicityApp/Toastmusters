@@ -7,6 +7,8 @@ import TimerSounds from '../components/TimerSounds';
 import ContactCapture from '../components/ContactCapture';
 import Footer from '../components/Footer';
 import TopBar from './TopBar';
+import NewLookBanner from './NewLookBanner';
+import NewLookTour from './NewLookTour';
 import { PollVoteBanner } from '../components/PollVote';
 import { useFlag } from '../hooks/useFlag';
 import { LookContext } from './LookContext';
@@ -30,6 +32,8 @@ function TabFallback() {
  * Design B's panel (plan 13): notices on top, then the Agenda / Timer / Report
  * switch and the ⋯ menu, then the tab, then the same footer as the classic
  * look (#160): Feedback, the Pro slot and Buy me a coffee, always visible.
+ * The notices end with the new-look banner, whose "Learn more" runs the tour
+ * of what moved (on the Timer tab, where most of it is).
  */
 export default function NewLookShell() {
   const [activeTab, setActiveTab] = useState('live');
@@ -39,6 +43,15 @@ export default function NewLookShell() {
   // runs it once for every bump of this counter.
   const [clearRequest, setClearRequest] = useState(0);
   const { enabled: pollsOn } = useFlag('polls');
+  const [touring, setTouring] = useState(false);
+  const [tourTaken, setTourTaken] = useState(false);
+
+  const startTour = () => {
+    setShowRules(false);
+    setActiveTab('live');
+    setTourTaken(true);
+    setTouring(true);
+  };
 
   const handleClearVideo = () => {
     setActiveTab('live');
@@ -51,6 +64,7 @@ export default function NewLookShell() {
       <ZoomConnectionNotice />
       <ClubStatusBanner />
       <AnnouncementBanner />
+      <NewLookBanner onLearnMore={startTour} tourTaken={tourTaken} />
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -84,6 +98,7 @@ export default function NewLookShell() {
           <RulesSheet open={showRules} onClose={() => setShowRules(false)} />
         </Suspense>
       )}
+      {touring && <NewLookTour onClose={() => setTouring(false)} />}
       <PeriodicPrompts />
       <TimerSounds />
       <ContactCapture />

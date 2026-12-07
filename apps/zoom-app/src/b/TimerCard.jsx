@@ -80,7 +80,7 @@ export default memo(function TimerCard({
       className="flex flex-col gap-2.5 rounded-2xl p-3 transition-colors duration-300"
       style={{ background: p.bg, color: p.fg, boxShadow: `0 8px 20px ${p.shadow}` }}
     >
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5" data-tour="speaker">
         <SpeakerPicker
           value={speakerName}
           agendaItems={agenda}
@@ -118,6 +118,7 @@ export default memo(function TimerCard({
       <div
         ref={insetRef}
         data-testid="video-preview"
+        data-tour="preview"
         className="relative flex aspect-video w-full flex-col items-center justify-center rounded-[10px]"
         style={{ background: p.inset }}
       >
@@ -157,7 +158,7 @@ export default memo(function TimerCard({
       </div>
 
       {!isRunning && (
-        <div className="flex items-center justify-center gap-2 text-xs">
+        <div className="flex items-center justify-center gap-2 text-xs" data-tour="swatches">
           <span className="opacity-90">Preview on video</span>
           {PREVIEW_SWATCHES.map(({ color, label, bg }) => (
             <button

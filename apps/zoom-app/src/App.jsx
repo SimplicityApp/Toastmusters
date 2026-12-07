@@ -9,6 +9,7 @@ import ContactCapture from './components/ContactCapture';
 import ZoomConnectionNotice from './components/ZoomConnectionNotice';
 import ClubStatusBanner from './components/ClubStatusBanner';
 import AnnouncementBanner from './components/AnnouncementBanner';
+import OldLookNote from './components/OldLookNote';
 import { useNewLook } from './hooks/useNewLook';
 import { PollVoteBanner } from './components/PollVote';
 import { useFlag } from './hooks/useFlag';
@@ -34,6 +35,8 @@ export function ClassicShell() {
           is rarely whoever pays. */}
       <ClubStatusBanner />
       <AnnouncementBanner />
+      {/* After "Revert to old look": the way back to design B. */}
+      <OldLookNote />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       {/* A poll someone opened in this meeting: one tap to the ballot. Design B
           mounts the same banner and tab (b/NewLookShell.jsx). */}
@@ -62,7 +65,8 @@ export function ClassicShell() {
 }
 
 function App() {
-  // Behind the `new_look` release flag until design B is finished and launched.
+  // Behind the `new_look` release flag until design B is finished and launched,
+  // and "Revert to old look" keeps today's panel on this device.
   const newLook = useNewLook();
 
   return (

@@ -81,16 +81,15 @@ describe('the shipped pre-launch announcement', () => {
     expect(pick({ pro: true, sounds: true })).toBeNull();
   });
 
-  it('gives way to the new-look note for anyone already on design B', () => {
-    const pick = (flags) => pickAnnouncement({ surface: 'zoom', flags, flagsKnown: true, dismissed: [], now: NOW });
-    const note = pick({ pro: false, sounds: true, new_look: true });
-    expect(note?.id).toBe('new-look-2026-11');
-    expect(`${note.lead} ${note.text}`).toBe(
-      'New look: the timer sits in the middle now, with your settings under Look & sound. Pro is coming soon.',
-    );
+  it('leaves design B to its own banner, closed note or not', () => {
+    const pick = (flags, dismissed = []) =>
+      pickAnnouncement({ surface: 'zoom', flags, flagsKnown: true, dismissed, now: NOW });
+    expect(pick({ pro: false, sounds: true, new_look: true })).toBeNull();
     expect(pick({ pro: true, new_look: true })).toBeNull();
-    // Closing the new-look note does not bring the pre-launch one back.
-    expect(pickAnnouncement({ surface: 'zoom', flags: { pro: false, new_look: true }, flagsKnown: true, dismissed: ['new-look-2026-11'], now: NOW })).toBeNull();
+    // A device that closed the retired new-look note does not get the pre-launch one back.
+    expect(pick({ pro: false, new_look: true }, ['new-look-2026-11'])).toBeNull();
+    // 'new-look-2026-11' is retired: never reused.
+    expect(ANNOUNCEMENTS.some((a) => a.id === 'new-look-2026-11')).toBe(false);
   });
 
   it('has unique ids across the list', () => {

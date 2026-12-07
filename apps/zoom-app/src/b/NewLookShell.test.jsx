@@ -106,6 +106,22 @@ describe('the new-look panel', () => {
     expect(screen.getAllByRole('button', { name: /pro.*coming soon/i })).toHaveLength(1);
   });
 
+  it('says the new look is in, and Learn more tours the Timer tab from any tab', async () => {
+    await renderShell();
+    const banner = screen.getByTestId('new-look-banner');
+    expect(banner).toHaveTextContent('The new look is in.');
+    fireEvent.click(screen.getByRole('button', { name: 'Agenda' }));
+    await waitFor(() => expect(screen.queryByTestId('timer-card')).toBeNull());
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Learn more' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_learn_more_clicked', { surface: 'zoom' });
+    const tour = await screen.findByRole('dialog', { name: 'Agenda, Timer, Report' });
+    expect(tour).toHaveTextContent('1 of 5');
+    expect(screen.getByTestId('timer-card')).toBeInTheDocument();
+    fireEvent.click(within(tour).getByRole('button', { name: 'Close the tour' }));
+    expect(screen.queryByRole('dialog', { name: 'Agenda, Timer, Report' })).toBeNull();
+  });
+
   it('records "Buy me a coffee" as the new look\'s', async () => {
     await renderShell();
     await act(async () => {

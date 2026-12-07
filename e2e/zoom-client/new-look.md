@@ -6,6 +6,7 @@ covers:
   - apps/zoom-app/src/b
   - apps/zoom-app/src/App.jsx
   - apps/zoom-app/src/hooks/useNewLook.js
+  - apps/zoom-app/src/components/OldLookNote.jsx
   - apps/zoom-app/src/components/VideoPreviewLayer.jsx
   - apps/zoom-app/src/hooks/useRulesEditor.js
   - apps/zoom-app/src/components/TimerStage.jsx
@@ -34,6 +35,10 @@ automated:
   - packages/shared/__tests__/copyText.test.js
   - apps/zoom-app/src/components/Footer.test.jsx
   - e2e/zoom.external-links.spec.js
+  - e2e/zoom.new-look.banner.spec.js
+  - apps/zoom-app/src/b/NewLookBanner.test.jsx
+  - apps/zoom-app/src/b/NewLookTour.test.jsx
+  - apps/zoom-app/src/components/OldLookNote.test.jsx
 needs:
   - dev deployed
   - camera on, in a meeting
@@ -250,11 +255,15 @@ Expect: "Which club are you from?" rises as a sheet; Not now closes it; Don't as
 retires it.
 Evidence: screenshots; `toastmaster_prompts`.
 
-### NL-20 · auto · The top note on the new look
+### NL-20 · auto · The banner on the new look
 Do: on a device that never closed it, open the app with FLAGS_FORCE "1,pro=0".
-Expect: "New look: the timer sits in the middle now, with your settings under Look & sound. Pro
-is coming soon." above the top row (see announcement-banner AB-05).
-Evidence: screenshot.
+Expect: above the top row, a blue banner reads "The new look is in. The timer sits in the middle
+now, with your settings under Look & sound." with a "Learn more" button and a "Revert to old
+look" link under it and an × at its right; no "New look:" or "Coming soon:" strip shows (see
+announcement-banner AB-05). The × hides it, and it stays hidden after closing and reopening the
+app.
+Evidence: screenshot; PostHog `new_look_banner_shown`, then `new_look_banner_dismissed`;
+`localStorage.toastmaster_new_look_banner_closed` is "1" after the ×.
 
 ### NL-21 · auto · On-the-spot speakers in the new look (#168)
 Do: with FLAGS_FORCE "1,pro=0", import the same three rows as timer-core TC-14 (Ana, Jordan, Cole;
@@ -457,7 +466,43 @@ included: the copy that Zoom refused on 2026-11-19 now lands. Clear asked first;
 confirmed (it would empty the device's 17-speech report). The other steps were not rerun, so the
 spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 
+### NL-25 · auto · Learn more tours what moved
+Do: with FLAGS_FORCE "1,pro=0", clear `toastmaster_new_look_banner_closed`, open the app and go
+to the Report tab. Click "Learn more" on the banner. Click Next through every step, then Done.
+Do it again and press Escape on step 2.
+Expect: the panel goes to the Timer tab and dims; a blue ring circles one thing at a time with a
+white card beside it (never over it) reading "1 of 5" to "5 of 5": the Agenda / Timer / Report
+switch, the speaker and role row of the timer card, the 16:9 preview with its colour dots, the
+Look & sound rows, and the ⋯ button, each with its title and a line saying what it is. Nothing
+under the dim takes a click. Done (or Escape) removes the dim and the ring; the banner is still
+there.
+Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, then
+`new_look_tour_closed` with `step: 5, completed: true` and with `step: 2, how: "escape"`.
+
+### NL-26 · auto · Revert to old look, and back
+Do: with FLAGS_FORCE "1,pro=0", click "Revert to old look" on the banner. Close the app (Apps →
+Close all) and reopen it. Then click "Use the new look".
+Expect: today's panel (AGENDA / LIVE / REPORT tabs) replaces design B at once, with "Old look: you
+switched back on this device. Use the new look" above the tabs; the video keeps its colour and
+the timer what it was. It is still today's panel after reopening. "Use the new look" brings design
+B back at once, with its banner.
+Evidence: PostHog `new_look_reverted` (`source: "banner"`), the person property
+`new_look_reverted: true`, then `new_look_restored` and `new_look_reverted: false`;
+`localStorage.toastmaster_new_look_opt_out` is "1" between the two clicks and gone after.
+
 ## Not covered
+- Reviewed against the new-look banner (2026-12-07): the one-line "New look:" announcement
+  (`new-look-2026-11`) is retired for `b/NewLookBanner.jsx`, which adds "Learn more" (the
+  `b/NewLookTour.jsx` tour) and "Revert to old look" (a per-device opt-out in
+  `hooks/useNewLook.js`; `components/OldLookNote.jsx` offers the way back on today's panel). NL-20
+  rewritten, NL-25 and NL-26 added. Panel UI only: no SDK call is new or moved (a revert swaps the
+  panel, as the flag answer landing on a device's first open already does, and remounts
+  `useLiveTimer`, as a tab switch does), so no Zoom run yet; the release check runs them. Stand-ins:
+  `e2e/zoom.new-look.banner.spec.js` (banner at 360 and 400, the tour's ring around each target
+  with the card beside it, clicks held under the dim, Revert and back across reloads, the ×
+  across a reload) and `e2e/zoom.new-look.spec.js` "the top banner says the new look is in…";
+  the PostHog events in `NewLookBanner.test.jsx`, `NewLookTour.test.jsx` and
+  `OldLookNote.test.jsx`.
 - Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
   middle of the preview, with or without the chip and badge, instead of at its bottom. At its
   default spot the count-up chip covers the clock's first digit until it is dragged away (the

@@ -157,14 +157,39 @@ Rollout, in order:
 2. Target your own `zoom:<uid>` and run `e2e/zoom-client/new-look.md` in production
    with `pro` still off (the mix most users will get first).
 3. A handful of friendly clubs' uids; watch `tab_viewed` (`look: 'b'`),
-   `more_menu_opened` and support mail for a week.
+   `more_menu_opened`, the banner's events (below) and support mail for a week.
 4. Everyone. Guests follow the anonymous position, so they move only at 100%.
 5. When it has been at 100% for a release, retire the flag (below): delete today's
    panel (`ClassicShell`, `LiveTab`, `Footer`, `NavTabs`, the dialogs' classic
    branches) in the same commit.
 
-While `new_look` is on and `pro` is off, the top note reads "New look: …" instead of
-the pre-launch "Coming soon: …" (`packages/shared/announcements.js`).
+While `new_look` is on, design B opens with its own banner (`b/NewLookBanner.jsx`): "The
+new look is in.", with **Learn more** (a five-step spotlight tour of what moved,
+`b/NewLookTour.jsx`), **Revert to old look** and an ×. The pre-launch "Coming soon: …"
+announcement does not show to anyone on it (`packages/shared/announcements.js`).
+
+Revert is per device: it sets `toastmaster_new_look_opt_out`, and `useNewLook` then draws
+today's panel whatever the flag says. Today's panel shows "Old look: you switched back on this
+device. Use the new look" (`components/OldLookNote.jsx`) while the flag is on, which clears it.
+Turning the flag off puts a reverted device on today's panel like everyone else; the opt-out
+is left in place and is moot once the flag is retired with today's panel.
+
+PostHog, all with `surface: 'zoom'`:
+
+| Event | When | Properties |
+|---|---|---|
+| `new_look_banner_shown` | the banner draws (once per panel open) | |
+| `new_look_learn_more_clicked` | Learn more | |
+| `new_look_tour_closed` | the tour ends | `step` reached, `steps`, `completed`, `how` (`done`, `close`, `escape`, `empty`) |
+| `new_look_reverted` | Revert to old look | `source: 'banner'`, `took_tour` |
+| `new_look_banner_dismissed` | the banner's × | `took_tour` |
+| `new_look_restored` | Use the new look, on today's panel | `source: 'old_look_note'` |
+| `old_look_note_dismissed` | that note's × | |
+
+Revert and restore also set the person property `new_look_reverted` (true / false), so
+"persons where `new_look_reverted` = true" counts who is on the old look by choice right now,
+while the events count the clicks. Learn-more rate: `new_look_learn_more_clicked` over
+`new_look_banner_shown`, unique persons.
 
 ## Finding your uid
 

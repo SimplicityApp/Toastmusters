@@ -63,7 +63,7 @@ test('Buy me a coffee opens the allow-listed apex, not www.toastmusters.com', as
 
 test('How-to videos opens the allow-listed apex, not www.toastmusters.com', async ({ page }) => {
   await openPanel(page);
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'How-to videos' }).click();
   await expect.poll(() => opened(page)).toEqual(['https://toastmusters.com/tutorials']);
 });

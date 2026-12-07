@@ -66,15 +66,22 @@ Expect: the banner disappears at once and is not back after reopening.
 Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostHog
 `announcement_dismissed`.
 
-### AB-05 · auto · On the new look, the note says it is here
+### AB-05 · auto · On the new look, no announcement strip: its own banner says it is here
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
-never closed it.
-Expect: the strip above the top row reads "New look: the timer sits in the middle now, with your
-settings under Look & sound. Pro is coming soon." and the "Coming soon:" notice does not show.
-Closing it keeps both closed after reopening.
-Evidence: screenshot; `toastmaster_announcements_dismissed` holds `new-look-2026-11`.
+never closed an announcement.
+Expect: no announcement strip shows: neither the retired "New look:" note nor the "Coming soon:"
+notice. Design B's own banner ("The new look is in.", with Learn more and Revert to old look) sits
+above the top row instead; new-look NL-20, NL-25 and NL-26 check it.
+Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against the new-look banner (2026-12-07): `new-look-2026-11` is retired from
+  `ANNOUNCEMENTS` for design B's own banner (`b/NewLookBanner.jsx`), and today's panel mounts
+  `OldLookNote.jsx` beside this banner, showing only on a device that reverted from the new
+  look. AB-05 rewritten; AB-01 to AB-04 run with `new_look` off and do not move. No Zoom-only
+  surface changed: `packages/shared/__tests__/announcements.test.js` ("leaves design B to its own
+  banner…"), `e2e/zoom.new-look.spec.js` ("the top banner says the new look is in; no
+  announcement strip says it too") and `e2e/zoom.announcement-banner.spec.js` stand in.
 - The web app (`apps/web`). The shared banner and the list support `surfaces: ['web']`, but
   only the Zoom app renders it so far.
 - An announcement's `link`, `starts` / `ends` and `tone`. The list has no entry using them
