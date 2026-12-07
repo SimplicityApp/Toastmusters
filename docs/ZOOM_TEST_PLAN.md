@@ -424,13 +424,10 @@ Signed in as a club member, in a meeting with the camera on:
    Expected: the ballot lists this meeting's speakers per category. **Open
    poll** shows a voting link and posts it to the meeting chat;
    **Invite everyone** opens the app for the other participants, who can vote
-   in it on any plan. **Close poll** shows each category's winners. The host
-   of a scheduled meeting also sees **Create as Zoom poll**, which asks for
-   Zoom authorization and adds the same questions as a Zoom poll.
-   Scopes this uses: `meeting:write:poll`, `meeting:read:meeting` and
-   `meeting:read:list_poll_results` (the native poll's answers, fetched once
-   after the meeting ends). SDK APIs: `sendMessageToChat`,
-   `sendAppInvitationToAllParticipants`, `getMeetingContext`, `authorize`.
+   in it on any plan. **Close poll** shows each category's winners. Invite
+   everyone first shows Zoom's own prompt asking to allow the invitation.
+   SDK APIs this uses: `sendMessageToChat` and
+   `sendAppInvitationToAllParticipants`. No OAuth scope.
 6. Confirm on a **free** device that none of the above appears, and that the
    timer is otherwise identical. A free participant can still vote in a poll
    someone else opened.
