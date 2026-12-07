@@ -61,7 +61,7 @@ Zoom's default width, then drag the panel narrower (about 360 px) and back.
 Expect: one top row: Agenda / Timer / Report (and Poll, since `polls` is on here: #80) and ⋯,
 with no Pro chip (#160: it moved to the footer) and nothing wrapping. The Timer tab shows the
 blue card with "Who's speaking?", the role, the rules line,
-the preview, 00:00, "Ready · green at …", the four swatches, Start and Reset, then the four
+the preview with 00:00 and "Ready · green at …" in its middle, the four swatches, Start and Reset, then the four
 "Look & sound" rows. At the bottom, always visible, a footer of three equal columns, each an
 icon above its label, left to right: "Feedback", a grey "Pro coming soon" with a lock, and
 "Buy me a coffee". At both widths every label shows in full on one line. No horizontal
@@ -88,10 +88,10 @@ Evidence: one `setVirtualBackground` / filter push in the debug log for the drag
 
 ### NL-04 · auto · The chip's controls show on hover only
 Do: move the pointer away from the preview, then onto the chip. Press +, then the eye. Show it
-again, drag the chip to the bottom right of the preview (over the status line), and press + there.
+again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
 Then drag it past the preview's right edge and release outside the preview.
 Expect: − / + / eye are hidden until the pointer is on the chip. + makes the count-up on the
-video larger; the eye hides it from the video (the chip dims). At the bottom right the buttons
+video larger; the eye hides it from the video (the chip dims). Over the status line the buttons
 still take clicks (the status line under the clock does not cover them, and its text does not
 show through them) and all three stay inside the panel, to the chip's left. Released outside,
 the drag ends and the chip stays inside the preview, where the video draws the count-up.
@@ -442,6 +442,14 @@ between roles by length (see [agenda-import](agenda-import.md)): NL-24's Do and 
 the roles in its list may differ from this run's. Not rerun on it.
 
 ## Not covered
+- Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
+  middle of the preview, with or without the chip and badge, instead of at its bottom. At its
+  default spot the count-up chip covers the clock's first digit until it is dragged away (the
+  owner's choice). NL-01 names the middle; NL-04's drag now drops the chip on the status line
+  rather than the bottom right, where the line no longer is. Nothing reaching the video changed,
+  so no Zoom run: `e2e/zoom.new-look.spec.js` "the clock and its status line sit in the middle of
+  the preview, idle and running" and "over the status line at the right of the preview the chip's
+  buttons still take clicks and stay in the panel" stand in.
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
   closes on Escape, a press elsewhere or a choice. NL-01, NL-11, NL-17 and NL-23 (the coffee
