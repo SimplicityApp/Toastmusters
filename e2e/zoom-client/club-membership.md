@@ -248,3 +248,8 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   the code field, the join, Leave and the places line are untouched, and no step here reads
   the list. A club member's Pro unlocks the AI read like every other Pro feature (the Worker
   asks `memberClub`); that is [agenda-import](agenda-import.md) IM-09 on a club device.
+- Copy in Zoom (`fix/zoom-copy-native`): the Club code and Invite link Copy buttons
+  (`ClubSetupCard.jsx`) take their copy function from the app, and the Zoom app passes
+  `copyText`, which copies the way Ctrl+C does because Zoom refuses `navigator.clipboard`. No step
+  copies them; the helper runs in the real client in [new-look](new-look.md) NL-14 and is
+  unit-tested in `packages/shared/__tests__/copyText.test.js`. No step moves.
