@@ -35,7 +35,7 @@ import {
 import { getSessionToken } from '../utils/zoomIdentity';
 import { trackEvent } from '../utils/posthog';
 import ConfirmModal from './ConfirmModal';
-import PollVote from './PollVote';
+import PollVote, { lookupCurrentPoll } from './PollVote';
 
 const UpgradeModal = lazy(() => import('./UpgradeModal'));
 
@@ -146,6 +146,36 @@ export default function PollTab() {
     setLive(null);
     showToast('That poll has expired. Its votes are gone; open a new one.', 'warning', 6000);
   };
+
+  // Whose poll it is, the Worker decides from the session. This device's copy
+  // of a running poll can go missing (opened on another device, a cleared
+  // report, a storage write the embedded browser refused); the owner then gets
+  // it back here, counts and Close included, rather than a setup screen and a
+  // "Vote now" for their own poll. A poll opened in the meantime wins.
+  useEffect(() => {
+    if (poll?.id || !isPro) return undefined;
+    let alive = true;
+    lookupCurrentPoll().then((current) => {
+      if (!alive || !current?.mine) return;
+      setDraft((now) => {
+        if (now.poll?.id) return now;
+        const next = {
+          ...now,
+          poll: {
+            id: current.id,
+            url: current.url,
+            ballot: current.ballot,
+            visibility: current.visibility ?? options.visibility,
+          },
+        };
+        savePollDraft(next);
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [poll?.id, isPro]);
 
   // Counts every five seconds while the poll is open and this tab is showing.
   useEffect(() => {

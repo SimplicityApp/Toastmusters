@@ -200,6 +200,52 @@ test('a participant on the free plan finds the open poll, votes, and is thanked'
   expect(voteBody.choices).toEqual({ 0: 1 });
 });
 
+// MP-15's "A's own app shows no Vote now", and the owner keeps Close. The
+// Worker says whose poll it is from the session (mine: true), so this holds on
+// a device with no copy of the poll: seen in prod 2026-12-07, where the host's
+// device lost it, offered the host their own poll and showed setup, not Close.
+test('the host is never asked to vote in their own poll, and gets it back on a device with no copy', async ({ page }) => {
+  let currentAuth = null;
+  await page.route('**/api/zoom/session', (route) =>
+    route.fulfill({
+      json: {
+        identified: true,
+        uid: 'e2e-polls',
+        token: 'e2e-session-token',
+        entitlement: { plan: 'pro', status: 'active', entitled: true, source: 'subscription' },
+        flags: { pro: true, polls: true },
+      },
+    })
+  );
+  await page.route('**/api/polls/current', async (route) => {
+    currentAuth = (await route.request().allHeaders()).authorization ?? currentAuth;
+    await route.fulfill({
+      json: { id: POLL_ID, mine: true, url: VOTE_URL, visibility: 'after_close', ballot: { categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'] }] } },
+    });
+  });
+  await page.route(`**/api/polls/${POLL_ID}/results`, (route) =>
+    route.fulfill({ json: { status: 'open', counts: [[2, 1]], byPath: { zoom: [[2, 1]], guest: [[0, 0]], link: [[0, 0]] } } })
+  );
+
+  // Outside Zoom the app never signs in; inside, the session leaves this token.
+  await page.addInitScript(() => sessionStorage.setItem('toastmaster_session_token', 'e2e-session-token'));
+
+  await page.goto('/zoom/');
+  await expect.poll(() => currentAuth, { timeout: 20_000 }).toBe('Bearer e2e-session-token');
+  await expect(page.getByText(/vote now/i)).toHaveCount(0);
+
+  await openPollTab(page);
+  await expect(page.getByRole('button', { name: /close poll/i })).toBeVisible();
+  await expect(page.locator(`input[value="${VOTE_URL}"]`)).toBeVisible();
+  await expect(page.getByRole('button', { name: /submit vote/i })).toHaveCount(0);
+  await expect(page.getByText('Alice: 2')).toBeVisible();
+
+  // And away from the tab again: still no banner for the owner.
+  await page.getByRole('button', { name: 'AGENDA', exact: true }).click();
+  await page.waitForTimeout(16_000);
+  await expect(page.getByText(/vote now/i)).toHaveCount(0);
+});
+
 // AC-6: the backup link, against the real Worker.
 test.describe('the voting page /vote/<id>', () => {
   const ORIGIN = 'https://www.timer-dev.simple-tech.app';

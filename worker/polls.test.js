@@ -585,6 +585,56 @@ describe('POST /api/polls/current — an invited app finds the poll', () => {
     const res = await current('garbage');
     expect([400, 404]).toContain(res.status);
   });
+
+  // Ownership is the account's, decided here: the owner's device may have lost
+  // its own copy of the poll (another device, a cleared report, a refused
+  // storage write) and must still not be asked to vote in it.
+  describe('whose poll it is', () => {
+    const currentAs = (uid, context = contextFor(uid)) => call('POST', '/api/polls/current', { uid, body: { context } });
+
+    it('tells the account that opened it, with the link and visibility to pick it back up', async () => {
+      const id = await createPoll();
+      const res = await currentAs('owner-uid');
+      const body = await readJson(res);
+
+      expect(res.status).toBe(200);
+      expect(body).toMatchObject({ id, mine: true, url: `${WEB_ORIGIN}/vote/${id}`, visibility: 'after_close' });
+      expect(JSON.stringify(body?.ballot)).toContain('Alice');
+      expect(JSON.stringify(body)).not.toMatch(/"counts"|"byPath"|ownerHash/);
+    });
+
+    it('is not another signed-in account\'s, nor a caller\'s with no session or a forged one', async () => {
+      const id = await createPoll();
+      for (const res of [
+        await currentAs('voter-uid'),
+        await current(contextFor('voter-uid')),
+        await call('POST', '/api/polls/current', { body: { context: contextFor('owner-uid') } }),
+      ]) {
+        const body = await readJson(res);
+        expect(res.status).toBe(200);
+        expect(body).toMatchObject({ id, mine: false });
+        expect(body).not.toHaveProperty('url');
+      }
+
+      const forged = await worker.fetch(
+        new Request(`https://${ZOOM_HOST}/api/polls/current`, {
+          method: 'POST',
+          headers: { host: ZOOM_HOST, 'content-type': 'application/json', authorization: `Bearer ${mintSessionToken('owner-uid', 'not-the-key')}` },
+          body: JSON.stringify({ context: contextFor('owner-uid') }),
+        }),
+        env,
+        ctx
+      );
+      expect(forged.status).toBe(200);
+      expect(await readJson(forged)).toMatchObject({ id, mine: false });
+    });
+
+    it('goes by the session, not the uid in the Zoom context', async () => {
+      const id = await createPoll();
+      // Signed in as the owner, in a context that names someone else.
+      expect(await readJson(await currentAs('owner-uid', contextFor('voter-uid')))).toMatchObject({ id, mine: true });
+    });
+  });
 });
 
 describe('results and Close belong to the poll\'s owner', () => {

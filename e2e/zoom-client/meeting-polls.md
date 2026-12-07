@@ -31,6 +31,7 @@ automated:
   - worker/club-poll-template.test.js
   - packages/shared/__tests__/polls.test.js
   - apps/zoom-app/src/components/PollTab.test.jsx
+  - packages/shared/__tests__/storage.test.js
   - apps/zoom-app/src/components/TimerStage.test.jsx
   - e2e/zoom.meeting-polls.spec.js
 needs:
@@ -139,8 +140,8 @@ Evidence: none needed.
 
 ### MP-15 · human · The open poll is found in the meeting, and "Invite everyone" reaches B
 Do: as A, click "Invite everyone" and answer Zoom's "Toastmasters Timer wants to send an invitation to all meeting participants" with Allow. On B (machine B, or the user on another computer), open the invitation.
-Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now". A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
-Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200.
+Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now" on any tab, and A's POLL tab keeps the open poll with its counts and Close (the Worker says whose poll it is from the session, not from A's device). A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
+Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200 with `mine: false`, A's with `mine: true`.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE "1,new_look=0"): the invitation reached B only after Allow on Zoom's prompt, which opens mid-window; B opened it, saw Vote now on LIVE, and the banner opened the ballot. No `poll_invite_sent` reached PostHog for this run, and the event has never been recorded in this project. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### MP-16 · human · A second participant votes inside Zoom, once per account
@@ -208,3 +209,12 @@ Evidence: screenshot of the open poll.
   copies the way Ctrl+C does (`packages/shared/copyText.js`). MP-04 says what it shows. Stood in
   for by `e2e/zoom.copy.spec.js` (the link copied with `navigator.clipboard` refusing, Chromium and
   WebKit); the same helper is run in the real client by [new-look](new-look.md) NL-14. Not rerun.
+- Whose poll it is (`fix/poll-owner`, 2026-12-07): in prod the host's device lost its copy of an
+  open poll, so A's app showed "Vote now" for A's own poll and the POLL tab went back to setup with
+  no Close. `POST /api/polls/current` now answers `mine: true` to the session of the account that
+  opened the poll (`worker/polls.test.js`); the banner and the ballot skip such a poll, the POLL tab
+  picks the running poll back up from that answer, and Report → Clear keeps a poll still open
+  (`packages/shared/__tests__/storage.test.js`). MP-15's Expect says so. Stood in for by
+  `e2e/zoom.meeting-polls.spec.js` "the host is never asked to vote in their own poll, and gets it
+  back on a device with no copy" (Chromium and WebKit) and `PollTab.test.jsx`. Not rerun: no SDK
+  call changes, and the session token already goes with every other poll request.

@@ -123,7 +123,7 @@ function installFetch() {
     const method = (init.method ?? input?.method ?? 'GET').toUpperCase();
     const path = new URL(url, 'https://zoom.timer-dev.simple-tech.app').pathname;
     const body = typeof init.body === 'string' ? init.body : null;
-    calls.push({ method, path, body: body ? JSON.parse(body) : null });
+    calls.push({ method, path, body: body ? JSON.parse(body) : null, headers: init.headers ?? {} });
     const handler = routes[`${method} ${path}`];
     return handler ? handler(body ? JSON.parse(body) : null) : json({ error: 'not_found' }, 404);
   });
@@ -589,5 +589,67 @@ describe('voting in a poll opened in this meeting (AC-14)', () => {
     renderTab();
     expect((await screen.findAllByText('Best Speaker')).length).toBeGreaterThan(0);
     expect(screen.getByRole('radio', { name: 'Alice' })).toBeInTheDocument();
+  });
+});
+
+// The Worker says whose poll it is, from the session: the owner's device may
+// have lost its own copy (another device, a cleared report, a refused storage
+// write) and must neither be asked to vote nor lose the Close button.
+describe('the owner\'s own poll, when this device has no copy of it', () => {
+  const MINE = {
+    id: POLL_ID,
+    mine: true,
+    url: VOTE_URL,
+    visibility: 'live',
+    ballot: { categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'] }] },
+  };
+
+  beforeEach(() => {
+    setEntitlement(PRO);
+    routeOpen();
+    routes['POST /api/polls/current'] = () => json(MINE);
+  });
+
+  it('asks with the session, offers no ballot, and picks the running poll back up with its counts and Close', async () => {
+    renderTab();
+
+    expect(await screen.findByRole('button', { name: /close poll/i })).toBeInTheDocument();
+    expect(screen.queryAllByDisplayValue(VOTE_URL).length + screen.queryAllByText(VOTE_URL).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /submit vote/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(callsTo('POST', '/api/polls/current')[0].headers).toMatchObject({ Authorization: 'Bearer session-token' });
+    await waitFor(() => expect(callsTo('GET', `/api/polls/${POLL_ID}/results`).length).toBeGreaterThan(0));
+    expect(JSON.parse(localStorage.getItem('toastmaster_poll_draft'))?.poll).toMatchObject({ id: POLL_ID, url: VOTE_URL, visibility: 'live' });
+  });
+
+  it('closes it as if it had been opened here', async () => {
+    const user = renderTab();
+    await user.click(await screen.findByRole('button', { name: /close poll/i }));
+
+    expect(await screen.findByRole('button', { name: /show on stage/i })).toBeInTheDocument();
+    expect(callsTo('POST', `/api/polls/${POLL_ID}/close`)).toHaveLength(1);
+  });
+
+  it('keeps a poll opened here rather than swapping in the Worker\'s answer', async () => {
+    const OTHER = 'QRSTVWXYZ2345678';
+    localStorage.setItem('toastmaster_poll_draft', JSON.stringify({
+      categories: [{ role: 'Standard Speech', candidates: ['Dan'] }],
+      poll: { id: OTHER, url: `https://www.timer-dev.simple-tech.app/vote/${OTHER}`, ballot: { categories: [{ role: 'Standard Speech', candidates: ['Dan'] }] } },
+    }));
+    routes[`GET /api/polls/${OTHER}/results`] = () => json({ status: 'open', counts: [[0]], byPath: {} });
+    renderTab();
+
+    expect(await screen.findByRole('button', { name: /close poll/i })).toBeInTheDocument();
+    await waitFor(() => expect(callsTo('GET', `/api/polls/${OTHER}/results`).length).toBeGreaterThan(0));
+    expect(JSON.parse(localStorage.getItem('toastmaster_poll_draft')).poll.id).toBe(OTHER);
+  });
+
+  it('leaves the setup alone when the open poll is someone else\'s', async () => {
+    routes['POST /api/polls/current'] = () => json({ ...MINE, mine: false, url: undefined });
+    renderTab();
+
+    expect(await screen.findByRole('button', { name: /submit vote/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open poll/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close poll/i })).not.toBeInTheDocument();
   });
 });

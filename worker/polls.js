@@ -14,7 +14,8 @@ import { VISIBILITIES, DEFAULT_VISIBILITY } from './poll-room.js';
  * Meeting polls (#80): Best Table Topics Speaker, Best Speaker, Best Evaluator.
  *
  *   POST /api/polls                 session + Pro: open a poll   → 201 {id, url, ballot}
- *   POST /api/polls/current         public: {context} → the open poll of that meeting
+ *   POST /api/polls/current         public: {context} → the open poll of that meeting,
+ *                                   `mine: true` (+ url, visibility) for its owner's session
  *   GET  /api/polls/<id>/ballot     public: names and labels, never a count
  *   GET  /api/polls/<id>/outcome    public: what the poll's visibility lets a voter see
  *   POST /api/polls/<id>/votes      public: {choices, context?, device?}
@@ -156,7 +157,17 @@ async function createPoll(request, env, ctx) {
   return json({ id, url: `${webOrigin(request, env)}/vote/${id}`, ballot, visibility: created.body?.visibility ?? null }, 201);
 }
 
-/** POST /api/polls/current — the open poll of the caller's meeting. */
+/**
+ * POST /api/polls/current — the open poll of the caller's meeting.
+ *
+ * Whose poll it is comes from here, never from the device: a caller signed in
+ * as the account that opened it gets `mine: true` (and the link and
+ * visibility, to pick the running poll back up). The device's own copy of the
+ * poll can go missing — another device, a cleared report, a storage write the
+ * embedded browser refused — and the owner must still never be asked to vote
+ * in their own poll, nor be left without its Close button. A missing or stale
+ * session is not an error: anyone in the meeting may ask, and gets `mine: false`.
+ */
 async function currentPoll(request, env) {
   if (request.method !== 'POST') return methodNotAllowed();
   const body = await readBody(request);
@@ -167,9 +178,12 @@ async function currentPoll(request, env) {
 
   const id = await env.PROFILES.get(pollByMidKey(midHash)).catch(() => null);
   if (!isShareToken(id)) return notFound();
-  const { status, body: poll } = await askRoom(roomFor(env, id), { op: 'ballot' });
+  const session = readSession(request, env);
+  const ownerHash = session?.uid ? ownerHashFor(env, id, session.uid) : null;
+  const { status, body: poll } = await askRoom(roomFor(env, id), { op: 'ballot', ...(ownerHash ? { ownerHash } : {}) });
   if (status !== 200 || poll.status !== 'open' || poll.midHash !== midHash) return notFound();
-  return json({ id, ballot: poll.ballot });
+  if (!poll.mine) return json({ id, ballot: poll.ballot, mine: false });
+  return json({ id, ballot: poll.ballot, mine: true, url: `${webOrigin(request, env)}/vote/${id}`, visibility: poll.visibility ?? null });
 }
 
 /** The ballot as anyone may see it, or null. */
