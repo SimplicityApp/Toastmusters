@@ -115,7 +115,7 @@ The privacy policy (`apps/zoom-app/public/privacy.html`) carries all of these.
 
 ## Links Zoom asks for
 
-- Privacy policy: https://www.timer.simple-tech.app/privacy (updated Oct 4, 2026 — Zoom account email and name, email opt-out, deletion on uninstall; Sep 27, 2026 — billing email, club records, club report archive)
+- Privacy policy: https://www.timer.simple-tech.app/privacy (updated Dec 7, 2026 — meeting polls, and participant names on a poll's ballot or a Pro club's report; Dec 1, 2026 — AI agenda import; Oct 4, 2026 — Zoom account email and name, email opt-out, deletion on uninstall; Sep 27, 2026 — billing email, club records, club report archive)
 - Terms of use with billing and refunds: https://www.timer.simple-tech.app/terms-of-use
 - Support: https://www.timer.simple-tech.app/support
 
