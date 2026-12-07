@@ -64,7 +64,8 @@ Each of these cost time in the 2026-09-28 Club Pro run. Grouped by where they bi
 - Zoom opens external links through `marketplace.zoom.us/z/<token>`; for hosts not on the
   app's Domain Allow List it stops at "Accessing Untrusted Web Site". Read the final URL with
   `osascript -e 'tell application "Google Chrome" to get URL of active tab of front window'`
-  after a few seconds.
+  after a few seconds. The list matches a host exactly (2026-12-07): `toastmusters.com` on it
+  does not let `www.toastmusters.com` through, so read which host the stop names.
 - **⋯ → Refresh app** reloads the webview (a cold start: runs start-up drains/refreshes).
   It also resets the selected Timing Role.
 - The overlay **camera preview can show people in the room** — crop shots to the panel when

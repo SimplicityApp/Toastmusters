@@ -91,3 +91,6 @@ Evidence: `appLinks.test.js`; curl 302.
   gains one footer link to buymeacoffee.com, and `appLinks.js` gains `PATRON_URL` and
   `PATRON_REDIRECT_URL`, plain web links rather than deeplinks; no step here reads them. The Zoom
   app's coffee button is `new-look` NL-23.
+- `zoomOpenableUrl` (2026-12-07) in `appLinks.js`: moves a www.toastmusters.com link to the
+  allow-listed apex before `zoomSdk.openUrl`. Reviewed: no deeplink step reads it, and it leaves
+  marketplace.zoom.us links alone. [new-look](new-look.md) NL-11 and NL-23 cover it.

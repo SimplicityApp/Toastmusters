@@ -195,3 +195,7 @@ Evidence: screenshot of the open poll.
   `NewLookShell.jsx` mounts the three-column footer (Feedback, the Pro slot, Buy me a coffee) under
   every tab. MP-20's one-line Agenda, Timer, Report, Poll row only gains room. MP-01 now says which
   "Upgrade to Pro" it means, since the footer's Pro slot reads the same. No other step moves.
+- `openExternalUrl` (2026-12-07): a www.toastmusters.com link now reaches `zoomSdk.openUrl` on the
+  apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
+  no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
+  `e2e/zoom.external-links.spec.js`. Not rerun for it.
