@@ -151,11 +151,10 @@ export function useAgendaImport({
     startRead({ file, forceAi: true }, `Reading ${file.name || 'your file'} with AI…`, 'file');
   };
 
-  /** The main button: add what the reader found, or ask the AI when it found nothing. */
+  /** The main button: add what the reader found. A text it found nothing in is added by a choice instead. */
   const submit = () => {
-    if (!text.trim() || phase !== 'edit') return;
-    if (recognised) finish(importText(text));
-    else readText();
+    if (!text.trim() || phase !== 'edit' || !recognised) return;
+    finish(importText(text));
   };
 
   const addLines = () => {
@@ -279,6 +278,53 @@ const LOOKS = {
 
 const LINK = 'font-semibold text-blue-600 underline hover:text-blue-700';
 const PRO_TAG = 'rounded bg-amber-100 px-1.5 py-px text-[10px] font-bold tracking-wide text-amber-800';
+const LinesIcon = (props) => (
+  <svg {...ICON} {...props}>
+    <path d="M8 6h13" />
+    <path d="M8 12h13" />
+    <path d="M8 18h13" />
+    <path d="M3 6h.01" />
+    <path d="M3 12h.01" />
+    <path d="M3 18h.01" />
+  </svg>
+);
+
+/** How many speakers "add every line" makes: one per line that is not blank (readAgendaLines). */
+const lineCount = (text) => text.split('\n').filter((line) => line.trim()).length;
+const addLinesLabel = (count) => (count === 1 ? 'Add the line as it is' : `Add all ${count} lines as they are`);
+
+/**
+ * One way to add a text the reader could not tell the rows of: a title that
+ * says what to press, and a line that says what it puts in the agenda, so two
+ * ways side by side can be told apart before either is tried.
+ */
+function Choice({ icon, title, label, detail, tag, emphasis, onClick }) {
+  const titleId = useId();
+  const detailId = useId();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-labelledby={label ? undefined : titleId}
+      aria-describedby={detailId}
+      className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+        emphasis ? 'border-blue-300 bg-white hover:bg-blue-50' : 'border-gray-300 bg-white hover:bg-gray-50'
+      }`}
+    >
+      <span className={`mt-0.5 flex-shrink-0 ${emphasis ? 'text-blue-600' : 'text-gray-500'}`}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span id={titleId} className={`flex items-center gap-1.5 text-sm font-semibold ${emphasis ? 'text-blue-700' : 'text-gray-900'}`}>
+          {title}
+          {tag && <span className={PRO_TAG}>{tag}</span>}
+        </span>
+        <span id={detailId} className="mt-0.5 block text-xs font-normal text-gray-600">
+          {detail}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 /**
  * A row's role in the review list, with the slot as the agenda worded it beside
@@ -410,15 +456,12 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
   }
 
   const status = reading ? flow.readingLabel : statusLine(flow, variant);
-  const askAi = flow.unrecognised && aiUsable;
-  const canSubmit = Boolean(flow.text.trim()) && !reading && (askAi || flow.recognised);
-  const mainLabel = askAi
-    ? 'Read with AI'
-    : variant === 'sheet'
-      ? flow.found.count > 0
-        ? `Add ${plural(flow.found.count)}`
-        : 'Add speakers'
-      : 'Import';
+  // A text the reader cannot tell the rows of is added by one of the choices
+  // under the box, each saying what it adds; the main button waits for a text it can.
+  const canSubmit = Boolean(flow.text.trim()) && !reading && flow.recognised;
+  const mainLabel =
+    variant === 'sheet' ? (flow.found.count > 0 ? `Add ${plural(flow.found.count)}` : 'Add speakers') : 'Import';
+  const lines = lineCount(flow.text);
 
   const cancel = (
     <button type="button" key="cancel" onClick={onCancel} className={look.secondary}>
@@ -427,7 +470,6 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
   );
   const main = (
     <button type="button" key="main" onClick={flow.submit} disabled={!canSubmit} className={look.primary}>
-      {askAi && <SparkIcon className="h-4 w-4" />}
       {mainLabel}
     </button>
   );
@@ -460,20 +502,32 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
       )}
 
       {flow.unrecognised && !reading && (
+        // Two ways to add it, side by side, each saying what lands in the agenda: the AI's
+        // speakers and roles after a check, or every line as it stands, headings included.
         <div data-testid="agenda-import-unrecognised" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[13px] text-amber-900">
-          {aiUsable && <p className="m-0">AI can read it and list the speakers for you to check.</p>}
-          {flow.ai === 'locked' && (
-            <p className="m-0">
-              With Pro, AI reads any agenda, and photos and files too.{' '}
-              <button type="button" onClick={flow.upgrade} className={LINK}>
-                See Pro
-              </button>
-            </p>
+          <p className="m-0 font-semibold">{aiShown ? 'Two ways to add it:' : 'You can still add it:'}</p>
+          <div className="mt-2 flex flex-col gap-2">
+            {aiShown && (
+              <Choice
+                icon={aiUsable ? <SparkIcon className="h-4 w-4" /> : <LockIcon className="h-4 w-4" />}
+                title="Read with AI"
+                label={aiUsable ? undefined : 'Read with AI (Pro)'}
+                tag={aiUsable ? undefined : 'PRO'}
+                emphasis={aiUsable}
+                detail="Picks out each speaker and their role, and leaves out headings, times and notes. You check the list before anything is added."
+                onClick={flow.readText}
+              />
+            )}
+            <Choice
+              icon={<LinesIcon className="h-4 w-4" />}
+              title={addLinesLabel(lines)}
+              detail="Each line becomes one speaker, word for word: headings and times too. You pick the roles in the agenda."
+              onClick={flow.addLines}
+            />
+          </div>
+          {!aiShown && (
+            <p className="mb-0 mt-2">Or rewrite it as one speaker per line, like “Sarah Chen (Ice Breaker)”, to have the roles read.</p>
           )}
-          {!aiShown && <p className="m-0">Nothing is added until it reads as a list of speakers.</p>}
-          <button type="button" onClick={flow.addLines} className={`${LINK} mt-1.5 block text-left`}>
-            Add each line as a speaker
-          </button>
         </div>
       )}
 
@@ -481,7 +535,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
         // The lines not used may be people: they can still go in as they stand.
         <p data-testid="agenda-import-unused" className={`${look.status} m-0`}>
           <button type="button" onClick={flow.addLines} className={LINK}>
-            Add each line as a speaker
+            {`${addLinesLabel(lines)} instead`}
           </button>
         </p>
       )}

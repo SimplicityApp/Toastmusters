@@ -292,7 +292,7 @@ describe('AgendaTab', () => {
 
       expect(screen.getByRole('status')).toHaveTextContent('Nobody to time here. 2 left out: the timer does not time those roles.');
       expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+      await user.click(screen.getByRole('button', { name: 'Add all 2 lines as they are' }));
       expect(await screen.findByText('Imported 2 speaker(s). 2 need a role')).toBeInTheDocument();
     });
 
@@ -337,9 +337,9 @@ describe('AgendaTab', () => {
       // AI import is not released here: no trace of it.
       expect(screen.queryByRole('button', { name: /read with ai/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /upload a photo or file/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'See Pro' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /\(Pro\)/ })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+      await user.click(screen.getByRole('button', { name: /^Add all \d+ lines as they are$/ }));
 
       expect(await screen.findByText('Imported 3 speaker(s). 3 need a role')).toBeInTheDocument();
       expect(savedAgenda()).toHaveLength(3);
@@ -483,7 +483,7 @@ describe('AgendaTab', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('The AI reader is not available right now');
       expect(savedAgenda()).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
-      expect(screen.getByRole('button', { name: 'Add each line as a speaker' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Add all \d+ lines as they are$/ })).toBeInTheDocument();
     });
 
     it('offers the AI read for a text a format did match, too', async () => {
@@ -548,12 +548,12 @@ describe('AgendaTab', () => {
 
       expect(screen.queryByRole('button', { name: 'Read with AI' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'See Pro' }));
+      await user.click(screen.getByRole('button', { name: 'Read with AI (Pro)' }));
       expect(await screen.findByRole('dialog', { name: 'Upgrade to Pro' })).toHaveTextContent('agenda_ai');
 
       await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Add each line as a speaker' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Add all \d+ lines as they are$/ })).toBeInTheDocument();
     });
 
     it('locks the controls when the Worker says the plan has ended', async () => {
@@ -570,7 +570,7 @@ describe('AgendaTab', () => {
       expect(await screen.findByRole('button', { name: 'Upload a photo or file (Pro)' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Read with AI' })).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Upgrade to Pro' })).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'See Pro' }));
+      await user.click(screen.getByRole('button', { name: 'Read with AI (Pro)' }));
       expect(await screen.findByRole('dialog', { name: 'Upgrade to Pro' })).toBeInTheDocument();
     });
 

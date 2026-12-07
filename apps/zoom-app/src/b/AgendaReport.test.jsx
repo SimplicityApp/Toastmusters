@@ -127,7 +127,7 @@ describe('the new-look Agenda tab', () => {
     // AI import is not released here, so nothing about it shows.
     expect(screen.queryByRole('button', { name: /upload a photo or file/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add all 2 lines as they are' }));
     expect(within(screen.getByRole('list', { name: 'Agenda' })).getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -139,7 +139,7 @@ describe('the new-look Agenda tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), { target: { value: pasted } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'See Pro' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read with AI (Pro)' }));
 
     expect(await screen.findByRole('dialog', { name: 'Upgrade to Pro' })).toBeInTheDocument();
     // The sheet is not under it: Escape here used to close the sheet and wipe the text.
