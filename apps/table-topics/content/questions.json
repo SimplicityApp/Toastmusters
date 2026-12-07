@@ -310,6 +310,21 @@
           "id": "icebreakers-061",
           "text": "What is a word or phrase you use more than anyone else around you?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "icebreakers-062",
+          "text": "What small splurge do you treat yourself to without feeling guilty?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "icebreakers-063",
+          "text": "Which household plant or pet always seems happy to see you?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "icebreakers-064",
+          "text": "What is the boldest outfit choice you have ever made on a whim?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -622,6 +637,21 @@
           "id": "childhood-memories-061",
           "text": "Which childhood birthday gift surprised you the most, and why?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "childhood-memories-062",
+          "text": "What was the most elaborate fort or hideout you built as a kid?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "childhood-memories-063",
+          "text": "Which adult rule did you completely misunderstand as a young child?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "childhood-memories-064",
+          "text": "What was the first concert or live show you remember attending as a kid?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -934,6 +964,21 @@
           "id": "travel-places-061",
           "text": "Which stretch of road has given you the most time to think?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "travel-places-062",
+          "text": "What is the most useful phrase you picked up while traveling abroad?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "travel-places-063",
+          "text": "Which friendship took root only because of a shared journey?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "travel-places-064",
+          "text": "How do you choose a seat when a place has no assigned spot?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -1246,6 +1291,21 @@
           "id": "work-career-061",
           "text": "How do you recover your focus after a meeting runs long?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "work-career-062",
+          "text": "What is the best question a manager has ever asked you?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "work-career-063",
+          "text": "Which work task do you always put off until the last possible minute?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "work-career-064",
+          "text": "How do you handle it when a project's goals change halfway through?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -1558,6 +1618,21 @@
           "id": "leadership-061",
           "text": "Who is the first person who ever trusted you to lead something small?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "leadership-062",
+          "text": "What is the first sign that someone will make a trustworthy leader?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "leadership-063",
+          "text": "How do you decide when to share your own doubts with the people you lead?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "leadership-064",
+          "text": "Which small act of courage have you seen change how a team worked?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -1870,6 +1945,21 @@
           "id": "technology-061",
           "text": "Which digital file or folder on your device would be hardest to explain to someone else?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "technology-062",
+          "text": "What is the most useful thing a smart device has ever reminded you to do?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "technology-063",
+          "text": "Which online community has meant more to you than you expected?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "technology-064",
+          "text": "How do you feel about a device that tracks your health all day long?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -2182,6 +2272,21 @@
           "id": "food-drink-061",
           "text": "How do you decide what to cook when guests arrive with no warning?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "food-drink-062",
+          "text": "What meal do you associate with a celebration that went slightly wrong?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "food-drink-063",
+          "text": "Which drink do you always order on a first date or an important meeting?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "food-drink-064",
+          "text": "What is the boldest substitution you have ever made in a recipe?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -2494,6 +2599,21 @@
           "id": "hypotheticals-061",
           "text": "If you had an identical twin for just one week, what task would you hand them first?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "hypotheticals-062",
+          "text": "If you could instantly become an expert listener, who would benefit first?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "hypotheticals-063",
+          "text": "If your daily commute vanished tomorrow, what would you do with the time?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "hypotheticals-064",
+          "text": "If you could rename yourself starting today, what name would you choose?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -2806,6 +2926,21 @@
           "id": "would-you-rather-061",
           "text": "Would you rather live in a house full of windows or a house full of doors?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "would-you-rather-062",
+          "text": "Would you rather take one long vacation each year or several short breaks?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "would-you-rather-063",
+          "text": "Would you rather eat your favorite meal cold or a mediocre meal hot?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "would-you-rather-064",
+          "text": "Would you rather lose your favorite chair or your favorite mug forever?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -3118,6 +3253,21 @@
           "id": "quotes-proverbs-061",
           "text": "\"The apple doesn't fall far from the tree\": which trait do you share with a parent?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "quotes-proverbs-062",
+          "text": "\"Easy come, easy go\": when has something arrived easily and left just as fast?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "quotes-proverbs-063",
+          "text": "\"The cobbler's children have no shoes\": when have you neglected your own needs to help others?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "quotes-proverbs-064",
+          "text": "\"A watched kettle never sings\": when has waiting made a moment feel endless?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -3430,6 +3580,21 @@
           "id": "storytelling-061",
           "text": "What is the story behind a gift you almost gave away by mistake?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "storytelling-062",
+          "text": "What happened the day you finally returned something you had borrowed for years?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "storytelling-063",
+          "text": "How did a simple favor for a stranger turn into a day you will never forget?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "storytelling-064",
+          "text": "What is the story behind the longest apology you ever had to make?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -3742,6 +3907,21 @@
           "id": "persuasion-061",
           "text": "Why is it worth keeping one drawer in your home completely empty?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "persuasion-062",
+          "text": "Why should everyone keep at least one tradition from their own childhood?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "persuasion-063",
+          "text": "What is the strongest case for choosing a physical book over a screen?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "persuasion-064",
+          "text": "How would you convince a friend that slowing down beats multitasking?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -4054,6 +4234,21 @@
           "id": "seasons-celebrations-061",
           "text": "What is the first thing you plan the moment a new year begins?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "seasons-celebrations-062",
+          "text": "Which small gesture makes a holiday gathering feel instantly warmer?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "seasons-celebrations-063",
+          "text": "What is your favorite way to celebrate making it through a hard month?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "seasons-celebrations-064",
+          "text": "How do you decide which seasonal clothes to pack away each year?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -4366,6 +4561,21 @@
           "id": "humor-061",
           "text": "What is the most dramatic way you have ever announced ordinary good news?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "humor-062",
+          "text": "Which everyday noise makes you jump every single time, no exceptions?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "humor-063",
+          "text": "What is the most dramatic apology you have ever given over something tiny?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "humor-064",
+          "text": "Which silly voice do you use that only your pet has ever heard?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -4678,6 +4888,21 @@
           "id": "dilemmas-061",
           "text": "How do you handle a friend who always forgets their wallet when the bill arrives?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "dilemmas-062",
+          "text": "How do you respond when a friend repeatedly interrupts your favorite story?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "dilemmas-063",
+          "text": "What do you do when a shared group gift costs more than you can comfortably spend?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "dilemmas-064",
+          "text": "How do you decide whether to point out a menu that lists the wrong price?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -4990,6 +5215,21 @@
           "id": "learning-growth-061",
           "text": "Which lesson from a stranger reshaped how you approach your work?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "learning-growth-062",
+          "text": "What is the first thing you do differently after making a public mistake?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "learning-growth-063",
+          "text": "How do you know when you have finally forgiven yourself for a bad decision?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "learning-growth-064",
+          "text": "Which small success this year surprised you more than it should have?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -5302,6 +5542,21 @@
           "id": "nature-outdoors-061",
           "text": "Which sound do you listen for first thing when you step outside each morning?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "nature-outdoors-062",
+          "text": "Which wild sound at night keeps you awake, in a good way or a bad one?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "nature-outdoors-063",
+          "text": "What is the first outdoor chore you tackle the moment spring arrives?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "nature-outdoors-064",
+          "text": "How do you feel about sharing your garden with uninvited wildlife?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -5614,6 +5869,21 @@
           "id": "habits-routines-061",
           "text": "What is the first habit you pass on to a roommate or partner without meaning to?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "habits-routines-062",
+          "text": "What is the first thing you change about your routine after a bad night's sleep?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "habits-routines-063",
+          "text": "Which daily habit do you keep purely out of superstition?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "habits-routines-064",
+          "text": "How do you decide which small tasks to batch together in one day?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -5921,6 +6191,21 @@
           "id": "creativity-arts-060",
           "text": "Which craft have you taught yourself entirely from online videos?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "creativity-arts-061",
+          "text": "Which song do you turn to when you need to feel brave?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "creativity-arts-062",
+          "text": "What is the first thing you create when you have an entire day free?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "creativity-arts-063",
+          "text": "How do you decide which photographs are worth printing and framing?",
+          "added": "2026-12-07"
         }
       ]
     },
@@ -6233,6 +6518,21 @@
           "id": "contest-style-061",
           "text": "What is the quiet difference between ambition and restlessness?",
           "added": "2026-11-30"
+        },
+        {
+          "id": "contest-style-062",
+          "text": "What does it mean to stay generous when you have very little to give?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "contest-style-063",
+          "text": "How do you decide when it is time to let an old grudge go?",
+          "added": "2026-12-07"
+        },
+        {
+          "id": "contest-style-064",
+          "text": "What is the quiet difference between being patient and being passive?",
+          "added": "2026-12-07"
         }
       ]
     }
