@@ -19,15 +19,13 @@ export const ZOOM_MARKETPLACE_LISTING_URL = ZOOM_MARKETPLACE_REVIEW_URL;
 /**
  * Canonical entry point of the web timer: the "Time this" deep-link target,
  * and the Zoom app's "use the browser timer" fallback. The Zoom app opens it
- * with zoomSdk.openUrl, which needs its domain on the Marketplace allow list
- * (toastmusters.com was added in the review submitted 2026-10).
+ * with zoomSdk.openUrl on the allow-listed apex host (zoomOpenableUrl below).
  */
 export const TIMER_APP_URL = 'https://www.toastmusters.com/timer/app';
 
 /**
  * The short how-to videos (apps/web/public/tutorials.html). The Zoom app's
- * ⋯ menu opens it with zoomSdk.openUrl, on the same allow-listed domain as
- * TIMER_APP_URL.
+ * ⋯ menu opens it with zoomSdk.openUrl, on the apex host like TIMER_APP_URL.
  */
 export const TUTORIALS_URL = 'https://www.toastmusters.com/tutorials';
 
@@ -43,6 +41,34 @@ export const PATRON_URL = 'https://buymeacoffee.com/shuhao';
  * buymeacoffee.com, so the Worker's /coffee route 302s on to PATRON_URL.
  */
 export const PATRON_REDIRECT_URL = 'https://www.toastmusters.com/coffee';
+
+/**
+ * The one toastmusters.com host on the Zoom app's Marketplace Domain Allow List
+ * (added in the review submitted 2026-10). The list matches a host exactly: it
+ * has toastmusters.com but not www.toastmusters.com, so in production every
+ * www link stopped at Zoom's "Accessing Untrusted Web Site" page (2026-12-07).
+ */
+const ZOOM_ALLOW_LISTED_HOST = 'toastmusters.com';
+
+/**
+ * The URL the Zoom app hands to zoomSdk.openUrl: a www.toastmusters.com link
+ * moves to the allow-listed apex, which the Worker 301s back to www with the
+ * path and query kept. Any other URL comes back unchanged.
+ *
+ * @param {string} url - Absolute URL the app wants to open
+ * @returns {string}
+ */
+export function zoomOpenableUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.hostname !== `www.${ZOOM_ALLOW_LISTED_HOST}`) return url;
+  parsed.hostname = ZOOM_ALLOW_LISTED_HOST;
+  return parsed.toString();
+}
 
 /**
  * Every tool in the Toastmusters suite, each a path on www.toastmusters.com. Footers and nav
