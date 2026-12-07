@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { cueForStatusChange, shouldPlayBreakMusic } from '@toastmaster-timer/shared';
+import { breakPlaylist, cueForStatusChange, shouldPlayBreakMusic } from '@toastmaster-timer/shared';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { soundEngine, useSoundSettings, useSoundsAccess } from '../hooks/useSounds';
 
 /**
- * Plays the card-change chime and break music. Renders nothing.
+ * Plays the card-change cue (chime or voice) and break music. Renders nothing.
  *
  * Mounted beside the tabs rather than in the Live tab, so the sound carries on
  * while the timer looks at the agenda or the report mid-speech.
@@ -31,19 +31,22 @@ export default function TimerSounds() {
     previousStatus.current = currentStatus;
     if (!usable || !settings.cues || !isRunning) return;
     const cue = cueForStatusChange(previous, currentStatus);
-    if (cue) soundEngine.playCue(cue, settings.volume);
-  }, [currentStatus, isRunning, usable, settings.cues, settings.volume]);
+    if (cue) soundEngine.playCue(cue, settings.volume, settings.cueStyle);
+  }, [currentStatus, isRunning, usable, settings.cues, settings.volume, settings.cueStyle]);
 
   const playMusic =
     usable &&
     shouldPlayBreakMusic({ enabled: settings.music, isRunning, role: currentSpeaker?.role, status: currentStatus });
+  // The chosen track, or all of them shuffled. Its key changes only when the
+  // selection does, so a re-render never restarts the music.
+  const playlist = breakPlaylist(settings);
 
   useEffect(() => {
-    if (playMusic) soundEngine.startMusic(settings.track, settings.volume);
+    if (playMusic) soundEngine.startMusic(playlist, settings.volume);
     else soundEngine.stopMusic();
     // Volume follows below without restarting the track.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playMusic, settings.track]);
+  }, [playMusic, playlist.key]);
 
   useEffect(() => {
     soundEngine.setMusicVolume(settings.volume);

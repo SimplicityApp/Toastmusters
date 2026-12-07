@@ -4,7 +4,8 @@ import { useTimerTick } from '../context/TimerContext'
 import { soundEngine, useSoundSettings, useSoundsAccess } from '../hooks/useSounds'
 
 /**
- * Plays the card-change chime. Renders nothing.
+ * Plays the card-change cue: a chime, or a voice saying the colour. Renders
+ * nothing.
  *
  * Mounted above the panel rather than in the Live tab: the timer usually runs
  * with the panel minimized, which unmounts the tabs.
@@ -30,8 +31,8 @@ export default function TimerSounds() {
     previousStatus.current = currentStatus
     if (!wanted || !isRunning) return
     const cue = cueForStatusChange(previous, currentStatus)
-    if (cue) soundEngine.playCue(cue, settings.volume)
-  }, [currentStatus, isRunning, wanted, settings.volume])
+    if (cue) soundEngine.playCue(cue, settings.volume, settings.cueStyle)
+  }, [currentStatus, isRunning, wanted, settings.volume, settings.cueStyle])
 
   return null
 }
