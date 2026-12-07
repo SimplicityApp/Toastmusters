@@ -399,6 +399,14 @@ the apex (`zoomOpenableUrl` in `packages/shared/appLinks.js`) for every www.toas
 NL-23 and the connection notice's "use the browser timer", which no step here reaches.
 `e2e/zoom.external-links.spec.js` checks what `openUrl` is given; NL-11 and NL-23 were rewritten for it.
 
+Run 2026-12-07 (fix/zoom-links-apex-host 9d08c28; dev a6118c42 with FLAGS_FORCE "1,pro=0"; Zoom on macOS):
+NL-11 and NL-23's first half passed. Buy me a coffee, twice, opened new Chrome tabs straight on
+buymeacoffee.com/shuhao, and How-to videos one on www.toastmusters.com/tutorials, with no "Accessing Untrusted
+Web Site" stop. The Feedback menu, Send feedback and Rate the app (the Marketplace listing, unchanged) behaved
+as the step says. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twice, `tutorials_opened`,
+`feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-23's second half (club Pro device) not rerun:
+the URL does not depend on the plan. The other steps were not rerun. Log: test-runs/2026-12-07-apex-links/run.md.
+
 ### NL-24 · auto · Pro: the paste sheet reads a text no format matched with AI, and takes an upload (#111)
 Do: deploy with FLAGS_FORCE "1" (the new look, `pro` and `agenda_ai` on) on a Pro device.
 Agenda tab → Paste (or "Paste your agenda" on an empty agenda). Paste
