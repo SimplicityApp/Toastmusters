@@ -9,6 +9,7 @@ import {
   categoryTitle,
   clubPresetsLive,
   closedPollResult,
+  copyText,
   deriveMeetingId,
   getStageWinners,
   subscribeStageWinners,
@@ -247,12 +248,8 @@ export default function PollTab() {
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(poll.url);
-      showToast('Link copied.', 'success');
-    } catch {
-      showToast('Select the link and copy it.', 'warning');
-    }
+    if (await copyText(poll.url)) showToast('Link copied.', 'success');
+    else showToast('Select the link and copy it.', 'warning');
   };
 
   const invite = async () => {

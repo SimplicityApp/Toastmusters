@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, CloudOff, Copy, FileText, History, Share2, Sparkles, Trash2 } from 'lucide-react';
 import BrandedReportHeader from '@toastmaster-timer/ui/BrandedReportHeader';
 import ReportHistoryList from '@toastmaster-timer/ui/ReportHistoryList';
@@ -59,6 +59,17 @@ function SpeechList({ speeches, label }) {
  */
 export default memo(function ReportTabB({ onGoToTimer }) {
   const r = useReportView();
+  const reportTextRef = useRef(null);
+
+  // Copying refused even the Ctrl+C route: the text opens selected, so one
+  // Ctrl+C / ⌘C copies it. This runs after the Sheet's own effect, which
+  // focuses its first control (React runs a child's effects first).
+  useEffect(() => {
+    if (!r.showClipboardFallback) return;
+    reportTextRef.current?.focus();
+    reportTextRef.current?.select();
+  }, [r.showClipboardFallback]);
+
   const { isPro, known } = useEntitlement();
   const { enabled: proEnabled, known: flagsKnown } = useFlag('pro');
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -258,9 +269,10 @@ export default memo(function ReportTabB({ onGoToTimer }) {
           r.setClipboardText('');
         }}
         title="Copy the report"
-        description="This Zoom client would not let the app copy. Select the text and copy it yourself."
+        description="This Zoom client would not let the app copy. Press Ctrl+C (⌘C on a Mac) to copy the selected text."
       >
         <textarea
+          ref={reportTextRef}
           value={r.clipboardText}
           readOnly
           aria-label="Report text"

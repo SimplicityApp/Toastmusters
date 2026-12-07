@@ -123,6 +123,9 @@ device, only the number. The timer starts at once, not after the participant rea
 Evidence: PostHog `timer_started` for this START (`audience_size`, `zoom_meeting_id`);
 screenshot of Zoom's Participants count at the press. Note whether a second participant was
 present.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): with B joined after A's
+Timer opened, Participants (2) at the press and `timer_started` `audience_size: 2`. Only TC-11 ran.
+Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### TC-12 · human · No audience_size for a non-host organizer (#107)
 Do: a second Zoom account that is neither host nor co-host opens the app in the same meeting
@@ -383,3 +386,7 @@ the merge, so `status: stale` until it is.
   Reviewed: only rows from the Worker's reader go through it. TC-13 and TC-14 type "Name
   (Role)" lines, which `importBulkSpeakers` adds as before, and what the Live tab does with a
   row that needs a role (TC-13) is the same code. No step moves. Not rerun for it.
+- `openExternalUrl` (2026-12-07): a www.toastmusters.com link now reaches `zoomSdk.openUrl` on the
+  apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
+  no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
+  `e2e/zoom.external-links.spec.js`. Not rerun for it.

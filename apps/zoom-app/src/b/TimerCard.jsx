@@ -110,12 +110,15 @@ export default memo(function TimerCard({
         </p>
       )}
 
+      {/* The clock and its status line sit in the middle, chip and badge or
+          not: pushed to the bottom they read as off-centre. The owner chose
+          this knowing the count-up chip, at its default spot
+          (DEFAULT_OVERLAY_TIME_POSITION), covers the first digit until it is
+          dragged away (2026-12-07). Its buttons are near-opaque for that. */}
       <div
         ref={insetRef}
         data-testid="video-preview"
-        className={`relative flex aspect-video w-full flex-col items-center rounded-[10px] ${
-          readoutPosition || clubKit ? 'justify-end pb-3' : 'justify-center'
-        }`}
+        className="relative flex aspect-video w-full flex-col items-center justify-center rounded-[10px]"
         style={{ background: p.inset }}
       >
         <VideoPreviewLayer

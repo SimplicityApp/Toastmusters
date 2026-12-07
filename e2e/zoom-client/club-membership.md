@@ -161,6 +161,11 @@ approving A joins without retyping the code: in the panel when Zoom reports the 
 it is open (it watches for 2 minutes), otherwise on the next open.
 Evidence: no activate before approval (PostHog `reason: approve_required`), then
 `POST /api/club/activate` → 200; sessionStorage `toastmaster_pending_club_code` cleared.
+Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, opened from A's
+invitation): the half before approving passes. Typed code → "Approve Toastmusters Timer in Zoom to
+join your club" with Approve; sessionStorage `toastmaster_pending_club_code` holds the code; the
+Worker log has no `/api/club/activate`. PostHog unchecked (B's Timer sent no events). The half after
+approving ⏭: on dev, Approve opens production, so it needs production. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
 ### CM-11 · human · The web link, signed out, then signed in
 Do: in a browser with no session cookie, open `https://www.timer-dev.simple-tech.app/pro/<CODE>`;
@@ -243,3 +248,8 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   the code field, the join, Leave and the places line are untouched, and no step here reads
   the list. A club member's Pro unlocks the AI read like every other Pro feature (the Worker
   asks `memberClub`); that is [agenda-import](agenda-import.md) IM-09 on a club device.
+- Copy in Zoom (`fix/zoom-copy-native`): the Club code and Invite link Copy buttons
+  (`ClubSetupCard.jsx`) take their copy function from the app, and the Zoom app passes
+  `copyText`, which copies the way Ctrl+C does because Zoom refuses `navigator.clipboard`. No step
+  copies them; the helper runs in the real client in [new-look](new-look.md) NL-14 and is
+  unit-tested in `packages/shared/__tests__/copyText.test.js`. No step moves.

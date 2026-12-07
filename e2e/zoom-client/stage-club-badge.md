@@ -89,7 +89,8 @@ Evidence: snaps.
 
 ## Not covered
 - What other participants see when the stage is shared: the share is the panel itself, so
-  SB-01 is the same pixels, and one test Mac cannot be a second participant.
+  SB-01 is the same pixels. Machine B (a second participant on Windows) saw A's *video* with the
+  club badge on 2026-12-06 (test-runs/2026-12-06-machine-b-guest-steps/run.md); the shared stage was not tried.
 - The badge on the video (canvas): [club-pro-gate](club-pro-gate.md) GP-03 and the club Pro
   plan (`pro-club`, not migrated yet).
 - The preview tile's own badge proportions (`TimerDisplay`): not part of this spec.

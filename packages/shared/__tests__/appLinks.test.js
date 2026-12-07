@@ -10,6 +10,8 @@ import {
   ZOOM_SIGNIN_PERMISSION_HELP_URL,
   zoomAppDeeplink,
   PATRON_URL,
+  zoomOpenableUrl,
+  TUTORIALS_URL,
   PATRON_REDIRECT_URL,
 } from '../appLinks.js';
 import * as shared from '../index.js';
@@ -122,8 +124,8 @@ describe('PATRON_URL and PATRON_REDIRECT_URL', () => {
     expect(PATRON_URL).toBe('https://buymeacoffee.com/shuhao');
   });
 
-  // zoomSdk.openUrl only opens allow-listed domains; www.toastmusters.com is on
-  // the list, buymeacoffee.com is not, so the Zoom app goes through the redirect.
+  // zoomSdk.openUrl only opens allow-listed domains; toastmusters.com is on the
+  // list, buymeacoffee.com is not, so the Zoom app goes through the redirect.
   it('sends the Zoom app through the allow-listed toastmusters.com redirect', () => {
     expect(PATRON_REDIRECT_URL).toBe('https://www.toastmusters.com/coffee');
     expect(new URL(PATRON_REDIRECT_URL).origin).toBe(new URL(TIMER_APP_URL).origin);
@@ -132,5 +134,43 @@ describe('PATRON_URL and PATRON_REDIRECT_URL', () => {
   it('exports both from @toastmaster-timer/shared', () => {
     expect(shared.PATRON_URL).toBe('https://buymeacoffee.com/shuhao');
     expect(shared.PATRON_REDIRECT_URL).toBe('https://www.toastmusters.com/coffee');
+  });
+});
+
+// The Marketplace allow list matches a host exactly: it names toastmusters.com,
+// not www.toastmusters.com, and in production every www link the Zoom app
+// opened stopped at Zoom's "Accessing Untrusted Web Site" page (2026-12-07).
+describe('zoomOpenableUrl', () => {
+  it.each([
+    [PATRON_REDIRECT_URL, 'https://toastmusters.com/coffee'],
+    [TUTORIALS_URL, 'https://toastmusters.com/tutorials'],
+    [TIMER_APP_URL, 'https://toastmusters.com/timer/app'],
+  ])('moves %s to the allow-listed apex host', (url, expected) => {
+    expect(zoomOpenableUrl(url)).toBe(expected);
+  });
+
+  it('keeps the path, query and hash', () => {
+    expect(zoomOpenableUrl('https://www.toastmusters.com/timer/app?topic=a%20b#start')).toBe(
+      'https://toastmusters.com/timer/app?topic=a%20b#start'
+    );
+  });
+
+  it.each([
+    ZOOM_MARKETPLACE_REVIEW_URL,
+    'https://checkout.stripe.com/c/pay/cs_test_123',
+    'https://www.timer.simple-tech.app/club/admin',
+    'https://toastmusters.com/coffee',
+    'https://www.toastmusters.com.example.net/coffee',
+    PATRON_URL,
+  ])('leaves %s alone', (url) => {
+    expect(zoomOpenableUrl(url)).toBe(url);
+  });
+
+  it('returns a string that is not a URL unchanged', () => {
+    expect(zoomOpenableUrl('not a url')).toBe('not a url');
+  });
+
+  it('is exported from @toastmaster-timer/shared', () => {
+    expect(shared.zoomOpenableUrl).toBe(zoomOpenableUrl);
   });
 });

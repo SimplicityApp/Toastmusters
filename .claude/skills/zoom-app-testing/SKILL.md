@@ -45,6 +45,11 @@ If the plan has human steps, show the user the order once and get a yes, so they
 they're needed. If every step is `auto`, start without asking. `references/planning.md` has
 the worked Club Pro example.
 
+A step that needs a second participant or account B is **auto** when machine B is set up: a
+Windows PC signed in to Zoom as B, driven from this run over SSH with `$S/b.sh`
+(`references/machine-b.md`). If `$S/b.sh ping` exits 4, those steps are ⏭ "machine B
+offline", not ❌. Signing B in and approving the app as B stay human.
+
 **Human-only, always:** Zoom sign-in and OAuth consent ("Allow" on an app authorization),
 typing passwords, entering card numbers on a deployed (non-localhost) host, sending messages
 (Zoom chat, WhatsApp, Slack, email), Stripe dashboard/portal cancel or renew, toggling Wi-Fi
@@ -65,8 +70,12 @@ launches Zoom, starts the test meeting (`ZOOM_TEST_PMI` from `meeting.local`, gi
 Zoom's Start Meeting shortcut) and waits for the meeting window. Then open Toastmasters Timer
 from Apps with the per-step loop below. Ask the user only when it exits 2 or a snap shows a
 Zoom sign-in screen or an app authorization prompt. Before the first click, say once in chat
-that you're taking the Mac and wait 60 seconds. The run hands the Mac back by quitting Zoom
-at the end (§6).
+that you're taking the Mac (and the Windows PC, when machine B is in the run) and wait 60
+seconds. The run hands the Mac back by quitting Zoom at the end (§6).
+
+Machine B, when the plan has B's steps: `$S/b.sh ping` (fix what it reports), `$S/b.sh awake 4`,
+then `$S/b.sh join` once A's meeting is open. B joins by the PMI in `meeting.local`; without
+one, pass the number of A's instant meeting: `$S/b.sh join <number>`.
 
 Then start, each with `run_in_background: true`:
 - `$S/tail.sh` — Worker log into the run folder (auto-reconnects).
@@ -126,10 +135,13 @@ The PostHog "Which club are you from?" survey after FINISH is intentional — di
 | Zoom client (sidebar app, video, Zoom dialogs) | cliclick + `snap.sh` | The only way to test the SDK bridge and the real video frame |
 | Signed-in web session (console, `/account`, uploads) | Claude in Chrome | Reliable clicks, `file_upload`, page JS; uses the user's own cookies |
 | Second device / guest | built-in browser pane | Separate cookies. **Hidden pane = 0×0 viewport: clicks fail**; use navigate + page JS only |
+| Second Zoom participant (account B) | `b.sh` → Windows PC | `references/machine-b.md`. `b.sh snap` + `to-pt.sh` + `b.sh click`, same loop as on the Mac; `b.sh js` reads B's page when the DevTools port is up |
 | Server truth | `reqs.sh`, `w.sh`, `club-cli` | Assertions, not navigation |
 
-The Zoom web client cannot run Zoom Apps; a second Zoom *participant* needs a second
-computer. Most "machine B" steps work fine with the web app as the second device.
+The Zoom web client cannot run Zoom Apps, so a second Zoom *participant* needs a second
+computer: machine B. A step that only needs a second *device* (a voting link, the web
+console) still runs in the browser pane. Machine B is Zoom on Windows, which shows the app in
+Chromium, so its steps also cover Windows Zoom.
 
 ## 6. KV edits and teardown
 
@@ -142,7 +154,8 @@ edit, and restore from the backup when the step is done. At the end:
   mention that a stopped capture is intentional when its notification arrives.
 - Remind the user of anything still flipped (e.g. `ENTITLEMENT_ENFORCE: "1"` refuses sync for
   other dev testers) and ask before reverting/redeploying.
-- **Quit Zoom last:** `$S/zoom-down.sh` ends the test meeting and quits the client. A closed
+- **Quit Zoom last:** on machine B first (`$S/b.sh quit`, then `$S/b.sh down`), then
+  `$S/zoom-down.sh`, which ends the test meeting and quits the client. A closed
   Zoom is the user's signal that the run is over and the Mac is theirs again; left open, they
   can't tell whether to wait. Then say so in chat in one line ("Zoom test finished — Zoom is
   closed, the Mac is yours."). Do this however the run ended (pass, fail, blocked), except

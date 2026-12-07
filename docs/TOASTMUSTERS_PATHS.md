@@ -122,8 +122,11 @@ links into the web timer without `data-cta`.
 **Gate: the Zoom review that adds `toastmusters.com` to the app's domain
 allow list must be approved first.** The Zoom app's "use the browser timer"
 fallback opens `TIMER_APP_URL` (`https://www.toastmusters.com/timer/app`) with
-`zoomSdk.openUrl`, which only opens allow-listed domains. Check that the
-approved entry covers the `www.` host.
+`zoomSdk.openUrl`, which only opens allow-listed domains. The approved entry
+does not cover the `www.` host: Zoom matches a host exactly, and in production
+every www link stopped at "Accessing Untrusted Web Site" (2026-12-07). So the
+Zoom app opens the apex `toastmusters.com`, which 301s to www
+(`zoomOpenableUrl` in `packages/shared/appLinks.js`).
 
 One Worker serves both, so one deploy ships both and there is no ordering
 to get wrong: the redirects from the old Table Topics host only go live in the

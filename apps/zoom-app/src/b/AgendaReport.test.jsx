@@ -260,6 +260,60 @@ describe('the new-look Report tab', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Bob\tIce Breaker\t05:42\tyellow'));
   });
 
+  describe('where the webview refuses navigator.clipboard, as Zoom does', () => {
+    let copiedText;
+
+    beforeEach(() => {
+      copiedText = [];
+      const writeText = vi.fn(async () => {
+        throw new DOMException('denied', 'NotAllowedError');
+      });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    });
+
+    afterEach(() => {
+      delete document.execCommand;
+    });
+
+    /** The "copy" command Ctrl+C runs: records the selection it would copy. */
+    const allowCommand = (result) => {
+      document.execCommand = vi.fn(() => {
+        const el = document.activeElement;
+        copiedText.push(el.value.slice(el.selectionStart, el.selectionEnd));
+        return result;
+      });
+    };
+
+    it('copies the report with the copy command instead', async () => {
+      seedReports([{ speechId: 's1', name: 'Bob', role: 'Ice Breaker', duration: '05:42', color: 'yellow' }]);
+      allowCommand(true);
+      wrap(<ReportTabB />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy report' }));
+      });
+      expect(copiedText).toHaveLength(1);
+      expect(copiedText[0]).toContain('Bob\tIce Breaker\t05:42\tyellow');
+      expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog', { name: 'Copy the report' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    });
+
+    it('opens the text already selected when the command is refused too', async () => {
+      seedReports([{ speechId: 's1', name: 'Bob', role: 'Ice Breaker', duration: '05:42', color: 'yellow' }]);
+      allowCommand(false);
+      wrap(<ReportTabB />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy report' }));
+      });
+      const sheet = screen.getByRole('dialog', { name: 'Copy the report' });
+      expect(sheet).toHaveTextContent('Press Ctrl+C (⌘C on a Mac) to copy the selected text.');
+      const text = within(sheet).getByRole('textbox', { name: 'Report text' });
+      expect(text).toHaveFocus();
+      expect(text.value).toContain('Bob\tIce Breaker\t05:42\tyellow');
+      expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
+    });
+  });
+
   it('pitches Pro only once it can be bought, and never to a Pro plan', () => {
     seedReports([{ speechId: 's1', name: 'Bob', role: 'Ice Breaker', duration: '05:42', color: 'yellow' }]);
     setFlags({ pro: false });

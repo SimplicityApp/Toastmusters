@@ -16,6 +16,8 @@ covers:
   - apps/zoom-app/src/components/ClubSurveyModal.jsx
   - apps/zoom-app/src/components/UpgradeModal.jsx
   - apps/zoom-app/src/components/Footer.jsx
+  - packages/shared/appLinks.js
+  - packages/shared/copyText.js
 automated:
   - e2e/zoom.new-look.spec.js
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -28,12 +30,16 @@ automated:
   - apps/zoom-app/src/hooks/useNewLook.test.js
   - e2e/zoom.new-look.speakers.spec.js
   - apps/zoom-app/src/b/TimerTab.speakerEntry.test.jsx
+  - e2e/zoom.copy.spec.js
+  - packages/shared/__tests__/copyText.test.js
   - apps/zoom-app/src/components/Footer.test.jsx
+  - e2e/zoom.external-links.spec.js
 needs:
   - dev deployed
   - camera on, in a meeting
   - FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off, the mix production will launch with); "1" for NL-09's second half and NL-10
   - the test device in a club with Pro for NL-10 (it is: Claude Test Club)
+  - for NL-11 and NL-23, `toastmusters.com` (no `www.`) on the dev app's Domain Allow List, as on production
 verified_at: never
 verified_on: never
 ---
@@ -58,7 +64,7 @@ Zoom's default width, then drag the panel narrower (about 360 px) and back.
 Expect: one top row: Agenda / Timer / Report (and Poll, since `polls` is on here: #80) and ⋯,
 with no Pro chip (#160: it moved to the footer) and nothing wrapping. The Timer tab shows the
 blue card with "Who's speaking?", the role, the rules line,
-the preview, 00:00, "Ready · green at …", the four swatches, Start and Reset, then the four
+the preview with 00:00 and "Ready · green at …" in its middle, the four swatches, Start and Reset, then the four
 "Look & sound" rows. At the bottom, always visible, a footer of three equal columns, each an
 icon above its label, left to right: "Feedback", a grey "Pro coming soon" with a lock, and
 "Buy me a coffee". At both widths every label shows in full on one line. No horizontal
@@ -85,10 +91,10 @@ Evidence: one `setVirtualBackground` / filter push in the debug log for the drag
 
 ### NL-04 · auto · The chip's controls show on hover only
 Do: move the pointer away from the preview, then onto the chip. Press +, then the eye. Show it
-again, drag the chip to the bottom right of the preview (over the status line), and press + there.
+again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
 Then drag it past the preview's right edge and release outside the preview.
 Expect: − / + / eye are hidden until the pointer is on the chip. + makes the count-up on the
-video larger; the eye hides it from the video (the chip dims). At the bottom right the buttons
+video larger; the eye hides it from the video (the chip dims). Over the status line the buttons
 still take clicks (the status line under the clock does not cover them, and its text does not
 show through them) and all three stay inside the panel, to the chip's left. Released outside,
 the drag ends and the chip stays inside the preview, where the video draws the count-up.
@@ -146,12 +152,14 @@ Evidence: screenshots; `toastmaster_club_badge`.
 Do: ⋯ → How-to videos. Then in the footer press Feedback, press Escape; press Feedback again,
 click on the timer card; press Feedback → Send feedback (close it); Feedback → Rate the app.
 Expect: ⋯ lists How-to videos but no "Send feedback" or "Rate the app" (#160: they moved into the
-footer). How-to videos opens www.toastmusters.com/tutorials in the browser. Feedback opens a
-small menu above it, inside the panel, with "Send feedback" and "Rate the app"; Escape and the
-click elsewhere each close it. Send feedback opens the feedback dialog in the panel; Rate the app
-opens the Marketplace listing in the browser. On the dev app Zoom stops How-to videos at
-"Accessing Untrusted Site": its Domain Allow List lacks www.toastmusters.com (the production
-app allows it). That stop is the pass on dev.
+footer). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
+Untrusted Web Site" stop, and lands on www.toastmusters.com/tutorials (the apex 301s to www).
+Feedback opens a small menu above it, inside the panel, with "Send feedback" and "Rate the app";
+Escape and the click elsewhere each close it. Send feedback opens the feedback dialog in the
+panel; Rate the app opens the Marketplace listing in the browser. A stop naming
+www.toastmusters.com is a fail: Zoom's allow list matches a host exactly and names only
+toastmusters.com, so the app must hand Zoom the apex. A stop naming toastmusters.com means the
+dev app's list lacks the entry (see needs), not a pass.
 Evidence: screenshots of the menu and the browser tabs; PostHog `feedback_button_clicked` and
 `review_prompt_accepted` with `source: "footer"`.
 
@@ -187,10 +195,14 @@ and `e2e/zoom.new-look.spec.js` pastes the same texts in design B with the SDK m
 Do: finish two short speeches, one past red plus grace. Report tab → Copy report; Clear (cancel,
 then confirm).
 Expect: one row per speech with its colour dot, time and last colour, "OVER TIME" on the long
-one and the grace note under the list; the clipboard holds the tab-separated report, or where
-Zoom refuses the app the clipboard (desktop 7.2.5 does) a "Copy the report" sheet shows that text
-to select; Clear asks first and then empties the list.
-Evidence: screenshots; clipboard text; `toastmaster_reports`.
+one and the grace note under the list; Copy report turns to "Copied", no "Copy the report"
+sheet opens, and the clipboard holds the tab-separated report (header `Name Role Duration
+Status Over time Comments`, one line per speech). Zoom refuses the app `navigator.clipboard`
+(desktop 7.2.5 does), so the button copies the way Ctrl+C does (`packages/shared/copyText.js`).
+Only if that is refused too does the sheet open, its text already selected for Ctrl+C / ⌘C.
+Clear asks first and then empties the list.
+Evidence: screenshots; `pbpaste` right after the copy (save the clipboard before, restore it
+after); `toastmaster_reports`.
 
 ### NL-15 · auto · Report for a club with Pro: archive, history, share
 Do: with FLAGS_FORCE "1" on the club device, finish a speech; Report tab → History, open the
@@ -314,13 +326,11 @@ Numbered NL-22 on this branch until the merge with `dev` (#170), whose step took
 never run under either number.
 Do: with FLAGS_FORCE "1,pro=0", press the footer's "Buy me a coffee". Then redeploy with "1" and
 press it again on the club Pro device.
-Expect: each time the browser opens www.toastmusters.com/coffee and lands on
-buymeacoffee.com/shuhao (the Worker's 302); Zoom shows no "Accessing Untrusted Site" stop on the
-production app (www.toastmusters.com is on its allow list). Nothing in the panel changes: no
-dialog, nothing unlocked, the plan unchanged. On the dev app, if Zoom stops at "Accessing
-Untrusted Site" (its allow list lacks www.toastmusters.com, as in NL-11), that stop naming
-www.toastmusters.com/coffee is the pass; then open www.timer-dev.simple-tech.app/coffee in a
-browser to check the redirect (production's /coffee exists only after the release).
+Expect: each time the browser opens toastmusters.com/coffee and lands on
+buymeacoffee.com/shuhao (the apex 301s to www.toastmusters.com/coffee, which the Worker 302s on),
+with no "Accessing Untrusted Web Site" stop. Nothing in the panel changes: no dialog, nothing
+unlocked, the plan unchanged. As in NL-11, a stop naming www.toastmusters.com is a fail, and a stop
+naming toastmusters.com means the dev app's allow list lacks the entry.
 If the browser does not open at all, a toast names buymeacoffee.com/shuhao.
 Evidence: screenshots of the browser tab; PostHog `cta_clicked` with `cta: "patron"`,
 `location: "zoom-footer"`, `look: "new"`.
@@ -389,6 +399,21 @@ buymeacoffee.com/shuhao. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twi
 `feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-17's free half ⏭ (no free account). The
 other steps were not rerun: #160 does not touch them. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
 
+2026-12-07, production: Buy me a coffee stopped at "Accessing Untrusted Web Site … www.toastmusters.com"
+although the production allow list has toastmusters.com (Approved). Zoom matches the host exactly, so the
+"stop on dev is the pass" reading above was wrong: production stops too. `openExternalUrl` now hands Zoom
+the apex (`zoomOpenableUrl` in `packages/shared/appLinks.js`) for every www.toastmusters.com link: NL-11,
+NL-23 and the connection notice's "use the browser timer", which no step here reaches.
+`e2e/zoom.external-links.spec.js` checks what `openUrl` is given; NL-11 and NL-23 were rewritten for it.
+
+Run 2026-12-07 (fix/zoom-links-apex-host 9d08c28; dev a6118c42 with FLAGS_FORCE "1,pro=0"; Zoom on macOS):
+NL-11 and NL-23's first half passed. Buy me a coffee, twice, opened new Chrome tabs straight on
+buymeacoffee.com/shuhao, and How-to videos one on www.toastmusters.com/tutorials, with no "Accessing Untrusted
+Web Site" stop. The Feedback menu, Send feedback and Rate the app (the Marketplace listing, unchanged) behaved
+as the step says. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twice, `tutorials_opened`,
+`feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-23's second half (club Pro device) not rerun:
+the URL does not depend on the plan. The other steps were not rerun. Log: test-runs/2026-12-07-apex-links/run.md.
+
 ### NL-24 · auto · Pro: the paste sheet reads a text no format matched with AI, and takes an upload (#111)
 Do: deploy with FLAGS_FORCE "1" (the new look, `pro` and `agenda_ai` on) on a Pro device.
 Agenda tab → Paste (or "Paste your agenda" on an empty agenda). Paste
@@ -423,7 +448,24 @@ Since 7ec6ec8 (2026-12-01) the read also sends each role's times and Workers AI'
 between roles by length (see [agenda-import](agenda-import.md)): NL-24's Do and Expect hold,
 the roles in its list may differ from this run's. Not rerun on it.
 
+Run 2026-12-07 (fix/zoom-copy-native 23ff191, NL-14 only; dev a5691d0b with FLAGS_FORCE "1,pro=0",
+Zoom 7.2.5 on macOS 26.7.3, ChairToast1 0:30 · 0:45 · 1:00): passed. Two speeches, 0:11 and 1:43
+(OVER TIME, with the grace note under the list); 17 speeches on the device. Copy report gave
+"Copied to clipboard" and "✓ Copied" with no "Copy the report" sheet, and `pbpaste` (a sentinel
+on the clipboard before the click) held the header and 17 tab-separated rows, today's two
+included: the copy that Zoom refused on 2026-11-19 now lands. Clear asked first; cancelled, not
+confirmed (it would empty the device's 17-speech report). The other steps were not rerun, so the
+spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
+
 ## Not covered
+- Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
+  middle of the preview, with or without the chip and badge, instead of at its bottom. At its
+  default spot the count-up chip covers the clock's first digit until it is dragged away (the
+  owner's choice). NL-01 names the middle; NL-04's drag now drops the chip on the status line
+  rather than the bottom right, where the line no longer is. Nothing reaching the video changed,
+  so no Zoom run: `e2e/zoom.new-look.spec.js` "the clock and its status line sit in the middle of
+  the preview, idle and running" and "over the status line at the right of the preview the chip's
+  buttons still take clicks and stay in the panel" stand in.
 - Reviewed against the #160 implementation: `b/ProChip.jsx` is gone and `NewLookShell.jsx`
   mounts the classic `Footer.jsx` with `look="new"`; the Feedback menu opens above its column and
   closes on Escape, a press elsewhere or a choice. NL-01, NL-11, NL-17 and NL-23 (the coffee
@@ -465,3 +507,9 @@ the roles in its list may differ from this run's. Not rerun on it.
   Tab loop no longer counts a hidden file input as its last control (the Cards sheet has one
   too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
   Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.
+- Copy in Zoom (`fix/zoom-copy-native`): every Copy button that copies text now copies the way
+  Ctrl+C does, falling back to `navigator.clipboard`, then to the selected text (Copy image
+  still tries the clipboard, then downloads: the command copies text only). NL-14 checks it
+  in the real client. NL-15's Copy link uses the same helper (`useReportView.js`) and is not
+  clicked in a run; `e2e/zoom.copy.spec.js` copies the report in both looks and a poll's link,
+  with `navigator.clipboard` refusing as Zoom's does, in Chromium and WebKit.

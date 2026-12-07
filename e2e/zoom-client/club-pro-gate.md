@@ -89,3 +89,6 @@ Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally): GP-01 an
 - Meeting polls review fixes (#80): a queued poll keeps the meeting it was closed in and sends
   only its id (the Worker reads the counts from the poll's room); Clear on the Report tab also
   takes poll winners off the Stage. The gate itself (`clubFeaturesOn`) is unchanged. No step moves.
+- Reviewed against the copy fix (`fix/zoom-copy-native`): `useReportView.js` and `ReportTab.jsx`
+  only change how Copy report and Copy link reach the clipboard (the way Ctrl+C does, since Zoom
+  refuses `navigator.clipboard`). The gate is untouched; see [new-look](new-look.md) NL-14.
