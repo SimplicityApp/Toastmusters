@@ -132,3 +132,7 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   unchanged; see [meeting-polls](meeting-polls.md) MP-13, MP-14.
 - Zoom clients older than the one that supports `authorize` / `onAuthorized`.
 - Accounts where the admin blocks the scopes.
+- `openExternalUrl` (2026-12-07): a www.toastmusters.com link now reaches `zoomSdk.openUrl` on the
+  apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
+  no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
+  `e2e/zoom.external-links.spec.js`. Not rerun for it.

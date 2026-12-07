@@ -1,5 +1,5 @@
 import zoomSdk from '@zoom/appssdk';
-import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale } from '@toastmaster-timer/shared';
+import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, zoomOpenableUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale } from '@toastmaster-timer/shared';
 
 // Production base URL for background images
 const PRODUCTION_BASE_URL = 'https://www.timer.simple-tech.app';
@@ -2171,7 +2171,8 @@ async function initializeZoomSdkOnce() {
  * Open a link outside the app. The Zoom client webview ignores a plain
  * target="_blank" anchor, so links have to go through the SDK; window.open is
  * the fallback for local development and for clients that refused the openUrl
- * capability.
+ * capability. Through the SDK a www.toastmusters.com link goes to the apex
+ * host, the only one on the Marketplace allow list (zoomOpenableUrl).
  *
  * @param {string} url - Absolute URL to open
  * @returns {Promise<boolean>} True if the URL was handed off successfully
@@ -2179,7 +2180,7 @@ async function initializeZoomSdkOnce() {
 export async function openExternalUrl(url) {
   if (sdkAvailable && typeof zoomSdk.openUrl === 'function') {
     try {
-      await zoomSdk.openUrl({ url });
+      await zoomSdk.openUrl({ url: zoomOpenableUrl(url) });
       return true;
     } catch (error) {
       log(`openUrl failed, falling back to window.open: ${error.message || error.name}`, 'warn');

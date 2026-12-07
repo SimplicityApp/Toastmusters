@@ -4948,3 +4948,48 @@ describe('the SDK APIs meeting polls use', () => {
     }
   });
 });
+
+// The Marketplace allow list names toastmusters.com, not www.toastmusters.com,
+// and matches hosts exactly: in production every www link stopped at Zoom's
+// "Accessing Untrusted Web Site" page (2026-12-07). So the SDK is handed the
+// apex, which the Worker 301s back to www.
+describe('openExternalUrl', () => {
+  beforeEach(() => {
+    sdkMock.config.mockResolvedValue({ unsupportedApis: [] });
+    sdkMock.openUrl = vi.fn().mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    delete sdkMock.openUrl;
+  });
+
+  it.each([
+    ['https://www.toastmusters.com/coffee', 'https://toastmusters.com/coffee'],
+    ['https://www.toastmusters.com/tutorials', 'https://toastmusters.com/tutorials'],
+    ['https://www.toastmusters.com/timer/app', 'https://toastmusters.com/timer/app'],
+  ])('hands the SDK the allow-listed apex for %s', async (url, expected) => {
+    const { initializeZoomSdk, openExternalUrl } = await loadModule();
+    await initializeZoomSdk();
+
+    await expect(openExternalUrl(url)).resolves.toBe(true);
+    expect(sdkMock.openUrl).toHaveBeenCalledWith({ url: expected });
+  });
+
+  it('passes any other host through unchanged', async () => {
+    const { initializeZoomSdk, openExternalUrl } = await loadModule();
+    await initializeZoomSdk();
+
+    await openExternalUrl('https://checkout.stripe.com/c/pay/cs_test_123');
+    expect(sdkMock.openUrl).toHaveBeenCalledWith({ url: 'https://checkout.stripe.com/c/pay/cs_test_123' });
+  });
+
+  it('keeps the www link for window.open outside Zoom, where no allow list applies', async () => {
+    const { openExternalUrl } = await loadModule();
+    const open = vi.fn(() => ({}));
+    vi.stubGlobal('open', open);
+
+    await expect(openExternalUrl('https://www.toastmusters.com/coffee')).resolves.toBe(true);
+    expect(sdkMock.openUrl).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith('https://www.toastmusters.com/coffee', '_blank', 'noopener,noreferrer');
+  });
+});

@@ -16,6 +16,7 @@ covers:
   - apps/zoom-app/src/components/ClubSurveyModal.jsx
   - apps/zoom-app/src/components/UpgradeModal.jsx
   - apps/zoom-app/src/components/Footer.jsx
+  - packages/shared/appLinks.js
 automated:
   - e2e/zoom.new-look.spec.js
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -29,11 +30,13 @@ automated:
   - e2e/zoom.new-look.speakers.spec.js
   - apps/zoom-app/src/b/TimerTab.speakerEntry.test.jsx
   - apps/zoom-app/src/components/Footer.test.jsx
+  - e2e/zoom.external-links.spec.js
 needs:
   - dev deployed
   - camera on, in a meeting
   - FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off, the mix production will launch with); "1" for NL-09's second half and NL-10
   - the test device in a club with Pro for NL-10 (it is: Claude Test Club)
+  - for NL-11 and NL-23, `toastmusters.com` (no `www.`) on the dev app's Domain Allow List, as on production
 verified_at: never
 verified_on: never
 ---
@@ -146,12 +149,14 @@ Evidence: screenshots; `toastmaster_club_badge`.
 Do: ⋯ → How-to videos. Then in the footer press Feedback, press Escape; press Feedback again,
 click on the timer card; press Feedback → Send feedback (close it); Feedback → Rate the app.
 Expect: ⋯ lists How-to videos but no "Send feedback" or "Rate the app" (#160: they moved into the
-footer). How-to videos opens www.toastmusters.com/tutorials in the browser. Feedback opens a
-small menu above it, inside the panel, with "Send feedback" and "Rate the app"; Escape and the
-click elsewhere each close it. Send feedback opens the feedback dialog in the panel; Rate the app
-opens the Marketplace listing in the browser. On the dev app Zoom stops How-to videos at
-"Accessing Untrusted Site": its Domain Allow List lacks www.toastmusters.com (the production
-app allows it). That stop is the pass on dev.
+footer). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
+Untrusted Web Site" stop, and lands on www.toastmusters.com/tutorials (the apex 301s to www).
+Feedback opens a small menu above it, inside the panel, with "Send feedback" and "Rate the app";
+Escape and the click elsewhere each close it. Send feedback opens the feedback dialog in the
+panel; Rate the app opens the Marketplace listing in the browser. A stop naming
+www.toastmusters.com is a fail: Zoom's allow list matches a host exactly and names only
+toastmusters.com, so the app must hand Zoom the apex. A stop naming toastmusters.com means the
+dev app's list lacks the entry (see needs), not a pass.
 Evidence: screenshots of the menu and the browser tabs; PostHog `feedback_button_clicked` and
 `review_prompt_accepted` with `source: "footer"`.
 
@@ -314,13 +319,11 @@ Numbered NL-22 on this branch until the merge with `dev` (#170), whose step took
 never run under either number.
 Do: with FLAGS_FORCE "1,pro=0", press the footer's "Buy me a coffee". Then redeploy with "1" and
 press it again on the club Pro device.
-Expect: each time the browser opens www.toastmusters.com/coffee and lands on
-buymeacoffee.com/shuhao (the Worker's 302); Zoom shows no "Accessing Untrusted Site" stop on the
-production app (www.toastmusters.com is on its allow list). Nothing in the panel changes: no
-dialog, nothing unlocked, the plan unchanged. On the dev app, if Zoom stops at "Accessing
-Untrusted Site" (its allow list lacks www.toastmusters.com, as in NL-11), that stop naming
-www.toastmusters.com/coffee is the pass; then open www.timer-dev.simple-tech.app/coffee in a
-browser to check the redirect (production's /coffee exists only after the release).
+Expect: each time the browser opens toastmusters.com/coffee and lands on
+buymeacoffee.com/shuhao (the apex 301s to www.toastmusters.com/coffee, which the Worker 302s on),
+with no "Accessing Untrusted Web Site" stop. Nothing in the panel changes: no dialog, nothing
+unlocked, the plan unchanged. As in NL-11, a stop naming www.toastmusters.com is a fail, and a stop
+naming toastmusters.com means the dev app's allow list lacks the entry.
 If the browser does not open at all, a toast names buymeacoffee.com/shuhao.
 Evidence: screenshots of the browser tab; PostHog `cta_clicked` with `cta: "patron"`,
 `location: "zoom-footer"`, `look: "new"`.
@@ -388,6 +391,21 @@ naming www.toastmusters.com/coffee on the dev app (the pass), and dev's `/coffee
 buymeacoffee.com/shuhao. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twice,
 `feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-17's free half ⏭ (no free account). The
 other steps were not rerun: #160 does not touch them. Log: test-runs/2026-11-28-160-patron-coffee-link/run.md.
+
+2026-12-07, production: Buy me a coffee stopped at "Accessing Untrusted Web Site … www.toastmusters.com"
+although the production allow list has toastmusters.com (Approved). Zoom matches the host exactly, so the
+"stop on dev is the pass" reading above was wrong: production stops too. `openExternalUrl` now hands Zoom
+the apex (`zoomOpenableUrl` in `packages/shared/appLinks.js`) for every www.toastmusters.com link: NL-11,
+NL-23 and the connection notice's "use the browser timer", which no step here reaches.
+`e2e/zoom.external-links.spec.js` checks what `openUrl` is given; NL-11 and NL-23 were rewritten for it.
+
+Run 2026-12-07 (fix/zoom-links-apex-host 9d08c28; dev a6118c42 with FLAGS_FORCE "1,pro=0"; Zoom on macOS):
+NL-11 and NL-23's first half passed. Buy me a coffee, twice, opened new Chrome tabs straight on
+buymeacoffee.com/shuhao, and How-to videos one on www.toastmusters.com/tutorials, with no "Accessing Untrusted
+Web Site" stop. The Feedback menu, Send feedback and Rate the app (the Marketplace listing, unchanged) behaved
+as the step says. PostHog: `cta_clicked` `{patron, zoom-footer, new}` twice, `tutorials_opened`,
+`feedback_button_clicked`, `review_prompt_accepted` `footer`. NL-23's second half (club Pro device) not rerun:
+the URL does not depend on the plan. The other steps were not rerun. Log: test-runs/2026-12-07-apex-links/run.md.
 
 ### NL-24 · auto · Pro: the paste sheet reads a text no format matched with AI, and takes an upload (#111)
 Do: deploy with FLAGS_FORCE "1" (the new look, `pro` and `agenda_ai` on) on a Pro device.
