@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import { recordNewLookRevert } from '@toastmaster-timer/shared';
 import { setUserProperties, trackEvent } from '../utils/posthog';
 import { NEW_LOOK_FOR_EVERYONE_ON, setNewLookChoice } from '../hooks/useNewLook';
 
@@ -45,8 +46,10 @@ export default function NewLookBanner({ onLearnMore, tourTaken = false }) {
   };
 
   const handleRevert = () => {
+    // The second switch back brings "What made you switch back?" on today's panel.
+    const reverts = recordNewLookRevert();
     // Sent before the switch: this panel is gone a moment later.
-    trackEvent('new_look_reverted', { surface: 'zoom', source: 'banner', took_tour: tourTaken });
+    trackEvent('new_look_reverted', { surface: 'zoom', source: 'banner', took_tour: tourTaken, revert_count: reverts });
     setUserProperties({ new_look_reverted: true });
     setNewLookChoice('old');
   };

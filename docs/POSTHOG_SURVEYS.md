@@ -6,6 +6,8 @@ Two prompts appear on their own once someone has actually used the timer:
 | --- | --- | --- | --- |
 | `club` | "Which club are you from?" (club name + optional district) | yes | yes |
 | `review` | Zoom App Marketplace review | "Add to Zoom", plus a review link for those who already have it | "Leave a review" |
+| `new_look` | "How do you like the new look?" (1–5, then optional "What would you change?") | no | design B only, once, after 2 days and 3 speeches on it |
+| `new_look_revert` | "What made you switch back?" (one line) | no | today's panel, once, after the 2nd switch back from the new look |
 
 Both questions also have **permanent, user-initiated entry points**, so nobody has to
 wait to be asked and a declined prompt is not a dead end:
@@ -32,6 +34,16 @@ the existing feedback modal does: a `survey sent` event carrying `$survey_id` an
 That means each modal needs the ID of a survey created in the PostHog dashboard.
 
 ## Creating the surveys
+
+The two new-look questions (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` in
+`packages/shared/surveyIds.js`) are null until their surveys exist. Meanwhile every answer
+still arrives as `new_look_feedback_sent` (`rating`, `has_comment`, `comment`) or
+`new_look_revert_reason_sent` (`reason`). To roll them up under Surveys, create them as below
+with **Presentation → API** and:
+- New look: two questions, **Rating** (1–5, number scale) "How do you like the new look?", then
+  **Open text** "What would you change?". The app sends `$survey_response` (the rating) and
+  `$survey_response_1` (the comment, possibly empty).
+- Switch back: one **Open text** question "What made you switch back?" (`$survey_response`).
 
 Do this twice — once for the club question, once for the review ask.
 

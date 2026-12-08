@@ -9,6 +9,7 @@ import { recordSpeech } from '@toastmaster-timer/shared';
 import { getSessionToken } from '../utils/zoomIdentity';
 import { resolveActiveRules, resolveActiveHiddenBuiltins, resolveActiveRoleOrder } from '@toastmaster-timer/shared';
 import { useToast } from './ToastContext';
+import { isNewLookDrawn } from '../hooks/useNewLook';
 import { trackEvent } from '../utils/posthog';
 
 // ---------------------------------------------------------------------------
@@ -685,8 +686,9 @@ export function TimerProvider({ children }) {
       // than anything anybody has to see. A device with no club queues nothing.
       recordSpeech(record, { getToken: getSessionToken });
       trackEvent('speech_finished', { speaker_name: currentSpeaker.name || 'Unnamed', role: currentSpeaker.role, duration: elapsedTime, final_status: currentStatus });
-      // Drives the periodic prompt cadence (see PeriodicPrompts).
-      recordSpeechFinished();
+      // Drives the periodic prompt cadence (see PeriodicPrompts); a speech on
+      // design B also counts towards the new look's question.
+      recordSpeechFinished({ newLook: isNewLookDrawn() });
       if (activeSpeakerId) markCompleted(activeSpeakerId);
       resetTimer();
       // A next agenda speaker loaded right after this replaces it outright.

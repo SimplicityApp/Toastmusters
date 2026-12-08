@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import {
   CLUB_PROMPT,
+  NEW_LOOK_PROMPT,
+  NEW_LOOK_REVERT_PROMPT,
   PRO_LAUNCH_PROMPT,
   REVIEW_PROMPT,
   loadPromptState,
@@ -14,18 +16,23 @@ import {
 import { useTimerTick } from '../context/TimerContext';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
+import { useNewLookChoice } from '../hooks/useNewLook';
+import { useLook } from '../b/LookContext';
 import { trackEvent } from '../utils/posthog';
 
 const ClubSurveyModal = lazy(() => import('./ClubSurveyModal'));
 const ReviewPromptModal = lazy(() => import('./ReviewPromptModal'));
 const ProLaunchModal = lazy(() => import('./ProLaunchModal'));
+const NewLookFeedbackModal = lazy(() => import('./NewLookFeedbackModal'));
+const NewLookRevertModal = lazy(() => import('./NewLookRevertModal'));
 
 // Prompts this app always asks. The review ask belongs here, where the user
 // installed the Zoom app in the first place.
 const BASE_PROMPTS = [CLUB_PROMPT, REVIEW_PROMPT];
 // Plus the Pro announcement, once Pro is released and only to devices that are
-// not Pro already: nobody is told about something they have.
-const WITH_PRO_LAUNCH = [PRO_LAUNCH_PROMPT, ...BASE_PROMPTS];
+// not Pro already: nobody is told about something they have. Plus, on design B,
+// "How do you like the new look?"; and on today's panel, for a device that
+// went back to it, "What made you switch back?".
 
 // Breathing room after "Finish" before a modal appears: the user has just
 // stopped a speech and may be lining up the next speaker. If they start the
@@ -34,7 +41,8 @@ const SHOW_DELAY_MS = 2500;
 
 /**
  * Shows an occasional prompt (club question, Zoom review, the one-time Pro
- * announcement) once the user has timed enough speeches. Cadence and history
+ * announcement, the new look's two questions) once the user has timed enough
+ * speeches. Cadence and history
  * live in the shared prompt scheduler; this component only decides which
  * prompts apply and when it is polite to interrupt.
  */
@@ -42,6 +50,8 @@ export default function PeriodicPrompts() {
   const { isRunning } = useTimerTick();
   const { isPro, known: planKnown } = useEntitlement();
   const { enabled: proReleased, known: flagsKnown } = useFlag('pro');
+  const look = useLook();
+  const lookChoice = useNewLookChoice();
   // Queued: due, but waiting for a safe moment. Visible: actually on screen.
   const [queued, setQueued] = useState(null);
   const [visible, setVisible] = useState(null);
@@ -52,7 +62,20 @@ export default function PeriodicPrompts() {
   // A ref, so the store subscription and the delayed re-check below read the
   // current gate rather than the one they were created with.
   const enabledRef = useRef(BASE_PROMPTS);
-  enabledRef.current = proLaunchEligible ? WITH_PRO_LAUNCH : BASE_PROMPTS;
+  const enabled = [...BASE_PROMPTS];
+  if (proLaunchEligible) enabled.push(PRO_LAUNCH_PROMPT);
+  if (look === 'b') enabled.push(NEW_LOOK_PROMPT);
+  else if (lookChoice === 'old') enabled.push(NEW_LOOK_REVERT_PROMPT);
+  enabledRef.current = enabled;
+
+  // "What made you switch back?" answers the switch that just put today's
+  // panel on screen, so it is looked for when the panel mounts, not only after
+  // a Finish. It still waits for the timer to stop and SHOW_DELAY_MS.
+  useEffect(() => {
+    if (!enabledRef.current.includes(NEW_LOOK_REVERT_PROMPT)) return;
+    const due = selectDuePrompt(loadPromptState(), Date.now(), [NEW_LOOK_REVERT_PROMPT]);
+    if (due) setQueued((current) => current ?? due);
+  }, []);
 
   useEffect(
     () =>
@@ -133,6 +156,20 @@ export default function PeriodicPrompts() {
           onAnswered={() => handleAnswered(REVIEW_PROMPT)}
           onDismiss={() => handleDismiss(REVIEW_PROMPT)}
           onDecline={() => handleDecline(REVIEW_PROMPT)}
+        />
+      )}
+      {visible === NEW_LOOK_PROMPT && (
+        <NewLookFeedbackModal
+          isOpen
+          onAnswered={() => handleAnswered(NEW_LOOK_PROMPT)}
+          onDismiss={() => handleDismiss(NEW_LOOK_PROMPT)}
+        />
+      )}
+      {visible === NEW_LOOK_REVERT_PROMPT && (
+        <NewLookRevertModal
+          isOpen
+          onAnswered={() => handleAnswered(NEW_LOOK_REVERT_PROMPT)}
+          onDismiss={() => handleDismiss(NEW_LOOK_REVERT_PROMPT)}
         />
       )}
       {visible === PRO_LAUNCH_PROMPT && (
