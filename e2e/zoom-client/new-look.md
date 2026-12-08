@@ -458,6 +458,13 @@ confirmed (it would empty the device's 17-speech report). The other steps were n
 spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 
 ## Not covered
+- Reviewed against the paste sheet's shorter note (2026-12-07, fix/agenda-import-choices): for a
+  text no format matched, the amber note now reads "Recommended: AI finds speakers and roles." and
+  "Or add each line as a speaker, headings too." The main button is still "Read with AI", so
+  NL-24's Do and Expect hold. `b/AgendaReport.test.jsx` only went back to dev's version. Wording
+  only, so no Zoom run: `e2e/zoom.new-look.spec.js` "agenda: Pro reads a paste no format matched
+  with AI, from the sheet…" and `e2e/zoom.agenda-import.spec.js` "Pro: a text no format matched
+  recommends the AI read in a line…" stand in.
 - Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
   middle of the preview, with or without the chip and badge, instead of at its bottom. At its
   default spot the count-up chip covers the clock's first digit until it is dragged away (the
