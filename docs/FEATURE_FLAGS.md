@@ -185,8 +185,8 @@ place and is moot once the flags are retired with today's panel.
 ### `new_look_try` ("Try the new look" on today's panel)
 
 While `new_look_try` is on, today's panel opens with its own banner
-(`components/OldLookBanner.jsx`): "A new look is ready. Try it, or take a one-minute tour of
-this one.", with **Try the new look**, **Take the tour** (today's panel's tour) and an ×. It
+(`components/OldLookBanner.jsx`): "A more modern look is ready. Try it, or take a one-minute
+tour of this one.", with **Try the new look**, **Take the tour** (today's panel's tour) and an ×. It
 takes the place of the pre-launch "Coming soon" announcement and of the "New here?" note, and
 shows to every device on today's panel except one that reverted (that one has the note above).
 While it is off, nothing offers the new look to anyone `new_look` leaves out.
@@ -211,7 +211,7 @@ PostHog, all with `surface: 'zoom'`:
 | `guide_welcome_shown` | "New here?" draws, today's panel (once per panel open) | |
 | `guide_welcome_dismissed` | that note's × | |
 | `new_look_reverted` | Revert to old look, or ⋯ → Back to the old look | `source` (`banner`, `more_menu`), `took_tour` (banner only), `tried` (the device chose design B itself) |
-| `new_look_try_shown` | "A new look is ready" draws on today's panel (once per panel open) | |
+| `new_look_try_shown` | "A more modern look is ready" draws on today's panel (once per panel open) | |
 | `new_look_tried` | Try the new look | `source: 'old_look_banner'`, `took_tour` |
 | `new_look_try_dismissed` | that banner's × | `took_tour` |
 | `new_look_banner_dismissed` | the banner's × | `took_tour` |

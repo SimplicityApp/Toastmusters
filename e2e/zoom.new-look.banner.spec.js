@@ -62,7 +62,7 @@ for (const width of [360, 400]) {
   test(`at ${width}px the banner has its two buttons, and nothing scrolls sideways`, async ({ page }) => {
     await openPanel(page, { width });
     await expect(banner(page)).toContainText(
-      'The new look is in. The timer sits in the middle now, with your settings under Look & sound.'
+      'The new look is in. A cleaner, more modern timer.'
     );
     await expect(banner(page).getByRole('button', { name: 'Learn more' })).toBeVisible();
     await expect(banner(page).getByRole('button', { name: 'Revert to old look' })).toBeVisible();

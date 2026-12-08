@@ -77,8 +77,7 @@ export default function NewLookBanner({ onLearnMore, tourTaken = false }) {
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm text-blue-900">
-          <span className="font-semibold">The new look is in.</span> The timer sits in the middle now, with your
-          settings under Look &amp; sound.
+          <span className="font-semibold">The new look is in.</span> A cleaner, more modern timer.
         </p>
         <button
           type="button"

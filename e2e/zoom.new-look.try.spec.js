@@ -34,7 +34,7 @@ const noSidewaysScroll = (page) =>
 for (const width of [360, 400]) {
   test(`at ${width}px today's panel offers the new look and the tour above the tabs, alone`, async ({ page }) => {
     await openPanel(page, TRY_ON, { width });
-    await expect(offer(page)).toContainText('A new look is ready. Try it, or take a one-minute tour of this one.');
+    await expect(offer(page)).toContainText('A more modern look is ready. Try it, or take a one-minute tour of this one.');
     await expect(offer(page).getByRole('button', { name: 'Try the new look' })).toBeVisible();
     await expect(offer(page).getByRole('button', { name: 'Take the tour' })).toBeVisible();
     const [offerBox, tabsBox] = await Promise.all([offer(page).boundingBox(), classicTabs(page).boundingBox()]);

@@ -264,8 +264,8 @@ Evidence: screenshots; `toastmaster_prompts`.
 
 ### NL-20 · auto · The banner on the new look
 Do: on a device that never closed it, open the app with FLAGS_FORCE "1,pro=0".
-Expect: above the top row, a blue banner reads "The new look is in. The timer sits in the middle
-now, with your settings under Look & sound." with a "Learn more" button and a "Revert to old
+Expect: above the top row, a blue banner reads "The new look is in. A cleaner, more modern
+timer." with a "Learn more" button and a "Revert to old
 look" link under it and an × at its right; no "New look:" or "Coming soon:" strip shows (see
 announcement-banner AB-05). The × hides it, and it stays hidden after closing and reopening the
 app.
@@ -502,8 +502,8 @@ Evidence: PostHog `new_look_reverted` (`source: "banner"`, `tried: false`), the 
 Do: with the NL-27 needs (`new_look` off, `new_look_try` on), open the app. Click "Take the tour"
 on the banner, press Escape. Click "Try the new look". Close the app (Apps → Close all) and reopen
 it. Then deploy FLAGS_FORCE "1,new_look=0,new_look_try=0,pro=0" and Refresh app.
-Expect: today's panel opens with "A new look is ready. Try it, or take a one-minute tour of this
-one." above the tabs, with "Try the new look", "Take the tour" and an ×, and no "Coming soon"
+Expect: today's panel opens with "A more modern look is ready. Try it, or take a one-minute tour
+of this one." above the tabs, with "Try the new look", "Take the tour" and an ×, and no "Coming soon"
 notice. Take the tour walks today's panel (guide GD-02's five steps) and leaves the banner up.
 "Try the new look" draws design B at once, with its own banner; the video keeps its colour. It is
 still design B after reopening. With `new_look_try` off, Refresh app opens today's panel, with no
@@ -522,6 +522,9 @@ Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `tried: true`), th
 `new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
 
 ## Not covered
+- Reworded 2026-12-07: both banners say what the new look is in general terms ("A cleaner, more
+  modern timer.", "A more modern look is ready.") instead of where the timer and settings moved.
+  NL-20 and NL-27's quoted text updated; nothing else moves.
 - Reviewed against "Try the new look" (2026-12-07): the device's look is one choice now,
   `toastmaster_new_look_choice` ("new" / "old", `hooks/useNewLook.js`), replacing the opt-out key;
   design B draws where `new_look` is on or where the device chose "new" while the new release flag

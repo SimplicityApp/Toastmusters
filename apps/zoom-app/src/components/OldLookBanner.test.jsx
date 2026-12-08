@@ -42,7 +42,7 @@ describe("today's panel's banner", () => {
     setFlags({ new_look_try: true });
     const onStartTour = vi.fn();
     const { rerender } = render(<OldLookBanner onStartTour={onStartTour} />);
-    expect(tryBanner()).toHaveTextContent('A new look is ready. Try it, or take a one-minute tour of this one.');
+    expect(tryBanner()).toHaveTextContent('A more modern look is ready. Try it, or take a one-minute tour of this one.');
     // One banner: the "New here?" note waits.
     expect(welcome()).toBeNull();
     rerender(<OldLookBanner onStartTour={onStartTour} />);

@@ -17,8 +17,8 @@ function readClosed() {
 }
 
 /**
- * Today's panel's banner, above the tabs. While `new_look_try` is on: "A new
- * look is ready", with "Try the new look" (design B on this device, until it
+ * Today's panel's banner, above the tabs. While `new_look_try` is on: "A more
+ * modern look is ready", with "Try the new look" (design B on this device, until it
  * reverts or the flag goes off) and "Take the tour" (the tour of this panel),
  * for every device on today's panel. While it is off: the "New here?" note
  * (GuideWelcome), for a device that has never finished a speech. A device that
@@ -81,8 +81,8 @@ function TryBanner({ onStartTour, tourTaken }) {
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm text-blue-900">
-          <span className="font-semibold">A new look is ready.</span> Try it, or take a one-minute tour of this
-          one.
+          <span className="font-semibold">A more modern look is ready.</span> Try it, or take a one-minute tour
+          of this one.
         </p>
         <button
           type="button"

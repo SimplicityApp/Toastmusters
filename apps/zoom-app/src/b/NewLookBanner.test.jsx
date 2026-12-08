@@ -18,7 +18,7 @@ describe('the new-look banner', () => {
   it('says the new look is in, with Learn more and Revert to old look', () => {
     render(<NewLookBanner onLearnMore={() => {}} />);
     expect(banner()).toHaveTextContent(
-      'The new look is in. The timer sits in the middle now, with your settings under Look & sound.'
+      'The new look is in. A cleaner, more modern timer.'
     );
     expect(screen.getByRole('button', { name: 'Learn more' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Revert to old look' })).toBeInTheDocument();
