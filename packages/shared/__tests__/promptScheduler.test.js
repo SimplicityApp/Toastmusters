@@ -492,10 +492,53 @@ describe('the new look\'s questions', () => {
     expect(loadPromptState().newLook).toEqual({ days: [], speeches: 0, reverts: 0 });
     expect(loadPromptState().prompts[NEW_LOOK_PROMPT]).toMatchObject({ asks: 0, resolution: null });
     localStorage.setItem(
-      'toastmaster_prompts',
+      'toastmaster_new_look_prompts',
       JSON.stringify({ newLook: { days: ['2026-12-01', 'nope', 5, '2026-12-01', '2026-12-02'], speeches: 'x', reverts: 1 } })
     );
     expect(loadPromptState().newLook).toEqual({ days: ['2026-12-01', '2026-12-02'], speeches: 0, reverts: 1 });
+    localStorage.setItem('toastmaster_new_look_prompts', 'not json');
+    expect(loadPromptState().speechesFinished).toBe(4);
+  });
+
+  it('keeps the new look\'s part on this device, out of the synced prompt state', () => {
+    onNewLook(DAY1, 2);
+    expect(recordNewLookRevert()).toBe(1);
+    markPromptShown(NEW_LOOK_PROMPT, DAY2);
+    const synced = JSON.parse(localStorage.getItem('toastmaster_prompts'));
+    expect(synced.newLook).toBeUndefined();
+    expect(synced.prompts[NEW_LOOK_PROMPT]).toBeUndefined();
+    expect(synced.prompts[NEW_LOOK_REVERT_PROMPT]).toBeUndefined();
+    // The shared part still counts every speech and starts the cooldown.
+    expect(synced).toMatchObject({ speechesFinished: 2, lastPromptAt: DAY2 });
+    const device = JSON.parse(localStorage.getItem('toastmaster_new_look_prompts'));
+    expect(device.newLook).toMatchObject({ days: ['2026-12-01'], speeches: 2, reverts: 1 });
+    expect(device.prompts[NEW_LOOK_PROMPT]).toMatchObject({ asks: 1, lastAskAt: DAY2 });
+  });
+
+  it('ignores another device\'s new-look counts in the synced state, and survives an older build\'s write', () => {
+    recordNewLookRevert();
+    markPromptShown(NEW_LOOK_PROMPT, DAY2);
+    // Another device (or an older build) writes the whole synced key.
+    localStorage.setItem(
+      'toastmaster_prompts',
+      JSON.stringify({
+        speechesFinished: 40,
+        newLook: { days: ['2026-11-01', '2026-11-02'], speeches: 9, reverts: 5 },
+        prompts: { [NEW_LOOK_PROMPT]: { asks: 0 }, [NEW_LOOK_REVERT_PROMPT]: { asks: 0 } },
+      })
+    );
+    const state = loadPromptState();
+    expect(state.speechesFinished).toBe(40);
+    expect(state.newLook).toEqual({ days: [], speeches: 0, reverts: 1 });
+    expect(state.prompts[NEW_LOOK_PROMPT].asks).toBe(1);
+    expect(due(NEW_LOOK_REVERT_PROMPT)).toBe(false);
+  });
+
+  it('forgets this device\'s part too when the history is reset', () => {
+    recordNewLookRevert();
+    resetPromptState();
+    expect(localStorage.getItem('toastmaster_new_look_prompts')).toBeNull();
+    expect(loadPromptState().newLook.reverts).toBe(0);
   });
 
   it('keeps only the last week of days', () => {

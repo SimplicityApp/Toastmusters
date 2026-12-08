@@ -23,9 +23,11 @@ function seedNewLookUse(page) {
     if (sessionStorage.getItem('e2e_seeded')) return;
     sessionStorage.setItem('e2e_seeded', '1');
     localStorage.setItem('toastmaster_new_look_choice', 'new');
+    localStorage.setItem('toastmaster_prompts', JSON.stringify({ speechesFinished: 2 }));
+    // This device's own count, never synced (packages/shared/promptScheduler.js).
     localStorage.setItem(
-      'toastmaster_prompts',
-      JSON.stringify({ speechesFinished: 2, newLook: { days: ['2026-11-30'], speeches: 2, reverts: 0 } })
+      'toastmaster_new_look_prompts',
+      JSON.stringify({ newLook: { days: ['2026-11-30'], speeches: 2, reverts: 0 } })
     );
   });
 }
@@ -65,10 +67,15 @@ test('after the third speech on a second day, design B asks how the new look is 
   await expect(rating(page).getByRole('status')).toContainText('Thank you');
   await expect(rating(page)).toHaveCount(0, { timeout: 4000 });
 
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_prompts')));
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_new_look_prompts')));
   expect(stored.newLook.speeches).toBe(3);
   expect(stored.newLook.days).toHaveLength(2);
   expect(stored.prompts.new_look).toMatchObject({ asks: 1, resolution: 'answered' });
+  // None of it in the prompt state a Pro account syncs to its other devices.
+  const synced = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_prompts')));
+  expect(synced.speechesFinished).toBe(3);
+  expect(synced.newLook).toBeUndefined();
+  expect(synced.prompts.new_look).toBeUndefined();
 
   // Never again on this device.
   await page.reload();
@@ -112,7 +119,7 @@ test('the second switch back from the new look asks why, once; the first does no
   await backToOld();
   await page.waitForTimeout(4000);
   await expect(why(page)).toHaveCount(0);
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_prompts')));
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_new_look_prompts')));
   expect(stored.newLook.reverts).toBe(3);
   expect(stored.prompts.new_look_revert).toMatchObject({ asks: 1, resolution: 'answered' });
 });

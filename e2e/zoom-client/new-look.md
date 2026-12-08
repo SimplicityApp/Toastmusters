@@ -529,9 +529,10 @@ Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `revert_count` the
 back so far), then `new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
 
 ### NL-29 · auto · Design B asks how the new look is going, once
-Do: with FLAGS_FORCE "1,pro=0" and the device on design B, set `localStorage.toastmaster_prompts`
-to `{"speechesFinished":2,"newLook":{"days":["2026-11-30"],"speeches":2,"reverts":0}}` (two
-speeches on an earlier day) and Refresh app. Time one speech (a name, Start, Stop, Finish). Wait.
+Do: with FLAGS_FORCE "1,pro=0" and the device on design B, set
+`localStorage.toastmaster_new_look_prompts` to
+`{"newLook":{"days":["2026-11-30"],"speeches":2,"reverts":0}}` (two speeches on an earlier day;
+this key is the device's own and never synced) and Refresh app. Time one speech (a name, Start, Stop, Finish). Wait.
 Pick 4, type "Bigger Start button", Send. Time another speech.
 Expect: about 2.5 s after Finish a sheet rises: "How do you like the new look?", five buttons 1 to
 5 with "Not for me" and "Love it" under the ends, "What would you change? (optional)", Not now, and
@@ -539,7 +540,8 @@ Send (greyed until a rating is picked). Send thanks, and the sheet goes. After t
 nothing.
 Evidence: screenshot of the sheet; PostHog `periodic_prompt_shown` (`prompt: "new_look"`),
 `new_look_feedback_sent` (`rating: 4`, `has_comment: true`), `periodic_prompt_answered`;
-`toastmaster_prompts` holds `newLook.speeches` 3 over two days and `prompts.new_look.asks` 1.
+`toastmaster_new_look_prompts` holds `newLook.speeches` 3 over two days and
+`prompts.new_look.asks` 1, and `toastmaster_prompts` (synced) has neither.
 
 ### NL-30 · auto · The second switch back asks why, once
 Do: with FLAGS_FORCE "1,pro=0" and the device on design B, ⋯ → Back to the old look. Wait 5 s.
@@ -556,7 +558,9 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
   you like the new look?" once per device on design B, from the first Finish that makes two days
   and three speeches on it (NL-29); "What made you switch back?" once, from the second switch back
   (NL-30; the first is often just a look around). Both are ordinary panel UI: no SDK call is new or
-  moved, and FINISH only counts the speech for design B as well. So NL-29 and NL-30 are not run in
+  moved, and FINISH only counts the speech for design B as well. Their counts and asks live in
+  `toastmaster_new_look_prompts`, on the device only: `toastmaster_prompts` syncs across a Pro
+  account's devices, and the look is chosen per device. So NL-29 and NL-30 are not run in
   Zoom; `e2e/zoom.new-look.feedback.spec.js` stands in (Chromium and WebKit), with
   `PeriodicPrompts.test.jsx`, `NewLookFeedbackModal.test.jsx` and `promptScheduler.test.js`. The
   PostHog surveys are not created yet (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` null), so

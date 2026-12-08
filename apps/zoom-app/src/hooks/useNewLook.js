@@ -81,12 +81,13 @@ export function useNewLookChoice() {
 /**
  * Whether design B is the panel on screen right now, outside React (the FINISH
  * handler counts a speech towards the new look's question with it). The same
- * answer as useNewLook once flags are in; false before.
+ * answer as useNewLook: before flags land, what this device answered last.
  *
  * @returns {boolean}
  */
 export function isNewLookDrawn() {
-  return areFlagsKnown() && getFlags().new_look === true && readChoice() === 'new';
+  if (readChoice() !== 'new') return false;
+  return areFlagsKnown() ? getFlags().new_look === true : readLastAnswer();
 }
 
 /**
