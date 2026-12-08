@@ -22,16 +22,9 @@
  * - `link`     optional { label, url }, opened outside the app.
  */
 export const ANNOUNCEMENTS = Object.freeze([
-  // Design B is on for this person (plan 13, `new_look`), so the new look is
-  // no longer "coming": say where things went, and keep Pro as what is coming.
-  Object.freeze({
-    id: 'new-look-2026-11',
-    lead: 'New look:',
-    text: 'the timer sits in the middle now, with your settings under Look & sound. Pro is coming soon.',
-    tone: 'info',
-    surfaces: ['zoom'],
-    when: ({ flags }) => flags.new_look === true && !flags.pro,
-  }),
+  // Design B (plan 13, `new_look`) announces itself with its own banner, with
+  // Learn more and Revert to old look (apps/zoom-app/src/b/NewLookBanner.jsx),
+  // so 'new-look-2026-11' is retired. Never reuse that id.
   Object.freeze({
     id: 'pre-launch-2026-11',
     lead: 'Coming soon:',
@@ -39,7 +32,8 @@ export const ANNOUNCEMENTS = Object.freeze([
     tone: 'info',
     surfaces: ['zoom'],
     // Retires itself at launch, when the Pro launch announcement takes over,
-    // and for anyone already on the new look.
+    // and wherever `new_look` is on: today's panel offers "Try the new look"
+    // there instead, and design B has its own banner.
     when: ({ flags }) => !flags.pro && flags.new_look !== true,
   }),
 ]);

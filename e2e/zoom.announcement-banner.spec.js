@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/test';
 
 // The announcement banner above the tabs, with the shipped announcements.
 // Production until Pro launches: `sounds` released, `pro` not, so the
-// pre-launch notice is the one showing.
+// pre-launch notice is the one showing. A fresh device also gets the "New
+// here?" note in the same style (zoom.guide.spec.js), so these pick the
+// announcement out by its id.
+const announcement = (page) => page.locator('[data-testid="announcement-banner"][data-announcement-id^="pre-launch"]');
+
 function session(page, flags) {
   return page.route('**/api/zoom/session', (route) =>
     route.fulfill({
@@ -15,7 +19,7 @@ test('before the launch, the banner says a new look and Pro are coming, and Soun
   await session(page, { sounds: true, pro: false });
   await page.goto('/zoom/');
 
-  const banner = page.getByTestId('announcement-banner');
+  const banner = announcement(page);
   await expect(banner).toHaveAttribute('data-announcement-id', 'pre-launch-2026-11');
   await expect(banner).toHaveText(
     'Coming soon: a fresh new look for the timer, and Pro features for your club.'
@@ -31,7 +35,7 @@ test('before the launch, the banner says a new look and Pro are coming, and Soun
 test('a closed announcement stays gone after reopening', async ({ page }) => {
   await session(page, { sounds: true, pro: false });
   await page.goto('/zoom/');
-  const banner = page.getByTestId('announcement-banner');
+  const banner = announcement(page);
   await banner.getByRole('button', { name: 'Dismiss' }).click();
   await expect(banner).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('toastmaster_announcements_dismissed'))).toBe(
@@ -40,12 +44,12 @@ test('a closed announcement stays gone after reopening', async ({ page }) => {
 
   await page.reload();
   await expect(page.getByRole('button', { name: /START/i })).toBeVisible();
-  await expect(page.getByTestId('announcement-banner')).toHaveCount(0);
+  await expect(announcement(page)).toHaveCount(0);
 });
 
 test('no pre-launch notice once Pro is released', async ({ page }) => {
   await session(page, { sounds: true, pro: true });
   await page.goto('/zoom/');
   await expect(page.getByRole('button', { name: /START/i })).toBeVisible();
-  await expect(page.getByTestId('announcement-banner')).toHaveCount(0);
+  await expect(announcement(page)).toHaveCount(0);
 });

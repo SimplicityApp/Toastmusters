@@ -1,0 +1,100 @@
+---
+id: guide
+title: The guided tour, in both looks
+status: draft
+covers:
+  - apps/zoom-app/src/components/GuideTour.jsx
+  - apps/zoom-app/src/components/GuideWelcome.jsx
+  - apps/zoom-app/src/components/guideSteps.js
+  - apps/zoom-app/src/components/OverlayModeMenu.jsx
+automated:
+  - e2e/zoom.guide.spec.js
+  - e2e/zoom.new-look.banner.spec.js
+  - apps/zoom-app/src/components/GuideTour.test.jsx
+  - apps/zoom-app/src/components/GuideWelcome.test.jsx
+  - apps/zoom-app/src/components/OverlayModeMenu.test.jsx
+  - apps/zoom-app/src/App.guide.test.jsx
+  - apps/zoom-app/src/b/TopBar.test.jsx
+  - apps/zoom-app/src/b/NewLookShell.test.jsx
+needs:
+  - dev deployed
+  - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,pro=0" (today's panel, no "Try the new look" offer, which takes the "New here?" note's place), restored after
+  - for GD-04, FLAGS_FORCE "1,pro=0" and the device on design B ("Try the new look" first: it is opt-in until January 30)
+  - for GD-01, a device that has never finished a speech: save `localStorage.toastmaster_prompts`, then remove it and `toastmaster_guide_welcome_closed`; put `toastmaster_prompts` back before GD-03
+verified_at: never
+verified_on: never
+---
+
+# The guided tour, in both looks
+
+## Purpose
+The panel shows someone around: the tour dims it, circles one part at a time and says what each
+is. On today's panel it is offered once to someone new ("New here?", a device that has never
+finished a speech) and is in the display menu any time; on design B the new-look banner's Learn
+more starts it (new-look NL-25) and ⋯ has it any time. This catches a tour that circles the wrong
+thing or nothing, a card that covers what it explains or leaves the panel, a click that gets
+through the dim to START, the "New here?" note showing to someone who has timed speeches or
+coming back once closed, and either menu losing its way back to the tour.
+
+## Steps
+
+### GD-01 · auto · Someone new is offered the tour on today's panel
+Do: with the needs above (today's panel, no finished speeches on the device), Refresh app.
+Expect: "New here? A one-minute tour shows you around. Take the tour" above the AGENDA / LIVE /
+REPORT tabs (under the "Coming soon" notice while that shows), at the panel's width, with an ×.
+Nothing scrolls sideways.
+Evidence: screenshot; PostHog `guide_welcome_shown` (`surface: "zoom"`).
+
+### GD-02 · auto · The tour walks today's panel
+Do: go to REPORT. Click "Take the tour". Click Next through every step, then Done. Refresh app.
+Expect: the panel goes to LIVE and dims; a blue ring circles one thing at a time, with a white card
+beside it (never over it) reading "1 of 5" to "5 of 5": the AGENDA / LIVE / REPORT tabs, the role
+and speaker fields, the timer with its Preview colours, START and RESET, and the Clear Background /
+display mode row, whose card says the tour is in the display menu any time. A click on START under
+the dim does nothing, and the video keeps its colour. Done removes the dim and the ring. The
+"New here?" note went at the first click and is still gone after Refresh app.
+Evidence: screenshots of each step; PostHog `guide_opened` (`look: "classic"`,
+`source: "welcome"`), then `guide_closed` with `step: 5, steps: 5, completed: true, how: "done"`;
+`localStorage.toastmaster_guide_welcome_closed` is "1".
+
+### GD-03 · auto · The display menu has it any time
+Do: put `toastmaster_prompts` back and Refresh app. Open the display menu (the "Timer + Camera"
+button). Click "Take the tour". Press Escape on step 3.
+Expect: no "New here?" note (the device has timed speeches). The menu ends with "Take the tour ·
+A quick walk through this panel", under "Show my own background". The click closes the menu and
+starts the tour at "1 of 5"; Escape ends it on the timer step.
+Evidence: PostHog `guide_opened` (`look: "classic"`, `source: "menu"`), then `guide_closed` with
+`step: 3, completed: false, how: "escape"`.
+
+### GD-04 · auto · ⋯ → Take the tour on the new look
+Do: with FLAGS_FORCE "1,pro=0", open the Agenda tab. ⋯ → Take the tour. Click Next through every
+step, then Done.
+Expect: ⋯ lists "Take the tour" above "How-to videos". The panel goes to the Timer tab and dims; the
+ring and card walk "1 of 6" to "6 of 6": the Agenda / Timer / Report switch, the speaker and role
+row, the 16:9 preview with its colour dots, Start and Reset, the Look & sound rows, and ⋯, whose
+card says the tour is there any time. Focus goes back to ⋯ at the end. The new-look banner, if it
+still shows, is untouched.
+Evidence: screenshots; PostHog `guide_opened` (`look: "new"`, `source: "menu"`), then
+`guide_closed` with `step: 6, steps: 6, completed: true`.
+
+## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `new_look` itself now gates the old-look
+  banner's "Try the new look" (the `new_look_try` flag is gone), and design B is opt-in until
+  January 30. GD-01 to GD-03 need `new_look` off; GD-04 needs the device on design B (needs
+  updated). No step moves.
+- Reviewed against "Try the new look" (2026-12-07): while `new_look_try` is on, today's panel shows
+  the old-look banner (`components/OldLookBanner.jsx`, new-look NL-27) instead of "New here?", and
+  its "Take the tour" starts this tour with `source: "banner"`. `GuideWelcome.jsx` now reads the
+  device's look choice instead of the opt-out key. GD-01 to GD-03 need `new_look_try` off (needs
+  updated); no step moves. Stand-in for the banner's tour: `e2e/zoom.new-look.try.spec.js`.
+- Added 2026-12-07 with the tour for today's panel and the menu entries in both looks. Panel UI
+  only: no SDK call is new or moved, and the tour only reads where the panel's parts are, so no
+  Zoom run yet; the release check runs it. Stand-ins: `e2e/zoom.guide.spec.js` ("New here?" at 360
+  and 400 px; the ring around each of the five targets with the card beside it; the note gone
+  after the tour and after its × across a reload; the display menu's entry for a device with
+  speeches; a click on START held by the dim) and `e2e/zoom.new-look.banner.spec.js` (Learn more's
+  six steps; ⋯ → Take the tour from the Agenda tab, focus back on ⋯). PostHog events in
+  `GuideTour.test.jsx`, `GuideWelcome.test.jsx` and `App.guide.test.jsx`.
+- The tour while a speech runs: it circles STOP and FINISH instead of START and RESET, and the
+  colour dots are left out of the timer step. Not stepped here or in Playwright.
+- Design B has no "New here?" note: its banner's Learn more is the first offer (new-look NL-25).

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, memo } from 'react';
-import { Monitor, Camera, Maximize2, ChevronDown, Check, Image } from 'lucide-react';
+import { Monitor, Camera, Maximize2, ChevronDown, Check, Compass, Image } from 'lucide-react';
 import {
   OVERLAY_MODE_CARD,
   OVERLAY_MODE_CAMERA,
@@ -49,9 +49,11 @@ export const OVERLAY_MODES = [
 export const MODE_LABELS = Object.fromEntries(OVERLAY_MODES.map(({ mode, label }) => [mode, label]));
 
 /**
- * Mode picker for the Live tab: the active mode plus a menu to change it.
+ * Mode picker for the Live tab: the active mode plus a menu to change it. The
+ * nearest this panel has to a settings menu, so it also ends with "Take the
+ * tour" (`onStartTour`), the guided tour of the panel.
  */
-export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenIdle, onToggleRevealFaceWhenIdle, onCustomizeCards }) {
+export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenIdle, onToggleRevealFaceWhenIdle, onCustomizeCards, onStartTour }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
@@ -173,6 +175,23 @@ export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenId
                 </span>
               </span>
             </label>
+          )}
+
+          {onStartTour && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onStartTour();
+              }}
+              className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left border-t border-gray-200 transition-colors hover:bg-gray-50"
+            >
+              <Compass className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-gray-900">Take the tour</span>
+                <span className="block text-xs text-gray-500">A quick walk through this panel</span>
+              </span>
+            </button>
           )}
         </div>
       )}

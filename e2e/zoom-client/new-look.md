@@ -6,6 +6,10 @@ covers:
   - apps/zoom-app/src/b
   - apps/zoom-app/src/App.jsx
   - apps/zoom-app/src/hooks/useNewLook.js
+  - apps/zoom-app/src/components/OldLookNote.jsx
+  - apps/zoom-app/src/components/OldLookBanner.jsx
+  - apps/zoom-app/src/components/GuideTour.jsx
+  - apps/zoom-app/src/components/guideSteps.js
   - apps/zoom-app/src/components/VideoPreviewLayer.jsx
   - apps/zoom-app/src/hooks/useRulesEditor.js
   - apps/zoom-app/src/components/TimerStage.jsx
@@ -34,12 +38,21 @@ automated:
   - packages/shared/__tests__/copyText.test.js
   - apps/zoom-app/src/components/Footer.test.jsx
   - e2e/zoom.external-links.spec.js
+  - e2e/zoom.new-look.banner.spec.js
+  - apps/zoom-app/src/b/NewLookBanner.test.jsx
+  - apps/zoom-app/src/components/GuideTour.test.jsx
+  - e2e/zoom.new-look.try.spec.js
+  - apps/zoom-app/src/components/OldLookBanner.test.jsx
+  - apps/zoom-app/src/App.guide.test.jsx
+  - apps/zoom-app/src/components/OldLookNote.test.jsx
 needs:
   - dev deployed
   - camera on, in a meeting
   - FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off, the mix production will launch with); "1" for NL-09's second half and NL-10
+  - the device on design B: until January 30 today's panel is the default even with `new_look` on, so press "Try the new look" first (NL-27), or set `localStorage.toastmaster_new_look_choice` to "new" and Refresh app
   - the test device in a club with Pro for NL-10 (it is: Claude Test Club)
   - for NL-11 and NL-23, `toastmusters.com` (no `www.`) on the dev app's Domain Allow List, as on production
+  - for NL-27 and NL-28, remove `toastmaster_new_look_choice` and `toastmaster_new_look_try_closed` first; NL-27 ends on FLAGS_FORCE "1,new_look=0,pro=0", restore "1,pro=0" after
 verified_at: never
 verified_on: never
 ---
@@ -152,8 +165,8 @@ Evidence: screenshots; `toastmaster_club_badge`.
 ### NL-11 · auto · The help items: ⋯ How-to videos, and the footer's Feedback menu
 Do: ⋯ → How-to videos. Then in the footer press Feedback, press Escape; press Feedback again,
 click on the timer card; press Feedback → Send feedback (close it); Feedback → Rate the app.
-Expect: ⋯ lists How-to videos but no "Send feedback" or "Rate the app" (#160: they moved into the
-footer). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
+Expect: ⋯ lists Take the tour and How-to videos but no "Send feedback" or "Rate the app" (#160:
+they moved into the footer; Take the tour is [guide](guide.md) GD-04). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
 Untrusted Web Site" stop, and lands on www.toastmusters.com/tutorials (the apex 301s to www).
 Feedback opens a small menu above it, inside the panel, with "Send feedback" and "Rate the app";
 Escape and the click elsewhere each close it. Send feedback opens the feedback dialog in the
@@ -251,11 +264,15 @@ Expect: "Which club are you from?" rises as a sheet; Not now closes it; Don't as
 retires it.
 Evidence: screenshots; `toastmaster_prompts`.
 
-### NL-20 · auto · The top note on the new look
-Do: on a device that never closed it, open the app with FLAGS_FORCE "1,pro=0".
-Expect: "New look: the timer sits in the middle now, with your settings under Look & sound. Pro
-is coming soon." above the top row (see announcement-banner AB-05).
-Evidence: screenshot.
+### NL-20 · auto · The banner on the new look
+Do: on a device on design B that never closed it, open the app with FLAGS_FORCE "1,pro=0".
+Expect: above the top row, a blue banner reads "The new look is in. A cleaner, more modern
+timer, for everyone from January 30." with a "Learn more" button and a "Revert to old
+look" link under it and an × at its right; no "New look:" or "Coming soon:" strip shows (see
+announcement-banner AB-05). The × hides it, and it stays hidden after closing and reopening the
+app.
+Evidence: screenshot; PostHog `new_look_banner_shown`, then `new_look_banner_dismissed`;
+`localStorage.toastmaster_new_look_banner_closed` is "1" after the ×.
 
 ### NL-21 · auto · On-the-spot speakers in the new look (#168)
 Do: with FLAGS_FORCE "1,pro=0", import the same three rows as timer-core TC-14 (Ana, Jordan, Cole;
@@ -458,7 +475,102 @@ included: the copy that Zoom refused on 2026-11-19 now lands. Clear asked first;
 confirmed (it would empty the device's 17-speech report). The other steps were not rerun, so the
 spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 
+### NL-25 · auto · Learn more tours the panel
+Do: with FLAGS_FORCE "1,pro=0", clear `toastmaster_new_look_banner_closed`, open the app and go
+to the Report tab. Click "Learn more" on the banner. Click Next through every step, then Done.
+Do it again and press Escape on step 2.
+Expect: the panel goes to the Timer tab and dims; a blue ring circles one thing at a time with a
+white card beside it (never over it) reading "1 of 6" to "6 of 6": the Agenda / Timer / Report
+switch, the speaker and role row of the timer card, the 16:9 preview with its colour dots, Start
+and Reset, the Look & sound rows, and the ⋯ button (whose card says the tour is there any time),
+each with its title and a line saying what it is. Nothing under the dim takes a click. Done (or
+Escape) removes the dim and the ring; the banner is still there.
+Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, `guide_opened`
+(`look: "new"`, `source: "banner"`), then `guide_closed` with `step: 6, completed: true` and with
+`step: 2, how: "escape"`.
+
+### NL-26 · auto · Revert to old look, and back
+Do: with FLAGS_FORCE "1,pro=0", click "Revert to old look" on the banner. Close the app (Apps →
+Close all) and reopen it. Then click "Use the new look".
+Expect: today's panel (AGENDA / LIVE / REPORT tabs) replaces design B at once, with "Old look: you
+switched back on this device, until January 30. Use the new look" above the tabs; the video keeps its colour and
+the timer what it was. It is still today's panel after reopening. "Use the new look" brings design
+B back at once, with its banner.
+Evidence: PostHog `new_look_reverted` (`source: "banner"`), the person property
+`new_look_reverted: true`, then `new_look_restored` and `new_look_reverted: false`;
+`localStorage.toastmaster_new_look_choice` is "old" between the two clicks and "new" after.
+
+### NL-27 · auto · With `new_look` on, today's panel is still the default and offers the try
+Do: with FLAGS_FORCE "1,pro=0" and the NL-27 needs (no choice on the device), open the app. Click
+"Take the tour" on the banner, press Escape. Click "Try the new look". Close the app (Apps → Close
+all) and reopen it. Then deploy FLAGS_FORCE "1,new_look=0,pro=0" and Refresh app.
+Expect: today's panel opens, not design B, with "A more modern look is ready. Try it now: it
+becomes everyone's timer on January 30." above the tabs, with "Try the new look", "Take the
+tour" and an ×, and no "Coming soon" notice. Take the tour walks today's panel (guide GD-02's
+five steps) and leaves the banner up. "Try the new look" draws design B at once, with its own
+banner; the video keeps its colour. It is still design B after reopening. With `new_look` off,
+Refresh app opens today's panel, with no offer.
+Evidence: screenshots; PostHog `new_look_try_shown`, `guide_opened` (`look: "classic"`,
+`source: "banner"`), `new_look_tried` (`source: "old_look_banner"`, `took_tour: true`) and the
+person property `new_look_tried: true`; `localStorage.toastmaster_new_look_choice` is "new".
+
+### NL-28 · auto · ⋯ → Back to the old look, after a try
+Do: with FLAGS_FORCE "1,pro=0" again and design B open after NL-27's try, close its banner (×).
+Open ⋯, click "Back to the old look". Then click "Use the new look".
+Expect: ⋯ ends with "Back to the old look". It draws today's panel at once, with "Old look: you
+switched back on this device, until January 30. Use the new look" and no offer; "Use the new
+look" brings design B back.
+Evidence: PostHog `new_look_reverted` (`source: "more_menu"`), then
+`new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
+
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07, the owner's call): design B is opt-in
+  until it becomes everyone's panel on January 30. `new_look` no longer draws it: with the flag
+  on, today's panel stays the default and offers "Try the new look"; design B draws only on a
+  device that chose it, and the flag going off sends it back (`hooks/useNewLook.js`). The
+  `new_look_try` flag is gone, folded into `new_look`. The banners announce the date: "for
+  everyone from January 30" (design B), "it becomes everyone's timer on January 30" (the offer),
+  "until January 30" (the old-look note). Every design B step now needs the device on design B
+  (needs updated); NL-20, NL-26, NL-27 and NL-28 reworded, `tried` dropped from
+  `new_look_reverted` (every device on design B chose it). Panel UI only: the Playwright specs
+  that test design B choose it first (`e2e/support/newLook.js`), and
+  `e2e/zoom.new-look.try.spec.js` checks the default and the try.
+- Reworded 2026-12-07: both banners say what the new look is in general terms ("A cleaner, more
+  modern timer.", "A more modern look is ready.") instead of where the timer and settings moved.
+  NL-20 and NL-27's quoted text updated; nothing else moves.
+- Reviewed against "Try the new look" (2026-12-07): the device's look is one choice now,
+  `toastmaster_new_look_choice` ("new" / "old", `hooks/useNewLook.js`), replacing the opt-out key;
+  design B draws where `new_look` is on or where the device chose "new" while the new release flag
+  `new_look_try` is on. Today's panel gets `components/OldLookBanner.jsx` (Try the new look, Take
+  the tour) while `new_look_try` is on, `OldLookNote.jsx` shows whenever either flag opens design B
+  and its "Use the new look" now chooses "new", the banner's Revert reports `tried`, and ⋯ gains
+  "Back to the old look" for a device that chose design B itself (`b/MoreMenu.jsx`). NL-26's
+  evidence reworded; NL-27 and NL-28 added. Panel UI only, no SDK call moves: a try swaps the panel
+  as a revert does. Stand-ins: `e2e/zoom.new-look.try.spec.js` (the offer at 360 and 400 and alone;
+  none with the flag off; the tour from it; try → reload → ⋯ Back → Use the new look; the flag off
+  sends a tried device back; × across a reload) and `e2e/zoom.new-look.banner.spec.js` (Revert and
+  back); events in `OldLookBanner.test.jsx`, `NewLookBanner.test.jsx`, `TopBar.test.jsx`,
+  `OldLookNote.test.jsx` and `App.guide.test.jsx`.
+- Reviewed against the guided tour for both looks (2026-12-07): `b/NewLookTour.jsx` became the
+  shared `components/GuideTour.jsx` (steps in `components/guideSteps.js`), with a sixth step on
+  Start and Reset (`data-tour="controls"` in `b/TimerCard.jsx`), events renamed to `guide_opened`
+  and `guide_closed`, and ⋯ → Take the tour (`b/MoreMenu.jsx`, `b/TopBar.jsx`,
+  `b/NewLookShell.jsx`). NL-25 reworded (six steps, the new events) and NL-11's ⋯ list gains
+  Take the tour; the ⋯ entry itself is [guide](guide.md) GD-04. Panel UI only, no SDK call moves:
+  `e2e/zoom.new-look.banner.spec.js` stands in (Learn more's six steps; ⋯ → Take the tour from the
+  Agenda tab) with `GuideTour.test.jsx`, `TopBar.test.jsx` and `NewLookShell.test.jsx`.
+- Reviewed against the new-look banner (2026-12-07): the one-line "New look:" announcement
+  (`new-look-2026-11`) is retired for `b/NewLookBanner.jsx`, which adds "Learn more" (the
+  `b/NewLookTour.jsx` tour) and "Revert to old look" (a per-device opt-out in
+  `hooks/useNewLook.js`; `components/OldLookNote.jsx` offers the way back on today's panel). NL-20
+  rewritten, NL-25 and NL-26 added. Panel UI only: no SDK call is new or moved (a revert swaps the
+  panel, as the flag answer landing on a device's first open already does, and remounts
+  `useLiveTimer`, as a tab switch does), so no Zoom run yet; the release check runs them. Stand-ins:
+  `e2e/zoom.new-look.banner.spec.js` (banner at 360 and 400, the tour's ring around each target
+  with the card beside it, clicks held under the dim, Revert and back across reloads, the ×
+  across a reload) and `e2e/zoom.new-look.spec.js` "the top banner says the new look is in…";
+  the PostHog events in `NewLookBanner.test.jsx`, `NewLookTour.test.jsx` and
+  `OldLookNote.test.jsx`.
 - Reviewed against the paste sheet's shorter note (2026-12-07, fix/agenda-import-choices): for a
   text no format matched, the amber note now reads "Recommended: AI finds speakers and roles." and
   "Or add each line as a speaker, headings too." The main button is still "Read with AI", so

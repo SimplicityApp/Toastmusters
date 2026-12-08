@@ -1,12 +1,13 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import { Compass, Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { TUTORIALS_URL } from '@toastmaster-timer/shared';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useClub } from '../hooks/useClub';
 import { useToast } from '../context/ToastContext';
 import { openExternalUrl } from '../utils/zoomSdk';
-import { trackEvent } from '../utils/posthog';
+import { setUserProperties, trackEvent } from '../utils/posthog';
+import { setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
 import { moveFocusWithArrows, usePopover } from './usePopover';
 
 const UpgradeModal = lazy(() => import('../components/UpgradeModal'));
@@ -22,14 +23,17 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
  * needed during a speech.
  *
  * Your plan and the club code appear only once Pro is released, like every
- * other door into Pro. "Clear the timer from my video" and "Roles & timing
- * rules" are handed to the shell, which owns the Timer tab and the rules
- * dialog; the tutorials are handled here. Send feedback and Rate the app live
- * in the footer's Feedback menu (#160).
+ * other door into Pro. "Clear the timer from my video", "Roles & timing
+ * rules" and "Take the tour" are handed to the shell, which owns the Timer tab,
+ * the rules dialog and the tour; the tutorials are handled here. Send feedback
+ * and Rate the app live in the footer's Feedback menu (#160). "Back to the old
+ * look" is for a device that chose this look ("Try the new look", "Use the
+ * new look"), which until design B is everyone's panel is every device on it,
+ * so closing the banner never leaves one here.
  *
- * @param {{onClearVideo: () => void, onOpenRules: () => void}} props
+ * @param {{onClearVideo: () => void, onOpenRules: () => void, onStartTour?: () => void}} props
  */
-export default function MoreMenu({ onClearVideo, onOpenRules }) {
+export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
   const [open, setOpen] = useState(false);
   const [upgradeSource, setUpgradeSource] = useState(null);
   const buttonRef = useRef(null);
@@ -39,6 +43,7 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
   const { enabled: proEnabled, known: flagsKnown } = useFlag('pro');
   const { club } = useClub();
   const proOn = flagsKnown && proEnabled && known;
+  const chosenHere = useNewLookChoice() === 'new';
 
   const close = () => setOpen(false);
   usePopover(open, close, [buttonRef, menuRef]);
@@ -63,6 +68,13 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
     }
   };
 
+  const handleOldLook = () => {
+    // Sent before the switch: this panel is gone a moment later.
+    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
+    setUserProperties({ new_look_reverted: true });
+    setNewLookChoice('old');
+  };
+
   return (
     <div className="relative flex-shrink-0">
       <button
@@ -70,6 +82,7 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
         type="button"
         onClick={() => (open ? close() : openMenu())}
         aria-label="More"
+        data-tour="more"
         aria-haspopup="menu"
         aria-expanded={open}
         className={`flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 ${open ? 'bg-slate-200' : ''}`}
@@ -116,10 +129,25 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
             Clear the timer from my video
           </button>
           <div className="my-1 border-t border-slate-100" role="separator" />
+          {onStartTour && (
+            <button type="button" role="menuitem" className={ITEM} onClick={choose(onStartTour)}>
+              <Compass className={ICON} aria-hidden="true" />
+              Take the tour
+            </button>
+          )}
           <button type="button" role="menuitem" className={ITEM} onClick={choose(handleTutorials)}>
             <PlayCircle className={ICON} aria-hidden="true" />
             How-to videos
           </button>
+          {chosenHere && (
+            <>
+              <div className="my-1 border-t border-slate-100" role="separator" />
+              <button type="button" role="menuitem" className={ITEM} onClick={choose(handleOldLook)}>
+                <Undo2 className={ICON} aria-hidden="true" />
+                Back to the old look
+              </button>
+            </>
+          )}
         </div>
       )}
 

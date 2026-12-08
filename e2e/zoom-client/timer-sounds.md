@@ -28,7 +28,7 @@ needs:
   - a second participant on another computer, for TS-07 only
   - for TS-12, the 9-second test tone `e2e/zoom-client/fixtures/timer-sounds/break-tone.m4a`,
     copied to `~/Downloads/break-tone.m4a` so Zoom's file dialog opens near it
-  - for TS-14 only, FLAGS_FORCE "1" (design B on); every other step "1,new_look=0"
+  - for TS-14 only, FLAGS_FORCE "1" and the device on design B ("Try the new look" first: design B is opt-in until January 30); every other step "1,new_look=0"
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: never
@@ -180,6 +180,9 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` only gained `data-tour` marks
+  and boxes for the tour, and the display menu a "Take the tour" item. The Sounds icon stays
+  beside Card Images; no step moves.
 - Production's exact pre-launch state, `sounds` on with `pro` off, for a free account.
   FLAGS_FORCE sets both flags together, so TS-09 runs with both off; the lock text is the
   same either way. `e2e/zoom.announcement-banner.spec.js` and the unit tests cover that pair.

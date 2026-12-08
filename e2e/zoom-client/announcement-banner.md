@@ -15,7 +15,8 @@ needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (`pro` on) for AB-01; "0" (`pro` off) for AB-02 to AB-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
-    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
+    today's panel without the "Try the new look" offer, so wherever they say "1", deploy
+    "1,new_look=0" ("0" already has it off)
 verified_at: cb49176
 verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
 ---
@@ -66,15 +67,38 @@ Expect: the banner disappears at once and is not back after reopening.
 Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostHog
 `announcement_dismissed`.
 
-### AB-05 · auto · On the new look, the note says it is here
+### AB-05 · auto · On the new look, no announcement strip: its own banner says it is here
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
-never closed it.
-Expect: the strip above the top row reads "New look: the timer sits in the middle now, with your
-settings under Look & sound. Pro is coming soon." and the "Coming soon:" notice does not show.
-Closing it keeps both closed after reopening.
-Evidence: screenshot; `toastmaster_announcements_dismissed` holds `new-look-2026-11`.
+never closed an announcement.
+Expect: no announcement strip shows: neither the retired "New look:" note nor the "Coming soon:"
+notice. Today's panel's offer ("A more modern look is ready…", with Try the new look and Take the
+tour, new-look NL-27) sits above the tabs instead; on a device that tried design B, its own banner
+("The new look is in.", with Learn more and Revert to old look) sits above the top row; new-look
+NL-20, NL-25 and NL-26 check it.
+Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `new_look` on keeps today's panel with
+  its "Try the new look" offer (the `new_look_try` flag is gone), and the pre-launch notice gives
+  way wherever `new_look` is on, as before. AB-05 reworded; AB-01 to AB-04 run with
+  "1,new_look=0" (needs updated).
+- Reviewed against "Try the new look" (2026-12-07): the pre-launch notice also gives way while
+  `new_look_try` is on, when today's panel offers the new look in its own banner
+  (`components/OldLookBanner.jsx`, new-look NL-27). AB-01 to AB-04 run with it off (needs
+  updated); no step moves. Unit: `announcements.test.js`; Playwright:
+  `e2e/zoom.new-look.try.spec.js` (no "Coming soon" beside the offer).
+- Reviewed against the guided tour (2026-12-07): `App.jsx` mounts a "New here?" note
+  (`components/GuideWelcome.jsx`) in the same banner style under this one, on today's panel, for a
+  device that has never finished a speech. AB-01 to AB-04 run on the test device, which has timed
+  speeches, so no step moves; `e2e/zoom.announcement-banner.spec.js` now picks the announcement
+  by its id. The note itself is [guide](guide.md) GD-01.
+- Reviewed against the new-look banner (2026-12-07): `new-look-2026-11` is retired from
+  `ANNOUNCEMENTS` for design B's own banner (`b/NewLookBanner.jsx`), and today's panel mounts
+  `OldLookNote.jsx` beside this banner, showing only on a device that reverted from the new
+  look. AB-05 rewritten; AB-01 to AB-04 run with `new_look` off and do not move. No Zoom-only
+  surface changed: `packages/shared/__tests__/announcements.test.js` ("leaves design B to its own
+  banner…"), `e2e/zoom.new-look.spec.js` ("the top banner says the new look is in; no
+  announcement strip says it too") and `e2e/zoom.announcement-banner.spec.js` stand in.
 - The web app (`apps/web`). The shared banner and the list support `surfaces: ['web']`, but
   only the Zoom app renders it so far.
 - An announcement's `link`, `starts` / `ends` and `tone`. The list has no entry using them

@@ -36,7 +36,7 @@ automated:
   - e2e/zoom.meeting-polls.spec.js
 needs:
   - dev deployed (this branch, `npm run cf:deploy:dev`)
-  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19 and MP-21…MP-23, so `polls` (and `polls_zoom`, for MP-13) is on in today's panel; FLAGS_FORCE "1" for MP-20 (design B)
+  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19 and MP-21…MP-23, so `polls` (and `polls_zoom`, for MP-13) is on in today's panel; FLAGS_FORCE "1" for MP-20, with both devices on design B ("Try the new look" first: it is opt-in until January 30)
   - Zoom account A on Pro, host of the test meeting, an editor of a dev club (club-member record)
   - Zoom account B, a second participant on another computer, on the free plan
   - a guest device with `defaults write ZoomChat enableGuestModeTesting true`, Zoom restarted (MP-17)
@@ -168,7 +168,7 @@ Expect: both list each category with its winners (ties joined, "No votes" for an
 Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<token>-full.png`.
 
 ### MP-20 · auto · Design B has the same POLL tab and vote banner
-Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B; open a poll as A.
+Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B and press "Try the new look" on each (today's panel is the default until January 30); open a poll as A.
 Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
 Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only): the top row read Agenda,
@@ -196,6 +196,15 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `App.jsx` draws design B only on a device
+  that chose it, even with `new_look` on (opt-in until January 30). MP-20's Do and needs now press
+  "Try the new look" on both devices first; nothing else moves. The POLL tab and vote banner are
+  untouched.
+- Reviewed against "Try the new look" (2026-12-07): `App.jsx` mounts the old-look banner in place
+  of the "New here?" note. The POLL tab and the poll banner are untouched; no step moves.
+- Reviewed against the guided tour (2026-12-07): `App.jsx` and `b/NewLookShell.jsx` mount the
+  tour and the "New here?" note, `components/NavTabs.jsx` and `b/TopBar.jsx` only gained a
+  `data-tour` mark and the ⋯ entry. The POLL tab and the poll banner are untouched; no step moves.
 - Deliberate double voting through the web link from several browsers: one vote per device is documented as not proof against it, and the per-poll-and-address limit (120 a minute, link and guest votes) is proven by unit tests only. So is the refusal of a ballot that names one category twice ("0" and "00").
 - A poll that expires while still open: voting stops at its expiry even when a native poll keeps the room longer, and the owner's POLL tab goes back to setup. Unit tests only (`worker/polls.test.js`, `PollTab.test.jsx`): a real run would wait 2 to 24 hours.
 - Removing the app drops a native poll's refresh token at once (`app_deauthorized`): unit test only, since uninstalling would take the test device out of its club.
@@ -212,6 +221,12 @@ Evidence: screenshot of the open poll.
   copies the way Ctrl+C does (`packages/shared/copyText.js`). MP-04 says what it shows. Stood in
   for by `e2e/zoom.copy.spec.js` (the link copied with `navigator.clipboard` refusing, Chromium and
   WebKit); the same helper is run in the real client by [new-look](new-look.md) NL-14. Not rerun.
+- New-look banner (`feat/new-look-banner`, 2026-12-07): `NewLookShell.jsx` mounts "The new look is
+  in." above the top row, with Learn more (a tour) and Revert to old look; `App.jsx`'s today's panel
+  mounts an "Old look:" note only on a device that reverted; `TopBar.jsx` gains a `data-tour`
+  attribute. Reviewed: MP-20's top row and "Vote now" under it do not move, and no poll step
+  reverts. Panel UI only; [new-look](new-look.md) NL-20, NL-25 and NL-26 and
+  `e2e/zoom.new-look.banner.spec.js` cover it. Not rerun.
 - Whose poll it is (`fix/poll-owner`, 2026-12-07): in prod the host's device lost its copy of an
   open poll, so A's app showed "Vote now" for A's own poll and the POLL tab went back to setup with
   no Close. `POST /api/polls/current` now answers `mine: true` to the session of the account that

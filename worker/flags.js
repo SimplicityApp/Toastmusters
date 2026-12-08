@@ -40,8 +40,11 @@ export const FLAG_FALLBACKS = Object.freeze({
   // removeBy: 2027-03-31
   sounds: false,
   // Design B, the redesigned Zoom side panel (apps/zoom-app/src/b/): one timer
-  // card, a "Look & sound" section of sheets, the ⋯ More menu, no footer. Off,
-  // the panel is the one shipped today.
+  // card, a "Look & sound" section of sheets, the ⋯ More menu. On, today's
+  // panel stays the default but offers "Try the new look"
+  // (apps/zoom-app/src/components/OldLookBanner.jsx), and design B draws on a
+  // device that chose it (hooks/useNewLook.js). Off, nobody is offered it, and
+  // every device that tried it goes back to today's panel.
   // removeBy: 2027-03-31
   new_look: false,
   // Meeting polls (Pro to run, free to vote): the Zoom app's POLL tab and

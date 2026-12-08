@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // Design B, the redesigned panel (plan 13), behind the new_look flag. Plain
 // browser, Zoom SDK absent: what is proven here is the layout and the flow,
@@ -6,7 +7,9 @@ import { test, expect } from '@playwright/test';
 
 const PRODUCTION_TODAY = { new_look: true, pro: false, sounds: true };
 
-function session(page, flags, entitlement = { plan: 'free' }) {
+async function session(page, flags, entitlement = { plan: 'free' }) {
+  // Design B is opt-in until January 30: this device tried it.
+  if (flags.new_look) await chooseNewLook(page);
   return page.route('**/api/zoom/session', (route) =>
     route.fulfill({ json: { identified: true, uid: 'e2e-new-look', entitlement, flags } })
   );
@@ -81,7 +84,7 @@ for (const width of [360, 400]) {
     await openPanel(page, { width });
     const nav = page.getByRole('navigation', { name: 'Sections' });
     await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report']);
-    await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
     // #160: the Pro chip moved to the footer's middle column.
     await expect(page.getByRole('button', { name: /pro.*coming soon/i })).toHaveCount(1);
     await expect(page.locator('footer').getByRole('button', { name: /pro.*coming soon/i })).toBeVisible();
@@ -90,7 +93,7 @@ for (const width of [360, 400]) {
     // The switch and the menu share one line.
     const boxes = await Promise.all([
       nav.boundingBox(),
-      page.getByRole('button', { name: 'More' }).boundingBox(),
+      page.getByRole('button', { name: 'More', exact: true }).boundingBox(),
     ]);
     const tops = boxes.map((box) => Math.round(box.y + box.height / 2));
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
@@ -160,7 +163,7 @@ test('after Finish, a tab switch leaves the card on nobody and the rules line fo
 
   // Standard Speech's green moves from 5:00 to 4:30: the idle card shows it before any Start.
   await expect(page.getByText('Green 5:00 · Yellow 6:00 · Red 7:00')).toBeVisible();
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Roles & timing rules' }).click();
   const sheet = page.getByRole('dialog', { name: 'Roles & timing rules' });
   await sheet.getByRole('button', { name: /^Standard Speech/ }).click();
@@ -376,7 +379,7 @@ test('the club badge stays inside the preview, with its whole name, at either ed
 test('the ⋯ menu holds the timer tools and Pro once it is released; feedback moved to the footer', async ({ page }) => {
   await openPanel(page, { flags: { new_look: true, pro: true, sounds: true } });
   await expect(page.locator('footer').getByRole('button', { name: /upgrade to pro/i })).toBeVisible();
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'More' });
   await expect(menu).toContainText('Your plan');
   for (const item of ['Join my club with a code', 'Roles & timing rules', 'Clear the timer from my video', 'How-to videos']) {
@@ -512,7 +515,7 @@ test('report: empty, then a speech to copy; the rules sheet edits a role', async
   await page.getByRole('button', { name: 'Copy report' }).click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Roles & timing rules' }).click();
   const sheet = page.getByRole('dialog', { name: 'Roles & timing rules' });
   // The Save footer reaches the sheet's bottom edge: no role row shows under it.
@@ -531,10 +534,12 @@ test('report: empty, then a speech to copy; the rules sheet edits a role', async
 
 // ── Phase 3: Pro, notices, stage ─────────────────────────────────────────
 
-test('the top note says the new look is here, while Pro is still coming', async ({ page }) => {
+test('the top banner says the new look is in; no announcement strip says it too', async ({ page }) => {
   await openPanel(page);
-  await expect(page.getByText('New look:')).toBeVisible();
+  await expect(page.getByTestId('new-look-banner')).toContainText('The new look is in.');
+  await expect(page.getByText('New look:')).toHaveCount(0);
   await expect(page.getByText('Coming soon:')).toHaveCount(0);
+  // Learn more, Revert to old look and the tour: e2e/zoom.new-look.banner.spec.js.
 });
 
 test('the footer\'s Upgrade to Pro opens Upgrade as a sheet once Pro is released', async ({ page }) => {
