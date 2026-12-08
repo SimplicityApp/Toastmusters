@@ -3,7 +3,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { recordSpeechFinished, resetFlagsForTests, resetPromptState, setFlags } from '@toastmaster-timer/shared';
 import { ToastProvider } from './context/ToastContext';
 import { TimerProvider } from './context/TimerContext';
-import { trackEvent } from './utils/posthog';
+import { setUserProperties, trackEvent } from './utils/posthog';
+import { resolveZoomIdentity } from './utils/zoomIdentity';
+import { isFreshDevice } from './utils/firstOpen';
+import { GUIDE_AUTO_STARTED_KEY } from './hooks/useGuideAutoStart';
 import App, { ClassicShell } from './App';
 import { setNewLookChoice } from './hooks/useNewLook';
 
@@ -60,6 +63,7 @@ vi.mock('./utils/zoomIdentity', () => ({
   resolveZoomIdentity: vi.fn(async () => ({ identified: false })),
   getSessionToken: vi.fn(() => null),
 }));
+vi.mock('./utils/firstOpen', () => ({ isFreshDevice: vi.fn(() => false) }));
 
 async function renderShell() {
   render(
@@ -82,6 +86,8 @@ beforeEach(() => {
   resetFlagsForTests();
   setFlags({ new_look: false, pro: false });
   vi.clearAllMocks();
+  resolveZoomIdentity.mockImplementation(async () => ({ identified: false }));
+  isFreshDevice.mockImplementation(() => false);
 });
 
 describe("today's panel: the guided tour", () => {
@@ -167,5 +173,45 @@ describe("today's panel: Try the new look", () => {
     await screen.findByRole('button', { name: /^Display mode:/ });
     expect(screen.queryByTestId('new-look-try-banner')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try the new look' })).toBeNull();
+  });
+});
+
+describe("today's panel: the tour starts by itself for someone new, once", () => {
+  const NEW_ACCOUNT = { identified: true, isGuest: false, uid: 'u-new', newAccount: true };
+
+  it('on a fresh device with an account the Worker has never seen', async () => {
+    isFreshDevice.mockImplementation(() => true);
+    resolveZoomIdentity.mockImplementation(async () => NEW_ACCOUNT);
+    await renderShell();
+    const card = await screen.findByRole('dialog', { name: 'Agenda, Live, Report' });
+    expect(card).toHaveTextContent('1 of 5');
+    expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'auto' });
+    expect(setUserProperties).toHaveBeenCalledWith({ first_open_auto_tour: true });
+    expect(localStorage.getItem(GUIDE_AUTO_STARTED_KEY)).not.toBeNull();
+    // The "New here?" note would only offer it again.
+    expect(screen.queryByText('New here?')).toBeNull();
+  });
+
+  it.each([
+    ['a device that has opened the app before', { fresh: false, session: NEW_ACCOUNT }],
+    ['an account the Worker has seen', { fresh: true, session: { ...NEW_ACCOUNT, newAccount: false } }],
+    ['a guest', { fresh: true, session: { identified: false, isGuest: true, newAccount: false } }],
+    ['an unidentified load', { fresh: true, session: { identified: false } }],
+  ])('not for %s', async (_, { fresh, session }) => {
+    isFreshDevice.mockImplementation(() => fresh);
+    resolveZoomIdentity.mockImplementation(async () => session);
+    await renderShell();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(tour()).toBeNull();
+    expect(trackEvent).not.toHaveBeenCalledWith('guide_opened', expect.anything());
+  });
+
+  it('not twice on one device', async () => {
+    localStorage.setItem(GUIDE_AUTO_STARTED_KEY, '1');
+    isFreshDevice.mockImplementation(() => true);
+    resolveZoomIdentity.mockImplementation(async () => NEW_ACCOUNT);
+    await renderShell();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(tour()).toBeNull();
   });
 });

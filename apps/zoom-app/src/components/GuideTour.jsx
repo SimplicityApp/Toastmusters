@@ -54,7 +54,7 @@ const TOUR_CSS = `
  *
  * @param {{
  *   look: 'new' | 'classic',
- *   source: 'banner' | 'welcome' | 'menu',
+ *   source: 'banner' | 'welcome' | 'menu' | 'auto',
  *   onClose: () => void,
  *   steps?: ReadonlyArray<{id: string, with?: string[], title: string, body: string}>,
  *   waitMs?: number,

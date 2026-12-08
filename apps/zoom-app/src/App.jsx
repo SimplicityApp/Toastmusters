@@ -12,6 +12,7 @@ import AnnouncementBanner from './components/AnnouncementBanner';
 import OldLookNote from './components/OldLookNote';
 import OldLookBanner from './components/OldLookBanner';
 import { useNewLook } from './hooks/useNewLook';
+import { useGuideAutoStart } from './hooks/useGuideAutoStart';
 import { PollVoteBanner } from './components/PollVote';
 import { useFlag } from './hooks/useFlag';
 import './App.css';
@@ -28,7 +29,8 @@ const GuideTour = lazy(() => import('./components/GuideTour'));
 /**
  * The panel shipped today: tabs, the Live tab, the footer. The guided tour
  * starts from the old-look banner (or its "New here?" note) or the Live tab's
- * display menu, on the Live tab, where everything it shows is.
+ * display menu, on the Live tab, where everything it shows is; and by itself,
+ * once, for someone new (hooks/useGuideAutoStart.js).
  */
 export function ClassicShell() {
   const [activeTab, setActiveTab] = useState('live');
@@ -43,6 +45,15 @@ export function ClassicShell() {
     setTouring(source);
   }, []);
   const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
+  // Someone new (a fresh device and an account the Worker has never seen):
+  // the tour starts by itself, once.
+  const [autoToured, setAutoToured] = useState(false);
+  useGuideAutoStart(
+    useCallback(() => {
+      setAutoToured(true);
+      startTour('auto');
+    }, [startTour])
+  );
 
   return (
     <div className="app-container w-full h-screen flex flex-col bg-white">
@@ -56,7 +67,7 @@ export function ClassicShell() {
       <OldLookNote />
       {/* "Try the new look" and the tour while `new_look` is on; else, for
           someone new, the tour once. */}
-      <OldLookBanner onStartTour={startTour} tourTaken={tourTaken} />
+      <OldLookBanner onStartTour={startTour} tourTaken={tourTaken} hideWelcome={autoToured} />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       {/* A poll someone opened in this meeting: one tap to the ballot. Design B
           mounts the same banner and tab (b/NewLookShell.jsx). */}

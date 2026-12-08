@@ -4,6 +4,7 @@ import { resolveAccess } from './entitlements.js';
 import { resolveFlags } from './flags.js';
 import { memberClub } from './club-admin.js';
 import { readContactKnown } from './contact.js';
+import { markSeen } from './seen.js';
 
 /**
  * POST /api/zoom/session — turn Zoom's app context into an identity.
@@ -60,7 +61,7 @@ async function readContextFromBody(request) {
  *
  * @param {Request} request
  * @param {Object} env - Worker env (ZOOM_CLIENT_SECRET, SESSION_SIGNING_KEY,
- *   FLAGS_FORCE, POSTHOG_API_KEY)
+ *   FLAGS_FORCE, POSTHOG_API_KEY, PROFILES)
  * @param {Object} [ctx] - lets the flag answer be cached at the edge
  * @returns {Promise<Response>}
  */
@@ -92,7 +93,7 @@ export async function handleZoomSession(request, env, ctx) {
   const token = mintSessionToken(payload.uid, env.SESSION_SIGNING_KEY);
 
   // None of these throws, and none needs another, so none waits.
-  const [entitlement, flags, contactKnown] = await Promise.all([
+  const [entitlement, flags, contactKnown, newAccount] = await Promise.all([
     // Combined with the club this account is in, found from the uid alone, so
     // club Pro follows the account to every computer on its first paint.
     memberClub(env, payload.uid).then((membership) =>
@@ -100,6 +101,7 @@ export async function handleZoomSession(request, env, ctx) {
     ),
     resolveFlags(env, { uid: payload.uid }, ctx),
     readContactKnown(env, payload.uid),
+    markSeen(env, payload.uid, ctx),
   ]);
 
   return json({
@@ -119,5 +121,8 @@ export async function handleZoomSession(request, env, ctx) {
     // (worker/contact.js). Only the yes/no: the record itself never leaves
     // the Worker. Lets the app stop asking Zoom once any door has saved it.
     contactKnown,
+    // Whether this is the account's first session ever (worker/seen.js). With
+    // a fresh device it starts the guided tour by itself; false on any doubt.
+    newAccount,
   });
 }

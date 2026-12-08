@@ -36,14 +36,15 @@ const isNewHere = (state) => state.speechesFinished === 0;
  * PostHog: `guide_welcome_shown`, `guide_welcome_dismissed`; taking the tour
  * is the tour's own `guide_opened` with `source: 'welcome'`.
  *
- * @param {{onStartTour: () => void}} props
+ * @param {{onStartTour: () => void, hidden?: boolean}} props - `hidden` once
+ *   the tour started by itself (hooks/useGuideAutoStart.js)
  */
-export default function GuideWelcome({ onStartTour }) {
+export default function GuideWelcome({ onStartTour, hidden = false }) {
   const [closed, setClosed] = useState(readClosed);
   const [newHere, setNewHere] = useState(() => isNewHere(loadPromptState()));
   // Someone who reverted from the new look is not new, and has a note of their own.
   const optedOut = useNewLookChoice() === 'old';
-  const shown = !closed && newHere && !optedOut;
+  const shown = !hidden && !closed && newHere && !optedOut;
   const countedRef = useRef(false);
 
   useEffect(() => subscribeToPromptState((state) => setNewHere(isNewHere(state))), []);

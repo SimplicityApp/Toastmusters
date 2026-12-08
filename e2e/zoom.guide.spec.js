@@ -8,9 +8,9 @@ import { test, expect } from '@playwright/test';
 
 const CLASSIC = { new_look: false, pro: false, sounds: true };
 
-function session(page) {
+function session(page, extra = {}) {
   return page.route('**/api/zoom/session', (route) =>
-    route.fulfill({ json: { identified: true, uid: 'e2e-guide', entitlement: { plan: 'free' }, flags: CLASSIC } })
+    route.fulfill({ json: { identified: true, uid: 'e2e-guide', entitlement: { plan: 'free' }, flags: CLASSIC, ...extra } })
   );
 }
 
@@ -135,4 +135,61 @@ test('a closed "New here?" note stays closed after reopening', async ({ page }) 
   await page.reload();
   await expect(displayMenu(page)).toBeVisible();
   await expect(welcome(page)).toHaveCount(0);
+});
+
+// Someone new: the tour starts by itself, once, only when this is the app's
+// first open on this device (empty storage, utils/firstOpen.js) and the Worker
+// has never seen the account (`newAccount`, worker/seen.js).
+test.describe('the tour starts by itself for someone new', () => {
+  async function openFresh(page, extra) {
+    await page.setViewportSize({ width: 400, height: 860 });
+    await session(page, extra);
+    await page.goto('/zoom/');
+    await expect(displayMenu(page)).toBeVisible();
+  }
+
+  test('on a fresh device with a new account, once', async ({ page }) => {
+    await openFresh(page, { newAccount: true });
+    const card = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
+    await expect(card).toContainText('1 of 5');
+    await expectRingAround(page, 'tabs');
+    await expect(welcome(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Not again: the device has opened the app now.
+    await page.reload();
+    await expect(displayMenu(page)).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(welcome(page)).toHaveCount(0);
+  });
+
+  test('not for an account the Worker has seen, even on a fresh device', async ({ page }) => {
+    await openFresh(page, { newAccount: false });
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // The note still offers it.
+    await expect(welcome(page)).toBeVisible();
+  });
+
+  test('not on a device that has opened the app before, even for a new account', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('toastmaster_overlay_mode')) localStorage.setItem('toastmaster_overlay_mode', 'camera');
+    });
+    await openFresh(page, { newAccount: true });
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('not for a guest', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 860 });
+    await page.route('**/api/zoom/session', (route) =>
+      route.fulfill({ json: { identified: false, isGuest: true, flags: CLASSIC } })
+    );
+    await page.goto('/zoom/');
+    await expect(displayMenu(page)).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('dialog', { name: 'Agenda, Live, Report' })).toHaveCount(0);
+  });
 });

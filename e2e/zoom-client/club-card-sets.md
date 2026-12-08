@@ -121,6 +121,12 @@ Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
+  `utils/firstOpen.js` first (it only reads which keys storage holds, then writes
+  `toastmaster_first_open_at`), and `utils/zoomIdentity.js` passes the session's new `newAccount`
+  through; `/api/zoom/session` reads and, once per account, writes `seen:zoom:<uid>` in PROFILES
+  beside the club and contact reads. Nothing club-shaped moves; no step changes. The session's
+  half runs in the real client as [guide](guide.md) GD-05.
 - Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` only gained `data-tour` marks
   and boxes for the tour ([guide](guide.md)). Card Images opens as before; no step moves.
 - Reviewed against the #167 implementation: card downloads and publishes carry the session

@@ -7,6 +7,11 @@ covers:
   - apps/zoom-app/src/components/GuideWelcome.jsx
   - apps/zoom-app/src/components/guideSteps.js
   - apps/zoom-app/src/components/OverlayModeMenu.jsx
+  - apps/zoom-app/src/hooks/useGuideAutoStart.js
+  - apps/zoom-app/src/utils/firstOpen.js
+  - worker/seen.js
+  - worker/session.js
+  - scripts/seed-seen-accounts.mjs
 automated:
   - e2e/zoom.guide.spec.js
   - e2e/zoom.new-look.banner.spec.js
@@ -14,11 +19,15 @@ automated:
   - apps/zoom-app/src/components/GuideWelcome.test.jsx
   - apps/zoom-app/src/components/OverlayModeMenu.test.jsx
   - apps/zoom-app/src/App.guide.test.jsx
+  - apps/zoom-app/src/utils/firstOpen.test.js
+  - worker/seen.test.js
+  - worker/session.test.js
   - apps/zoom-app/src/b/TopBar.test.jsx
   - apps/zoom-app/src/b/NewLookShell.test.jsx
 needs:
   - dev deployed
   - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,pro=0" (today's panel, no "Try the new look" offer, which takes the "New here?" note's place), restored after
+  - for GD-05, the test account's `seen:zoom:<uid>` present in dev's PROFILES (seeded with `scripts/seed-seen-accounts.mjs --env dev`, or written by an earlier session)
   - for GD-04, FLAGS_FORCE "1,pro=0" and the device on design B ("Try the new look" first: it is opt-in until January 30)
   - for GD-01, a device that has never finished a speech: save `localStorage.toastmaster_prompts`, then remove it and `toastmaster_guide_welcome_closed`; put `toastmaster_prompts` back before GD-03
 verified_at: never
@@ -77,7 +86,27 @@ still shows, is untouched.
 Evidence: screenshots; PostHog `guide_opened` (`look: "new"`, `source: "menu"`), then
 `guide_closed` with `step: 6, steps: 6, completed: true`.
 
+### GD-05 · auto · The tour never starts by itself for a known account
+Do: with any FLAGS_FORCE, close the app (Apps → Close all) and open the timer again as the test
+account. Wait 10 seconds on the LIVE tab.
+Expect: the session identifies the account as before (club, plan and flags as usual), and no tour
+starts by itself: the panel opens undimmed. The "New here?" note shows only if the device has never
+finished a speech.
+Evidence: `seen:zoom:<uid>` in dev's PROFILES unchanged by the open (its value is the seeded or the
+first one); PostHog has `$set` `zoom_identified: true` for the open and no `guide_opened` with
+`source: "auto"` and no `first_open_auto_tour` for the account.
+
 ## Not covered
+- Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
+  device (`utils/firstOpen.js`: no `toastmaster_*` or PostHog `ph_*` key in storage before the app
+  wrote any) **and** an account the Worker has never seen (`newAccount` from `/api/zoom/session`,
+  `worker/seen.js`, seeded with the accounts PostHog knew). Signed-in, not a guest, timer idle.
+  The started-by-itself half needs a Zoom account the Worker has never seen and an empty webview,
+  which this Mac cannot make on demand: Playwright stands in (`e2e/zoom.guide.spec.js` "the tour
+  starts by itself for someone new": once on a fresh device with a new account; never for a seen
+  account, a used device, a guest, or a second open), with `App.guide.test.jsx`,
+  `firstOpen.test.js`, `seen.test.js` and `session.test.js`. GD-05 checks the session still
+  identifies in Zoom and a known account gets no tour.
 - Reviewed against "today's panel by default" (2026-12-07): `new_look` itself now gates the old-look
   banner's "Try the new look" (the `new_look_try` flag is gone), and design B is opt-in until
   January 30. GD-01 to GD-03 need `new_look` off; GD-04 needs the device on design B (needs
