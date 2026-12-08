@@ -460,29 +460,39 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
       )}
 
       {flow.unrecognised && !reading && (
+        // The recommended way first, then the one that always works, each in a line.
         <div data-testid="agenda-import-unrecognised" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[13px] text-amber-900">
-          {aiUsable && <p className="m-0">AI can read it and list the speakers for you to check.</p>}
+          {aiUsable && (
+            <p className="m-0">
+              <strong className="font-semibold">Recommended:</strong> AI finds speakers and roles.
+            </p>
+          )}
           {flow.ai === 'locked' && (
             <p className="m-0">
-              With Pro, AI reads any agenda, and photos and files too.{' '}
+              <strong className="font-semibold">With Pro,</strong> AI finds speakers and roles.{' '}
               <button type="button" onClick={flow.upgrade} className={LINK}>
                 See Pro
               </button>
             </p>
           )}
-          {!aiShown && <p className="m-0">Nothing is added until it reads as a list of speakers.</p>}
-          <button type="button" onClick={flow.addLines} className={`${LINK} mt-1.5 block text-left`}>
-            Add each line as a speaker
-          </button>
+          <p className={aiShown ? 'mb-0 mt-1' : 'm-0'}>
+            {aiShown && 'Or '}
+            <button type="button" onClick={flow.addLines} className={LINK}>
+              {aiShown ? 'add each line as a speaker' : 'Add each line as a speaker'}
+            </button>
+            , headings too.
+          </p>
         </div>
       )}
 
       {flow.recognised && flow.found.unused > 0 && !reading && (
         // The lines not used may be people: they can still go in as they stand.
         <p data-testid="agenda-import-unused" className={`${look.status} m-0`}>
+          Or{' '}
           <button type="button" onClick={flow.addLines} className={LINK}>
-            Add each line as a speaker
+            add each line as a speaker
           </button>
+          .
         </p>
       )}
 

@@ -241,7 +241,8 @@ Do: deploy with `agenda_ai` off (see `needs`). Agenda tab → Import Text. Paste
 `fixtures/agenda-import/agenda.txt` (`pbcopy`, ⌘V). Then press "Add each line as a speaker".
 Expect: after the paste, the line under the box reads "We don't recognise this format." and
 Import is greyed out. The dialog shows no "Read with AI", no "Upload a photo or file" and no
-"See Pro". An amber note offers "Add each line as a speaker". Nothing is in the agenda yet.
+"See Pro". An amber note reads "Add each line as a speaker, headings too.", with "Add each
+line as a speaker" a link. Nothing is in the agenda yet.
 After the press: toast "Imported 22 speaker(s). 22 need a role" and 22 highlighted rows, one
 per line of the file.
 Evidence: screenshot of the dialog; page script: `toastmaster_agenda` is empty or absent
@@ -253,7 +254,9 @@ Do: deploy with `agenda_ai` and `pro` on, on a Pro device (see `needs`). First r
 Agenda tab → Import Text. Paste `fixtures/agenda-import/agenda.txt`. Press "Read with AI".
 When the list appears, press "Add N speakers" (N as shown).
 Expect: after the paste, "We don't recognise this format.", the main button reads "Read with
-AI", and "Upload a photo or file" with a PRO tag sits under it. After the press: "Reading your
+AI", and the amber note above it reads "Recommended: AI finds speakers and roles." and, on the
+next line, "Or add each line as a speaker, headings too." "Upload a photo or file" with a PRO
+tag sits under the main button. After the press: "Reading your
 agenda…" for a few seconds (3 to 18 s on 2026-11-30, usually about 5; past 20 s the Worker
 stops waiting for Workers AI and asks OpenRouter, so a slow read can take about 25 s and
 comes back with `provider: "openrouter"`), then "AI found N speakers. Check the
@@ -305,8 +308,9 @@ cut into): with the webview inspector on, the request's form data shows `agenda-
 Do: on a Zoom account with no Pro and in no Pro club, with `agenda_ai` and `pro` on: Agenda
 tab → Import Text, paste `fixtures/agenda-import/agenda.txt`. Press "See Pro", close the
 Upgrade dialog, then press "Upload a photo or file".
-Expect: no "Read with AI"; Import is greyed out; the amber note reads "With Pro, AI reads any
-agenda, and photos and files too. See Pro" and still offers "Add each line as a speaker". The
+Expect: no "Read with AI"; Import is greyed out; the amber note reads "With Pro, AI finds
+speakers and roles. See Pro" and, on the next line, "Or add each line as a speaker, headings
+too." The
 upload button shows a lock and a PRO tag. "See Pro" and the upload button both open the
 Upgrade dialog, whose list includes "AI reads any agenda: paste it, or upload a photo or a
 file". No file dialog opens.
@@ -446,6 +450,18 @@ surface: not run in the real client. Stand-ins: `agendaReader.test.js` ("a count
 name set apart by a spaced hyphen", "lines it takes nothing from") and `AgendaImport.test.jsx`
 ("says how many lines it did not use…"); the Playwright pastes in
 `e2e/zoom.agenda-import.spec.js` and `e2e/web.agenda-import.spec.js` assert unchanged lines.
+
+Reviewed 2026-12-07 (fix/agenda-import-choices, the two ways told apart): for a text the reader
+cannot read, the layout is unchanged (the main button, and a link under it) and the amber note
+now names the recommended way and what the other adds, a short line each: "Recommended: AI finds
+speakers and roles." (free plan: "With Pro, AI finds speakers and roles. See Pro"), then "Or add
+each line as a speaker, headings too." With AI import off it holds only "Add each line as a
+speaker, headings too." Under "N lines not used." the link reads "Or add each line as a
+speaker." IM-08, IM-09 and IM-12 follow. Wording of a panel only, no Zoom-only surface: not run
+in the real client, `verified_at` unchanged. Stand-ins: `e2e/zoom.agenda-import.spec.js` ("Pro: a
+text no format matched recommends the AI read in a line, and the other way in a line under it"
+for IM-09's note; "a format it does not know adds nothing…" for IM-08; "free plan, AI import
+released…" for IM-12), in Chromium and WebKit, and `AgendaImport.test.jsx`.
 
 ## Not covered
 - Custom roles that come from Club Pro presets, or from older saved rules with no role

@@ -189,6 +189,25 @@ test('a format it does not know adds nothing, and each line can still be added',
   await expect(page.locator('[data-needs-role]')).toHaveCount(3);
 });
 
+test('Pro: a text no format matched recommends the AI read in a line, and the other way in a line under it', async ({ page }) => {
+  await session(page, PRO, AI_RELEASED);
+  await stubReader(page);
+  const dialog = await openImport(page);
+  await box(page).fill(UNKNOWN_FORMAT);
+
+  const note = dialog.getByTestId('agenda-import-unrecognised');
+  const recommended = note.locator('p').filter({ hasText: 'Recommended:' });
+  const other = note.locator('p').filter({ hasText: 'Or add each line as a speaker' });
+  await expect(recommended).toHaveText('Recommended: AI finds speakers and roles.');
+  await expect(other).toHaveText('Or add each line as a speaker, headings too.');
+  expect((await recommended.boundingBox()).y).toBeLessThan((await other.boundingBox()).y);
+  // The recommended way is the main button, the only control named for it.
+  await expect(dialog.getByRole('button', { name: /Read with AI/ })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Read with AI' })).toHaveClass(/bg-blue/);
+  // A line each: short enough for a 360 px panel.
+  for (const line of [recommended, other]) expect((await line.boundingBox()).height).toBeLessThan(40);
+});
+
 test('Pro: AI reads a text no format matched, and it is added only after the review', async ({ page }) => {
   await session(page, PRO, AI_RELEASED);
   const calls = await stubReader(page);
@@ -352,6 +371,10 @@ test('free plan, AI import released: the AI read and the upload are locked and o
   await expect(dialog.getByRole('button', { name: 'Upload a photo or file (Pro)' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
 
+  await expect(dialog.getByTestId('agenda-import-unrecognised')).toHaveText(
+    'With Pro, AI finds speakers and roles. See ProOr add each line as a speaker, headings too.'
+  );
+
   await dialog.getByRole('button', { name: 'See Pro' }).click();
   await expect(page.getByText("Every meeting saved to your club's archive")).toBeVisible();
   await expect(page.getByText('AI reads any agenda: paste it, or upload a photo or a file')).toBeVisible();
@@ -368,7 +391,7 @@ for (const width of [360, 400]) {
     const upload = dialog.getByRole('button', { name: 'Upload a photo or file' });
     await expect(upload).toBeVisible();
     const viewport = await page.evaluate(() => document.documentElement.clientWidth);
-    for (const control of [upload, dialog.getByRole('button', { name: 'Read with AI' }), dialog.getByRole('button', { name: 'Cancel' })]) {
+    for (const control of [upload, dialog.getByRole('button', { name: 'Read with AI' }), dialog.getByRole('button', { name: 'add each line as a speaker' }), dialog.getByRole('button', { name: 'Cancel' })]) {
       const rect = await control.boundingBox();
       expect(rect.x).toBeGreaterThanOrEqual(0);
       expect(rect.x + rect.width).toBeLessThanOrEqual(viewport + 0.5);
