@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { areFlagsKnown, getFlags } from '@toastmaster-timer/shared';
 import { useFlag } from './useFlag';
 
 /**
@@ -75,6 +76,18 @@ export function setNewLookChoice(choice) {
 /** This device's choice: 'new', 'old' or null. Live. */
 export function useNewLookChoice() {
   return useSyncExternalStore(subscribeChoice, readChoice, readChoice);
+}
+
+/**
+ * Whether design B is the panel on screen right now, outside React (the FINISH
+ * handler counts a speech towards the new look's question with it). The same
+ * answer as useNewLook: before flags land, what this device answered last.
+ *
+ * @returns {boolean}
+ */
+export function isNewLookDrawn() {
+  if (readChoice() !== 'new') return false;
+  return areFlagsKnown() ? getFlags().new_look === true : readLastAnswer();
 }
 
 /**

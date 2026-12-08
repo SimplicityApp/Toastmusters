@@ -317,6 +317,10 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
+  `TimerContext.jsx`'s FINISH also counts the speech towards the new look's question when design B
+  is on screen (a local counter in `toastmaster_prompts`). What FINISH sends to Zoom, and when, is
+  unchanged; no step moves.
 - Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` wraps the speaker fields, the
   timer and the START / RESET block in plain boxes marked `data-tour` and passes "Take the tour"
   to the display menu. Layout and behaviour are the same; no step moves. The tour is

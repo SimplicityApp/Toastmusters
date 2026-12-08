@@ -22,6 +22,8 @@ covers:
   - apps/zoom-app/src/components/Footer.jsx
   - packages/shared/appLinks.js
   - packages/shared/copyText.js
+  - apps/zoom-app/src/components/NewLookFeedbackModal.jsx
+  - apps/zoom-app/src/components/NewLookRevertModal.jsx
 automated:
   - e2e/zoom.new-look.spec.js
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -43,6 +45,9 @@ automated:
   - apps/zoom-app/src/components/GuideTour.test.jsx
   - e2e/zoom.new-look.try.spec.js
   - apps/zoom-app/src/components/OldLookBanner.test.jsx
+  - e2e/zoom.new-look.feedback.spec.js
+  - apps/zoom-app/src/components/NewLookFeedbackModal.test.jsx
+  - apps/zoom-app/src/components/PeriodicPrompts.test.jsx
   - apps/zoom-app/src/App.guide.test.jsx
   - apps/zoom-app/src/components/OldLookNote.test.jsx
 needs:
@@ -521,10 +526,46 @@ Open ⋯, click "Back to the old look". Then click "Use the new look".
 Expect: ⋯ ends with "Back to the old look". It draws today's panel at once, with "Old look: you
 switched back on this device, until January 30. Use the new look" and no offer; "Use the new
 look" brings design B back.
-Evidence: PostHog `new_look_reverted` (`source: "more_menu"`), then
-`new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
+Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `revert_count` the device's switches
+back so far), then `new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
+
+### NL-29 · auto · Design B asks how the new look is going, once
+Do: with FLAGS_FORCE "1,pro=0" and the device on design B, set
+`localStorage.toastmaster_new_look_prompts` to
+`{"newLook":{"days":["2026-11-30"],"speeches":2,"reverts":0}}` (two speeches on an earlier day;
+this key is the device's own and never synced) and Refresh app. Time one speech (a name, Start, Stop, Finish). Wait.
+Pick 4, type "Bigger Start button", Send. Time another speech.
+Expect: about 2.5 s after Finish a sheet rises: "How do you like the new look?", five buttons 1 to
+5 with "Not for me" and "Love it" under the ends, "What would you change? (optional)", Not now, and
+Send (greyed until a rating is picked). Send thanks, and the sheet goes. After the second speech,
+nothing.
+Evidence: screenshot of the sheet; PostHog `periodic_prompt_shown` (`prompt: "new_look"`),
+`new_look_feedback_sent` (`rating: 4`, `has_comment: true`), `periodic_prompt_answered`;
+`toastmaster_new_look_prompts` holds `newLook.speeches` 3 over two days and
+`prompts.new_look.asks` 1, and `toastmaster_prompts` (synced) has neither.
+
+### NL-30 · auto · The second switch back asks why, once
+Do: with FLAGS_FORCE "1,pro=0" and the device on design B, ⋯ → Back to the old look. Wait 5 s.
+"Use the new look", then ⋯ → Back to the old look again. Type "I missed the display menu", Send.
+"Use the new look" and go back a third time.
+Expect: the first switch back asks nothing. About 2.5 s after the second, today's panel shows
+"What made you switch back?" with one line, Not now and Send; Send thanks, and it goes. The third
+switch back asks nothing.
+Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
+`periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- The new look's two questions (`feat/new-look-feedback`, 2026-12-08, the owner's rules): "How do
+  you like the new look?" once per device on design B, from the first Finish that makes two days
+  and three speeches on it (NL-29); "What made you switch back?" once, from the second switch back
+  (NL-30; the first is often just a look around). Both are ordinary panel UI: no SDK call is new or
+  moved, and FINISH only counts the speech for design B as well. Their counts and asks live in
+  `toastmaster_new_look_prompts`, on the device only: `toastmaster_prompts` syncs across a Pro
+  account's devices, and the look is chosen per device. So NL-29 and NL-30 are not run in
+  Zoom; `e2e/zoom.new-look.feedback.spec.js` stands in (Chromium and WebKit), with
+  `PeriodicPrompts.test.jsx`, `NewLookFeedbackModal.test.jsx` and `promptScheduler.test.js`. The
+  PostHog surveys are not created yet (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` null), so
+  the answers arrive as `new_look_feedback_sent` / `new_look_revert_reason_sent` only.
 - The Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08): `b/TopBar.jsx` marks the Poll
   tab `data-tour="poll-tab"`, and with `polls` on the tour rings it right after the switch. NL-25
   counts seven steps. Panel UI only, not rerun in Zoom; `e2e/zoom.new-look.banner.spec.js` ("with

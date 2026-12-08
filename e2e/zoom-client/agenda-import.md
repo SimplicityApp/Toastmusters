@@ -464,6 +464,10 @@ for IM-09's note; "a format it does not know adds nothing…" for IM-08; "free p
 released…" for IM-12), in Chromium and WebKit, and `AgendaImport.test.jsx`.
 
 ## Not covered
+- Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
+  `TimerContext.jsx`'s FINISH also counts the speech towards the new look's question when design B
+  is on screen (a local counter in `toastmaster_prompts`). What FINISH sends to Zoom, and when, is
+  unchanged; no step moves.
 - Custom roles that come from Club Pro presets, or from older saved rules with no role
   order. The PR now covers these too (`customRoleNames` comes from the dropdown, not from
   `customRoleOrder`). Unit test: `TimerContext.test.jsx` "imports a custom role whose rules

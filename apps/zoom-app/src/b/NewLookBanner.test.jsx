@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { loadPromptState } from '@toastmaster-timer/shared';
 import { setUserProperties, trackEvent } from '../utils/posthog';
 import { NEW_LOOK_CHOICE_KEY, setNewLookChoice } from '../hooks/useNewLook';
 import NewLookBanner, { NEW_LOOK_BANNER_CLOSED_KEY } from './NewLookBanner';
@@ -40,9 +41,12 @@ describe('the new-look banner', () => {
       surface: 'zoom',
       source: 'banner',
       took_tour: true,
+      revert_count: 1,
     });
     expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
     expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
+    // Counted on the device, for "What made you switch back?" at the second.
+    expect(loadPromptState().newLook.reverts).toBe(1);
   });
 
   it('stays closed after the × on this device, and is not counted as shown again', () => {
