@@ -483,7 +483,7 @@ describe('AgendaTab', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('The AI reader is not available right now');
       expect(savedAgenda()).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
-      expect(screen.getByRole('button', { name: 'Add each line as a speaker' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'add each line as a speaker' })).toBeInTheDocument();
     });
 
     it('offers the AI read for a text a format did match, too', async () => {
@@ -553,7 +553,7 @@ describe('AgendaTab', () => {
 
       await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Add each line as a speaker' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'add each line as a speaker' })).toBeInTheDocument();
     });
 
     it('locks the controls when the Worker says the plan has ended', async () => {

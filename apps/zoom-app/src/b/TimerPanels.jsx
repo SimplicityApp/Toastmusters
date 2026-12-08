@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Music, VideoOff, X } from 'lucide-react';
-import { BREAK_QUICK_PICKS, BREAK_TRACKS, BREAK_ROLE } from '@toastmaster-timer/shared';
-import { soundEngine, useSoundSettings, useSoundsAccess } from '../hooks/useSounds';
+import { Music, SkipForward, VideoOff, X } from 'lucide-react';
+import { BREAK_QUICK_PICKS, BREAK_ROLE, breakTrackLabel } from '@toastmaster-timer/shared';
+import { soundEngine, useNowPlaying, useSoundSettings, useSoundsAccess } from '../hooks/useSounds';
 import { formatThreshold } from './format';
 
 /**
@@ -191,23 +191,52 @@ export function BreakPanel({ seconds, explanation, mode, onModeChange, onChange 
 }
 
 /**
- * While a break counts down with music on: say what is playing, and let the
- * organizer stop it for this stretch (board B-T13). Pausing and continuing the
- * break starts it again, as it always has.
+ * While a break counts down with music on: say what is playing, let the
+ * organizer skip to the next track when shuffling, and stop it for this
+ * stretch (board B-T13). Pausing and continuing the break starts it again, as
+ * it always has.
  */
 export function BreakMusicRow({ isRunning, role }) {
   const settings = useSoundSettings();
   const { usable } = useSoundsAccess();
+  const nowPlaying = useNowPlaying();
   const [stopped, setStopped] = useState(false);
   useEffect(() => setStopped(false), [isRunning]);
 
   if (!usable || !settings.music || !isRunning || role !== BREAK_ROLE) return null;
-  const track = BREAK_TRACKS.find((t) => t.id === settings.track) || BREAK_TRACKS[0];
+  let label = breakTrackLabel(settings.track, settings.myTracks);
+  if (nowPlaying) label = breakTrackLabel(nowPlaying.trackId, settings.myTracks);
+  else if (settings.shuffle) label = 'Shuffle';
 
   return (
     <div className="flex items-center gap-2.5 rounded-[10px] border border-gray-200 px-3 py-2.5 text-[13px] text-slate-700">
       <Music className="h-[18px] w-[18px] flex-shrink-0 text-blue-600" aria-hidden="true" />
-      <span className="min-w-0 flex-1">{stopped ? 'Break music stopped' : `Break music is playing: ${track.label}`}</span>
+      {/* The track gets a line of its own: beside Next and Stop music, Zoom's
+          sidebar (about 362 pt) left room for "Break music is playing: …" and
+          not the name (timer-sounds TS-14, 2026-12-07). */}
+      <span className="min-w-0 flex-1">
+        {stopped ? (
+          'Break music stopped'
+        ) : (
+          <>
+            <span className="block text-[11px] leading-4 text-slate-500">Break music</span>
+            <span className="block truncate font-medium" title={label} data-testid="break-music-track">
+              {label}
+            </span>
+          </>
+        )}
+      </span>
+      {!stopped && settings.shuffle && (
+        <button
+          type="button"
+          onClick={() => soundEngine.skipTrack()}
+          className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs hover:bg-slate-50"
+          aria-label="Next track"
+        >
+          <SkipForward className="h-3 w-3" aria-hidden="true" />
+          Next
+        </button>
+      )}
       {!stopped && (
         <button
           type="button"

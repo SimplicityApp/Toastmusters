@@ -232,6 +232,12 @@ Zoom; Do line fixed), CM-06's and CM-15's halves that need a second real account
 steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 
 ## Not covered
+- Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
+  `utils/firstOpen.js` first (it only reads which keys storage holds, about 0.0004 ms for a used
+  device's keys, then writes `toastmaster_first_open_at`). `/api/zoom/session` and
+  `utils/zoomIdentity.js` are unchanged: the account check is its own call,
+  `POST /api/zoom/first-open`, made only on a device's first open, after the session. Nothing
+  club-shaped moves; no step changes. [guide](guide.md) GD-05 runs it in the real client.
 - The Durable Object's serialisation of simultaneous joins (AC-3's race): unit-tested in
   `worker/club-places.test.js`; two real accounts can't be made to press at the same instant.
 - Grace, lapse and renewal for members who joined by account: unchanged logic, covered by

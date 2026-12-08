@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { createSoundEngine, getSoundSettings, subscribeSoundSettings } from '@toastmaster-timer/shared';
+import { createSoundEngine, getSoundSettings, loadMyTrack, subscribeSoundSettings } from '@toastmaster-timer/shared';
 import { useEntitlement } from './useEntitlement';
 import { useFlag } from './useFlag';
 
@@ -7,11 +7,17 @@ import { useFlag } from './useFlag';
 // share its AudioContext, and only one break track can be playing.
 export const soundEngine = createSoundEngine({
   resolveTrackUrl: (file) => `${import.meta.env.BASE_URL}music/${file}`,
+  loadMyTrack,
 });
 
 /** The saved sound settings, live. */
 export function useSoundSettings() {
   return useSyncExternalStore(subscribeSoundSettings, getSoundSettings, getSoundSettings);
+}
+
+/** The break track playing now ({trackId}), or null; live, through shuffles and skips. */
+export function useNowPlaying() {
+  return useSyncExternalStore(soundEngine.subscribeMusic, soundEngine.getNowPlaying, soundEngine.getNowPlaying);
 }
 
 // The lock tooltip on the Sounds button, its modal, and the modal's controls.

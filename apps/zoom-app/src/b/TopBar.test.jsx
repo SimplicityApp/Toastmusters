@@ -10,16 +10,17 @@ import {
 } from '@toastmaster-timer/shared';
 import { ToastProvider } from '../context/ToastContext';
 import { openExternalUrl } from '../utils/zoomSdk';
-import { trackEvent } from '../utils/posthog';
+import { setUserProperties, trackEvent } from '../utils/posthog';
+import { NEW_LOOK_CHOICE_KEY, setNewLookChoice } from '../hooks/useNewLook';
 import TopBar from './TopBar';
 
 vi.mock('../utils/zoomSdk', () => ({ openExternalUrl: vi.fn(async () => true) }));
-vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
+vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn(), setUserProperties: vi.fn() }));
 
 const PRO = { plan: 'pro', status: 'active', entitled: true, source: 'subscription' };
 
 function renderBar(props = {}) {
-  const handlers = { onTabChange: vi.fn(), onClearVideo: vi.fn(), onOpenRules: vi.fn() };
+  const handlers = { onTabChange: vi.fn(), onClearVideo: vi.fn(), onOpenRules: vi.fn(), onStartTour: vi.fn() };
   render(
     <ToastProvider>
       <TopBar activeTab="live" {...handlers} {...props} />
@@ -36,6 +37,7 @@ beforeEach(() => {
   resetFlagsForTests();
   resetEntitlementForTests();
   resetClubForTests();
+  setNewLookChoice(null);
   vi.clearAllMocks();
 });
 
@@ -81,13 +83,14 @@ describe('no Pro chip in the top row', () => {
 
 describe('the ⋯ menu', () => {
   // #160: Send feedback and Rate the app moved into the footer's Feedback menu.
-  it('holds the timer tools and the how-to videos while pro is off', () => {
+  it('holds the timer tools, the tour and the how-to videos while pro is off', () => {
     setFlags({ pro: false });
     renderBar();
     openMore();
     expect(menuItems()).toEqual([
       'Roles & timing rules',
       'Clear the timer from my video',
+      'Take the tour',
       'How-to videos',
     ]);
   });
@@ -120,6 +123,27 @@ describe('the ⋯ menu', () => {
     openMore();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Roles & timing rules' }));
     expect(onOpenRules).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands Take the tour to the shell, any time, and closes', () => {
+    const { onStartTour } = renderBar();
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Take the tour' }));
+    expect(onStartTour).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+    // Focus goes back to ⋯, where the tour hands it back when it ends.
+    expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
+  });
+
+  it('gives a device that chose the new look itself the way back, and counts it', () => {
+    setNewLookChoice('new');
+    renderBar();
+    openMore();
+    expect(menuItems().at(-1)).toBe('Back to the old look');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the old look' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
+    expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
+    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
   });
 
   it('opens the tutorials in the browser', async () => {

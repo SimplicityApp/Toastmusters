@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // #168, on-the-spot speakers, in the Zoom app's new look (design B, new_look on).
 // The timer card's speaker chip carries the status; its popover holds the name
@@ -16,7 +17,9 @@ const SEED = [
   { id: 'c', name: 'Cole', role: 'Standard Speech', rules: { green: 300, yellow: 360, red: 420, graceAfterRed: 30 }, completed: false },
 ];
 
-function session(page, flags) {
+async function session(page, flags) {
+  // Design B is opt-in until January 30: this device tried it.
+  if (flags.new_look) await chooseNewLook(page);
   return page.route('**/api/zoom/session', (route) =>
     route.fulfill({ json: { identified: true, uid: 'e2e-new-look-speakers', entitlement: { plan: 'free' }, flags } })
   );

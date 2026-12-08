@@ -2,6 +2,7 @@ import { handleZoomWebhook } from './zoom-webhook.js';
 import { handleStats } from './stats.js';
 import { handleZoomSession } from './session.js';
 import { handleZoomContact, captureInstallContact } from './contact.js';
+import { handleFirstOpen } from './seen.js';
 import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
 import { handleAsset } from './assets.js';
@@ -35,7 +36,7 @@ const ROOT_CSP =
 // CSP for the Zoom app. Mirrors the "/zoom/(.*)" rule from vercel.json
 // (allows the Zoom Apps SDK + zoom.us frames/connections).
 const ZOOM_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://e.simple-tech.app https://appssdk.zoom.us https://*.posthog.com https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://e.simple-tech.app https://appssdk.zoom.us https://*.zoom.us https://*.posthog.com https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src 'self' https://*.zoom.us;";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://e.simple-tech.app https://appssdk.zoom.us https://*.posthog.com https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://e.simple-tech.app https://appssdk.zoom.us https://*.zoom.us https://*.posthog.com https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src 'self' https://*.zoom.us;";
 
 // Clean URLs served at the root that map to files living under /zoom/.
 // html_handling can't cross directories (it only appends ".html" at the same
@@ -166,6 +167,13 @@ export default {
     // reasons: a POST body, and reachable from the zoom.<domain> host.
     if (pathname === '/api/zoom/contact') {
       return handleZoomContact(request, env);
+    }
+
+    // Whether this Zoom account is new to the timer, asked only on a device's
+    // first open (worker/seen.js). Off the session path, so sign-in never
+    // waits on it; with the identity endpoint for the zoom.<domain> host.
+    if (pathname === '/api/zoom/first-open') {
+      return handleFirstOpen(request, env, ctx);
     }
 
     // Cross-device settings. Ahead of the redirect for the same body-dropping

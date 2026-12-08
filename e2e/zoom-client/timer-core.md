@@ -317,6 +317,10 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` wraps the speaker fields, the
+  timer and the START / RESET block in plain boxes marked `data-tour` and passes "Take the tour"
+  to the display menu. Layout and behaviour are the same; no step moves. The tour is
+  [guide](guide.md).
 - START with an edit staged for a loaded row (#168): the speech is timed as the row stands and
   the edit stays staged ("Unsaved changes", Update and Undo still offered); Update mid-speech
   changes the row and the rules without restarting the clock. Unit tests:

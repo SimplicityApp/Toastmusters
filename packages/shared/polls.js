@@ -19,7 +19,7 @@ import { clubPresetsAvailable } from './clubPresets.js';
  */
 
 export const POLL_TEMPLATE_STORAGE_KEY = 'toastmaster_poll_template';
-/** This meeting's edited ballot. Local, cleared with the reports. */
+/** This meeting's edited ballot and its choices (`options`). Local, cleared with the reports. */
 export const POLL_DRAFT_STORAGE_KEY = 'toastmaster_poll_draft';
 /** Closed polls of this meeting. Local, cleared with the reports. */
 export const POLL_RESULTS_STORAGE_KEY = 'toastmaster_poll_results';

@@ -80,7 +80,7 @@ export default memo(function TimerCard({
       className="flex flex-col gap-2.5 rounded-2xl p-3 transition-colors duration-300"
       style={{ background: p.bg, color: p.fg, boxShadow: `0 8px 20px ${p.shadow}` }}
     >
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5" data-tour="speaker">
         <SpeakerPicker
           value={speakerName}
           agendaItems={agenda}
@@ -118,6 +118,7 @@ export default memo(function TimerCard({
       <div
         ref={insetRef}
         data-testid="video-preview"
+        data-tour="preview"
         className="relative flex aspect-video w-full flex-col items-center justify-center rounded-[10px]"
         style={{ background: p.inset }}
       >
@@ -157,7 +158,7 @@ export default memo(function TimerCard({
       </div>
 
       {!isRunning && (
-        <div className="flex items-center justify-center gap-2 text-xs">
+        <div className="flex items-center justify-center gap-2 text-xs" data-tour="swatches">
           <span className="opacity-90">Preview on video</span>
           {PREVIEW_SWATCHES.map(({ color, label, bg }) => (
             <button
@@ -175,7 +176,7 @@ export default memo(function TimerCard({
       )}
 
       {idle && (
-        <div className="flex gap-2">
+        <div className="flex gap-2" data-tour="controls">
           <button
             type="button"
             onClick={onStart}
@@ -200,7 +201,7 @@ export default memo(function TimerCard({
       )}
 
       {isRunning && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2" data-tour="controls">
           <button type="button" onClick={onStop} className={`${BUTTON} h-[52px] text-base font-bold`} style={ghost}>
             <Pause className="h-4 w-4" fill="currentColor" stroke="none" aria-hidden="true" />
             Stop
@@ -213,7 +214,7 @@ export default memo(function TimerCard({
       )}
 
       {paused && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" data-tour="controls">
           <button
             type="button"
             onClick={onContinue}

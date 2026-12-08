@@ -143,28 +143,108 @@ server-side only, as `flag off: pro <route>`, so it shows in
 
 ### `new_look` (design B)
 
-`new_look` draws the redesigned Zoom panel (plan 13): one timer card, a "Look &
-sound" section of sheets, the ⋯ menu and no footer. UI only: no endpoint reads it,
-and the code that talks to Zoom is shared with today's panel (`useLiveTimer`), so
-turning it off puts everyone back on today's panel at their next open with nothing
-lost. The Zoom app remembers the last answer per device
-(`toastmaster_new_look_last`) so the new look does not flash the old one while flags
-load.
+Design B is the redesigned Zoom panel (plan 13): one timer card, a "Look & sound" section of
+sheets and the ⋯ menu. **Until January 30 it is opt-in** (the owner's call, 2026-12-07): today's
+panel stays the default for everyone, flag or not, and `new_look` decides who is offered "Try
+the new look". On January 30 design B becomes everyone's panel; that is a code change of its
+own (step 4 below), and the banners announce the date (`NEW_LOOK_FOR_EVERYONE_ON` in
+`apps/zoom-app/src/hooks/useNewLook.js`).
+
+UI only: no endpoint reads the flag, and the code that talks to Zoom is shared with today's
+panel (`useLiveTimer`), so turning it off puts everyone back on today's panel at their next
+open with nothing lost. The Zoom app remembers its last answer per device
+(`toastmaster_new_look_last`) so the new look does not flash the old one while flags load.
+
+While `new_look` is on:
+
+- **Today's panel** opens with its own banner (`components/OldLookBanner.jsx`): "A more modern
+  look is ready. Try it now: it becomes everyone's timer on January 30.", with **Try the new
+  look**, **Take the tour** (today's panel's tour) and an ×. It takes the place of the
+  pre-launch "Coming soon" announcement and of the "New here?" note, for every device on
+  today's panel except one that went back (that one has the note below).
+- **Try the new look** sets `toastmaster_new_look_choice` to `new`, and `useNewLook` draws
+  design B where `new_look` is on **and** the choice is `new`. Turned off, the flag sends every
+  device that tried design B back to today's panel; the choice is kept for if it comes back on.
+- **Design B** opens with its own banner (`b/NewLookBanner.jsx`): "The new look is in. A
+  cleaner, more modern timer, for everyone from January 30.", with **Learn more** (the guided
+  tour, below), **Revert to old look** and an ×. ⋯ also has **Back to the old look**, so
+  closing the banner never leaves a device there.
+- **Going back** sets the choice to `old`. Today's panel then shows "Old look: you switched back
+  on this device, until January 30. Use the new look" (`components/OldLookNote.jsx`), which
+  sets it to `new` again.
 
 Rollout, in order:
 
-1. Create `new_look` in PostHog, off.
-2. Target your own `zoom:<uid>` and run `e2e/zoom-client/new-look.md` in production
-   with `pro` still off (the mix most users will get first).
-3. A handful of friendly clubs' uids; watch `tab_viewed` (`look: 'b'`),
-   `more_menu_opened` and support mail for a week.
-4. Everyone. Guests follow the anonymous position, so they move only at 100%.
-5. When it has been at 100% for a release, retire the flag (below): delete today's
-   panel (`ClassicShell`, `LiveTab`, `Footer`, `NavTabs`, the dialogs' classic
-   branches) in the same commit.
+1. `new_look` exists in PostHog, off (created 2026-12-07 at 0%).
+2. Target your own `zoom:<uid>`, try the new look, and run `e2e/zoom-client/new-look.md` in
+   production with `pro` still off (the mix most users will get first).
+3. Everyone: the offer reaches every device on today's panel; watch the try rate, the share who
+   go back, `tab_viewed` (`look: 'b'`), `more_menu_opened` and support mail. Guests follow the
+   anonymous position, so they see it only at 100%.
+4. On January 30, make design B the default (`useNewLook`), then retire the flag (below):
+   delete today's panel (`ClassicShell`, `LiveTab`, `Footer`, `NavTabs`, the dialogs' classic
+   branches) once it has been gone for a release.
 
-While `new_look` is on and `pro` is off, the top note reads "New look: …" instead of
-the pre-launch "Coming soon: …" (`packages/shared/announcements.js`).
+On dev, `FLAGS_FORCE "1"` turns `new_look` on, so today's panel shows the offer; deploy
+`"1,new_look=0"` for today's panel without it.
+
+The guided tour (`components/GuideTour.jsx`, steps in `components/guideSteps.js`) is in both
+looks: it dims the panel and circles one part at a time with a card saying what it is (six
+steps on design B, five on today's panel). Design B starts it from Learn more and from
+⋯ → Take the tour; today's panel from its banner (or, with `new_look` off, a one-time "New
+here?" note, `components/GuideWelcome.jsx`, for a device that has never finished a speech) and
+from the end of the LIVE tab's display menu. It is not behind a flag of its own.
+
+It also starts by itself, once, for someone new (`hooks/useGuideAutoStart.js`), only when both
+checks say new: the app's first open on this device (`utils/firstOpen.js`, imported first in
+`main.jsx`: storage held no `toastmaster_*` or PostHog `ph_*` key) and an account the Worker
+has never seen (`POST /api/zoom/first-open`, kept as `seen:zoom:<uid>` in PROFILES by
+`worker/seen.js`). Signed in, not a guest, timer idle; any doubt (a KV error, unreadable
+storage, no answer in 5 s) answers no. It costs sign-in nothing: `/api/zoom/session` does none
+of it, and the check is one request after the session answers, made only on a device's first
+open (a used device never makes it). The start-up storage scan takes microseconds. The accounts
+PostHog knew before the record existed are seeded with `scripts/seed-seen-accounts.mjs` (dry
+run by default; `--apply`, `--env dev`; production only with the owner's OK). Gaps: an account
+that used the app only before 2026-09-07 (when the app started identifying users) gets it once
+on a fresh device, and so does a newer account whose first open was on a used device (only a
+first open records the account); a new account on a used device does not get it, and keeps the
+"New here?" note.
+
+PostHog, all with `surface: 'zoom'`:
+
+| Event | When | Properties |
+|---|---|---|
+| `new_look_banner_shown` | the banner draws (once per panel open) | |
+| `new_look_learn_more_clicked` | Learn more | |
+| `guide_opened` | the tour starts, in either look | `look` (`new`, `classic`), `source` (`banner` on either look's banner, `welcome`, `menu`, `auto` when it started by itself) |
+| `guide_closed` | the tour ends | `look`, `source`, `step` reached, `steps`, `completed`, `how` (`done`, `close`, `escape`, `empty`) |
+| `guide_welcome_shown` | "New here?" draws, today's panel (once per panel open) | |
+| `guide_welcome_dismissed` | that note's × | |
+| `new_look_reverted` | Revert to old look, or ⋯ → Back to the old look | `source` (`banner`, `more_menu`), `took_tour` (banner only) |
+| `new_look_try_shown` | "A more modern look is ready" draws on today's panel (once per panel open) | |
+| `new_look_tried` | Try the new look | `source: 'old_look_banner'`, `took_tour` |
+| `new_look_try_dismissed` | that banner's × | `took_tour` |
+| `new_look_banner_dismissed` | the banner's × | `took_tour` |
+| `new_look_restored` | Use the new look, on today's panel | `source: 'old_look_note'` |
+| `old_look_note_dismissed` | that note's × | |
+
+Revert and restore also set the person property `new_look_reverted` (true / false), so
+"persons where `new_look_reverted` = true" counts who is on the old look by choice right now,
+while the events count the clicks; a try sets `new_look_tried: true`, and a tour that started by
+itself sets `first_open_auto_tour: true`. Learn-more rate:
+`new_look_learn_more_clicked` over `new_look_banner_shown`, unique persons. Try rate:
+`new_look_tried` over `new_look_try_shown`.
+
+Dashboard: PostHog → [New look: banner, tour and reverts](https://us.posthog.com/project/295629/dashboard/2471752).
+Production Zoom app only: every tile leaves out `$host` containing `timer-dev` and the
+project's test-account filter (localhost). Top row: saw the banner, Learn more rate, revert
+rate (last 30 days), and people on the old look now (their last choice was a revert, all
+time); then the weekly responses, where design B's tour ended (`guide_closed` with
+`look = new`, by `step` and `how`), reverts by `took_tour`, and tours started in either look
+(`guide_opened` by `look` and `source`). Then the try rate (`new_look_tried`
+over `new_look_try_shown`) and the share who went back after a try (`new_look_reverted` over
+`new_look_tried`); "on the old look now" counts a try as choosing the new
+look.
 
 ## Finding your uid
 

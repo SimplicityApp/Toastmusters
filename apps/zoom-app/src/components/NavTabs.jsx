@@ -25,7 +25,7 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
 
   return (
     <div className="w-full border-b border-gray-200">
-      <nav className="flex" aria-label="Tabs">
+      <nav className="flex" aria-label="Tabs" data-tour="tabs">
         {tabs.map((tab) => (
           <button
             key={tab.id}

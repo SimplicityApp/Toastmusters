@@ -72,6 +72,23 @@ describe('Reports storage', () => {
     clearReports();
     expect(loadReports()).toEqual([]);
   });
+
+  it('takes the meeting\'s poll setup and closed results with the reports', () => {
+    localStorage.setItem('toastmaster_poll_draft', JSON.stringify({ categories: [{ role: 'Standard Speech', candidates: ['Alice'] }] }));
+    localStorage.setItem('toastmaster_poll_results', JSON.stringify([{ pollId: 'P1' }]));
+    clearReports();
+    expect(localStorage.getItem('toastmaster_poll_draft')).toBeNull();
+    expect(localStorage.getItem('toastmaster_poll_results')).toBeNull();
+  });
+
+  it('keeps a poll that is still open, so its owner can still close it', () => {
+    const draft = { categories: [{ role: 'Standard Speech', candidates: ['Alice'] }], poll: { id: 'ABCDEFGHJKMNPQRS', url: 'https://x/vote/ABCDEFGHJKMNPQRS' } };
+    localStorage.setItem('toastmaster_poll_draft', JSON.stringify(draft));
+    localStorage.setItem('toastmaster_poll_results', JSON.stringify([{ pollId: 'P1' }]));
+    clearReports();
+    expect(JSON.parse(localStorage.getItem('toastmaster_poll_draft'))).toEqual(draft);
+    expect(localStorage.getItem('toastmaster_poll_results')).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

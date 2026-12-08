@@ -32,7 +32,7 @@ export default function LookRows({ video, cards, sounds, soundsLocked, between, 
   ];
 
   return (
-    <section aria-labelledby="look-and-sound">
+    <section aria-labelledby="look-and-sound" data-tour="look">
       <h2 id="look-and-sound" className="mx-0.5 mb-2 mt-0 text-xs font-normal text-slate-500">
         Look &amp; sound
       </h2>

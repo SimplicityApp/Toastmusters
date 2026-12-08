@@ -85,7 +85,16 @@ export class PollRoom {
 
     switch (command.op) {
       case 'ballot':
-        return answer({ id: poll.id, ballot: poll.ballot, status: poll.status, midHash: poll.midHash });
+        // `mine` only when the Worker asks with the caller's owner hash; the
+        // hash itself never leaves the room.
+        return answer({
+          id: poll.id,
+          ballot: poll.ballot,
+          status: poll.status,
+          midHash: poll.midHash,
+          visibility: poll.visibility,
+          mine: Boolean(command.ownerHash) && command.ownerHash === poll.ownerHash,
+        });
       case 'outcome':
         return this.outcome(poll);
       case 'vote':

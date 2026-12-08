@@ -31,7 +31,13 @@ const PREVIEW_COLORS = [
   { color: 'red', bg: 'bg-red-500', ring: 'ring-red-300', label: 'Red' },
 ];
 
-export default memo(function LiveTab() {
+/**
+ * Today's LIVE tab. `onStartTour` runs the guided tour from the display menu;
+ * the parts the tour circles carry `data-tour` (components/guideSteps.js).
+ *
+ * @param {{onStartTour?: () => void}} props
+ */
+export default memo(function LiveTab({ onStartTour }) {
   const {
     isRunning,
     elapsedTime,
@@ -153,7 +159,7 @@ export default memo(function LiveTab() {
           labelled buttons pinned over the top-right corner sit on whatever the
           panel is showing underneath. Invisible in the stage modes regardless,
           since TimerStage is fixed inset-0 above this. */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2" data-tour="display">
         {/* Always available, in every mode: the point of it is to work when
             something of ours is stuck, which is exactly when the mode-specific
             paths have already failed.
@@ -176,6 +182,7 @@ export default memo(function LiveTab() {
           revealFaceWhenIdle={revealFaceWhenIdle}
           onToggleRevealFaceWhenIdle={handleToggleRevealFaceWhenIdle}
           onCustomizeCards={() => setShowCardImagesModal(true)}
+          onStartTour={onStartTour}
         />
       </div>
 
@@ -347,17 +354,19 @@ export default memo(function LiveTab() {
         </div>
       )}
 
-      <SpeakerInput
-        value={speakerName}
-        onChange={handleSpeakerChange}
-        onRoleChange={handleRoleChange}
-        selectedRole={selectedRole}
-        roleOptions={roleOptions}
-        onEditRules={() => setShowEditRulesModal(true)}
-        agendaItems={agenda}
-        onSelectSuggestion={handleSelectSuggestion}
-        entry={speakerEntry}
-      />
+      <div data-tour="speaker">
+        <SpeakerInput
+          value={speakerName}
+          onChange={handleSpeakerChange}
+          onRoleChange={handleRoleChange}
+          selectedRole={selectedRole}
+          roleOptions={roleOptions}
+          onEditRules={() => setShowEditRulesModal(true)}
+          agendaItems={agenda}
+          onSelectSuggestion={handleSelectSuggestion}
+          entry={speakerEntry}
+        />
+      </div>
 
       {selectedRole !== 'Custom' && selectedRole !== BREAK_ROLE && (
         <p className="text-xs text-gray-500 mt-1">
@@ -418,26 +427,28 @@ export default memo(function LiveTab() {
         </div>
       )}
 
-      <TimerDisplay
-        elapsedTime={elapsedTime}
-        status={previewColor || currentStatus}
-        rules={currentSpeaker?.rules}
-        readoutPosition={isVideoOverlayMode(overlayMode) ? readoutPosition : null}
-        onReadoutPositionChange={handleReadoutPositionChange}
-        readoutVisible={readoutVisible}
-        onToggleReadoutVisible={handleToggleReadoutVisible}
-        onAdjustReadoutScale={handleAdjustReadoutScale}
-        clubKit={badgeOnCards ? clubKit : null}
-        badgePlacement={badgePlacement}
-        badgeMoved={isClubBadgeMoved()}
-        onBadgePlacementChange={handleBadgePlacementChange}
-        onAdjustBadgeScale={handleAdjustBadgeScale}
-        onToggleBadgeVisible={handleToggleBadgeVisible}
-        onResetBadgePlacement={handleResetBadgePlacement}
-      />
+      <div data-tour="timer">
+        <TimerDisplay
+          elapsedTime={elapsedTime}
+          status={previewColor || currentStatus}
+          rules={currentSpeaker?.rules}
+          readoutPosition={isVideoOverlayMode(overlayMode) ? readoutPosition : null}
+          onReadoutPositionChange={handleReadoutPositionChange}
+          readoutVisible={readoutVisible}
+          onToggleReadoutVisible={handleToggleReadoutVisible}
+          onAdjustReadoutScale={handleAdjustReadoutScale}
+          clubKit={badgeOnCards ? clubKit : null}
+          badgePlacement={badgePlacement}
+          badgeMoved={isClubBadgeMoved()}
+          onBadgePlacementChange={handleBadgePlacementChange}
+          onAdjustBadgeScale={handleAdjustBadgeScale}
+          onToggleBadgeVisible={handleToggleBadgeVisible}
+          onResetBadgePlacement={handleResetBadgePlacement}
+        />
+      </div>
 
       {!isRunning && (
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center justify-center gap-3" data-tour="swatches">
           <span className="text-xs text-gray-500">Preview:</span>
           {PREVIEW_COLORS.map(({ color, bg, ring, label }) => (
             <button
@@ -478,102 +489,104 @@ export default memo(function LiveTab() {
         </div>
       )}
 
-      <div className="space-y-2 pb-20">
-        {/* When timer is running, show STOP button */}
-        {isRunning ? (
-          <div className="flex gap-2">
-            <button
-              onClick={handleStop}
-              data-tooltip="Pause the timer (can be resumed later)"
-              className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
-            >
-              <Square className="h-5 w-5" />
-              STOP
-            </button>
-            <button
-              onClick={handleFinish}
-              data-tooltip="Complete the current speech and save it to reports"
-              className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
-            >
-              FINISH
-            </button>
-          </div>
-        ) : (
-          /* When timer is not running */
-          elapsedTime === 0 ? (
-            /* Start state: no timing started at all - only START and RESET */
-            <>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleStart}
-                  disabled={videoState === false}
-                  data-tooltip="Start the timer for the current speaker"
-                  className={`flex-1 font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors ${
-                    videoState === false
-                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                      : 'bg-green-500 hover:bg-green-600 text-white'
-                  }`}
-                >
-                  <Play className="h-5 w-5" />
-                  START
-                </button>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={handleReset}
-                  disabled={isClearingVideo}
-                  data-tooltip={resetTooltip}
-                  data-tooltip-direction="down"
-                  className="flex-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  RESET
-                </button>
-              </div>
-            </>
+      <div className="pb-20">
+        <div className="space-y-2" data-tour="controls">
+          {/* When timer is running, show STOP button */}
+          {isRunning ? (
+            <div className="flex gap-2">
+              <button
+                onClick={handleStop}
+                data-tooltip="Pause the timer (can be resumed later)"
+                className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
+              >
+                <Square className="h-5 w-5" />
+                STOP
+              </button>
+              <button
+                onClick={handleFinish}
+                data-tooltip="Complete the current speech and save it to reports"
+                className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
+              >
+                FINISH
+              </button>
+            </div>
           ) : (
-            /* Continue state: timing started and then stopped - CONTINUE, RESET, and FINISH */
-            <>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleContinue}
-                  disabled={videoState === false}
-                  data-tooltip="Resume the timer from where it was stopped"
-                  className={`flex-1 font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors ${
-                    videoState === false
-                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                      : 'bg-green-500 hover:bg-green-600 text-white'
-                  }`}
-                >
-                  <Play className="h-5 w-5" />
-                  CONTINUE
-                </button>
-              </div>
+            /* When timer is not running */
+            elapsedTime === 0 ? (
+              /* Start state: no timing started at all - only START and RESET */
+              <>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleStart}
+                    disabled={videoState === false}
+                    data-tooltip="Start the timer for the current speaker"
+                    className={`flex-1 font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors ${
+                      videoState === false
+                        ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        : 'bg-green-500 hover:bg-green-600 text-white'
+                    }`}
+                  >
+                    <Play className="h-5 w-5" />
+                    START
+                  </button>
+                </div>
 
-              <div className="flex gap-2">
-                <button
-                  onClick={handleReset}
-                  disabled={isClearingVideo}
-                  data-tooltip={resetTooltip}
-                  data-tooltip-direction="down"
-                  className="flex-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  RESET
-                </button>
-                <button
-                  onClick={handleFinish}
-                  data-tooltip="Complete the current speech and save it to reports"
-                  data-tooltip-direction="down"
-                  className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
-                >
-                  FINISH
-                </button>
-              </div>
-            </>
-          )
-        )}
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleReset}
+                    disabled={isClearingVideo}
+                    data-tooltip={resetTooltip}
+                    data-tooltip-direction="down"
+                    className="flex-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    RESET
+                  </button>
+                </div>
+              </>
+            ) : (
+              /* Continue state: timing started and then stopped - CONTINUE, RESET, and FINISH */
+              <>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleContinue}
+                    disabled={videoState === false}
+                    data-tooltip="Resume the timer from where it was stopped"
+                    className={`flex-1 font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors ${
+                      videoState === false
+                        ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        : 'bg-green-500 hover:bg-green-600 text-white'
+                    }`}
+                  >
+                    <Play className="h-5 w-5" />
+                    CONTINUE
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleReset}
+                    disabled={isClearingVideo}
+                    data-tooltip={resetTooltip}
+                    data-tooltip-direction="down"
+                    className="flex-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    RESET
+                  </button>
+                  <button
+                    onClick={handleFinish}
+                    data-tooltip="Complete the current speech and save it to reports"
+                    data-tooltip-direction="down"
+                    className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
+                  >
+                    FINISH
+                  </button>
+                </div>
+              </>
+            )
+          )}
+        </div>
       </div>
 
       {showEditRulesModal && (

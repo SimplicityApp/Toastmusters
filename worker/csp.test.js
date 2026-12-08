@@ -71,6 +71,31 @@ describe('the Content-Security-Policy the app ships', () => {
   });
 });
 
+describe('the Zoom app\'s policy', () => {
+  const zoomPolicies = () => policies().filter(({ policy }) => policy.includes('appssdk.zoom.us'));
+
+  it('is found in each file that defines one', () => {
+    expect(new Set(zoomPolicies().map((entry) => entry.path))).toEqual(
+      new Set(['worker/index.js', 'vercel.json', 'apps/zoom-app/vercel.json'])
+    );
+  });
+
+  it('lets the page play the break music the organizer adds', () => {
+    // An organizer's own tracks are kept in IndexedDB and played through an
+    // <audio> element from an object URL. With no media-src the policy falls
+    // back to default-src 'self', which refuses blob:, so every track was
+    // turned away as "That file can't be played here" — in the real Zoom
+    // client only (2026-12-07, timer-sounds TS-12): the dev server and
+    // Playwright send no CSP.
+    for (const { path, policy } of zoomPolicies()) {
+      const mediaSrc = policy.match(/media-src ([^;]*)/)?.[1];
+      expect(mediaSrc, `media-src missing from the Zoom policy in ${path}`).toBeDefined();
+      expect(mediaSrc, `media-src in ${path} must allow blob:`).toContain('blob:');
+      expect(mediaSrc, `media-src in ${path} must allow same-origin audio`).toContain("'self'");
+    }
+  });
+});
+
 describe('the root policy the Worker serves', () => {
   // ROOT_CSP is the first policy in worker/index.js; ZOOM_CSP follows it and
   // deliberately stays stricter, so this reads the root one by name.
