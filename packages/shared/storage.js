@@ -100,8 +100,15 @@ export function loadReports() {
 export function clearReports() {
   try {
     forget(STORAGE_KEYS.REPORTS);
-    // A meeting's poll draft and closed results (polls.js) go with its reports.
-    localStorage.removeItem('toastmaster_poll_draft');
+    // A meeting's poll draft and closed results (polls.js) go with its reports,
+    // except a poll still open: its owner has yet to close it.
+    let openPoll = false;
+    try {
+      openPoll = Boolean(JSON.parse(localStorage.getItem('toastmaster_poll_draft') ?? 'null')?.poll?.id);
+    } catch {
+      // Unreadable: nothing worth keeping.
+    }
+    if (!openPoll) localStorage.removeItem('toastmaster_poll_draft');
     localStorage.removeItem('toastmaster_poll_results');
   } catch (error) {
     console.error('Failed to clear reports:', error);
