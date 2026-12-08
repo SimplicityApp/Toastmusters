@@ -16,6 +16,7 @@ import {
   ensureForked,
   loadClub,
   loadPollDraft,
+  normalizeTemplate,
   publishPollTemplate,
   recordPollResults,
   savePollDraft,
@@ -119,7 +120,13 @@ export default function PollTab() {
   const { enabled: proReleased } = useFlag('pro');
 
   const [template] = useState(() => activePollTemplate());
-  const [options, setOptions] = useState(() => template.options);
+  // This meeting's choices (chat post, Stage, who sees the results) are kept
+  // with its draft, so reloading the app mid-meeting does not undo them. The
+  // next meeting (Report → Clear) starts again from the template.
+  const [options, setOptions] = useState(() => {
+    const saved = loadPollDraft()?.options;
+    return saved ? normalizeTemplate({ options: saved }).options : template.options;
+  });
   const [draft, setDraft] = useState(
     () => loadPollDraft() ?? ballotFromTemplate(template, reports, roleOptions)
   );
@@ -199,6 +206,15 @@ export default function PollTab() {
   const update = (next) => {
     setDraft(next);
     savePollDraft(next);
+  };
+  const changeOptions = (change) => {
+    const next = { ...options, ...change };
+    setOptions(next);
+    setDraft((current) => {
+      const saved = { ...current, options: next };
+      savePollDraft(saved);
+      return saved;
+    });
   };
   const updateCategory = (i, change) =>
     update({ ...draft, categories: draft.categories.map((c, k) => (k === i ? { ...c, ...change } : c)) });
@@ -434,11 +450,11 @@ export default function PollTab() {
 
       <div className="space-y-1 text-sm text-gray-700">
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={options.postToChat} onChange={(e) => setOptions({ ...options, postToChat: e.target.checked })} />
+          <input type="checkbox" checked={options.postToChat} onChange={(e) => changeOptions({ postToChat: e.target.checked })} />
           Post the voting link in the meeting chat
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={options.showOnStage} onChange={(e) => setOptions({ ...options, showOnStage: e.target.checked })} />
+          <input type="checkbox" checked={options.showOnStage} onChange={(e) => changeOptions({ showOnStage: e.target.checked })} />
           Put the winners on the Stage when the poll closes
         </label>
         <label className="flex flex-col gap-1 pt-1">
@@ -446,7 +462,7 @@ export default function PollTab() {
           <select
             aria-label="Who sees the results"
             value={options.visibility ?? 'after_close'}
-            onChange={(e) => setOptions({ ...options, visibility: e.target.value })}
+            onChange={(e) => changeOptions({ visibility: e.target.value })}
             className="rounded border border-gray-300 px-2 py-1 text-sm"
           >
             {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (

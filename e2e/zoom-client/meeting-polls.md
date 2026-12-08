@@ -85,7 +85,7 @@ Evidence: `toastmaster_role_rules` gains "Humorous Speech Contest"; `role_added`
 
 ### MP-04 · human · The voting link is posted to the meeting chat
 Do: with "Post the voting link in the meeting chat" on, click "Open poll". The user confirms the chat message (it sends a message to the meeting).
-Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows. Copy link says "Link copied." and `pbpaste` shows the link.
+Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows; turned off, it stays off after ⋯ → Refresh app, until Report → Clear starts the next meeting. Copy link says "Link copied." and `pbpaste` shows the link.
 Evidence: `POST /api/polls` 201 in the Worker log; `poll_opened` in PostHog; screenshot of the chat.
 
 ### MP-05 · human · A second device votes through the link
@@ -222,3 +222,10 @@ Evidence: screenshot of the open poll.
   back on a device with no copy" (Chromium and WebKit) and `PollTab.test.jsx`. Run in the real client on 2026-12-07 (see
   MP-15), as meeting host and as attendee, with the device's saved copy removed:
   test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
+- This meeting's poll choices (`fix/poll-owner`, 2026-12-07): that run found "Post the voting link
+  in the meeting chat" ticked again after the app reloaded, so a host who reloads mid-meeting would
+  post the link again. The chat post, the Stage option and "Who sees the results" now live in the
+  meeting's draft (`toastmaster_poll_draft.options`) until Report → Clear. MP-04's Expect says so.
+  Stood in for by `e2e/zoom.meeting-polls.spec.js` "this meeting's choices survive a reload of the
+  app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
+  is given are unchanged; only the stored setting moved.

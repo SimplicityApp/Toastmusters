@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider } from '../context/TimerContext';
@@ -10,6 +10,7 @@ import {
   CLUB_PRESETS_STORAGE_KEY,
   PRESET_SOURCE_STORAGE_KEY,
   DEFAULT_CUSTOM_RULES,
+  clearPollMeeting,
   getStageWinners,
   loadRoleRules,
   onLocalWrite,
@@ -524,6 +525,44 @@ describe('opening the poll', () => {
     await user.click(screen.getByRole('button', { name: /open poll/i }));
     await waitFor(() => expect(callsTo('POST', '/api/polls')).toHaveLength(1));
     expect(callsTo('POST', '/api/polls')[0].body.visibility).toBe('live');
+  });
+
+  // Seen in the real Zoom client on 2026-12-07: the chat post was unticked,
+  // the app reloaded, and the box was ticked again.
+  it('keeps this meeting\'s choices when the app reloads, and opens the poll with them', async () => {
+    savePersonalTemplate({ postToChat: true, showOnStage: false });
+    const user = renderTab();
+    await setupReady();
+    await user.click(screen.getByRole('checkbox', { name: /post the voting link/i }));
+    await user.click(screen.getByRole('checkbox', { name: /winners on the stage/i }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /who sees the results/i }), 'live');
+    cleanup();
+
+    const again = renderTab();
+    await setupReady();
+    expect(screen.getByRole('checkbox', { name: /post the voting link/i })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /winners on the stage/i })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: /who sees the results/i })).toHaveValue('live');
+    // A choice for this meeting, not a new template.
+    expect(JSON.parse(localStorage.getItem('toastmaster_poll_template')).options).toMatchObject({ postToChat: true, showOnStage: false });
+
+    await again.click(screen.getByRole('button', { name: /open poll/i }));
+    await waitFor(() => expect(callsTo('POST', '/api/polls')).toHaveLength(1));
+    expect(callsTo('POST', '/api/polls')[0].body.visibility).toBe('live');
+    expect(zoomSdk.sendChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('starts the next meeting from the template again once the meeting is cleared', async () => {
+    savePersonalTemplate({ postToChat: true });
+    const user = renderTab();
+    await setupReady();
+    await user.click(screen.getByRole('checkbox', { name: /post the voting link/i }));
+    cleanup();
+    clearPollMeeting();
+
+    renderTab();
+    await setupReady();
+    expect(screen.getByRole('checkbox', { name: /post the voting link/i })).toBeChecked();
   });
 });
 

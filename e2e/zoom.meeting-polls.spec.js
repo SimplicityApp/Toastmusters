@@ -132,6 +132,23 @@ test.describe('a Pro organizer runs a poll', () => {
     await expect(topics.getByRole('textbox', { name: /candidate/i })).toHaveCount(2);
   });
 
+  // Seen in the real Zoom client on 2026-12-07: the chat post was unticked,
+  // the app reloaded, and the box was ticked again.
+  test('this meeting\'s choices survive a reload of the app', async ({ page }) => {
+    await page.goto('/zoom/');
+    await openPollTab(page);
+    const chat = page.getByRole('checkbox', { name: /post the voting link/i });
+    const visibility = page.getByRole('combobox', { name: /who sees the results/i });
+    await expect(chat).toBeChecked();
+    await chat.uncheck();
+    await visibility.selectOption('live');
+
+    await page.reload();
+    await openPollTab(page);
+    await expect(chat).not.toBeChecked();
+    await expect(visibility).toHaveValue('live');
+  });
+
   // AC-7, AC-8, AC-9
   test('open, watch the counts, close, reveal the winners, and find them on the Report tab', async ({ page }) => {
     let resultReads = 0;
