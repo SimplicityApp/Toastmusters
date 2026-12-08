@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
   TUTORIALS_URL,
+  loadPromptState,
   resetClubForTests,
   resetEntitlementForTests,
   resetFlagsForTests,
@@ -141,9 +142,10 @@ describe('the ⋯ menu', () => {
     openMore();
     expect(menuItems().at(-1)).toBe('Back to the old look');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the old look' }));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu', revert_count: 1 });
     expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
     expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
+    expect(loadPromptState().newLook.reverts).toBe(1);
   });
 
   it('opens the tutorials in the browser', async () => {

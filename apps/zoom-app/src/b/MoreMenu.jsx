@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Compass, Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal, Undo2 } from 'lucide-react';
-import { TUTORIALS_URL } from '@toastmaster-timer/shared';
+import { TUTORIALS_URL, recordNewLookRevert } from '@toastmaster-timer/shared';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useClub } from '../hooks/useClub';
@@ -69,8 +69,10 @@ export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
   };
 
   const handleOldLook = () => {
+    // The second switch back brings "What made you switch back?" on today's panel.
+    const reverts = recordNewLookRevert();
     // Sent before the switch: this panel is gone a moment later.
-    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
+    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu', revert_count: reverts });
     setUserProperties({ new_look_reverted: true });
     setNewLookChoice('old');
   };

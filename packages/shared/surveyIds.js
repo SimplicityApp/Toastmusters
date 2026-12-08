@@ -21,3 +21,18 @@ export const CLUB_SURVEY_ID = "019fb2b6-6f6e-0000-3bef-87d4b8b883e4";
 
 /** Zoom Marketplace review ask — ReviewPromptModal, shown by PeriodicPrompts. */
 export const REVIEW_SURVEY_ID = "019fb2b7-50fe-0000-e4cb-d5c0cf48891c";
+
+/**
+ * "How do you like the new look?" (rating 1–5, then "What would you change?")
+ * — NewLookFeedbackModal, shown by PeriodicPrompts on design B. Null until the
+ * survey is created; `new_look_feedback_sent` carries every answer meanwhile.
+ */
+export const NEW_LOOK_SURVEY_ID = null;
+
+/**
+ * "What made you switch back?" — NewLookRevertModal, shown by PeriodicPrompts
+ * on today's panel after a device's second switch back from the new look.
+ * Null until the survey is created; `new_look_revert_reason_sent` carries
+ * every answer meanwhile.
+ */
+export const NEW_LOOK_REVERT_SURVEY_ID = null;

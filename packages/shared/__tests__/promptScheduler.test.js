@@ -3,6 +3,12 @@ import {
   CLUB_PROMPT,
   REVIEW_PROMPT,
   PRO_LAUNCH_PROMPT,
+  NEW_LOOK_PROMPT,
+  NEW_LOOK_REVERT_PROMPT,
+  NEW_LOOK_FEEDBACK_DAYS,
+  NEW_LOOK_FEEDBACK_SPEECHES,
+  NEW_LOOK_REVERTS_BEFORE_ASK,
+  recordNewLookRevert,
   DEFAULT_PROMPTS,
   PRO_LAUNCH_BADGE_DAYS,
   GLOBAL_COOLDOWN_DAYS,
@@ -389,5 +395,163 @@ describe('isProLaunchBadgeDue', () => {
   it('is false for a missing or malformed state', () => {
     expect(isProLaunchBadgeDue(null, NOW)).toBe(false);
     expect(isProLaunchBadgeDue({ prompts: {} }, NOW)).toBe(false);
+  });
+});
+
+describe('the new look\'s questions', () => {
+  // Local noon on three different days, so a time zone cannot fold two into one.
+  const DAY1 = new Date(2026, 11, 1, 12).getTime();
+  const DAY2 = new Date(2026, 11, 8, 12).getTime();
+  const LATER_DAY2 = new Date(2026, 11, 8, 20).getTime();
+  const onNewLook = (now, count = 1) => {
+    for (let i = 0; i < count; i += 1) recordSpeechFinished({ newLook: true, now });
+  };
+  const due = (key, now = DAY2, options = STRICT) => isPromptDue(key, loadPromptState(), now, options);
+
+  it('asks "how do you like it" once the new look was used on two days with three speeches', () => {
+    expect(NEW_LOOK_FEEDBACK_DAYS).toBe(2);
+    expect(NEW_LOOK_FEEDBACK_SPEECHES).toBe(3);
+    onNewLook(DAY1, 2);
+    expect(due(NEW_LOOK_PROMPT, DAY1)).toBe(false);
+    // A third speech on the same day: still one day.
+    onNewLook(DAY1);
+    expect(loadPromptState().newLook).toMatchObject({ days: ['2026-12-01'], speeches: 3 });
+    expect(due(NEW_LOOK_PROMPT, DAY1)).toBe(false);
+    onNewLook(DAY2);
+    expect(loadPromptState().newLook).toMatchObject({ days: ['2026-12-01', '2026-12-08'], speeches: 4 });
+    expect(due(NEW_LOOK_PROMPT)).toBe(true);
+  });
+
+  it('needs three speeches even across two days', () => {
+    onNewLook(DAY1);
+    onNewLook(DAY2);
+    expect(due(NEW_LOOK_PROMPT)).toBe(false);
+    onNewLook(LATER_DAY2);
+    expect(due(NEW_LOOK_PROMPT, LATER_DAY2)).toBe(true);
+  });
+
+  it('counts only speeches finished on the new look', () => {
+    recordSpeechFinished({ now: DAY1 });
+    recordSpeechFinished({ now: DAY2 });
+    finishSpeeches(5);
+    expect(loadPromptState().newLook).toMatchObject({ days: [], speeches: 0 });
+    expect(due(NEW_LOOK_PROMPT)).toBe(false);
+    expect(loadPromptState().speechesFinished).toBe(7);
+  });
+
+  it('asks once only, whatever the answer, and waits out another prompt shown recently', () => {
+    onNewLook(DAY1, 2);
+    onNewLook(DAY2);
+    markPromptShown(CLUB_PROMPT, DAY2 - DAY_MS);
+    expect(due(NEW_LOOK_PROMPT)).toBe(false);
+    const later = DAY2 + GLOBAL_COOLDOWN_DAYS * DAY_MS;
+    expect(due(NEW_LOOK_PROMPT, later)).toBe(true);
+    markPromptShown(NEW_LOOK_PROMPT, later);
+    // Dismissed (no answer): never again.
+    onNewLook(later + 30 * DAY_MS, 10);
+    expect(due(NEW_LOOK_PROMPT, later + 60 * DAY_MS)).toBe(false);
+  });
+
+  it('is picked before the club and review prompts when the app enables it', () => {
+    finishSpeeches(20);
+    onNewLook(DAY1, 2);
+    onNewLook(DAY2);
+    const state = loadPromptState();
+    expect(selectDuePrompt(state, DAY2, [CLUB_PROMPT, REVIEW_PROMPT, NEW_LOOK_PROMPT], STRICT)).toBe(NEW_LOOK_PROMPT);
+    // Not enabled (today's panel): the club question as before.
+    expect(selectDuePrompt(state, DAY2, DEFAULT_PROMPTS, STRICT)).toBe(CLUB_PROMPT);
+  });
+
+  it('asks "what made you switch back" from the second switch back, once, cooldown or not', () => {
+    expect(NEW_LOOK_REVERTS_BEFORE_ASK).toBe(2);
+    expect(recordNewLookRevert()).toBe(1);
+    expect(due(NEW_LOOK_REVERT_PROMPT)).toBe(false);
+    markPromptShown(CLUB_PROMPT, DAY2 - 1000);
+    expect(recordNewLookRevert()).toBe(2);
+    expect(due(NEW_LOOK_REVERT_PROMPT)).toBe(true);
+    expect(selectDuePrompt(loadPromptState(), DAY2, [NEW_LOOK_REVERT_PROMPT, CLUB_PROMPT], STRICT)).toBe(
+      NEW_LOOK_REVERT_PROMPT
+    );
+    markPromptShown(NEW_LOOK_REVERT_PROMPT, DAY2);
+    recordNewLookRevert();
+    expect(due(NEW_LOOK_REVERT_PROMPT, DAY2 + 90 * DAY_MS)).toBe(false);
+    // It starts the cooldown for the others like any prompt.
+    expect(loadPromptState().lastPromptAt).toBe(DAY2);
+  });
+
+  it('notifies a switch back, so a panel can pick the question up', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToPromptState(listener);
+    recordNewLookRevert();
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ newLook: expect.objectContaining({ reverts: 1 }) }));
+    unsubscribe();
+  });
+
+  it('reads an older payload without the new look, and drops bad days', () => {
+    localStorage.setItem('toastmaster_prompts', JSON.stringify({ speechesFinished: 4, prompts: {} }));
+    expect(loadPromptState().newLook).toEqual({ days: [], speeches: 0, reverts: 0 });
+    expect(loadPromptState().prompts[NEW_LOOK_PROMPT]).toMatchObject({ asks: 0, resolution: null });
+    localStorage.setItem(
+      'toastmaster_new_look_prompts',
+      JSON.stringify({ newLook: { days: ['2026-12-01', 'nope', 5, '2026-12-01', '2026-12-02'], speeches: 'x', reverts: 1 } })
+    );
+    expect(loadPromptState().newLook).toEqual({ days: ['2026-12-01', '2026-12-02'], speeches: 0, reverts: 1 });
+    localStorage.setItem('toastmaster_new_look_prompts', 'not json');
+    expect(loadPromptState().speechesFinished).toBe(4);
+  });
+
+  it('keeps the new look\'s part on this device, out of the synced prompt state', () => {
+    onNewLook(DAY1, 2);
+    expect(recordNewLookRevert()).toBe(1);
+    markPromptShown(NEW_LOOK_PROMPT, DAY2);
+    const synced = JSON.parse(localStorage.getItem('toastmaster_prompts'));
+    expect(synced.newLook).toBeUndefined();
+    expect(synced.prompts[NEW_LOOK_PROMPT]).toBeUndefined();
+    expect(synced.prompts[NEW_LOOK_REVERT_PROMPT]).toBeUndefined();
+    // The shared part still counts every speech and starts the cooldown.
+    expect(synced).toMatchObject({ speechesFinished: 2, lastPromptAt: DAY2 });
+    const device = JSON.parse(localStorage.getItem('toastmaster_new_look_prompts'));
+    expect(device.newLook).toMatchObject({ days: ['2026-12-01'], speeches: 2, reverts: 1 });
+    expect(device.prompts[NEW_LOOK_PROMPT]).toMatchObject({ asks: 1, lastAskAt: DAY2 });
+  });
+
+  it('ignores another device\'s new-look counts in the synced state, and survives an older build\'s write', () => {
+    recordNewLookRevert();
+    markPromptShown(NEW_LOOK_PROMPT, DAY2);
+    // Another device (or an older build) writes the whole synced key.
+    localStorage.setItem(
+      'toastmaster_prompts',
+      JSON.stringify({
+        speechesFinished: 40,
+        newLook: { days: ['2026-11-01', '2026-11-02'], speeches: 9, reverts: 5 },
+        prompts: { [NEW_LOOK_PROMPT]: { asks: 0 }, [NEW_LOOK_REVERT_PROMPT]: { asks: 0 } },
+      })
+    );
+    const state = loadPromptState();
+    expect(state.speechesFinished).toBe(40);
+    expect(state.newLook).toEqual({ days: [], speeches: 0, reverts: 1 });
+    expect(state.prompts[NEW_LOOK_PROMPT].asks).toBe(1);
+    expect(due(NEW_LOOK_REVERT_PROMPT)).toBe(false);
+  });
+
+  it('forgets this device\'s part too when the history is reset', () => {
+    recordNewLookRevert();
+    resetPromptState();
+    expect(localStorage.getItem('toastmaster_new_look_prompts')).toBeNull();
+    expect(loadPromptState().newLook.reverts).toBe(0);
+  });
+
+  it('keeps only the last week of days', () => {
+    for (let day = 1; day <= 10; day += 1) onNewLook(new Date(2026, 11, day, 12).getTime());
+    const { days } = loadPromptState().newLook;
+    expect(days).toHaveLength(7);
+    expect(days[0]).toBe('2026-12-04');
+    expect(days.at(-1)).toBe('2026-12-10');
+  });
+
+  it('lists both questions in the order the debug panel and the picker use', () => {
+    expect(PROMPT_ORDER).toEqual([NEW_LOOK_REVERT_PROMPT, PRO_LAUNCH_PROMPT, NEW_LOOK_PROMPT, CLUB_PROMPT, REVIEW_PROMPT]);
+    expect(PROMPT_RULES[NEW_LOOK_PROMPT].maxAsks).toBe(1);
+    expect(PROMPT_RULES[NEW_LOOK_REVERT_PROMPT].maxAsks).toBe(1);
   });
 });

@@ -9,14 +9,47 @@ import { notifyLocalWrite } from './storageEvents.js';
  */
 
 const STORAGE_KEY = 'toastmaster_prompts';
+// The new look's two questions, and the usage they wait for, on this device
+// only. Not in profileMerge's SYNCED_KEYS, as `toastmaster_prompts` is: the
+// look is chosen per device, so "two days on it" and "the second switch back"
+// are this device's, and another device's write (or an older build that does
+// not know these fields) must never add to them or wipe them.
+const DEVICE_KEY = 'toastmaster_new_look_prompts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** This device's calendar day for a time: 'YYYY-MM-DD', local time. */
+function localDay(now) {
+  const date = new Date(now);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 export const CLUB_PROMPT = 'club';
 export const REVIEW_PROMPT = 'review';
 // The one-time "Pro is here" announcement. Opt-in: an app enables it only while
 // the `pro` flag is on and the device is not already Pro (see DEFAULT_PROMPTS).
 export const PRO_LAUNCH_PROMPT = 'pro_launch';
+// "How do you like the new look?": once, on design B, after the device has
+// used it on NEW_LOOK_FEEDBACK_DAYS days with NEW_LOOK_FEEDBACK_SPEECHES
+// speeches finished in it. The app enables it only while design B is drawn.
+export const NEW_LOOK_PROMPT = 'new_look';
+// "What made you switch back?": once, from the second time a device goes back
+// from the new look to the old one (the first is often a quick look around).
+// The app enables it only on today's panel, where the switch lands.
+export const NEW_LOOK_REVERT_PROMPT = 'new_look_revert';
+
+/** The prompts kept in DEVICE_KEY rather than in the synced state. */
+const DEVICE_PROMPTS = [NEW_LOOK_PROMPT, NEW_LOOK_REVERT_PROMPT];
+
+/** "A while" on the new look: days it was used, and speeches finished in it. */
+export const NEW_LOOK_FEEDBACK_DAYS = 2;
+export const NEW_LOOK_FEEDBACK_SPEECHES = 3;
+/** The switch back that brings the "What made you switch back?" question. */
+export const NEW_LOOK_REVERTS_BEFORE_ASK = 2;
+// Enough days to decide "two different days"; older ones are dropped.
+const MAX_NEW_LOOK_DAYS = 7;
 
 /**
  * Cadence per prompt. The thresholds are deliberately conservative: a prompt
@@ -49,12 +82,35 @@ export const PROMPT_RULES = {
     daysBetweenAsks: 0,
     maxAsks: 1,
   },
+  // Asked once, whatever the answer. Its own usage rule (days and speeches on
+  // the new look) stands in for firstAskAfterSpeeches: see isPromptDue.
+  [NEW_LOOK_PROMPT]: {
+    firstAskAfterSpeeches: 0,
+    speechesBetweenAsks: 0,
+    daysBetweenAsks: 0,
+    maxAsks: 1,
+  },
+  // Asked once, right after the second switch back, and not held by the
+  // cooldown: it answers what the user just did, not a moment we picked.
+  [NEW_LOOK_REVERT_PROMPT]: {
+    firstAskAfterSpeeches: 0,
+    speechesBetweenAsks: 0,
+    daysBetweenAsks: 0,
+    maxAsks: 1,
+  },
 };
 
-// The Pro announcement is time-bound news, so it goes first when it is enabled.
-// Among the rest, the club question takes one line to answer, so it goes before
-// the review ask.
-export const PROMPT_ORDER = [PRO_LAUNCH_PROMPT, CLUB_PROMPT, REVIEW_PROMPT];
+// "What made you switch back?" answers a click the user just made, so it goes
+// first. The Pro announcement is time-bound news, and so is the new look's
+// question while it is opt-in. Among the rest, the club question takes one line
+// to answer, so it goes before the review ask.
+export const PROMPT_ORDER = [
+  NEW_LOOK_REVERT_PROMPT,
+  PRO_LAUNCH_PROMPT,
+  NEW_LOOK_PROMPT,
+  CLUB_PROMPT,
+  REVIEW_PROMPT,
+];
 
 // What selectDuePrompt considers when the caller names no list: the prompts
 // that need no release gate. The Pro announcement is never in here; an app
@@ -109,6 +165,10 @@ function emptyState() {
   return {
     speechesFinished: 0,
     lastPromptAt: 0,
+    // Design B's own usage on this device (kept in DEVICE_KEY): the local days
+    // ('YYYY-MM-DD') a speech was finished on it, and how many; and how often
+    // the device went back from it.
+    newLook: { days: [], speeches: 0, reverts: 0 },
     prompts: PROMPT_ORDER.reduce((acc, key) => {
       acc[key] = emptyPromptRecord();
       return acc;
@@ -132,21 +192,45 @@ function normalize(stored) {
   if (Number.isFinite(stored.lastPromptAt)) {
     state.lastPromptAt = stored.lastPromptAt;
   }
-
   PROMPT_ORDER.forEach((key) => {
-    const record = stored.prompts?.[key];
-    if (!record || typeof record !== 'object') return;
-    if (Number.isFinite(record.asks)) state.prompts[key].asks = record.asks;
-    if (Number.isFinite(record.lastAskAt)) state.prompts[key].lastAskAt = record.lastAskAt;
-    if (Number.isFinite(record.lastAskAtSpeeches)) {
-      state.prompts[key].lastAskAtSpeeches = record.lastAskAtSpeeches;
-    }
-    if (record.resolution === RESOLUTION_ANSWERED || record.resolution === RESOLUTION_DECLINED) {
-      state.prompts[key].resolution = record.resolution;
-    }
+    if (DEVICE_PROMPTS.includes(key)) return;
+    readRecord(state.prompts[key], stored.prompts?.[key]);
   });
 
   return state;
+}
+
+/** Copy a stored prompt record's known fields onto `into`. */
+function readRecord(into, record) {
+  if (!record || typeof record !== 'object') return;
+  if (Number.isFinite(record.asks)) into.asks = record.asks;
+  if (Number.isFinite(record.lastAskAt)) into.lastAskAt = record.lastAskAt;
+  if (Number.isFinite(record.lastAskAtSpeeches)) into.lastAskAtSpeeches = record.lastAskAtSpeeches;
+  if (record.resolution === RESOLUTION_ANSWERED || record.resolution === RESOLUTION_DECLINED) {
+    into.resolution = record.resolution;
+  }
+}
+
+/** Lay this device's own part (DEVICE_KEY) over a normalized state. */
+function readDevicePart(state, stored) {
+  if (!stored || typeof stored !== 'object') return state;
+  const newLook = stored.newLook;
+  if (newLook && typeof newLook === 'object') {
+    if (Array.isArray(newLook.days)) {
+      state.newLook.days = [...new Set(newLook.days.filter((day) => typeof day === 'string' && DAY_RE.test(day)))].slice(
+        -MAX_NEW_LOOK_DAYS
+      );
+    }
+    if (Number.isFinite(newLook.speeches)) state.newLook.speeches = newLook.speeches;
+    if (Number.isFinite(newLook.reverts)) state.newLook.reverts = newLook.reverts;
+  }
+  DEVICE_PROMPTS.forEach((key) => readRecord(state.prompts[key], stored.prompts?.[key]));
+  return state;
+}
+
+function readJson(key) {
+  const stored = localStorage.getItem(key);
+  return stored ? JSON.parse(stored) : null;
 }
 
 /**
@@ -154,12 +238,18 @@ function normalize(stored) {
  * @returns {Object} Prompt state (defaults if nothing is stored)
  */
 export function loadPromptState() {
+  let state;
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return normalize(stored ? JSON.parse(stored) : null);
+    state = normalize(readJson(STORAGE_KEY));
   } catch (error) {
     console.error('Failed to load prompt state:', error);
-    return emptyState();
+    state = emptyState();
+  }
+  try {
+    return readDevicePart(state, readJson(DEVICE_KEY));
+  } catch (error) {
+    console.error('Failed to load the new look prompt state:', error);
+    return state;
   }
 }
 
@@ -168,11 +258,24 @@ export function loadPromptState() {
  * @param {Object} state - Prompt state
  */
 export function savePromptState(state) {
+  // This device's part goes to its own key, never synced; the rest as before.
+  const { newLook, ...shared } = state;
+  const prompts = { ...(state.prompts ?? {}) };
+  const devicePrompts = {};
+  DEVICE_PROMPTS.forEach((key) => {
+    if (prompts[key]) devicePrompts[key] = prompts[key];
+    delete prompts[key];
+  });
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...shared, prompts }));
     notifyLocalWrite(STORAGE_KEY);
   } catch (error) {
     console.error('Failed to save prompt state:', error);
+  }
+  try {
+    localStorage.setItem(DEVICE_KEY, JSON.stringify({ newLook, prompts: devicePrompts }));
+  } catch (error) {
+    console.error('Failed to save the new look prompt state:', error);
   }
 }
 
@@ -182,6 +285,7 @@ export function savePromptState(state) {
 export function resetPromptState() {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DEVICE_KEY);
     notifyLocalWrite(STORAGE_KEY);
   } catch (error) {
     console.error('Failed to clear prompt state:', error);
@@ -244,14 +348,38 @@ export function forcePrompt(key) {
 
 /**
  * Count a finished speech — the signal that the app just did its job.
+ * @param {Object} [options]
+ * @param {boolean} [options.newLook] - Finished on design B: counts towards
+ *   the new look's question too (its speeches, and today as a day it was used)
+ * @param {number} [options.now] - Current epoch ms
  * @returns {Object} Updated prompt state
  */
-export function recordSpeechFinished() {
+export function recordSpeechFinished({ newLook = false, now = Date.now() } = {}) {
   const state = loadPromptState();
   state.speechesFinished += 1;
+  if (newLook) {
+    state.newLook.speeches += 1;
+    const today = localDay(now);
+    if (!state.newLook.days.includes(today)) {
+      state.newLook.days = [...state.newLook.days, today].slice(-MAX_NEW_LOOK_DAYS);
+    }
+  }
   savePromptState(state);
   notify(state);
   return state;
+}
+
+/**
+ * Count a switch back from the new look to the old one. The second brings the
+ * "What made you switch back?" question (NEW_LOOK_REVERT_PROMPT).
+ * @returns {number} How many times this device has switched back
+ */
+export function recordNewLookRevert() {
+  const state = loadPromptState();
+  state.newLook.reverts += 1;
+  savePromptState(state);
+  notify(state);
+  return state.newLook.reverts;
 }
 
 /**
@@ -275,6 +403,11 @@ export function isPromptDue(key, state, now = Date.now(), options = {}) {
   if (record.resolution) return false;
   if (record.asks >= rules.maxAsks) return false;
 
+  // Asked about a switch the user just made: no cooldown, no speech count.
+  if (key === NEW_LOOK_REVERT_PROMPT) {
+    return (state.newLook?.reverts ?? 0) >= NEW_LOOK_REVERTS_BEFORE_ASK;
+  }
+
   // A prompt of any kind shown recently blocks this one.
   if (
     !ignoreTimeGates &&
@@ -282,6 +415,11 @@ export function isPromptDue(key, state, now = Date.now(), options = {}) {
     now - state.lastPromptAt < GLOBAL_COOLDOWN_DAYS * DAY_MS
   ) {
     return false;
+  }
+
+  if (key === NEW_LOOK_PROMPT) {
+    const used = state.newLook ?? { days: [], speeches: 0 };
+    return used.days.length >= NEW_LOOK_FEEDBACK_DAYS && used.speeches >= NEW_LOOK_FEEDBACK_SPEECHES;
   }
 
   if (record.asks === 0) {

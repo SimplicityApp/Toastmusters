@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { resetFlagsForTests, setFlags } from '@toastmaster-timer/shared';
-import { useNewLook, NEW_LOOK_LAST_KEY, NEW_LOOK_CHOICE_KEY, setNewLookChoice } from './useNewLook';
+import { useNewLook, isNewLookDrawn, NEW_LOOK_LAST_KEY, NEW_LOOK_CHOICE_KEY, setNewLookChoice } from './useNewLook';
 
 describe('useNewLook', () => {
   beforeEach(() => {
@@ -109,5 +109,24 @@ describe('useNewLook', () => {
       setFlags({ new_look: true });
     });
     expect(result.current).toBe(false);
+  });
+
+  it('answers outside React what it draws: isNewLookDrawn, for counting a speech on design B', () => {
+    // No choice: today's panel, whatever the flag or a remembered answer.
+    localStorage.setItem(NEW_LOOK_LAST_KEY, '1');
+    expect(isNewLookDrawn()).toBe(false);
+    setNewLookChoice('new');
+    // Flags not in yet: the remembered answer, as useNewLook draws it.
+    expect(isNewLookDrawn()).toBe(true);
+    localStorage.setItem(NEW_LOOK_LAST_KEY, '0');
+    expect(isNewLookDrawn()).toBe(false);
+    // Flags in: the flag decides.
+    setFlags({ new_look: true });
+    expect(isNewLookDrawn()).toBe(true);
+    setFlags({ new_look: false });
+    expect(isNewLookDrawn()).toBe(false);
+    setNewLookChoice('old');
+    setFlags({ new_look: true });
+    expect(isNewLookDrawn()).toBe(false);
   });
 });
