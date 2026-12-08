@@ -10,7 +10,6 @@ covers:
   - apps/zoom-app/src/hooks/useGuideAutoStart.js
   - apps/zoom-app/src/utils/firstOpen.js
   - worker/seen.js
-  - worker/session.js
   - scripts/seed-seen-accounts.mjs
 automated:
   - e2e/zoom.guide.spec.js
@@ -21,7 +20,7 @@ automated:
   - apps/zoom-app/src/App.guide.test.jsx
   - apps/zoom-app/src/utils/firstOpen.test.js
   - worker/seen.test.js
-  - worker/session.test.js
+  - worker/routing.test.js
   - apps/zoom-app/src/b/TopBar.test.jsx
   - apps/zoom-app/src/b/NewLookShell.test.jsx
 needs:
@@ -104,14 +103,18 @@ GD-05 ran, so the spec stays a draft. Log: test-runs/2026-12-08-guide-auto-tour/
 ## Not covered
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
   device (`utils/firstOpen.js`: no `toastmaster_*` or PostHog `ph_*` key in storage before the app
-  wrote any) **and** an account the Worker has never seen (`newAccount` from `/api/zoom/session`,
+  wrote any) **and** an account the Worker has never seen (`POST /api/zoom/first-open`,
   `worker/seen.js`, seeded with the accounts PostHog knew). Signed-in, not a guest, timer idle.
+  Latency: sign-in (`/api/zoom/session`) does none of it. The check is one request after the
+  session answers, made only on a device's first open; a used device never makes it, and the app
+  gives up on it after 5 s. Start-up's storage scan costs 0.0004 ms (5 keys) to 0.015 ms (200).
   The started-by-itself half needs a Zoom account the Worker has never seen and an empty webview,
   which this Mac cannot make on demand: Playwright stands in (`e2e/zoom.guide.spec.js` "the tour
   starts by itself for someone new": once on a fresh device with a new account; never for a seen
   account, a used device, a guest, or a second open), with `App.guide.test.jsx`,
-  `firstOpen.test.js`, `seen.test.js` and `session.test.js`. GD-05 checks the session still
-  identifies in Zoom and a known account gets no tour.
+  `firstOpen.test.js`, `seen.test.js` and `routing.test.js` (the endpoint on the `zoom.` host).
+  GD-05 checks the session still identifies in Zoom, a used device asks nothing, and no tour
+  starts.
 - Reviewed against "today's panel by default" (2026-12-07): `new_look` itself now gates the old-look
   banner's "Try the new look" (the `new_look_try` flag is gone), and design B is opt-in until
   January 30. GD-01 to GD-03 need `new_look` off; GD-04 needs the device on design B (needs

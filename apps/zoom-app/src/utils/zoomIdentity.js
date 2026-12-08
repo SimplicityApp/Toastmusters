@@ -37,7 +37,6 @@ const ANONYMOUS = Object.freeze({
   // Null, not a guess: the flag store reads it as "answered, all off".
   flags: null,
   contactKnown: false,
-  newAccount: false,
 });
 
 /**
@@ -123,9 +122,6 @@ async function resolveOnce() {
       // Whether the Worker already holds this user's Zoom email and name.
       // Only the yes/no; it decides whether utils/contactCapture.js asks.
       contactKnown: session.contactKnown === true,
-      // Whether this is the account's first session ever (worker/seen.js);
-      // with a fresh device it starts the guided tour by itself.
-      newAccount: session.newAccount === true,
     };
   } catch {
     // Offline, the Worker is down, or local development with no endpoint. The

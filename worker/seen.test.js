@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { markSeen, seenKey } from './seen.js';
+import { handleFirstOpen, markSeen, seenKey } from './seen.js';
+import { mintSessionToken } from './session-token.js';
 
 const kv = (entries = []) => {
   const store = new Map(entries);
@@ -47,5 +48,39 @@ describe('markSeen', () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+describe('POST /api/zoom/first-open', () => {
+  const KEY = 'test-signing-key';
+  const post = (token, method = 'POST') =>
+    new Request('https://zoom.timer.simple-tech.app/api/zoom/first-open', {
+      method,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+
+  it("says whether the session's account is new, once, from the signed uid only", async () => {
+    const PROFILES = kv();
+    const env = { PROFILES, SESSION_SIGNING_KEY: KEY };
+    const token = mintSessionToken('u1', KEY);
+    const first = await handleFirstOpen(post(token), env);
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
+    expect(await first.json()).toEqual({ newAccount: true });
+    expect(PROFILES.store.has(seenKey('u1'))).toBe(true);
+    expect(await (await handleFirstOpen(post(token), env)).json()).toEqual({ newAccount: false });
+  });
+
+  it('refuses a request with no session, or a session signed with another key, without reading KV', async () => {
+    const PROFILES = kv();
+    const env = { PROFILES, SESSION_SIGNING_KEY: KEY };
+    expect((await handleFirstOpen(post(null), env)).status).toBe(401);
+    expect((await handleFirstOpen(post(mintSessionToken('u1', 'other-key')), env)).status).toBe(401);
+    expect(PROFILES.get).not.toHaveBeenCalled();
+  });
+
+  it('answers 405 to anything but POST', async () => {
+    const res = await handleFirstOpen(post(mintSessionToken('u1', KEY), 'GET'), { PROFILES: kv(), SESSION_SIGNING_KEY: KEY });
+    expect(res.status).toBe(405);
   });
 });

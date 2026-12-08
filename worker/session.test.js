@@ -46,13 +46,7 @@ describe('handleZoomSession', () => {
 
   it('reports a pro entitlement when a grant exists for the user', async () => {
     const store = new Map([['grant:zoom:uid-1', JSON.stringify({ reason: 'owner' })]]);
-    const kvEnv = {
-      ...env,
-      PROFILES: {
-        get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null),
-        put: async (k, v) => void store.set(k, v),
-      },
-    };
+    const kvEnv = { ...env, PROFILES: { get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null) } };
     const res = await handleZoomSession(
       request({ body: { context: context({ uid: 'uid-1', exp: futureExp() }) } }),
       kvEnv
@@ -223,75 +217,13 @@ describe('handleZoomSession', () => {
     });
   });
 
-  // Whether this is the account's first session ever (worker/seen.js): the
-  // account half of starting the guided tour by itself.
-  describe('newAccount', () => {
-    const identified = () => request({ body: { context: context({ uid: 'uid-1', exp: futureExp() }) } });
-    const kv = (entries = []) => {
-      const store = new Map(entries);
-      return {
-        store,
-        get: async (k) => (store.has(k) ? store.get(k) : null),
-        put: async (k, v) => void store.set(k, v),
-      };
-    };
-
-    it('is true on the first session, which records the account, and false after', async () => {
-      const PROFILES = kv();
-      const waits = [];
-      const ctx = { waitUntil: (p) => waits.push(p) };
-      const first = await (await handleZoomSession(identified(), { ...env, PROFILES }, ctx)).json();
-      await Promise.all(waits);
-      expect(first.newAccount).toBe(true);
-      expect(JSON.parse(PROFILES.store.get('seen:zoom:uid-1'))).toEqual({ firstSeen: expect.any(Number) });
-
-      const second = await (await handleZoomSession(identified(), { ...env, PROFILES }, ctx)).json();
-      expect(second.newAccount).toBe(false);
-    });
-
-    it('is false for an account seeded as known', async () => {
-      const PROFILES = kv([['seen:zoom:uid-1', JSON.stringify({ firstSeen: 1 })]]);
-      const body = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();
-      expect(body.newAccount).toBe(false);
-    });
-
-    it('is false when no namespace is bound, or the read throws, and the identity still comes back', async () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        expect((await (await handleZoomSession(identified(), env)).json()).newAccount).toBe(false);
-        const PROFILES = {
-          get: async (key) => {
-            if (key.startsWith('seen:')) throw new Error('kv down');
-            return null;
-          },
-          put: async () => {},
-        };
-        const body = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();
-        expect(body.identified).toBe(true);
-        expect(body.newAccount).toBe(false);
-      } finally {
-        error.mockRestore();
-      }
-    });
-
-    it('is not sent to guests or anonymous loads', async () => {
-      const guest = await (await handleZoomSession(request({ body: { context: context({ mid: 'm', exp: futureExp() }) } }), env)).json();
-      const anonymous = await (await handleZoomSession(request({ body: {} }), env)).json();
-      expect(guest).not.toHaveProperty('newAccount');
-      expect(anonymous).not.toHaveProperty('newAccount');
-    });
-  });
-
   // Whether the Worker already holds this user's Zoom email and name. Only the
   // yes/no ever reaches the client; the record itself never does.
   describe('contactKnown', () => {
     const identified = () => request({ body: { context: context({ uid: 'uid-1', exp: futureExp() }) } });
     const kvWith = (entries) => {
       const store = new Map(entries);
-      return {
-        get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null),
-        put: async (k, v) => void store.set(k, v),
-      };
+      return { get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null) };
     };
 
     it('is true when a contact record exists for the user, and carries none of it', async () => {
@@ -320,7 +252,6 @@ describe('handleZoomSession', () => {
           if (key.startsWith('contact:')) throw new Error('kv down');
           return null;
         },
-        put: async () => {},
       };
       try {
         const body = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();

@@ -197,14 +197,18 @@ from the end of the LIVE tab's display menu. It is not behind a flag of its own.
 
 It also starts by itself, once, for someone new (`hooks/useGuideAutoStart.js`), only when both
 checks say new: the app's first open on this device (`utils/firstOpen.js`, imported first in
-`main.jsx`: storage held no `toastmaster_*` or PostHog `ph_*` key) and an account the Worker has
-never seen (`newAccount` from `/api/zoom/session`, kept as `seen:zoom:<uid>` in PROFILES by
-`worker/seen.js`). Signed in, not a guest, timer idle; any doubt (a KV error, unreadable storage)
-answers no. The accounts PostHog knew before the record existed are seeded with
-`scripts/seed-seen-accounts.mjs` (dry run by default; `--apply`, `--env dev`; production only
-with the owner's OK). Gaps: an account that used the app only before 2026-09-07 (when the app
-started identifying users) gets it once on a fresh device; a new account on a used device does
-not get it, and keeps the "New here?" note.
+`main.jsx`: storage held no `toastmaster_*` or PostHog `ph_*` key) and an account the Worker
+has never seen (`POST /api/zoom/first-open`, kept as `seen:zoom:<uid>` in PROFILES by
+`worker/seen.js`). Signed in, not a guest, timer idle; any doubt (a KV error, unreadable
+storage, no answer in 5 s) answers no. It costs sign-in nothing: `/api/zoom/session` does none
+of it, and the check is one request after the session answers, made only on a device's first
+open (a used device never makes it). The start-up storage scan takes microseconds. The accounts
+PostHog knew before the record existed are seeded with `scripts/seed-seen-accounts.mjs` (dry
+run by default; `--apply`, `--env dev`; production only with the owner's OK). Gaps: an account
+that used the app only before 2026-09-07 (when the app started identifying users) gets it once
+on a fresh device, and so does a newer account whose first open was on a used device (only a
+first open records the account); a new account on a used device does not get it, and keeps the
+"New here?" note.
 
 PostHog, all with `surface: 'zoom'`:
 

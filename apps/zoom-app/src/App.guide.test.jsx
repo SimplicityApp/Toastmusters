@@ -177,41 +177,76 @@ describe("today's panel: Try the new look", () => {
 });
 
 describe("today's panel: the tour starts by itself for someone new, once", () => {
-  const NEW_ACCOUNT = { identified: true, isGuest: false, uid: 'u-new', newAccount: true };
+  const SIGNED_IN = { identified: true, isGuest: false, uid: 'u-new', token: 'tok' };
+  // The first-open check (worker/seen.js), answering `newAccount`.
+  const firstOpen = (newAccount) =>
+    vi.fn(async (url) => {
+      if (String(url).endsWith('/api/zoom/first-open')) return new Response(JSON.stringify({ newAccount }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    });
+  const firstOpenCalls = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/zoom/first-open'));
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('on a fresh device with an account the Worker has never seen', async () => {
     isFreshDevice.mockImplementation(() => true);
-    resolveZoomIdentity.mockImplementation(async () => NEW_ACCOUNT);
+    resolveZoomIdentity.mockImplementation(async () => SIGNED_IN);
+    vi.stubGlobal('fetch', firstOpen(true));
     await renderShell();
     const card = await screen.findByRole('dialog', { name: 'Agenda, Live, Report' });
     expect(card).toHaveTextContent('1 of 5');
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'auto' });
     expect(setUserProperties).toHaveBeenCalledWith({ first_open_auto_tour: true });
     expect(localStorage.getItem(GUIDE_AUTO_STARTED_KEY)).not.toBeNull();
+    // One request, with the session token.
+    expect(firstOpenCalls()).toHaveLength(1);
+    expect(firstOpenCalls()[0][1]).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer tok' } });
     // The "New here?" note would only offer it again.
     expect(screen.queryByText('New here?')).toBeNull();
   });
 
+  it('not for an account the Worker has seen', async () => {
+    isFreshDevice.mockImplementation(() => true);
+    resolveZoomIdentity.mockImplementation(async () => SIGNED_IN);
+    vi.stubGlobal('fetch', firstOpen(false));
+    await renderShell();
+    await waitFor(() => expect(firstOpenCalls()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(tour()).toBeNull();
+  });
+
   it.each([
-    ['a device that has opened the app before', { fresh: false, session: NEW_ACCOUNT }],
-    ['an account the Worker has seen', { fresh: true, session: { ...NEW_ACCOUNT, newAccount: false } }],
-    ['a guest', { fresh: true, session: { identified: false, isGuest: true, newAccount: false } }],
+    ['a device that has opened the app before', { fresh: false, session: SIGNED_IN }],
+    ['a guest', { fresh: true, session: { identified: false, isGuest: true } }],
     ['an unidentified load', { fresh: true, session: { identified: false } }],
-  ])('not for %s', async (_, { fresh, session }) => {
+  ])('not for %s, which never even asks the Worker', async (_, { fresh, session }) => {
     isFreshDevice.mockImplementation(() => fresh);
     resolveZoomIdentity.mockImplementation(async () => session);
+    vi.stubGlobal('fetch', firstOpen(true));
     await renderShell();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(tour()).toBeNull();
+    expect(firstOpenCalls()).toHaveLength(0);
     expect(trackEvent).not.toHaveBeenCalledWith('guide_opened', expect.anything());
+  });
+
+  it('not when the check fails', async () => {
+    isFreshDevice.mockImplementation(() => true);
+    resolveZoomIdentity.mockImplementation(async () => SIGNED_IN);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await renderShell();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(tour()).toBeNull();
   });
 
   it('not twice on one device', async () => {
     localStorage.setItem(GUIDE_AUTO_STARTED_KEY, '1');
     isFreshDevice.mockImplementation(() => true);
-    resolveZoomIdentity.mockImplementation(async () => NEW_ACCOUNT);
+    resolveZoomIdentity.mockImplementation(async () => SIGNED_IN);
+    vi.stubGlobal('fetch', firstOpen(true));
     await renderShell();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(tour()).toBeNull();
+    expect(firstOpenCalls()).toHaveLength(0);
   });
 });
