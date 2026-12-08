@@ -15,8 +15,8 @@ needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (`pro` on) for AB-01; "0" (`pro` off) for AB-02 to AB-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
-    today's panel, so wherever they say "1", deploy "1,new_look=0,new_look_try=0" ("0" already has
-    both off)
+    today's panel without the "Try the new look" offer, so wherever they say "1", deploy
+    "1,new_look=0" ("0" already has it off)
 verified_at: cb49176
 verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
 ---
@@ -71,11 +71,17 @@ Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostH
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
 never closed an announcement.
 Expect: no announcement strip shows: neither the retired "New look:" note nor the "Coming soon:"
-notice. Design B's own banner ("The new look is in.", with Learn more and Revert to old look) sits
-above the top row instead; new-look NL-20, NL-25 and NL-26 check it.
+notice. Today's panel's offer ("A more modern look is ready…", with Try the new look and Take the
+tour, new-look NL-27) sits above the tabs instead; on a device that tried design B, its own banner
+("The new look is in.", with Learn more and Revert to old look) sits above the top row; new-look
+NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `new_look` on keeps today's panel with
+  its "Try the new look" offer (the `new_look_try` flag is gone), and the pre-launch notice gives
+  way wherever `new_look` is on, as before. AB-05 reworded; AB-01 to AB-04 run with
+  "1,new_look=0" (needs updated).
 - Reviewed against "Try the new look" (2026-12-07): the pre-launch notice also gives way while
   `new_look_try` is on, when today's panel offers the new look in its own banner
   (`components/OldLookBanner.jsx`, new-look NL-27). AB-01 to AB-04 run with it off (needs

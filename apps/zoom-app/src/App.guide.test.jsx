@@ -130,8 +130,8 @@ describe("today's panel: the guided tour", () => {
 });
 
 describe("today's panel: Try the new look", () => {
-  it('only while new_look_try is on: tour, try, revert and back, all on this device', async () => {
-    setFlags({ new_look: false, new_look_try: true, pro: false });
+  it("today's panel stays the default with new_look on: tour, try, revert and back, all on this device", async () => {
+    setFlags({ new_look: true, pro: false });
     render(<App />);
     const offer = await screen.findByTestId('new-look-try-banner');
     expect(screen.getByRole('navigation', { name: 'Tabs' })).toBeInTheDocument();
@@ -153,16 +153,16 @@ describe("today's panel: Try the new look", () => {
     expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
 
     fireEvent.click(within(screen.getByTestId('new-look-banner')).getByRole('button', { name: 'Revert to old look' }));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', expect.objectContaining({ tried: true }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', expect.objectContaining({ source: 'banner' }));
     await screen.findByRole('navigation', { name: 'Tabs' });
     expect(screen.queryByTestId('new-look-try-banner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Use the new look' }));
     await screen.findByTestId('timer-card');
   });
 
-  it('is not offered while new_look_try is off', async () => {
+  it('is not offered while new_look is off', async () => {
     recordSpeechFinished();
-    setFlags({ new_look: false, new_look_try: false, pro: false });
+    setFlags({ new_look: false, pro: false });
     render(<App />);
     await screen.findByRole('button', { name: /^Display mode:/ });
     expect(screen.queryByTestId('new-look-try-banner')).toBeNull();

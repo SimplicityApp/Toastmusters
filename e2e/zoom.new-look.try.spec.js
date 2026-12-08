@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-// "Try the new look" on today's panel (components/OldLookBanner.jsx), only
-// while the `new_look_try` flag is on: design B on this device, kept across
-// reloads, with the way back on its banner and under ⋯; off again, every
-// device that only tried it goes back. Plain browser, Zoom SDK absent; the
-// PostHog events are unit-tested.
+// Until design B becomes everyone's panel on January 30, today's panel is the
+// default even with `new_look` on, and offers "Try the new look"
+// (components/OldLookBanner.jsx): design B on this device, kept across reloads,
+// with the way back on its banner and under ⋯; with the flag off, nobody is
+// offered it and every device that tried it goes back. Plain browser, Zoom SDK
+// absent; the PostHog events are unit-tested.
 
-const TRY_ON = { new_look: false, new_look_try: true, pro: false, sounds: true };
-const TRY_OFF = { new_look: false, new_look_try: false, pro: false, sounds: true };
+const TRY_ON = { new_look: true, pro: false, sounds: true };
+const TRY_OFF = { new_look: false, pro: false, sounds: true };
 
 /** Answers the session with `flags`; call again to change them before a reload. */
 async function session(page, flags) {
@@ -32,9 +33,12 @@ const noSidewaysScroll = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 for (const width of [360, 400]) {
-  test(`at ${width}px today's panel offers the new look and the tour above the tabs, alone`, async ({ page }) => {
+  test(`at ${width}px, with new_look on, today's panel is still the default and offers the new look, alone`, async ({ page }) => {
     await openPanel(page, TRY_ON, { width });
-    await expect(offer(page)).toContainText('A more modern look is ready. Try it, or take a one-minute tour of this one.');
+    await expect(page.getByTestId('timer-card')).toHaveCount(0);
+    await expect(offer(page)).toContainText(
+      "A more modern look is ready. Try it now: it becomes everyone's timer on January 30."
+    );
     await expect(offer(page).getByRole('button', { name: 'Try the new look' })).toBeVisible();
     await expect(offer(page).getByRole('button', { name: 'Take the tour' })).toBeVisible();
     const [offerBox, tabsBox] = await Promise.all([offer(page).boundingBox(), classicTabs(page).boundingBox()]);
@@ -45,7 +49,7 @@ for (const width of [360, 400]) {
   });
 }
 
-test('no offer while new_look_try is off', async ({ page }) => {
+test('no offer while new_look is off', async ({ page }) => {
   await openPanel(page, TRY_OFF);
   await expect(page.getByRole('button', { name: /^Display mode:/ })).toBeVisible();
   await expect(offer(page)).toHaveCount(0);
@@ -84,7 +88,7 @@ test('Try the new look keeps design B across reloads; ⋯ → Back to the old lo
   await expect(page.getByTestId('timer-card')).toBeVisible();
 });
 
-test('turning new_look_try off sends a device that only tried it back to today\'s panel', async ({ page }) => {
+test('turning new_look off sends a device that tried it back to today\'s panel', async ({ page }) => {
   await openPanel(page);
   await offer(page).getByRole('button', { name: 'Try the new look' }).click();
   await expect(page.getByTestId('timer-card')).toBeVisible();

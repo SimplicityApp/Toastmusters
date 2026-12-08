@@ -49,9 +49,10 @@ needs:
   - dev deployed
   - camera on, in a meeting
   - FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off, the mix production will launch with); "1" for NL-09's second half and NL-10
+  - the device on design B: until January 30 today's panel is the default even with `new_look` on, so press "Try the new look" first (NL-27), or set `localStorage.toastmaster_new_look_choice` to "new" and Refresh app
   - the test device in a club with Pro for NL-10 (it is: Claude Test Club)
   - for NL-11 and NL-23, `toastmusters.com` (no `www.`) on the dev app's Domain Allow List, as on production
-  - for NL-27 and NL-28, FLAGS_FORCE "1,new_look=0,pro=0" (`new_look_try` on, today's panel), then "1,new_look=0,new_look_try=0,pro=0"; remove `toastmaster_new_look_choice` and `toastmaster_new_look_try_closed` first
+  - for NL-27 and NL-28, remove `toastmaster_new_look_choice` and `toastmaster_new_look_try_closed` first; NL-27 ends on FLAGS_FORCE "1,new_look=0,pro=0", restore "1,pro=0" after
 verified_at: never
 verified_on: never
 ---
@@ -264,9 +265,9 @@ retires it.
 Evidence: screenshots; `toastmaster_prompts`.
 
 ### NL-20 · auto · The banner on the new look
-Do: on a device that never closed it, open the app with FLAGS_FORCE "1,pro=0".
+Do: on a device on design B that never closed it, open the app with FLAGS_FORCE "1,pro=0".
 Expect: above the top row, a blue banner reads "The new look is in. A cleaner, more modern
-timer." with a "Learn more" button and a "Revert to old
+timer, for everyone from January 30." with a "Learn more" button and a "Revert to old
 look" link under it and an × at its right; no "New look:" or "Coming soon:" strip shows (see
 announcement-banner AB-05). The × hides it, and it stays hidden after closing and reopening the
 app.
@@ -492,37 +493,48 @@ Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, `guid
 Do: with FLAGS_FORCE "1,pro=0", click "Revert to old look" on the banner. Close the app (Apps →
 Close all) and reopen it. Then click "Use the new look".
 Expect: today's panel (AGENDA / LIVE / REPORT tabs) replaces design B at once, with "Old look: you
-switched back on this device. Use the new look" above the tabs; the video keeps its colour and
+switched back on this device, until January 30. Use the new look" above the tabs; the video keeps its colour and
 the timer what it was. It is still today's panel after reopening. "Use the new look" brings design
 B back at once, with its banner.
-Evidence: PostHog `new_look_reverted` (`source: "banner"`, `tried: false`), the person property
+Evidence: PostHog `new_look_reverted` (`source: "banner"`), the person property
 `new_look_reverted: true`, then `new_look_restored` and `new_look_reverted: false`;
 `localStorage.toastmaster_new_look_choice` is "old" between the two clicks and "new" after.
 
-### NL-27 · auto · Try the new look from today's panel, only while `new_look_try` is on
-Do: with the NL-27 needs (`new_look` off, `new_look_try` on), open the app. Click "Take the tour"
-on the banner, press Escape. Click "Try the new look". Close the app (Apps → Close all) and reopen
-it. Then deploy FLAGS_FORCE "1,new_look=0,new_look_try=0,pro=0" and Refresh app.
-Expect: today's panel opens with "A more modern look is ready. Try it, or take a one-minute tour
-of this one." above the tabs, with "Try the new look", "Take the tour" and an ×, and no "Coming soon"
-notice. Take the tour walks today's panel (guide GD-02's five steps) and leaves the banner up.
-"Try the new look" draws design B at once, with its own banner; the video keeps its colour. It is
-still design B after reopening. With `new_look_try` off, Refresh app opens today's panel, with no
-offer.
+### NL-27 · auto · With `new_look` on, today's panel is still the default and offers the try
+Do: with FLAGS_FORCE "1,pro=0" and the NL-27 needs (no choice on the device), open the app. Click
+"Take the tour" on the banner, press Escape. Click "Try the new look". Close the app (Apps → Close
+all) and reopen it. Then deploy FLAGS_FORCE "1,new_look=0,pro=0" and Refresh app.
+Expect: today's panel opens, not design B, with "A more modern look is ready. Try it now: it
+becomes everyone's timer on January 30." above the tabs, with "Try the new look", "Take the
+tour" and an ×, and no "Coming soon" notice. Take the tour walks today's panel (guide GD-02's
+five steps) and leaves the banner up. "Try the new look" draws design B at once, with its own
+banner; the video keeps its colour. It is still design B after reopening. With `new_look` off,
+Refresh app opens today's panel, with no offer.
 Evidence: screenshots; PostHog `new_look_try_shown`, `guide_opened` (`look: "classic"`,
 `source: "banner"`), `new_look_tried` (`source: "old_look_banner"`, `took_tour: true`) and the
 person property `new_look_tried: true`; `localStorage.toastmaster_new_look_choice` is "new".
 
 ### NL-28 · auto · ⋯ → Back to the old look, after a try
-Do: with `new_look_try` on again and design B open after NL-27's try, close its banner (×). Open ⋯,
-click "Back to the old look". Then click "Use the new look".
-Expect: ⋯ ends with "Back to the old look" (only a device that chose the new look itself has it).
-It draws today's panel at once, with "Old look: you switched back on this device. Use the new look"
-and no offer; "Use the new look" brings design B back.
-Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `tried: true`), then
+Do: with FLAGS_FORCE "1,pro=0" again and design B open after NL-27's try, close its banner (×).
+Open ⋯, click "Back to the old look". Then click "Use the new look".
+Expect: ⋯ ends with "Back to the old look". It draws today's panel at once, with "Old look: you
+switched back on this device, until January 30. Use the new look" and no offer; "Use the new
+look" brings design B back.
+Evidence: PostHog `new_look_reverted` (`source: "more_menu"`), then
 `new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07, the owner's call): design B is opt-in
+  until it becomes everyone's panel on January 30. `new_look` no longer draws it: with the flag
+  on, today's panel stays the default and offers "Try the new look"; design B draws only on a
+  device that chose it, and the flag going off sends it back (`hooks/useNewLook.js`). The
+  `new_look_try` flag is gone, folded into `new_look`. The banners announce the date: "for
+  everyone from January 30" (design B), "it becomes everyone's timer on January 30" (the offer),
+  "until January 30" (the old-look note). Every design B step now needs the device on design B
+  (needs updated); NL-20, NL-26, NL-27 and NL-28 reworded, `tried` dropped from
+  `new_look_reverted` (every device on design B chose it). Panel UI only: the Playwright specs
+  that test design B choose it first (`e2e/support/newLook.js`), and
+  `e2e/zoom.new-look.try.spec.js` checks the default and the try.
 - Reworded 2026-12-07: both banners say what the new look is in general terms ("A cleaner, more
   modern timer.", "A more modern look is ready.") instead of where the timer and settings moved.
   NL-20 and NL-27's quoted text updated; nothing else moves.

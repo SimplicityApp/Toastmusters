@@ -28,7 +28,7 @@ needs:
   - a second participant on another computer, for TS-07 only
   - for TS-12, the 9-second test tone `e2e/zoom-client/fixtures/timer-sounds/break-tone.m4a`,
     copied to `~/Downloads/break-tone.m4a` so Zoom's file dialog opens near it
-  - for TS-14 only, FLAGS_FORCE "1" (design B on); every other step "1,new_look=0"
+  - for TS-14 only, FLAGS_FORCE "1" and the device on design B ("Try the new look" first: design B is opt-in until January 30); every other step "1,new_look=0"
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: never

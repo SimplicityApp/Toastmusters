@@ -18,8 +18,8 @@ automated:
   - apps/zoom-app/src/b/NewLookShell.test.jsx
 needs:
   - dev deployed
-  - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,new_look_try=0,pro=0" (today's panel, no "Try the new look" offer, which takes the "New here?" note's place), restored after
-  - for GD-04, FLAGS_FORCE "1,pro=0" (design B)
+  - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,pro=0" (today's panel, no "Try the new look" offer, which takes the "New here?" note's place), restored after
+  - for GD-04, FLAGS_FORCE "1,pro=0" and the device on design B ("Try the new look" first: it is opt-in until January 30)
   - for GD-01, a device that has never finished a speech: save `localStorage.toastmaster_prompts`, then remove it and `toastmaster_guide_welcome_closed`; put `toastmaster_prompts` back before GD-03
 verified_at: never
 verified_on: never
@@ -78,6 +78,10 @@ Evidence: screenshots; PostHog `guide_opened` (`look: "new"`, `source: "menu"`),
 `guide_closed` with `step: 6, steps: 6, completed: true`.
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `new_look` itself now gates the old-look
+  banner's "Try the new look" (the `new_look_try` flag is gone), and design B is opt-in until
+  January 30. GD-01 to GD-03 need `new_look` off; GD-04 needs the device on design B (needs
+  updated). No step moves.
 - Reviewed against "Try the new look" (2026-12-07): while `new_look_try` is on, today's panel shows
   the old-look banner (`components/OldLookBanner.jsx`, new-look NL-27) instead of "New here?", and
   its "Take the tour" starts this tour with `source: "banner"`. `GuideWelcome.jsx` now reads the

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 /**
  * Copying where navigator.clipboard is refused, as in Zoom.
@@ -52,6 +53,7 @@ test.beforeEach(async ({ page, context, browserName }) => {
 
 test('new look: Copy report copies the report, and no fallback sheet opens', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 400, height: 860 });
+  await chooseNewLook(page);
   await page.route('**/api/zoom/session', (route) =>
     route.fulfill({ json: { identified: true, uid: 'e2e-copy', entitlement: { plan: 'free' }, flags: { new_look: true, pro: false, sounds: true } } })
   );

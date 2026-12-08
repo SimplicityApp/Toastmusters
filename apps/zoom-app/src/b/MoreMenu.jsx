@@ -26,9 +26,10 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
  * other door into Pro. "Clear the timer from my video", "Roles & timing
  * rules" and "Take the tour" are handed to the shell, which owns the Timer tab,
  * the rules dialog and the tour; the tutorials are handled here. Send feedback
- * and Rate the app live in the footer's Feedback menu (#160). A device that
- * chose this look itself ("Try the new look", "Use the new look") also gets
- * "Back to the old look", so closing the banner never leaves it here.
+ * and Rate the app live in the footer's Feedback menu (#160). "Back to the old
+ * look" is for a device that chose this look ("Try the new look", "Use the
+ * new look"), which until design B is everyone's panel is every device on it,
+ * so closing the banner never leaves one here.
  *
  * @param {{onClearVideo: () => void, onOpenRules: () => void, onStartTour?: () => void}} props
  */
@@ -69,7 +70,7 @@ export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
 
   const handleOldLook = () => {
     // Sent before the switch: this panel is gone a moment later.
-    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu', tried: true });
+    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
     setUserProperties({ new_look_reverted: true });
     setNewLookChoice('old');
   };

@@ -2,18 +2,24 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useFlag } from './useFlag';
 
 /**
- * Device-local memory of the last answer the flags gave (design B or not, the
- * device's "Try the new look" included). Plain localStorage, not the shared
+ * When design B becomes everyone's panel, as the banners announce it. Until
+ * then today's panel is the default and design B is opt-in.
+ */
+export const NEW_LOOK_FOR_EVERYONE_ON = 'January 30';
+
+/**
+ * Device-local memory of the last answer (design B or not, for this device's
+ * choice and the flag). Plain localStorage, not the shared
  * storage helpers: this is a rendering hint for this device, never something
  * to sync.
  */
 export const NEW_LOOK_LAST_KEY = 'toastmaster_new_look_last';
 
 /**
- * What this device chose, whatever the flags say: "new" after "Try the new
- * look" (today's panel, while `new_look_try` is on) or "Use the new look",
- * "old" after "Revert to old look". Absent: follow the flags. Per device, like
- * the answer above.
+ * What this device chose: "new" after "Try the new look" or "Use the new look"
+ * (today's panel, while `new_look` is on), "old" after "Revert to old look" or
+ * "Back to the old look". Absent: today's panel. Per device, like the answer
+ * above.
  */
 export const NEW_LOOK_CHOICE_KEY = 'toastmaster_new_look_choice';
 
@@ -49,8 +55,8 @@ function subscribeChoice(listener) {
 
 /**
  * Pick the look on this device: "new" (Try the new look, Use the new look),
- * "old" (Revert to old look), or null to follow the flags again. Every
- * useNewLook redraws at once.
+ * "old" (Revert to old look, Back to the old look), or null for no choice.
+ * Every useNewLook redraws at once.
  *
  * @param {'new' | 'old' | null} choice
  */
@@ -72,10 +78,11 @@ export function useNewLookChoice() {
 }
 
 /**
- * Whether to draw the redesigned panel (design B): where `new_look` is on, or
- * where this device chose to try it while `new_look_try` is on. Turning
- * `new_look_try` off sends every device that only tried it back to today's
- * panel; "Revert to old look" keeps today's panel whatever the flags say.
+ * Whether to draw the redesigned panel (design B): only on a device that chose
+ * it ("Try the new look") while `new_look` is on. Today's panel stays the
+ * default for everyone, flag or not, until design B becomes everyone's panel
+ * on NEW_LOOK_FOR_EVERYONE_ON; `new_look` decides who is offered the try, and
+ * turning it off sends every device that tried design B back.
  *
  * Flags arrive with the session response, a moment after the first paint. Until
  * then this answers what it answered last time on this device, so someone on
@@ -86,10 +93,9 @@ export function useNewLookChoice() {
  */
 export function useNewLook() {
   const { enabled, known } = useFlag('new_look');
-  const { enabled: tryOn } = useFlag('new_look_try');
   const [lastAnswer] = useState(readLastAnswer);
   const choice = useNewLookChoice();
-  const answer = enabled || (choice === 'new' && tryOn);
+  const answer = enabled && choice === 'new';
 
   useEffect(() => {
     if (!known) return;
@@ -100,6 +106,6 @@ export function useNewLook() {
     }
   }, [known, answer]);
 
-  if (choice === 'old') return false;
+  if (choice !== 'new') return false;
   return known ? answer : lastAnswer;
 }

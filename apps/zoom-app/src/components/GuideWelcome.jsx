@@ -28,7 +28,7 @@ const isNewHere = (state) => state.speechesFinished === 0;
 /**
  * Today's panel, for someone new: one line offering the guided tour, until
  * they take it, close it, or finish their first speech. New means this device
- * has never finished a speech. While `new_look_try` is on, the old-look banner
+ * has never finished a speech. While `new_look` is on, the old-look banner
  * (OldLookBanner.jsx) takes this one's place, with the tour and "Try the new
  * look". Design B offers the same tour from its new-look banner; both looks
  * keep it in their menu for later.

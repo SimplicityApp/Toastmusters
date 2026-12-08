@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // A Pro user with the sounds flag on and break music already switched on.
 // Every oscillator the page starts is counted, so the test hears what the room
@@ -190,6 +191,8 @@ test('a file that is not music is refused, and says why', async ({ page }) => {
 });
 
 test('design B says which track a shuffled break is playing, and skips on Next', async ({ page }) => {
+  // Design B is opt-in until January 30: this device tried it.
+  await chooseNewLook(page);
   // Registered after beforeEach's route, so it answers first.
   await page.route('**/api/zoom/session', (route) =>
     route.fulfill({

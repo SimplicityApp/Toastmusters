@@ -54,7 +54,7 @@ export function ClassicShell() {
       <AnnouncementBanner />
       {/* After "Revert to old look": the way back to design B. */}
       <OldLookNote />
-      {/* "Try the new look" and the tour while `new_look_try` is on; else, for
+      {/* "Try the new look" and the tour while `new_look` is on; else, for
           someone new, the tour once. */}
       <OldLookBanner onStartTour={startTour} tourTaken={tourTaken} />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
@@ -90,8 +90,8 @@ export function ClassicShell() {
 }
 
 function App() {
-  // Behind the `new_look` release flag until design B is finished and launched,
-  // and "Revert to old look" keeps today's panel on this device.
+  // Today's panel for everyone until design B becomes everyone's panel; while
+  // `new_look` is on, a device may choose design B ("Try the new look").
   const newLook = useNewLook();
 
   return (

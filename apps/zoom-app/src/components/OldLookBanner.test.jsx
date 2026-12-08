@@ -23,12 +23,12 @@ describe("today's panel's banner", () => {
     render(<OldLookBanner onStartTour={() => {}} />);
     expect(tryBanner()).toBeNull();
     expect(welcome()).toBeNull();
-    act(() => setFlags({ new_look_try: true }));
+    act(() => setFlags({ new_look: true }));
     expect(tryBanner()).not.toBeNull();
   });
 
-  it('offers no try while new_look_try is off: someone new gets "New here?" instead', () => {
-    setFlags({ new_look_try: false });
+  it('offers no try while new_look is off: someone new gets "New here?" instead', () => {
+    setFlags({ new_look: false });
     const onStartTour = vi.fn();
     render(<OldLookBanner onStartTour={onStartTour} />);
     expect(tryBanner()).toBeNull();
@@ -37,12 +37,12 @@ describe("today's panel's banner", () => {
     expect(onStartTour).toHaveBeenCalledWith('welcome');
   });
 
-  it('offers the new look and the tour to every device while new_look_try is on', () => {
+  it("offers the new look and the tour to every device on today's panel while new_look is on", () => {
     recordSpeechFinished();
-    setFlags({ new_look_try: true });
+    setFlags({ new_look: true });
     const onStartTour = vi.fn();
     const { rerender } = render(<OldLookBanner onStartTour={onStartTour} />);
-    expect(tryBanner()).toHaveTextContent('A more modern look is ready. Try it, or take a one-minute tour of this one.');
+    expect(tryBanner()).toHaveTextContent("A more modern look is ready. Try it now: it becomes everyone's timer on January 30.");
     // One banner: the "New here?" note waits.
     expect(welcome()).toBeNull();
     rerender(<OldLookBanner onStartTour={onStartTour} />);
@@ -56,7 +56,7 @@ describe("today's panel's banner", () => {
   });
 
   it('counts a try, marks the person, and chooses the new look on this device', () => {
-    setFlags({ new_look_try: true });
+    setFlags({ new_look: true });
     render(<OldLookBanner onStartTour={() => {}} tourTaken />);
     fireEvent.click(screen.getByRole('button', { name: 'Try the new look' }));
     expect(trackEvent).toHaveBeenCalledWith('new_look_tried', {
@@ -69,7 +69,7 @@ describe("today's panel's banner", () => {
   });
 
   it('stays closed after the × on this device, and brings no "New here?" in its place', () => {
-    setFlags({ new_look_try: true });
+    setFlags({ new_look: true });
     const { unmount } = render(<OldLookBanner onStartTour={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(tryBanner()).toBeNull();
@@ -83,7 +83,7 @@ describe("today's panel's banner", () => {
 
   it('leaves a device that reverted to its own note', () => {
     setNewLookChoice('old');
-    setFlags({ new_look_try: true });
+    setFlags({ new_look: true });
     render(<OldLookBanner onStartTour={() => {}} />);
     expect(tryBanner()).toBeNull();
     expect(welcome()).toBeNull();

@@ -18,7 +18,7 @@ describe('the new-look banner', () => {
   it('says the new look is in, with Learn more and Revert to old look', () => {
     render(<NewLookBanner onLearnMore={() => {}} />);
     expect(banner()).toHaveTextContent(
-      'The new look is in. A cleaner, more modern timer.'
+      'The new look is in. A cleaner, more modern timer, for everyone from January 30.'
     );
     expect(screen.getByRole('button', { name: 'Learn more' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Revert to old look' })).toBeInTheDocument();
@@ -33,14 +33,6 @@ describe('the new-look banner', () => {
     expect(trackEvent).toHaveBeenCalledWith('new_look_learn_more_clicked', { surface: 'zoom' });
   });
 
-  it('says a revert came after a try, for a device that chose this look itself', () => {
-    setNewLookChoice('new');
-    render(<NewLookBanner onLearnMore={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Revert to old look' }));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', expect.objectContaining({ tried: true }));
-    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
-  });
-
   it('counts a revert, marks the person, and keeps the old look on this device', () => {
     render(<NewLookBanner onLearnMore={() => {}} tourTaken />);
     fireEvent.click(screen.getByRole('button', { name: 'Revert to old look' }));
@@ -48,7 +40,6 @@ describe('the new-look banner', () => {
       surface: 'zoom',
       source: 'banner',
       took_tour: true,
-      tried: false,
     });
     expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
     expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');

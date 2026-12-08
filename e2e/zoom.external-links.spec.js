@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // What the panel hands zoomSdk.openUrl. The Marketplace Domain Allow List
 // matches a host exactly: it names toastmusters.com, not www.toastmusters.com,
@@ -35,6 +36,7 @@ export default sdk;
 
 async function openPanel(page) {
   await page.setViewportSize({ width: 400, height: 860 });
+  await chooseNewLook(page);
   await page.route('**/.vite/deps/@zoom_appssdk.js*', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: FAKE_SDK })
   );

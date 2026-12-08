@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { useFlag } from '../hooks/useFlag';
-import { setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
+import { NEW_LOOK_FOR_EVERYONE_ON, setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
 import { setUserProperties, trackEvent } from '../utils/posthog';
 import GuideWelcome from './GuideWelcome';
 
@@ -17,12 +17,13 @@ function readClosed() {
 }
 
 /**
- * Today's panel's banner, above the tabs. While `new_look_try` is on: "A more
- * modern look is ready", with "Try the new look" (design B on this device, until it
- * reverts or the flag goes off) and "Take the tour" (the tour of this panel),
- * for every device on today's panel. While it is off: the "New here?" note
- * (GuideWelcome), for a device that has never finished a speech. A device that
- * reverted from the new look gets OldLookNote instead of either.
+ * Today's panel's banner, above the tabs. While `new_look` is on: "A more
+ * modern look is ready", saying it becomes everyone's timer on
+ * NEW_LOOK_FOR_EVERYONE_ON, with "Try the new look" (design B on this device,
+ * until it goes back or the flag goes off) and "Take the tour" (the tour of
+ * this panel), for every device on today's panel. While it is off: the "New
+ * here?" note (GuideWelcome), for a device that has never finished a speech.
+ * A device that went back from the new look gets OldLookNote instead of either.
  *
  * Nothing until the flags are known, so a new device never sees "New here?"
  * flash up before the offer replaces it.
@@ -35,7 +36,7 @@ function readClosed() {
  *   `tourTaken` says whether the tour ran in this panel before a try or close.
  */
 export default function OldLookBanner({ onStartTour, tourTaken = false }) {
-  const { enabled: tryOn, known } = useFlag('new_look_try');
+  const { enabled: tryOn, known } = useFlag('new_look');
   const choice = useNewLookChoice();
 
   if (!known || choice === 'old') return null;
@@ -81,8 +82,8 @@ function TryBanner({ onStartTour, tourTaken }) {
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm text-blue-900">
-          <span className="font-semibold">A more modern look is ready.</span> Try it, or take a one-minute tour
-          of this one.
+          <span className="font-semibold">A more modern look is ready.</span> Try it now: it becomes everyone&apos;s
+          timer on {NEW_LOOK_FOR_EVERYONE_ON}.
         </p>
         <button
           type="button"

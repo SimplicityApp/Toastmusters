@@ -30,7 +30,7 @@ describe('the old-look note', () => {
     setNewLookChoice('old');
     setFlags({ new_look: true });
     render(<OldLookNote />);
-    expect(note()).toHaveTextContent('Old look: you switched back on this device. Use the new look');
+    expect(note()).toHaveTextContent('Old look: you switched back on this device, until January 30. Use the new look');
 
     fireEvent.click(screen.getByRole('button', { name: 'Use the new look' }));
     expect(trackEvent).toHaveBeenCalledWith('new_look_restored', { surface: 'zoom', source: 'old_look_note' });
@@ -54,18 +54,9 @@ describe('the old-look note', () => {
     expect(note()).toBeNull();
   });
 
-  it('offers the way back to a device that reverted from a try, while new_look_try is on', () => {
+  it('says nothing once new_look is off', () => {
     setNewLookChoice('old');
-    setFlags({ new_look: false, new_look_try: true });
-    render(<OldLookNote />);
-    fireEvent.click(screen.getByRole('button', { name: 'Use the new look' }));
-    // 'new', so the try keeps design B with new_look off.
-    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('new');
-  });
-
-  it('says nothing once neither flag opens the new look', () => {
-    setNewLookChoice('old');
-    setFlags({ new_look: false, new_look_try: false });
+    setFlags({ new_look: false });
     render(<OldLookNote />);
     expect(note()).toBeNull();
   });

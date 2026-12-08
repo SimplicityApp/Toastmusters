@@ -141,7 +141,7 @@ describe('the ⋯ menu', () => {
     openMore();
     expect(menuItems().at(-1)).toBe('Back to the old look');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the old look' }));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu', tried: true });
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu' });
     expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
     expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
   });

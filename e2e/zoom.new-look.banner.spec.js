@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // Design B's banner (b/NewLookBanner.jsx): "The new look is in", with Learn
 // more (the guided tour, components/GuideTour.jsx, also under ⋯ → Take the
@@ -16,6 +17,8 @@ function session(page, flags = NEW_LOOK) {
 
 async function openPanel(page, { width = 400, height = 860 } = {}) {
   await page.setViewportSize({ width, height });
+  // Design B is opt-in until January 30: this device tried it.
+  await chooseNewLook(page);
   await session(page);
   await page.goto('/zoom/');
   await expect(page.getByTestId('timer-card')).toBeVisible();
@@ -62,7 +65,7 @@ for (const width of [360, 400]) {
   test(`at ${width}px the banner has its two buttons, and nothing scrolls sideways`, async ({ page }) => {
     await openPanel(page, { width });
     await expect(banner(page)).toContainText(
-      'The new look is in. A cleaner, more modern timer.'
+      'The new look is in. A cleaner, more modern timer, for everyone from January 30.'
     );
     await expect(banner(page).getByRole('button', { name: 'Learn more' })).toBeVisible();
     await expect(banner(page).getByRole('button', { name: 'Revert to old look' })).toBeVisible();
@@ -149,7 +152,7 @@ test('Revert to old look draws today\'s panel on this device, and its note bring
   await expect(newLookTabs(page)).toHaveCount(0);
   const note = page.getByTestId('announcement-banner');
   await expect(note).toHaveAttribute('data-announcement-id', 'old-look');
-  await expect(note).toContainText('Old look: you switched back on this device.');
+  await expect(note).toContainText('Old look: you switched back on this device, until January 30.');
   // The pre-launch "Coming soon" notice is about the new look: not for someone who just left it.
   await expect(page.getByText('Coming soon:')).toHaveCount(0);
 

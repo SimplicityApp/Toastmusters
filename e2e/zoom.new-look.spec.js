@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseNewLook } from './support/newLook.js';
 
 // Design B, the redesigned panel (plan 13), behind the new_look flag. Plain
 // browser, Zoom SDK absent: what is proven here is the layout and the flow,
@@ -6,7 +7,9 @@ import { test, expect } from '@playwright/test';
 
 const PRODUCTION_TODAY = { new_look: true, pro: false, sounds: true };
 
-function session(page, flags, entitlement = { plan: 'free' }) {
+async function session(page, flags, entitlement = { plan: 'free' }) {
+  // Design B is opt-in until January 30: this device tried it.
+  if (flags.new_look) await chooseNewLook(page);
   return page.route('**/api/zoom/session', (route) =>
     route.fulfill({ json: { identified: true, uid: 'e2e-new-look', entitlement, flags } })
   );
