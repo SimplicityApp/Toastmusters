@@ -196,6 +196,10 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against the Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08):
+  `components/NavTabs.jsx` and `b/TopBar.jsx` give the POLL / Poll tab a `data-tour="poll-tab"`
+  mark, so the guided tour can ring it ([guide](guide.md) GD-02, GD-04). The tab, its place after
+  REPORT and the vote banner are untouched; no step moves.
 - Reviewed against the tour's auto-start (2026-12-08): `App.jsx`'s today's panel starts the guided
   tour by itself only for someone new (a fresh device and an unseen account). The test devices
   are neither; the POLL tab and vote banner are untouched. No step moves.

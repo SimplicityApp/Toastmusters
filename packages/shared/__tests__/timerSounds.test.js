@@ -5,6 +5,7 @@ import {
   BREAK_TRACKS,
   CUE_PATTERNS,
   SPOKEN_CUES,
+  SPOKEN_CUE_GAP_MS,
   BREAK_LOOPS,
   MUSIC_BOX_LOOP,
   breakPlaylist,
@@ -349,26 +350,95 @@ describe('the spoken cue', () => {
     return { synth, Utterance, said };
   }
 
+  /** Let the voice finish each word it was given, waiting out the gap after it. */
+  function sayAll(speech) {
+    for (let i = 0; i < 10; i += 1) {
+      const last = speech.said.at(-1);
+      if (!last?.onend) return;
+      const before = speech.said.length;
+      last.onend();
+      vi.advanceTimersByTime(SPOKEN_CUE_GAP_MS);
+      if (speech.said.length === before) return;
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('says the colour, as often as the chime has notes', () => {
     const speech = fakeSpeech();
     const ctx = fakeAudioContext();
     const engine = createSoundEngine({ createContext: () => ctx, speech });
     expect(engine.playCue('green', 0.6, 'voice')).toBe(true);
+    sayAll(speech);
     expect(engine.playCue('yellow', 0.6, 'voice')).toBe(true);
+    sayAll(speech);
     expect(engine.playCue('red', 0.6, 'voice')).toBe(true);
-    expect(speech.said.map((u) => u.text)).toEqual(['Green', 'Yellow, yellow', 'Red, red, red']);
-    expect(speech.said[0]).toMatchObject({ lang: 'en-US', volume: 0.6 });
+    sayAll(speech);
+    expect(speech.said.map((u) => u.text)).toEqual(['Green', 'Yellow', 'Yellow', 'Red', 'Red', 'Red']);
+    for (const word of speech.said) expect(word).toMatchObject({ lang: 'en-US', volume: 0.6 });
     // Spoken, not chimed.
     expect(ctx.oscillators).toHaveLength(0);
   });
 
-  it('cuts off a cue still being said when the next one comes', () => {
+  it('pauses half a second after each word before the next', () => {
+    expect(SPOKEN_CUE_GAP_MS).toBe(500);
     const speech = fakeSpeech();
     const engine = createSoundEngine({ createContext: fakeAudioContext, speech });
-    engine.playCue('green', 1, 'voice');
-    speech.synth.speaking = true;
     engine.playCue('red', 1, 'voice');
+    expect(speech.said.map((u) => u.text)).toEqual(['Red']);
+    // Nothing more while the first word is still being said.
+    vi.advanceTimersByTime(1000);
+    expect(speech.said).toHaveLength(1);
+    speech.said[0].onend();
+    vi.advanceTimersByTime(SPOKEN_CUE_GAP_MS - 1);
+    expect(speech.said).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(speech.said).toHaveLength(2);
+    speech.said[1].onend();
+    vi.advanceTimersByTime(SPOKEN_CUE_GAP_MS);
+    expect(speech.said.map((u) => u.text)).toEqual(['Red', 'Red', 'Red']);
+    // The last word waits for nothing.
+    expect(speech.said[2].onend).toBeUndefined();
+  });
+
+  it('goes on to the next word when the voice never says it is done', () => {
+    const speech = fakeSpeech();
+    const engine = createSoundEngine({ createContext: fakeAudioContext, speech });
+    engine.playCue('yellow', 1, 'voice');
+    vi.advanceTimersByTime(2500 + SPOKEN_CUE_GAP_MS);
+    expect(speech.said.map((u) => u.text)).toEqual(['Yellow', 'Yellow']);
+    // A late `end` (or an error) does not say the word twice.
+    speech.said[0].onend();
+    speech.said[0].onerror();
+    vi.advanceTimersByTime(5000);
+    expect(speech.said).toHaveLength(2);
+  });
+
+  it('cuts off a cue still being said when the next one comes, words still to come included', () => {
+    const speech = fakeSpeech();
+    const engine = createSoundEngine({ createContext: fakeAudioContext, speech });
+    engine.playCue('red', 1, 'voice');
+    speech.synth.speaking = true;
+    engine.playCue('green', 1, 'voice');
     expect(speech.synth.cancel).toHaveBeenCalledTimes(1);
+    // The browser reports the cut-off word as ended or failed: no more reds.
+    speech.said[0].onerror();
+    speech.said[0].onend();
+    vi.advanceTimersByTime(10_000);
+    expect(speech.said.map((u) => u.text)).toEqual(['Red', 'Green']);
+
+    // Between two words nothing is being said, and the next cue still stops the rest.
+    speech.synth.speaking = false;
+    engine.playCue('yellow', 1, 'voice');
+    speech.said.at(-1).onend();
+    engine.playCue('green', 1, 'voice');
+    vi.advanceTimersByTime(10_000);
+    expect(speech.said.map((u) => u.text)).toEqual(['Red', 'Green', 'Yellow', 'Green']);
   });
 
   it('speaks in an English voice', () => {

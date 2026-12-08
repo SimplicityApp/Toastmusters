@@ -15,11 +15,11 @@ function session(page, flags = NEW_LOOK) {
   );
 }
 
-async function openPanel(page, { width = 400, height = 860 } = {}) {
+async function openPanel(page, { width = 400, height = 860, flags = NEW_LOOK } = {}) {
   await page.setViewportSize({ width, height });
   // Design B is opt-in until January 30: this device tried it.
   await chooseNewLook(page);
-  await session(page);
+  await session(page, flags);
   await page.goto('/zoom/');
   await expect(page.getByTestId('timer-card')).toBeVisible();
 }
@@ -124,6 +124,24 @@ test('⋯ → Take the tour runs it again any time, after the banner is closed',
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // Focus goes back to ⋯.
   await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
+});
+
+test('with meeting polls on, the tour shows the Poll tab right after the tabs', async ({ page }) => {
+  await openPanel(page, { flags: { ...NEW_LOOK, polls: true } });
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Take the tour' }).click();
+  const first = page.getByRole('dialog', { name: 'Agenda, Timer, Report' });
+  await expect(first).toContainText('1 of 7');
+  await first.getByRole('button', { name: 'Next' }).click();
+
+  const poll = page.getByRole('dialog', { name: 'Poll, at the end' });
+  await expect(poll).toContainText('2 of 7');
+  await expect(page.locator('[data-tour="poll-tab"]')).toHaveText('Poll');
+  await expectRingAround(page, 'poll-tab');
+  await poll.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('dialog', { name: 'Speaker and role, on the timer' })).toContainText('3 of 7');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the tour holds the panel still: a click outside the card does nothing, Escape ends it', async ({ page }) => {

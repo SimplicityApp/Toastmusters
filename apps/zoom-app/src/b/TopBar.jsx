@@ -12,7 +12,7 @@ export const TABS = Object.freeze([
 ]);
 
 /** Last, as in today's panel: the vote is taken at the end of the meeting. */
-const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll' });
+const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll', tour: 'poll-tab' });
 
 /**
  * Design B's top row (the BTop board): the Agenda / Timer / Report switch and
@@ -47,6 +47,7 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
             <button
               key={tab.id}
               type="button"
+              data-tour={tab.tour}
               onClick={() => select(tab.id)}
               aria-current={active ? 'page' : undefined}
               className={`min-w-0 flex-1 truncate rounded-[7px] py-1.5 text-center text-[13px] transition-colors ${

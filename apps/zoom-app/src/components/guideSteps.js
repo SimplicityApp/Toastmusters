@@ -4,9 +4,16 @@
  * step whose element is not on the page is left out (the Timer tab's parts
  * while another tab is open, say). `with` names more elements the ring takes
  * in when they are there, so the card does not cover what the step talks about.
+ * `flag` names a release flag the step needs: with the flag off the step is
+ * dropped before the tour starts (guideStepsFor), so the tour never waits for
+ * an element that cannot come.
  *
  * Each tour ends on the menu it can be taken again from.
  */
+
+/** The POLL tab, while the `polls` flag shows it (last in the tab row, in both looks). */
+const POLL_BODY =
+  'When the meeting ends, run the vote here: Best Table Topics Speaker, Best Speaker and Best Evaluator, filled in with the speakers you timed.';
 
 /** Design B: the new-look banner's "Learn more", and ⋯ → Take the tour. */
 export const NEW_LOOK_STEPS = Object.freeze([
@@ -14,6 +21,12 @@ export const NEW_LOOK_STEPS = Object.freeze([
     id: 'tabs',
     title: 'Agenda, Timer, Report',
     body: 'Plan the meeting in Agenda, run it in Timer, and find every speech’s time in Report.',
+  },
+  {
+    id: 'poll-tab',
+    flag: 'polls',
+    title: 'Poll, at the end',
+    body: POLL_BODY,
   },
   {
     id: 'speaker',
@@ -51,6 +64,12 @@ export const CLASSIC_STEPS = Object.freeze([
     body: 'Plan the meeting in Agenda, time it in Live, and find every speech’s time in Report.',
   },
   {
+    id: 'poll-tab',
+    flag: 'polls',
+    title: 'Poll, at the end',
+    body: POLL_BODY,
+  },
+  {
     id: 'speaker',
     title: 'Speaker and role',
     body: "Type who's speaking and pick their role: the role sets when green, yellow and red show. Your agenda's speakers come up as you type.",
@@ -75,3 +94,17 @@ export const CLASSIC_STEPS = Object.freeze([
 
 /** The steps for a look: 'new' is design B, 'classic' is today's panel. */
 export const GUIDE_STEPS = Object.freeze({ new: NEW_LOOK_STEPS, classic: CLASSIC_STEPS });
+
+const NO_STEPS = Object.freeze([]);
+
+/**
+ * A look's steps with the release flags they need: a step with `flag` stays
+ * only while that flag is on.
+ *
+ * @param {'new' | 'classic'} look
+ * @param {Record<string, boolean>} [flags] - e.g. `{ polls: true }`
+ */
+export function guideStepsFor(look, flags = {}) {
+  const steps = GUIDE_STEPS[look] ?? NO_STEPS;
+  return steps.filter((step) => !step.flag || flags[step.flag] === true);
+}

@@ -53,6 +53,27 @@ export const SPOKEN_CUES = Object.freeze({
   red: 'Red, red, red',
 });
 
+/**
+ * The silence after each word of a spoken cue before the next ("Yellow …
+ * yellow"). Said as one sentence, the comma left 50 to 120 ms between the
+ * words (the Mac's own voice), too quick to count them by; each word said on
+ * its own brings about that much silence with it, so this adds half a second.
+ */
+export const SPOKEN_CUE_GAP_MS = 500;
+
+// A voice that never reports a word as said (an engine that drops `end`) still
+// goes on to the next word after this long. One word takes about half a second.
+const SPOKEN_WORD_TIMEOUT_MS = 2500;
+
+/** A spoken cue's words, each said on its own: 'Red, red, red' → ['Red', 'Red', 'Red']. */
+function cueWords(text) {
+  return text
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1));
+}
+
 const NO_TRACKS = Object.freeze([]);
 
 // Off by default: nothing should start beeping at someone who did not ask.
@@ -450,6 +471,17 @@ export function createSoundEngine({
   // when it changes (useSyncExternalStore).
   let nowPlaying = null;
   const musicListeners = new Set();
+  // The spoken cue being said. Its words go out one at a time with a pause
+  // between them, so a newer cue must also stop the words still to come.
+  let spoken = null;
+
+  function stopSpokenCue() {
+    if (!spoken) return;
+    spoken.stopped = true;
+    clearTimeout(spoken.gap);
+    clearTimeout(spoken.watchdog);
+    spoken = null;
+  }
 
   function context() {
     if (ctx === undefined) {
@@ -706,22 +738,54 @@ export function createSoundEngine({
       return Boolean(speech);
     },
 
-    /** Say the colour ("Yellow, yellow"). False when this device cannot speak. */
+    /**
+     * Say the colour ("Yellow … yellow"), one word at a time with
+     * SPOKEN_CUE_GAP_MS between them. False when this device cannot speak.
+     */
     speakCue(color, volume) {
       const text = SPOKEN_CUES[color];
       if (!speech || !text || !(volume > 0)) return false;
-      try {
-        const { synth, Utterance } = speech;
-        // A cue that jumps ahead replaces one still being said.
-        if (synth.speaking || synth.pending) synth.cancel();
-        const utterance = new Utterance(text);
+      const { synth, Utterance } = speech;
+      const run = { stopped: false, gap: null, watchdog: null, utterance: null };
+      const say = (words, i, voice) => {
+        if (run.stopped) return;
+        const utterance = new Utterance(words[i]);
         utterance.lang = 'en-US';
-        const voice = pickCueVoice(synth.getVoices?.());
         if (voice) utterance.voice = voice;
         utterance.volume = volume;
+        // Held until said: a browser may drop an utterance nothing points at,
+        // and its `end` with it.
+        run.utterance = utterance;
+        if (i < words.length - 1) {
+          let moved = false;
+          const next = () => {
+            if (moved || run.stopped) return;
+            moved = true;
+            clearTimeout(run.watchdog);
+            run.gap = setTimeout(() => {
+              try {
+                say(words, i + 1, voice);
+              } catch {
+                if (spoken === run) stopSpokenCue();
+              }
+            }, SPOKEN_CUE_GAP_MS);
+          };
+          utterance.onend = next;
+          utterance.onerror = next;
+          run.watchdog = setTimeout(next, SPOKEN_WORD_TIMEOUT_MS);
+        }
         synth.speak(utterance);
+      };
+      try {
+        // A cue that jumps ahead replaces one still being said, and the words
+        // it had still to say.
+        stopSpokenCue();
+        if (synth.speaking || synth.pending) synth.cancel();
+        spoken = run;
+        say(cueWords(text), 0, pickCueVoice(synth.getVoices?.()));
         return true;
       } catch {
+        if (spoken === run) stopSpokenCue();
         return false;
       }
     },

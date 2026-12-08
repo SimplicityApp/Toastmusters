@@ -57,10 +57,18 @@ test('the voice says the colour at each card instead of chiming', async ({ page 
   // A speechSynthesis that records what it is asked to say: headless browsers
   // may have no voices at all. Patched on the prototype: WebKit can swap the
   // window's instance after an init script has run.
+  // Each word "takes" 100 ms, then reports it is done, as a voice does. Red
+  // comes 2 s after yellow here, so yellow's two words are both said first.
   await page.addInitScript(() => {
     window.__said = [];
-    SpeechSynthesis.prototype.speak = (utterance) => window.__said.push(utterance.text);
+    window.__saidAt = [];
+    SpeechSynthesis.prototype.speak = (utterance) => {
+      window.__said.push(utterance.text);
+      window.__saidAt.push(performance.now());
+      setTimeout(() => utterance.onend?.(), 100);
+    };
     SpeechSynthesis.prototype.cancel = () => {};
+    localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Quick: { green: 1, yellow: 2, red: 4 } }));
   });
   await page.goto('/timer/app');
   await page.getByRole('button', { name: 'Sounds' }).click();
@@ -73,8 +81,11 @@ test('the voice says the colour at each card instead of chiming', async ({ page 
   await page.locator('select').selectOption('Quick');
   await page.getByRole('button', { name: /START/i }).click();
   await expect
-    .poll(() => page.evaluate(() => window.__said), { timeout: 6000 })
-    .toEqual(['Green', 'Green', 'Yellow, yellow', 'Red, red, red']);
+    .poll(() => page.evaluate(() => window.__said), { timeout: 10_000 })
+    .toEqual(['Green', 'Green', 'Yellow', 'Yellow', 'Red', 'Red', 'Red']);
+  // Half a second after each word (100 ms here) before the next.
+  const at = await page.evaluate(() => window.__saidAt);
+  for (const [a, b] of [[2, 3], [4, 5], [5, 6]]) expect(at[b] - at[a]).toBeGreaterThanOrEqual(590);
   expect(await page.evaluate(() => window.__tones.length)).toBe(0);
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem('toastmaster_sound_settings')))).toMatchObject({
     cueStyle: 'voice',
