@@ -19,7 +19,7 @@ vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 const PRO = { plan: 'pro', status: 'active', entitled: true, source: 'subscription' };
 
 function renderBar(props = {}) {
-  const handlers = { onTabChange: vi.fn(), onClearVideo: vi.fn(), onOpenRules: vi.fn() };
+  const handlers = { onTabChange: vi.fn(), onClearVideo: vi.fn(), onOpenRules: vi.fn(), onStartTour: vi.fn() };
   render(
     <ToastProvider>
       <TopBar activeTab="live" {...handlers} {...props} />
@@ -81,13 +81,14 @@ describe('no Pro chip in the top row', () => {
 
 describe('the ⋯ menu', () => {
   // #160: Send feedback and Rate the app moved into the footer's Feedback menu.
-  it('holds the timer tools and the how-to videos while pro is off', () => {
+  it('holds the timer tools, the tour and the how-to videos while pro is off', () => {
     setFlags({ pro: false });
     renderBar();
     openMore();
     expect(menuItems()).toEqual([
       'Roles & timing rules',
       'Clear the timer from my video',
+      'Take the tour',
       'How-to videos',
     ]);
   });
@@ -120,6 +121,16 @@ describe('the ⋯ menu', () => {
     openMore();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Roles & timing rules' }));
     expect(onOpenRules).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands Take the tour to the shell, any time, and closes', () => {
+    const { onStartTour } = renderBar();
+    openMore();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Take the tour' }));
+    expect(onStartTour).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+    // Focus goes back to ⋯, where the tour hands it back when it ends.
+    expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
   });
 
   it('opens the tutorials in the browser', async () => {

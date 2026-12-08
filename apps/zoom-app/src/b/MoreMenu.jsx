@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import { Compass, Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal } from 'lucide-react';
 import { TUTORIALS_URL } from '@toastmaster-timer/shared';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
@@ -22,14 +22,14 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
  * needed during a speech.
  *
  * Your plan and the club code appear only once Pro is released, like every
- * other door into Pro. "Clear the timer from my video" and "Roles & timing
- * rules" are handed to the shell, which owns the Timer tab and the rules
- * dialog; the tutorials are handled here. Send feedback and Rate the app live
- * in the footer's Feedback menu (#160).
+ * other door into Pro. "Clear the timer from my video", "Roles & timing
+ * rules" and "Take the tour" are handed to the shell, which owns the Timer tab,
+ * the rules dialog and the tour; the tutorials are handled here. Send feedback
+ * and Rate the app live in the footer's Feedback menu (#160).
  *
- * @param {{onClearVideo: () => void, onOpenRules: () => void}} props
+ * @param {{onClearVideo: () => void, onOpenRules: () => void, onStartTour?: () => void}} props
  */
-export default function MoreMenu({ onClearVideo, onOpenRules }) {
+export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
   const [open, setOpen] = useState(false);
   const [upgradeSource, setUpgradeSource] = useState(null);
   const buttonRef = useRef(null);
@@ -117,6 +117,12 @@ export default function MoreMenu({ onClearVideo, onOpenRules }) {
             Clear the timer from my video
           </button>
           <div className="my-1 border-t border-slate-100" role="separator" />
+          {onStartTour && (
+            <button type="button" role="menuitem" className={ITEM} onClick={choose(onStartTour)}>
+              <Compass className={ICON} aria-hidden="true" />
+              Take the tour
+            </button>
+          )}
           <button type="button" role="menuitem" className={ITEM} onClick={choose(handleTutorials)}>
             <PlayCircle className={ICON} aria-hidden="true" />
             How-to videos

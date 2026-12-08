@@ -121,6 +121,8 @@ Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` only gained `data-tour` marks
+  and boxes for the tour ([guide](guide.md)). Card Images opens as before; no step moves.
 - Reviewed against the #167 implementation: card downloads and publishes carry the session
   (Bearer in Zoom, the cookie on the web) and wait for it, and the club comes from the account,
   as CC-03, CC-06 and CC-07 now say. No step moves.

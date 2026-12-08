@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense } from 'react';
+import { useCallback, useState, lazy, Suspense } from 'react';
 import { TimerProvider } from './context/TimerContext';
 import { ToastProvider } from './context/ToastContext';
 import NavTabs from './components/NavTabs';
@@ -10,6 +10,7 @@ import ZoomConnectionNotice from './components/ZoomConnectionNotice';
 import ClubStatusBanner from './components/ClubStatusBanner';
 import AnnouncementBanner from './components/AnnouncementBanner';
 import OldLookNote from './components/OldLookNote';
+import GuideWelcome from './components/GuideWelcome';
 import { useNewLook } from './hooks/useNewLook';
 import { PollVoteBanner } from './components/PollVote';
 import { useFlag } from './hooks/useFlag';
@@ -21,11 +22,25 @@ const ReportTab = lazy(() => import('./components/ReportTab'));
 // Design B. Its own chunk, so today's panel does not ship the new one's code.
 const NewLookShell = lazy(() => import('./b/NewLookShell'));
 const PollTab = lazy(() => import('./components/PollTab'));
+// The guided tour, shared with design B; only fetched when someone takes it.
+const GuideTour = lazy(() => import('./components/GuideTour'));
 
-/** The panel shipped today: tabs, the Live tab, the footer. */
+/**
+ * The panel shipped today: tabs, the Live tab, the footer. The guided tour
+ * starts from the "New here?" note or the Live tab's display menu, on the Live
+ * tab, where everything it shows is.
+ */
 export function ClassicShell() {
   const [activeTab, setActiveTab] = useState('live');
   const { enabled: pollsOn } = useFlag('polls');
+  // Where the running tour was started from ('welcome' or 'menu'), or null.
+  const [touring, setTouring] = useState(null);
+  // Stable, so the memoised Live tab is not drawn again for it.
+  const startTour = useCallback((source) => {
+    setActiveTab('live');
+    setTouring(source);
+  }, []);
+  const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
 
   return (
     <div className="app-container w-full h-screen flex flex-col bg-white">
@@ -37,6 +52,8 @@ export function ClassicShell() {
       <AnnouncementBanner />
       {/* After "Revert to old look": the way back to design B. */}
       <OldLookNote />
+      {/* Someone new: the tour, once. */}
+      <GuideWelcome onStartTour={() => startTour('welcome')} />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       {/* A poll someone opened in this meeting: one tap to the ballot. Design B
           mounts the same banner and tab (b/NewLookShell.jsx). */}
@@ -49,7 +66,7 @@ export function ClassicShell() {
         </div>
       }>
         <div className="flex-1 overflow-y-auto">
-          {activeTab === 'live' && <LiveTab />}
+          {activeTab === 'live' && <LiveTab onStartTour={startMenuTour} />}
           {activeTab === 'agenda' && <AgendaTab onSwitchToLive={() => setActiveTab('live')} />}
           {activeTab === 'report' && <ReportTab />}
           {activeTab === 'poll' && pollsOn && <PollTab />}
@@ -57,6 +74,11 @@ export function ClassicShell() {
       </Suspense>
 
       <Footer />
+      {touring && (
+        <Suspense fallback={null}>
+          <GuideTour look="classic" source={touring} onClose={() => setTouring(null)} />
+        </Suspense>
+      )}
       <PeriodicPrompts />
       <TimerSounds />
       <ContactCapture />

@@ -2,15 +2,18 @@ import '@testing-library/jest-dom';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { trackEvent } from '../utils/posthog';
-import NewLookTour, { TOUR_STEPS } from './NewLookTour';
+import GuideTour from './GuideTour';
+import { CLASSIC_STEPS, NEW_LOOK_STEPS } from './guideSteps';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 
+const NEW_IDS = ['tabs', 'speaker', 'preview', 'swatches', 'controls', 'look', 'more'];
+
 /** The page the tour walks: one element per step, as design B marks them. */
-function Targets({ skip = [] }) {
+function Targets({ skip = [], ids = NEW_IDS }) {
   return (
     <div>
-      {['tabs', 'speaker', 'preview', 'swatches', 'look', 'more']
+      {ids
         .filter((id) => !skip.includes(id))
         .map((id) => (
           <div key={id} data-tour={id}>
@@ -29,13 +32,32 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the new-look tour', () => {
-  it('names every change design B made, each tied to an element on the page', () => {
-    expect(TOUR_STEPS.map((step) => step.id)).toEqual(['tabs', 'speaker', 'preview', 'look', 'more']);
-    for (const step of TOUR_STEPS) {
+const Tour = (props) => <GuideTour look="new" source="banner" {...props} />;
+
+describe('the guided tour', () => {
+  it('walks each look from the tabs down, and ends on the menu it can be taken again from', () => {
+    expect(NEW_LOOK_STEPS.map((step) => step.id)).toEqual(['tabs', 'speaker', 'preview', 'controls', 'look', 'more']);
+    expect(CLASSIC_STEPS.map((step) => step.id)).toEqual(['tabs', 'speaker', 'timer', 'controls', 'display']);
+    for (const step of [...NEW_LOOK_STEPS, ...CLASSIC_STEPS]) {
       expect(step.title).toBeTruthy();
       expect(step.body.length).toBeGreaterThan(20);
     }
+    expect(NEW_LOOK_STEPS.at(-1).body).toMatch(/this tour again/);
+    expect(CLASSIC_STEPS.at(-1).body).toMatch(/This tour is in the display menu/);
+  });
+
+  it('counts the start, with the look and where it was started from', async () => {
+    render(
+      <>
+        <Targets ids={['tabs', 'speaker', 'timer', 'swatches', 'controls', 'display']} />
+        <GuideTour look="classic" source="menu" onClose={() => {}} />
+      </>
+    );
+    await waitFor(() => expect(card()).toBeInTheDocument());
+    counter('1 of 5');
+    expect(screen.getByRole('dialog', { name: 'Agenda, Live, Report' })).toHaveAttribute('data-step', 'tabs');
+    expect(trackEvent).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'menu' });
   });
 
   it('walks the steps with Next and Back, and Done reports it finished', async () => {
@@ -43,34 +65,36 @@ describe('the new-look tour', () => {
     render(
       <>
         <Targets />
-        <NewLookTour onClose={onClose} />
+        <Tour onClose={onClose} />
       </>
     );
     await waitFor(() => expect(card()).toBeInTheDocument());
-    counter('1 of 5');
+    counter('1 of 6');
     expect(screen.getByRole('dialog', { name: 'Agenda, Timer, Report' })).toHaveAttribute('data-step', 'tabs');
-    expect(screen.getByTestId('new-look-tour-spot')).toBeInTheDocument();
+    expect(screen.getByTestId('guide-tour-spot')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     // Focus goes to Next, so Return walks the tour.
     expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    counter('2 of 5');
+    counter('2 of 6');
     expect(card()).toHaveAttribute('data-step', 'speaker');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    counter('1 of 5');
+    counter('1 of 6');
 
-    for (const id of ['speaker', 'preview', 'look', 'more']) {
+    for (const id of ['speaker', 'preview', 'controls', 'look', 'more']) {
       fireEvent.click(screen.getByRole('button', { name: 'Next' }));
       expect(card()).toHaveAttribute('data-step', id);
     }
-    counter('5 of 5');
+    counter('6 of 6');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('new_look_tour_closed', {
+    expect(trackEvent).toHaveBeenCalledWith('guide_closed', {
       surface: 'zoom',
-      step: 5,
-      steps: 5,
+      look: 'new',
+      source: 'banner',
+      step: 6,
+      steps: 6,
       completed: true,
       how: 'done',
     });
@@ -81,21 +105,23 @@ describe('the new-look tour', () => {
     render(
       <>
         <Targets />
-        <NewLookTour onClose={onClose} />
+        <Tour onClose={onClose} />
       </>
     );
     await waitFor(() => expect(card()).toBeInTheDocument());
     fireEvent.keyDown(document, { key: 'ArrowRight' });
     fireEvent.keyDown(document, { key: 'ArrowRight' });
-    counter('3 of 5');
+    counter('3 of 6');
     fireEvent.keyDown(document, { key: 'ArrowLeft' });
-    counter('2 of 5');
+    counter('2 of 6');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('new_look_tour_closed', {
+    expect(trackEvent).toHaveBeenCalledWith('guide_closed', {
       surface: 'zoom',
+      look: 'new',
+      source: 'banner',
       step: 2,
-      steps: 5,
+      steps: 6,
       completed: false,
       how: 'escape',
     });
@@ -106,27 +132,28 @@ describe('the new-look tour', () => {
     render(
       <>
         <Targets />
-        <NewLookTour onClose={onClose} />
+        <Tour onClose={onClose} />
       </>
     );
     await waitFor(() => expect(card()).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Close the tour' }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('new_look_tour_closed', expect.objectContaining({ step: 1, how: 'close' }));
+    // One start, one close.
+    expect(trackEvent).toHaveBeenCalledTimes(2);
+    expect(trackEvent).toHaveBeenCalledWith('guide_closed', expect.objectContaining({ step: 1, how: 'close' }));
   });
 
   it('leaves out a step whose element is not on the page', async () => {
     render(
       <>
         <Targets skip={['look']} />
-        <NewLookTour onClose={() => {}} waitMs={0} />
+        <Tour onClose={() => {}} waitMs={0} />
       </>
     );
     await waitFor(() => expect(card()).toBeInTheDocument());
-    counter('1 of 4');
-    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    counter('1 of 5');
+    for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(card()).toHaveAttribute('data-step', 'more');
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
   });
@@ -134,8 +161,8 @@ describe('the new-look tour', () => {
   it('waits for the Timer tab to land before it starts', async () => {
     const { rerender } = render(
       <>
-        <Targets skip={['speaker', 'preview', 'swatches', 'look']} />
-        <NewLookTour onClose={() => {}} />
+        <Targets skip={['speaker', 'preview', 'swatches', 'controls', 'look']} />
+        <Tour onClose={() => {}} />
       </>
     );
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -143,18 +170,18 @@ describe('the new-look tour', () => {
     rerender(
       <>
         <Targets />
-        <NewLookTour onClose={() => {}} />
+        <Tour onClose={() => {}} />
       </>
     );
     await waitFor(() => expect(card()).toBeInTheDocument());
-    counter('1 of 5');
+    counter('1 of 6');
   });
 
   it('closes at once when there is nothing to show', async () => {
     const onClose = vi.fn();
-    render(<NewLookTour onClose={onClose} waitMs={0} />);
+    render(<Tour onClose={onClose} waitMs={0} />);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_tour_closed', expect.objectContaining({ steps: 0, how: 'empty' }));
+    expect(trackEvent).toHaveBeenCalledWith('guide_closed', expect.objectContaining({ steps: 0, how: 'empty' }));
   });
 
   it('gives focus back to what had it when the tour ends', async () => {
@@ -166,7 +193,7 @@ describe('the new-look tour', () => {
           <button type="button" onClick={() => setOpen(true)}>
             Start
           </button>
-          {open && <NewLookTour onClose={() => setOpen(false)} />}
+          {open && <Tour onClose={() => setOpen(false)} />}
         </>
       );
     };

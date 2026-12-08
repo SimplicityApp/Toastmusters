@@ -24,9 +24,10 @@ const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll' });
  *   onTabChange: (id: string) => void,
  *   onClearVideo: () => void,
  *   onOpenRules: () => void,
+ *   onStartTour?: () => void,
  * }} props
  */
-export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOpenRules }) {
+export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOpenRules, onStartTour }) {
   const { enabled: pollsOn } = useFlag('polls');
   const tabs = pollsOn ? [...TABS, POLL_TAB] : TABS;
   const select = (id) => {
@@ -57,7 +58,7 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
           );
         })}
       </nav>
-      <MoreMenu onClearVideo={onClearVideo} onOpenRules={onOpenRules} />
+      <MoreMenu onClearVideo={onClearVideo} onOpenRules={onOpenRules} onStartTour={onStartTour} />
     </div>
   );
 });

@@ -116,10 +116,32 @@ describe('the new-look panel', () => {
     fireEvent.click(within(banner).getByRole('button', { name: 'Learn more' }));
     expect(trackEvent).toHaveBeenCalledWith('new_look_learn_more_clicked', { surface: 'zoom' });
     const tour = await screen.findByRole('dialog', { name: 'Agenda, Timer, Report' });
-    expect(tour).toHaveTextContent('1 of 5');
+    expect(tour).toHaveTextContent('1 of 6');
     expect(screen.getByTestId('timer-card')).toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'new', source: 'banner' });
     fireEvent.click(within(tour).getByRole('button', { name: 'Close the tour' }));
     expect(screen.queryByRole('dialog', { name: 'Agenda, Timer, Report' })).toBeNull();
+  });
+
+  it('takes the tour again from ⋯, from any tab, after the banner is gone', async () => {
+    await renderShell();
+    fireEvent.click(within(screen.getByTestId('new-look-banner')).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('new-look-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+    await waitFor(() => expect(screen.queryByTestId('timer-card')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Take the tour' }));
+    const tour = await screen.findByRole('dialog', { name: 'Agenda, Timer, Report' });
+    expect(screen.getByTestId('timer-card')).toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'new', source: 'menu' });
+    for (let i = 0; i < 5; i += 1) fireEvent.click(within(tour).getByRole('button', { name: 'Next' }));
+    expect(tour).toHaveAttribute('data-step', 'more');
+    fireEvent.click(within(tour).getByRole('button', { name: 'Done' }));
+    expect(trackEvent).toHaveBeenCalledWith(
+      'guide_closed',
+      expect.objectContaining({ look: 'new', source: 'menu', completed: true, steps: 6 })
+    );
   });
 
   it('records "Buy me a coffee" as the new look\'s', async () => {

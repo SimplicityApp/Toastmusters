@@ -7,6 +7,8 @@ covers:
   - apps/zoom-app/src/App.jsx
   - apps/zoom-app/src/hooks/useNewLook.js
   - apps/zoom-app/src/components/OldLookNote.jsx
+  - apps/zoom-app/src/components/GuideTour.jsx
+  - apps/zoom-app/src/components/guideSteps.js
   - apps/zoom-app/src/components/VideoPreviewLayer.jsx
   - apps/zoom-app/src/hooks/useRulesEditor.js
   - apps/zoom-app/src/components/TimerStage.jsx
@@ -37,7 +39,7 @@ automated:
   - e2e/zoom.external-links.spec.js
   - e2e/zoom.new-look.banner.spec.js
   - apps/zoom-app/src/b/NewLookBanner.test.jsx
-  - apps/zoom-app/src/b/NewLookTour.test.jsx
+  - apps/zoom-app/src/components/GuideTour.test.jsx
   - apps/zoom-app/src/components/OldLookNote.test.jsx
 needs:
   - dev deployed
@@ -156,8 +158,8 @@ Evidence: screenshots; `toastmaster_club_badge`.
 ### NL-11 · auto · The help items: ⋯ How-to videos, and the footer's Feedback menu
 Do: ⋯ → How-to videos. Then in the footer press Feedback, press Escape; press Feedback again,
 click on the timer card; press Feedback → Send feedback (close it); Feedback → Rate the app.
-Expect: ⋯ lists How-to videos but no "Send feedback" or "Rate the app" (#160: they moved into the
-footer). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
+Expect: ⋯ lists Take the tour and How-to videos but no "Send feedback" or "Rate the app" (#160:
+they moved into the footer; Take the tour is [guide](guide.md) GD-04). How-to videos opens toastmusters.com/tutorials in the browser, with no "Accessing
 Untrusted Web Site" stop, and lands on www.toastmusters.com/tutorials (the apex 301s to www).
 Feedback opens a small menu above it, inside the panel, with "Send feedback" and "Rate the app";
 Escape and the click elsewhere each close it. Send feedback opens the feedback dialog in the
@@ -466,18 +468,19 @@ included: the copy that Zoom refused on 2026-11-19 now lands. Clear asked first;
 confirmed (it would empty the device's 17-speech report). The other steps were not rerun, so the
 spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 
-### NL-25 · auto · Learn more tours what moved
+### NL-25 · auto · Learn more tours the panel
 Do: with FLAGS_FORCE "1,pro=0", clear `toastmaster_new_look_banner_closed`, open the app and go
 to the Report tab. Click "Learn more" on the banner. Click Next through every step, then Done.
 Do it again and press Escape on step 2.
 Expect: the panel goes to the Timer tab and dims; a blue ring circles one thing at a time with a
-white card beside it (never over it) reading "1 of 5" to "5 of 5": the Agenda / Timer / Report
-switch, the speaker and role row of the timer card, the 16:9 preview with its colour dots, the
-Look & sound rows, and the ⋯ button, each with its title and a line saying what it is. Nothing
-under the dim takes a click. Done (or Escape) removes the dim and the ring; the banner is still
-there.
-Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, then
-`new_look_tour_closed` with `step: 5, completed: true` and with `step: 2, how: "escape"`.
+white card beside it (never over it) reading "1 of 6" to "6 of 6": the Agenda / Timer / Report
+switch, the speaker and role row of the timer card, the 16:9 preview with its colour dots, Start
+and Reset, the Look & sound rows, and the ⋯ button (whose card says the tour is there any time),
+each with its title and a line saying what it is. Nothing under the dim takes a click. Done (or
+Escape) removes the dim and the ring; the banner is still there.
+Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, `guide_opened`
+(`look: "new"`, `source: "banner"`), then `guide_closed` with `step: 6, completed: true` and with
+`step: 2, how: "escape"`.
 
 ### NL-26 · auto · Revert to old look, and back
 Do: with FLAGS_FORCE "1,pro=0", click "Revert to old look" on the banner. Close the app (Apps →
@@ -491,6 +494,14 @@ Evidence: PostHog `new_look_reverted` (`source: "banner"`), the person property
 `localStorage.toastmaster_new_look_opt_out` is "1" between the two clicks and gone after.
 
 ## Not covered
+- Reviewed against the guided tour for both looks (2026-12-07): `b/NewLookTour.jsx` became the
+  shared `components/GuideTour.jsx` (steps in `components/guideSteps.js`), with a sixth step on
+  Start and Reset (`data-tour="controls"` in `b/TimerCard.jsx`), events renamed to `guide_opened`
+  and `guide_closed`, and ⋯ → Take the tour (`b/MoreMenu.jsx`, `b/TopBar.jsx`,
+  `b/NewLookShell.jsx`). NL-25 reworded (six steps, the new events) and NL-11's ⋯ list gains
+  Take the tour; the ⋯ entry itself is [guide](guide.md) GD-04. Panel UI only, no SDK call moves:
+  `e2e/zoom.new-look.banner.spec.js` stands in (Learn more's six steps; ⋯ → Take the tour from the
+  Agenda tab) with `GuideTour.test.jsx`, `TopBar.test.jsx` and `NewLookShell.test.jsx`.
 - Reviewed against the new-look banner (2026-12-07): the one-line "New look:" announcement
   (`new-look-2026-11`) is retired for `b/NewLookBanner.jsx`, which adds "Learn more" (the
   `b/NewLookTour.jsx` tour) and "Revert to old look" (a per-device opt-out in

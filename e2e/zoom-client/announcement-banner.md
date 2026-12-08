@@ -75,6 +75,11 @@ above the top row instead; new-look NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `App.jsx` mounts a "New here?" note
+  (`components/GuideWelcome.jsx`) in the same banner style under this one, on today's panel, for a
+  device that has never finished a speech. AB-01 to AB-04 run on the test device, which has timed
+  speeches, so no step moves; `e2e/zoom.announcement-banner.spec.js` now picks the announcement
+  by its id. The note itself is [guide](guide.md) GD-01.
 - Reviewed against the new-look banner (2026-12-07): `new-look-2026-11` is retired from
   `ANNOUNCEMENTS` for design B's own banner (`b/NewLookBanner.jsx`), and today's panel mounts
   `OldLookNote.jsx` beside this banner, showing only on a device that reverted from the new

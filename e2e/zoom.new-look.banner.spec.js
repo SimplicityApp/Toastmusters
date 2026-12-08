@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 // Design B's banner (b/NewLookBanner.jsx): "The new look is in", with Learn
-// more (the tour of what moved, b/NewLookTour.jsx) and Revert to old look
-// (today's panel on this device, with the way back, components/OldLookNote.jsx).
+// more (the guided tour, components/GuideTour.jsx, also under ⋯ → Take the
+// tour) and Revert to old look (today's panel on this device, with the way
+// back, components/OldLookNote.jsx). Today's panel's tour: zoom.guide.spec.js.
 // Plain browser, Zoom SDK absent; the PostHog events are unit-tested.
 
 const NEW_LOOK = { new_look: true, pro: false, sounds: true };
@@ -33,7 +34,7 @@ const noSidewaysScroll = (page) =>
 /** The ring's box takes in every part of the step's target. */
 async function expectRingAround(page, id) {
   await expect(async () => {
-    const spot = await page.getByTestId('new-look-tour-spot').boundingBox();
+    const spot = await page.getByTestId('guide-tour-spot').boundingBox();
     const target = await page.locator(`[data-tour="${id}"]`).boundingBox();
     expect(spot.x).toBeLessThanOrEqual(target.x + 0.5);
     expect(spot.y).toBeLessThanOrEqual(target.y + 0.5);
@@ -47,7 +48,7 @@ async function expectCardBesideRing(page) {
   await expect(async () => {
     const [card, spot] = await Promise.all([
       page.getByRole('dialog').boundingBox(),
-      page.getByTestId('new-look-tour-spot').boundingBox(),
+      page.getByTestId('guide-tour-spot').boundingBox(),
     ]);
     const viewport = page.viewportSize();
     expect(card.y).toBeGreaterThanOrEqual(0);
@@ -83,6 +84,7 @@ test('Learn more circles each change in turn, with what it is, and ends on Done'
     ['tabs', 'Agenda, Timer, Report'],
     ['speaker', 'Speaker and role, on the timer'],
     ['preview', 'Your video, in small'],
+    ['controls', 'Start, then Finish'],
     ['look', 'Look & sound'],
     ['more', 'More, under ⋯'],
   ];
@@ -97,9 +99,28 @@ test('Learn more circles each change in turn, with what it is, and ends on Done'
   }
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByTestId('new-look-tour-layer')).toHaveCount(0);
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
   // The banner stays, so the old look is still one click away.
   await expect(banner(page).getByRole('button', { name: 'Revert to old look' })).toBeVisible();
+});
+
+test('⋯ → Take the tour runs it again any time, after the banner is closed', async ({ page }) => {
+  await openPanel(page);
+  await banner(page).getByRole('button', { name: 'Dismiss' }).click();
+  await page.reload();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  await newLookTabs(page).getByRole('button', { name: 'Agenda' }).click();
+
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Take the tour' }).click();
+  const first = page.getByRole('dialog', { name: 'Agenda, Timer, Report' });
+  await expect(first).toContainText('1 of 6');
+  await expectRingAround(page, 'tabs');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Focus goes back to ⋯.
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
 });
 
 test('the tour holds the panel still: a click outside the card does nothing, Escape ends it', async ({ page }) => {

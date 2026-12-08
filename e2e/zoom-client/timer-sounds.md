@@ -114,6 +114,9 @@ Evidence: the second participant confirms; note the result for each share path i
 log.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` only gained `data-tour` marks
+  and boxes for the tour, and the display menu a "Take the tour" item. The Sounds icon stays
+  beside Card Images; no step moves.
 - Production's exact pre-launch state, `sounds` on with `pro` off, for a free account.
   FLAGS_FORCE sets both flags together, so TS-09 runs with both off; the lock text is the
   same either way. `e2e/zoom.announcement-banner.spec.js` and the unit tests cover that pair.

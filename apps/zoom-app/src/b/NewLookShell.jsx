@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import ZoomConnectionNotice from '../components/ZoomConnectionNotice';
 import ClubStatusBanner from '../components/ClubStatusBanner';
 import AnnouncementBanner from '../components/AnnouncementBanner';
@@ -8,7 +8,6 @@ import ContactCapture from '../components/ContactCapture';
 import Footer from '../components/Footer';
 import TopBar from './TopBar';
 import NewLookBanner from './NewLookBanner';
-import NewLookTour from './NewLookTour';
 import { PollVoteBanner } from '../components/PollVote';
 import { useFlag } from '../hooks/useFlag';
 import { LookContext } from './LookContext';
@@ -19,6 +18,8 @@ const ReportTabB = lazy(() => import('./ReportTabB'));
 // The same POLL tab as today's panel: meeting polls (#80) have no design B of their own yet.
 const PollTab = lazy(() => import('../components/PollTab'));
 const RulesSheet = lazy(() => import('./RulesSheet'));
+// Shared with today's panel, and only fetched when someone takes the tour.
+const GuideTour = lazy(() => import('../components/GuideTour'));
 
 function TabFallback() {
   return (
@@ -32,8 +33,9 @@ function TabFallback() {
  * Design B's panel (plan 13): notices on top, then the Agenda / Timer / Report
  * switch and the ⋯ menu, then the tab, then the same footer as the classic
  * look (#160): Feedback, the Pro slot and Buy me a coffee, always visible.
- * The notices end with the new-look banner, whose "Learn more" runs the tour
- * of what moved (on the Timer tab, where most of it is).
+ * The notices end with the new-look banner, whose "Learn more" runs the
+ * guided tour (on the Timer tab, where most of it is); ⋯ → Take the tour runs
+ * it again any time.
  */
 export default function NewLookShell() {
   const [activeTab, setActiveTab] = useState('live');
@@ -43,15 +45,18 @@ export default function NewLookShell() {
   // runs it once for every bump of this counter.
   const [clearRequest, setClearRequest] = useState(0);
   const { enabled: pollsOn } = useFlag('polls');
-  const [touring, setTouring] = useState(false);
+  // Where the running tour was started from ('banner' or 'menu'), or null.
+  const [touring, setTouring] = useState(null);
   const [tourTaken, setTourTaken] = useState(false);
 
-  const startTour = () => {
+  // Stable, so the memoised top bar keeps its menu as it is.
+  const startTour = useCallback((source) => {
     setShowRules(false);
     setActiveTab('live');
     setTourTaken(true);
-    setTouring(true);
-  };
+    setTouring(source);
+  }, []);
+  const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
 
   const handleClearVideo = () => {
     setActiveTab('live');
@@ -64,12 +69,13 @@ export default function NewLookShell() {
       <ZoomConnectionNotice />
       <ClubStatusBanner />
       <AnnouncementBanner />
-      <NewLookBanner onLearnMore={startTour} tourTaken={tourTaken} />
+      <NewLookBanner onLearnMore={() => startTour('banner')} tourTaken={tourTaken} />
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onClearVideo={handleClearVideo}
         onOpenRules={() => setShowRules(true)}
+        onStartTour={startMenuTour}
       />
       {/* A poll someone opened in this meeting: one tap to the ballot. */}
       {pollsOn && activeTab !== 'poll' && <PollVoteBanner onOpen={() => setActiveTab('poll')} />}
@@ -98,7 +104,11 @@ export default function NewLookShell() {
           <RulesSheet open={showRules} onClose={() => setShowRules(false)} />
         </Suspense>
       )}
-      {touring && <NewLookTour onClose={() => setTouring(false)} />}
+      {touring && (
+        <Suspense fallback={null}>
+          <GuideTour look="new" source={touring} onClose={() => setTouring(null)} />
+        </Suspense>
+      )}
       <PeriodicPrompts />
       <TimerSounds />
       <ContactCapture />

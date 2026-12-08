@@ -2,41 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { trackEvent } from '../utils/posthog';
+import { GUIDE_STEPS } from './guideSteps';
 
-/**
- * What changed in design B, in the order the eye meets it. Each `id` names the
- * element carrying the same `data-tour` value; a step whose element is not on
- * the page is left out. `with` names more elements the ring takes in when they
- * are there, so the card does not cover what the step talks about.
- */
-export const TOUR_STEPS = Object.freeze([
-  {
-    id: 'tabs',
-    title: 'Agenda, Timer, Report',
-    body: 'The tabs are one switch at the top now. Timer is where you run the meeting.',
-  },
-  {
-    id: 'speaker',
-    title: 'Speaker and role, on the timer',
-    body: "Pick who's speaking and their role right on the card. Your agenda's speakers are in the list, and you can add someone on the spot.",
-  },
-  {
-    id: 'preview',
-    with: ['swatches'],
-    title: 'Your video, in small',
-    body: 'This box shows what your video shows. Drag the time to move it, point at it to resize or hide it, and tap a colour below to try it on your video.',
-  },
-  {
-    id: 'look',
-    title: 'Look & sound',
-    body: 'Your settings moved here: what shows on your video, the cards, sounds, and what shows between speeches. Each row opens its own sheet.',
-  },
-  {
-    id: 'more',
-    title: 'More, under ⋯',
-    body: 'Roles & timing rules, clearing the timer from your video, and the how-to videos are here.',
-  },
-]);
+const NO_STEPS = Object.freeze([]);
 
 const findTarget = (id) => document.querySelector(`[data-tour="${id}"]`);
 
@@ -54,41 +22,45 @@ function measureStep(step) {
   return { top, left, width: right - left, height: bottom - top };
 }
 
-// How long to wait for the Timer tab, which loads on its own, before touring
-// whatever is on the page.
+// How long to wait for the Live / Timer tab, which loads on its own, before
+// touring whatever is on the page.
 const WAIT_MS = 1500;
 const PAD = 6;
 const GAP = 12;
 
 const TOUR_CSS = `
-@keyframes new-look-tour-pulse {
+@keyframes guide-tour-pulse {
   0% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.75); }
   100% { box-shadow: 0 0 0 12px rgba(96, 165, 250, 0); }
 }
-.new-look-tour-spot { transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease; }
-.new-look-tour-ring { animation: new-look-tour-pulse 1.6s ease-out infinite; }
+.guide-tour-spot { transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease; }
+.guide-tour-ring { animation: guide-tour-pulse 1.6s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .new-look-tour-spot { transition: none; }
-  .new-look-tour-ring { animation: none; }
+  .guide-tour-spot { transition: none; }
+  .guide-tour-ring { animation: none; }
 }
 `;
 
 /**
- * "Learn more" on the new-look banner: the panel dims, a ring circles one
- * change at a time, and a card beside it says what it is. Back / Next / Done,
- * the ×, Escape and the arrow keys drive it; nothing under the dim can be
- * clicked meanwhile.
+ * The guided tour, in both looks: the panel dims, a ring circles one part at a
+ * time, and a card beside it says what it is. Back / Next / Done, the ×,
+ * Escape and the arrow keys drive it; nothing under the dim can be clicked
+ * meanwhile. Design B runs it from the new-look banner's "Learn more" and its
+ * ⋯ menu; today's panel from its "New here?" note and its display menu.
  *
- * PostHog: `new_look_tour_closed` with the step reached, the step count and
- * whether it was finished.
+ * PostHog: `guide_opened` when it starts, and `guide_closed` with the step
+ * reached, the step count and whether it was finished. Both carry the look and
+ * where it was started from.
  *
  * @param {{
+ *   look: 'new' | 'classic',
+ *   source: 'banner' | 'welcome' | 'menu',
  *   onClose: () => void,
  *   steps?: ReadonlyArray<{id: string, with?: string[], title: string, body: string}>,
  *   waitMs?: number,
- * }} props - `steps` and `waitMs` for tests; the app uses the defaults
+ * }} props - `steps` and `waitMs` for tests; the app uses the look's steps
  */
-export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, waitMs = WAIT_MS }) {
+export default function GuideTour({ look, source, onClose, steps: allSteps = GUIDE_STEPS[look] ?? NO_STEPS, waitMs = WAIT_MS }) {
   const [steps, setSteps] = useState(null);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
@@ -96,6 +68,13 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
   const cardRef = useRef(null);
   const nextRef = useRef(null);
   const closedRef = useRef(false);
+  const openedRef = useRef(false);
+
+  useEffect(() => {
+    if (openedRef.current) return;
+    openedRef.current = true;
+    trackEvent('guide_opened', { surface: 'zoom', look, source });
+  }, [look, source]);
 
   // Wait for every target (or the timeout), then tour the ones present.
   useEffect(() => {
@@ -117,8 +96,10 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
     if (closedRef.current) return;
     closedRef.current = true;
     const total = steps?.length ?? 0;
-    trackEvent('new_look_tour_closed', {
+    trackEvent('guide_closed', {
       surface: 'zoom',
+      look,
+      source,
       step: total ? index + 1 : 0,
       steps: total,
       completed: how === 'done',
@@ -203,12 +184,12 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[70]" data-testid="new-look-tour-layer">
+    <div className="fixed inset-0 z-[70]" data-testid="guide-tour-layer">
       <style>{TOUR_CSS}</style>
       {rect ? (
         <div
-          data-testid="new-look-tour-spot"
-          className="new-look-tour-spot pointer-events-none absolute rounded-[14px]"
+          data-testid="guide-tour-spot"
+          className="guide-tour-spot pointer-events-none absolute rounded-[14px]"
           style={{
             top: rect.top - PAD,
             left: rect.left - PAD,
@@ -218,7 +199,7 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
             outline: '3px solid #60a5fa',
           }}
         >
-          <div className="new-look-tour-ring absolute inset-0 rounded-[14px]" />
+          <div className="guide-tour-ring absolute inset-0 rounded-[14px]" />
         </div>
       ) : (
         <div className="absolute inset-0 bg-slate-900/60" />
@@ -229,9 +210,9 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
           ref={cardRef}
           role="dialog"
           aria-modal="true"
-          aria-labelledby="new-look-tour-title"
-          aria-describedby="new-look-tour-body"
-          data-testid="new-look-tour"
+          aria-labelledby="guide-tour-title"
+          aria-describedby="guide-tour-body"
+          data-testid="guide-tour"
           data-step={step.id}
           className="absolute left-3 right-3 mx-auto max-w-[360px] rounded-xl bg-white p-3.5 shadow-[0_12px_28px_rgba(15,23,42,0.3)]"
           style={{ top: cardTop }}
@@ -249,10 +230,10 @@ export default function NewLookTour({ onClose, steps: allSteps = TOUR_STEPS, wai
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <h2 id="new-look-tour-title" className="mt-0.5 text-[15px] font-semibold text-gray-900">
+          <h2 id="guide-tour-title" className="mt-0.5 text-[15px] font-semibold text-gray-900">
             {step.title}
           </h2>
-          <p id="new-look-tour-body" className="mt-1 text-sm text-slate-600">
+          <p id="guide-tour-body" className="mt-1 text-sm text-slate-600">
             {step.body}
           </p>
           <div className="mt-3 flex items-center justify-end gap-2">

@@ -192,6 +192,9 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against the guided tour (2026-12-07): `App.jsx` and `b/NewLookShell.jsx` mount the
+  tour and the "New here?" note, `components/NavTabs.jsx` and `b/TopBar.jsx` only gained a
+  `data-tour` mark and the ⋯ entry. The POLL tab and the poll banner are untouched; no step moves.
 - Deliberate double voting through the web link from several browsers: one vote per device is documented as not proof against it, and the per-poll-and-address limit (120 a minute, link and guest votes) is proven by unit tests only. So is the refusal of a ballot that names one category twice ("0" and "00").
 - A poll that expires while still open: voting stops at its expiry even when a native poll keeps the room longer, and the owner's POLL tab goes back to setup. Unit tests only (`worker/polls.test.js`, `PollTab.test.jsx`): a real run would wait 2 to 24 hours.
 - Removing the app drops a native poll's refresh token at once (`app_deauthorized`): unit test only, since uninstalling would take the test device out of its club.

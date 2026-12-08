@@ -176,7 +176,7 @@ export default memo(function TimerCard({
       )}
 
       {idle && (
-        <div className="flex gap-2">
+        <div className="flex gap-2" data-tour="controls">
           <button
             type="button"
             onClick={onStart}
@@ -201,7 +201,7 @@ export default memo(function TimerCard({
       )}
 
       {isRunning && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2" data-tour="controls">
           <button type="button" onClick={onStop} className={`${BUTTON} h-[52px] text-base font-bold`} style={ghost}>
             <Pause className="h-4 w-4" fill="currentColor" stroke="none" aria-hidden="true" />
             Stop
@@ -214,7 +214,7 @@ export default memo(function TimerCard({
       )}
 
       {paused && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" data-tour="controls">
           <button
             type="button"
             onClick={onContinue}

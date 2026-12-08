@@ -164,9 +164,16 @@ Rollout, in order:
    branches) in the same commit.
 
 While `new_look` is on, design B opens with its own banner (`b/NewLookBanner.jsx`): "The
-new look is in.", with **Learn more** (a five-step spotlight tour of what moved,
-`b/NewLookTour.jsx`), **Revert to old look** and an ×. The pre-launch "Coming soon: …"
-announcement does not show to anyone on it (`packages/shared/announcements.js`).
+new look is in.", with **Learn more** (the guided tour, below), **Revert to old look** and an
+×. The pre-launch "Coming soon: …" announcement does not show to anyone on it
+(`packages/shared/announcements.js`).
+
+The guided tour (`components/GuideTour.jsx`, steps in `components/guideSteps.js`) is in both
+looks: it dims the panel and circles one part at a time with a card saying what it is (six
+steps on design B, five on today's panel). Design B starts it from Learn more and from
+⋯ → Take the tour; today's panel from a one-time "New here?" note
+(`components/GuideWelcome.jsx`, for a device that has never finished a speech) and from the end
+of the LIVE tab's display menu. It is not behind a flag of its own.
 
 Revert is per device: it sets `toastmaster_new_look_opt_out`, and `useNewLook` then draws
 today's panel whatever the flag says. Today's panel shows "Old look: you switched back on this
@@ -180,7 +187,10 @@ PostHog, all with `surface: 'zoom'`:
 |---|---|---|
 | `new_look_banner_shown` | the banner draws (once per panel open) | |
 | `new_look_learn_more_clicked` | Learn more | |
-| `new_look_tour_closed` | the tour ends | `step` reached, `steps`, `completed`, `how` (`done`, `close`, `escape`, `empty`) |
+| `guide_opened` | the tour starts, in either look | `look` (`new`, `classic`), `source` (`banner`, `welcome`, `menu`) |
+| `guide_closed` | the tour ends | `look`, `source`, `step` reached, `steps`, `completed`, `how` (`done`, `close`, `escape`, `empty`) |
+| `guide_welcome_shown` | "New here?" draws, today's panel (once per panel open) | |
+| `guide_welcome_dismissed` | that note's × | |
 | `new_look_reverted` | Revert to old look | `source: 'banner'`, `took_tour` |
 | `new_look_banner_dismissed` | the banner's × | `took_tour` |
 | `new_look_restored` | Use the new look, on today's panel | `source: 'old_look_note'` |
@@ -195,8 +205,9 @@ Dashboard: PostHog → [New look: banner, tour and reverts](https://us.posthog.c
 Production Zoom app only: every tile leaves out `$host` containing `timer-dev` and the
 project's test-account filter (localhost). Top row: saw the banner, Learn more rate, revert
 rate (last 30 days), and people on the old look now (their last choice was a revert, all
-time); then the weekly responses, where the tour ended (`step`, `how`), and reverts by
-`took_tour`.
+time); then the weekly responses, where design B's tour ended (`guide_closed` with
+`look = new`, by `step` and `how`), reverts by `took_tour`, and tours started in either look
+(`guide_opened` by `look` and `source`).
 
 ## Finding your uid
 
