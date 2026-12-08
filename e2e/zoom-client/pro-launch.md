@@ -114,7 +114,9 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
   like the new look?" on design B only, "What made you switch back?" on today's panel after a
   second switch back). The Pro announcement still comes before the club and review prompts, its
   rule and the 3-day cooldown are unchanged, and the debug panel lists the two new rows. No PL step
-  moves; [new-look](new-look.md) NL-29 and NL-30 cover the new prompts.
+  moves; [new-look](new-look.md) NL-29 and NL-30 cover the new prompts. Their counts and asks are
+  kept in `toastmaster_new_look_prompts` on the device, never synced, so `toastmaster_prompts`
+  (which PL-02/03's debug panel reads and resets) holds exactly what it held before.
 - The footer while `pro` is off: since the merge with dev (2026-11-14) it shows the locked
   "Pro (coming soon)" button instead of nothing. See [pro-coming-soon](pro-coming-soon.md).
 - The purchase flow inside the Upgrade dialog (the pro-club area is not migrated to a spec yet;
