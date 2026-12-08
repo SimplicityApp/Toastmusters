@@ -99,6 +99,11 @@ committed; Zoom on macOS, the test account's usual webview): GD-05 passes. Today
 undimmed and stayed so for 10 s; `seen:zoom:<uid>` kept its seeded value; PostHog has `$set` with
 `zoom_identified: true` at 13:52:07 UTC and no `guide_opened` or `first_open_auto_tour`. Only
 GD-05 ran, so the spec stays a draft. Log: test-runs/2026-12-08-guide-auto-tour/run.md.
+Rerun 2026-12-08 on 78a4d77 (the check moved off sign-in to `POST /api/zoom/first-open`, first open
+only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the account
+(`zoom_identified: true`, 14:54:36 UTC), the panel stayed undimmed for 10 s, the Worker tail shows no
+`/api/zoom/first-open` request from this used device, the record is unchanged, and PostHog has no
+`guide_opened`. Log: test-runs/2026-12-08-guide-auto-tour-2/run.md.
 
 ## Not covered
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
