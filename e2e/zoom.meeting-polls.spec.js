@@ -1,8 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
 import * as workerModule from '../worker/index.js';
 import { makeDurableObjectNamespace, makeKv, makeCtx, makeEmptyAssets } from '../worker/durable-object-fake.js';
 import { mintSessionToken } from '../worker/session-token.js';
 import { entitlementKey } from '../worker/entitlements.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 /**
  * Meeting polls (#80) in a plain browser. The Zoom app half stubs the Worker

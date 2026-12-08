@@ -108,6 +108,7 @@ only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the 
 `guide_opened`. Log: test-runs/2026-12-08-guide-auto-tour-2/run.md.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `GuideTour.jsx` gains a `tour` prop for the Pro tour (its own steps in `guideSteps.js`, `PRO_GUIDE_STEPS`, and `tour: "pro"` on its two events). The panel's tour, its steps and its events are unchanged. [pro-help](pro-help.md) PH-02 and PH-03 cover the Pro tour.
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
   device (`utils/firstOpen.js`: no `toastmaster_*` or PostHog `ph_*` key in storage before the app
   wrote any) **and** an account the Worker has never seen (`POST /api/zoom/first-open`,
