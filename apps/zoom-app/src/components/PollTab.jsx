@@ -16,6 +16,7 @@ import {
   ensureForked,
   loadClub,
   loadPollDraft,
+  normalizeTemplate,
   publishPollTemplate,
   recordPollResults,
   savePollDraft,
@@ -35,7 +36,7 @@ import {
 import { getSessionToken } from '../utils/zoomIdentity';
 import { trackEvent } from '../utils/posthog';
 import ConfirmModal from './ConfirmModal';
-import PollVote from './PollVote';
+import PollVote, { lookupCurrentPoll } from './PollVote';
 
 const UpgradeModal = lazy(() => import('./UpgradeModal'));
 
@@ -119,7 +120,13 @@ export default function PollTab() {
   const { enabled: proReleased } = useFlag('pro');
 
   const [template] = useState(() => activePollTemplate());
-  const [options, setOptions] = useState(() => template.options);
+  // This meeting's choices (chat post, Stage, who sees the results) are kept
+  // with its draft, so reloading the app mid-meeting does not undo them. The
+  // next meeting (Report → Clear) starts again from the template.
+  const [options, setOptions] = useState(() => {
+    const saved = loadPollDraft()?.options;
+    return saved ? normalizeTemplate({ options: saved }).options : template.options;
+  });
   const [draft, setDraft] = useState(
     () => loadPollDraft() ?? ballotFromTemplate(template, reports, roleOptions)
   );
@@ -147,6 +154,36 @@ export default function PollTab() {
     showToast('That poll has expired. Its votes are gone; open a new one.', 'warning', 6000);
   };
 
+  // Whose poll it is, the Worker decides from the session. This device's copy
+  // of a running poll can go missing (opened on another device, a cleared
+  // report, a storage write the embedded browser refused); the owner then gets
+  // it back here, counts and Close included, rather than a setup screen and a
+  // "Vote now" for their own poll. A poll opened in the meantime wins.
+  useEffect(() => {
+    if (poll?.id || !isPro) return undefined;
+    let alive = true;
+    lookupCurrentPoll().then((current) => {
+      if (!alive || !current?.mine) return;
+      setDraft((now) => {
+        if (now.poll?.id) return now;
+        const next = {
+          ...now,
+          poll: {
+            id: current.id,
+            url: current.url,
+            ballot: current.ballot,
+            visibility: current.visibility ?? options.visibility,
+          },
+        };
+        savePollDraft(next);
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [poll?.id, isPro]);
+
   // Counts every five seconds while the poll is open and this tab is showing.
   useEffect(() => {
     if (!poll?.id) return undefined;
@@ -169,6 +206,15 @@ export default function PollTab() {
   const update = (next) => {
     setDraft(next);
     savePollDraft(next);
+  };
+  const changeOptions = (change) => {
+    const next = { ...options, ...change };
+    setOptions(next);
+    setDraft((current) => {
+      const saved = { ...current, options: next };
+      savePollDraft(saved);
+      return saved;
+    });
   };
   const updateCategory = (i, change) =>
     update({ ...draft, categories: draft.categories.map((c, k) => (k === i ? { ...c, ...change } : c)) });
@@ -404,11 +450,11 @@ export default function PollTab() {
 
       <div className="space-y-1 text-sm text-gray-700">
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={options.postToChat} onChange={(e) => setOptions({ ...options, postToChat: e.target.checked })} />
+          <input type="checkbox" checked={options.postToChat} onChange={(e) => changeOptions({ postToChat: e.target.checked })} />
           Post the voting link in the meeting chat
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={options.showOnStage} onChange={(e) => setOptions({ ...options, showOnStage: e.target.checked })} />
+          <input type="checkbox" checked={options.showOnStage} onChange={(e) => changeOptions({ showOnStage: e.target.checked })} />
           Put the winners on the Stage when the poll closes
         </label>
         <label className="flex flex-col gap-1 pt-1">
@@ -416,7 +462,7 @@ export default function PollTab() {
           <select
             aria-label="Who sees the results"
             value={options.visibility ?? 'after_close'}
-            onChange={(e) => setOptions({ ...options, visibility: e.target.value })}
+            onChange={(e) => changeOptions({ visibility: e.target.value })}
             className="rounded border border-gray-300 px-2 py-1 text-sm"
           >
             {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (

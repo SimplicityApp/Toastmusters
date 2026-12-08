@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Vote } from 'lucide-react';
 import { categoryTitle, loadPollDraft } from '@toastmaster-timer/shared';
 import { readAppContext } from '../utils/zoomSdk';
+import { getSessionToken } from '../utils/zoomIdentity';
 
 /**
  * Voting in a poll someone opened in this meeting (#80, AC-14). Any plan,
@@ -9,9 +10,10 @@ import { readAppContext } from '../utils/zoomSdk';
  *
  * "Invite everyone" carries no data, so the invited app finds the poll itself:
  * it sends Zoom's encrypted app context and the Worker answers with the open
- * poll for that meeting. The vote goes back with the same context, which is
- * what keys it to the voter's Zoom account (or, for a guest, to this device).
- * Outside Zoom there is no context; the Worker still decides.
+ * poll for that meeting, and whether the signed-in account opened it. The vote
+ * goes back with the same context, which is what keys it to the voter's Zoom
+ * account (or, for a guest, to this device). Outside Zoom there is no context;
+ * the Worker still decides.
  */
 
 const DEVICE_STORAGE_KEY = 'toastmaster_poll_device';
@@ -109,28 +111,55 @@ function deviceToken() {
 }
 
 /**
- * The poll open in this meeting that this device did not open itself, or null.
+ * The poll open in this meeting, as the Worker sees it, or null.
  *
- * @returns {Promise<{id: string, ballot: Object, context: string|null}|null>}
+ * `mine` is the Worker's answer to "did this account open it?", read from the
+ * session, so it holds on a device that has lost its own copy of the poll
+ * (another device, a cleared report, a storage write the embedded browser
+ * refused). The owner also gets the link and visibility, to pick the running
+ * poll back up.
+ *
+ * @returns {Promise<{id: string, ballot: Object, context: string|null, mine: boolean,
+ *   url: string|null, visibility: string|null}|null>}
  */
-export async function findCurrentPoll() {
+export async function lookupCurrentPoll() {
   const context = await readAppContext();
+  const token = getSessionToken();
   try {
     const response = await fetch('/api/polls/current', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ context }),
     });
     if (!response.ok) return null;
     const body = await response.json();
     if (!body?.id || !Array.isArray(body.ballot?.categories)) return null;
-    if (body.id === loadPollDraft()?.poll?.id) return null;
-    const found = { id: body.id, ballot: body.ballot, context };
-    lastPoll.set(found);
-    return found;
+    return {
+      id: body.id,
+      ballot: body.ballot,
+      context,
+      mine: body.mine === true,
+      url: typeof body.url === 'string' ? body.url : null,
+      visibility: typeof body.visibility === 'string' ? body.visibility : null,
+    };
   } catch {
     return null;
   }
+}
+
+/**
+ * The poll open in this meeting that this account did not open, or null.
+ * The Worker says whose it is; this device's copy of its own poll is only the
+ * fallback for a moment with no session yet.
+ *
+ * @returns {Promise<{id: string, ballot: Object, context: string|null}|null>}
+ */
+export async function findCurrentPoll() {
+  const current = await lookupCurrentPoll();
+  if (!current || current.mine || current.id === loadPollDraft()?.poll?.id) return null;
+  const found = { id: current.id, ballot: current.ballot, context: current.context };
+  lastPoll.set(found);
+  return found;
 }
 
 /**

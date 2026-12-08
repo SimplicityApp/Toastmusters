@@ -31,6 +31,7 @@ automated:
   - worker/club-poll-template.test.js
   - packages/shared/__tests__/polls.test.js
   - apps/zoom-app/src/components/PollTab.test.jsx
+  - packages/shared/__tests__/storage.test.js
   - apps/zoom-app/src/components/TimerStage.test.jsx
   - e2e/zoom.meeting-polls.spec.js
 needs:
@@ -84,7 +85,7 @@ Evidence: `toastmaster_role_rules` gains "Humorous Speech Contest"; `role_added`
 
 ### MP-04 · human · The voting link is posted to the meeting chat
 Do: with "Post the voting link in the meeting chat" on, click "Open poll". The user confirms the chat message (it sends a message to the meeting).
-Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows. Copy link says "Link copied." and `pbpaste` shows the link.
+Expect: the sidebar shows `https://www.timer-dev.simple-tech.app/vote/<id>` with Copy link; the meeting chat shows the same link once. With it off, nothing is posted and Copy link still shows; turned off, it stays off after ⋯ → Refresh app, until Report → Clear starts the next meeting. Copy link says "Link copied." and `pbpaste` shows the link.
 Evidence: `POST /api/polls` 201 in the Worker log; `poll_opened` in PostHog; screenshot of the chat.
 
 ### MP-05 · human · A second device votes through the link
@@ -139,9 +140,10 @@ Evidence: none needed.
 
 ### MP-15 · human · The open poll is found in the meeting, and "Invite everyone" reaches B
 Do: as A, click "Invite everyone" and answer Zoom's "Toastmasters Timer wants to send an invitation to all meeting participants" with Allow. On B (machine B, or the user on another computer), open the invitation.
-Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now". A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
-Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200.
+Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now" on any tab, and A's POLL tab keeps the open poll with its counts and Close (the Worker says whose poll it is from the session, not from A's device). A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
+Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200 with `mine: false`, A's with `mine: true`.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE "1,new_look=0"): the invitation reached B only after Allow on Zoom's prompt, which opens mid-window; B opened it, saw Vote now on LIVE, and the banner opened the ballot. No `poll_invite_sent` reached PostHog for this run, and the event has never been recorded in this project. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
+Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): passes twice, with A as meeting host and with A a plain attendee after "Make host" gave B the host role. A saw no "Vote now" on any tab, also after its saved copy of the poll was removed and the app reloaded, and its POLL tab picked the poll back up (link, counts, Close). B's current answer, read on B's page, was `mine: false` with no url. A second press while Zoom's prompt was open showed the "Could not send the invitation" warning; Allow then sent the invitation. Dev had no PostHog key (built in a worktree), so `poll_invite_sent` was not checked. Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
 ### MP-16 · human · A second participant votes inside Zoom, once per account
 Do: on B, vote in one category; then try the same category again from B's account on another device.
@@ -153,6 +155,7 @@ Do: on the guest device (Guest Mode Testing on), join the meeting as a guest and
 Expect: the guest finds the poll and votes; A's split counts it under "guest".
 Evidence: `poll_vote_cast` with `path: "guest"`.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): B voted from its app; A's split read "guest 1" and PostHog has `poll_vote_cast` `path: guest`. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
+Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): B voted in both polls, once as an ordinary participant and once as meeting host; A's split read "guest 1" each time. Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
 ### MP-18 · auto · Retired: native poll results after the meeting
 Do: nothing; kept so run logs that name MP-18 still resolve.
@@ -179,6 +182,7 @@ Do: with "Who sees the results" left at "Everyone, once you close the poll", A o
 Expect: within about 5 s B's POLL tab shows "Winners" with each category's names (no counts), B's banner reads "The poll results are in" if B is on another tab, and the phone's `/vote/<id>` page shows the winners after its vote and on reload.
 Evidence: B's and the phone's `GET /api/polls/<id>/outcome` 200 with `winners`; no `counts` in them.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app; the phone was a second browser): passes. B, on LIVE, got "The poll results are in" 3 s after Close; both outcome bodies had `winners` and no `counts`. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
+Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): B, on POLL, showed the winners about 4 s after each Close; the `/vote/<id>` page of the second poll read "This poll is closed — Winners". Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
 ### MP-22 · human · Live and private visibility
 Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both.
@@ -208,3 +212,20 @@ Evidence: screenshot of the open poll.
   copies the way Ctrl+C does (`packages/shared/copyText.js`). MP-04 says what it shows. Stood in
   for by `e2e/zoom.copy.spec.js` (the link copied with `navigator.clipboard` refusing, Chromium and
   WebKit); the same helper is run in the real client by [new-look](new-look.md) NL-14. Not rerun.
+- Whose poll it is (`fix/poll-owner`, 2026-12-07): in prod the host's device lost its copy of an
+  open poll, so A's app showed "Vote now" for A's own poll and the POLL tab went back to setup with
+  no Close. `POST /api/polls/current` now answers `mine: true` to the session of the account that
+  opened the poll (`worker/polls.test.js`); the banner and the ballot skip such a poll, the POLL tab
+  picks the running poll back up from that answer, and Report → Clear keeps a poll still open
+  (`packages/shared/__tests__/storage.test.js`). MP-15's Expect says so. Stood in for by
+  `e2e/zoom.meeting-polls.spec.js` "the host is never asked to vote in their own poll, and gets it
+  back on a device with no copy" (Chromium and WebKit) and `PollTab.test.jsx`. Run in the real client on 2026-12-07 (see
+  MP-15), as meeting host and as attendee, with the device's saved copy removed:
+  test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
+- This meeting's poll choices (`fix/poll-owner`, 2026-12-07): that run found "Post the voting link
+  in the meeting chat" ticked again after the app reloaded, so a host who reloads mid-meeting would
+  post the link again. The chat post, the Stage option and "Who sees the results" now live in the
+  meeting's draft (`toastmaster_poll_draft.options`) until Report → Clear. MP-04's Expect says so.
+  Stood in for by `e2e/zoom.meeting-polls.spec.js` "this meeting's choices survive a reload of the
+  app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
+  is given are unchanged; only the stored setting moved.
