@@ -232,6 +232,7 @@ Zoom; Do line fixed), CM-06's and CM-15's halves that need a second real account
 steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Pro panel for someone on Pro now leads with "What's in your Pro" ([pro-help](pro-help.md)). For a club member it still reads "You're on Pro through <club>", with the club's three ticks under "Your club: <club>", the admin's code and places, and "Leave <club>" behind its confirm. It adds a line saying the club pays. CM-01's code field for a free device is unchanged. A Pro device with no club now gets "Join your club with a code" too. No CM step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
   `utils/firstOpen.js` first (it only reads which keys storage holds, about 0.0004 ms for a used
   device's keys, then writes `toastmaster_first_open_at`). `/api/zoom/session` and

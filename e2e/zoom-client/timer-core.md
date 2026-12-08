@@ -317,6 +317,7 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx` gains `data-tour` marks on the card images and Sounds buttons, and opens Card Images, Sounds or the timing rules when the Pro sheet's "Open" asks. Timing, colours, FINISH and RESET are untouched; no step moves.
 - Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` wraps the speaker fields, the
   timer and the START / RESET block in plain boxes marked `data-tour` and passes "Take the tour"
   to the display menu. Layout and behaviour are the same; no step moves. The tour is

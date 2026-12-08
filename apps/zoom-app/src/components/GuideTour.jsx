@@ -49,22 +49,29 @@ const TOUR_CSS = `
  *
  * PostHog: `guide_opened` when it starts, and `guide_closed` with the step
  * reached, the step count and whether it was finished. Both carry the look and
- * where it was started from.
+ * where it was started from, and `tour: 'pro'` for the Pro tour.
  *
  * @param {{
  *   look: 'new' | 'classic',
- *   source: 'banner' | 'welcome' | 'menu' | 'auto',
+ *   source: 'banner' | 'welcome' | 'menu' | 'auto' | 'pro_sheet',
+ *   tour?: 'main' | 'pro',
  *   onClose: () => void,
  *   steps?: ReadonlyArray<{id: string, with?: string[], title: string, body: string}>,
  *   waitMs?: number,
  * }} props - `steps` and `waitMs` for tests; the app uses the look's steps,
  *   less those whose release flag is off (the Poll tab's while `polls` is off)
  */
-export default function GuideTour({ look, source, onClose, steps: givenSteps, waitMs = WAIT_MS }) {
-  const { enabled: pollsOn } = useFlag('polls');
+export default function GuideTour({ look, source, tour = 'main', onClose, steps: givenSteps, waitMs = WAIT_MS }) {
+  const { enabled: polls } = useFlag('polls');
+  const { enabled: sounds } = useFlag('sounds');
+  const { enabled: agendaAi } = useFlag('agenda_ai');
   // Fixed when the tour opens: flags that land mid-tour must not shift the
   // steps under the card.
-  const [allSteps] = useState(() => givenSteps ?? guideStepsFor(look, { polls: pollsOn }));
+  const [allSteps] = useState(
+    () => givenSteps ?? guideStepsFor(look, { polls, sounds, agenda_ai: agendaAi }, tour)
+  );
+  // Only the Pro tour says which tour it is, so the panel tour's events stay as they were.
+  const tourProps = tour === 'pro' ? { tour: 'pro' } : {};
   const [steps, setSteps] = useState(null);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
@@ -77,7 +84,8 @@ export default function GuideTour({ look, source, onClose, steps: givenSteps, wa
   useEffect(() => {
     if (openedRef.current) return;
     openedRef.current = true;
-    trackEvent('guide_opened', { surface: 'zoom', look, source });
+    trackEvent('guide_opened', { surface: 'zoom', look, source, ...tourProps });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look, source]);
 
   // Wait for every target (or the timeout), then tour the ones present.
@@ -108,6 +116,7 @@ export default function GuideTour({ look, source, onClose, steps: givenSteps, wa
       steps: total,
       completed: how === 'done',
       how,
+      ...tourProps,
     });
     onClose();
   };

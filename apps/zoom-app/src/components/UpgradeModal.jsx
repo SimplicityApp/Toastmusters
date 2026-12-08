@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { X, Sparkles, ExternalLink, RefreshCw, Check, Users } from 'lucide-react';
+import { X, Sparkles, ExternalLink, RefreshCw, Check, Users, Compass } from 'lucide-react';
 import {
+  PRO_URL,
   waitForPro,
   refreshEntitlement,
   isPro as isProPlan,
@@ -23,6 +24,8 @@ import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useLook } from '../b/LookContext';
 import Sheet from '../b/Sheet';
+import ProFeatures from './ProFeatures';
+import { requestPanel } from '../utils/panelRequests';
 
 /**
  * Buying Pro from inside Zoom, and joining a club that already bought it.
@@ -381,6 +384,47 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
 
   // The console is a web page — an officer reading a roster is not in a meeting
   // — so from here it opens in the system browser, the same way Checkout does.
+  // "Open" on a Pro feature: this sheet makes way for the part it names.
+  const openPart = (part) => {
+    trackEvent('pro_feature_opened', { surface: 'zoom', part, source });
+    onClose();
+    requestPanel(part);
+  };
+
+  const startProTour = () => {
+    onClose();
+    requestPanel('pro-tour');
+  };
+
+  const handleProPage = async () => {
+    trackEvent('pro_page_opened', { surface: 'zoom', source });
+    if (!(await openExternalUrl(PRO_URL))) {
+      setError('Could not open the browser. Everything in Pro is explained at toastmusters.com/pro.');
+    }
+  };
+
+  // Under the features: the Pro tour, and the web page that explains each one.
+  const renderProHelp = () => (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={startProTour}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-600"
+      >
+        <Compass className="h-4 w-4" aria-hidden="true" />
+        Take the Pro tour
+      </button>
+      <button
+        type="button"
+        onClick={handleProPage}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-semibold text-gray-800 hover:bg-gray-200"
+      >
+        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        See everything in Pro
+      </button>
+    </div>
+  );
+
   const handleManageClub = async (adminUrl) => {
     trackEvent('club_admin_opened', { surface: 'zoom', via: 'upgrade_modal' });
     if (!(await openExternalUrl(adminUrl))) {
@@ -440,10 +484,10 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
    * common case at this point, and a timer who was told where to type arrives
    * knowing what they are looking for.
    */
-  const renderCodeEntry = () => (
+  const renderCodeEntry = (label = 'Already on Pro with your club?') => (
     <form onSubmit={handleActivate} className="mt-4 pt-4 border-t border-gray-200">
       <label htmlFor="club-code" className="block text-sm font-medium text-gray-700">
-        Already on Pro with your club?
+        {label}
       </label>
       <p className="text-xs text-gray-500 mt-0.5 mb-2">
         Enter the code your club officer shared. It joins the Zoom account you&apos;re signed in with.
@@ -451,7 +495,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
       <div className="flex gap-2">
         <input
           id="club-code"
-          aria-label="Already on Pro through your club? Enter its code"
+          aria-label={label === 'Already on Pro with your club?' ? 'Already on Pro through your club? Enter its code' : label}
           value={code}
           onChange={(event) => setCode(event.target.value)}
           placeholder="DTSP-7K2QM9"
@@ -487,93 +531,110 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
   );
 
   const renderBody = () => {
-    // A club device sees its club, not a price list — whichever way it got here.
-    if (clubActive && phase !== 'done') {
+    // Pro, whichever way it came (a subscription, a club, or given to the
+    // account): what is in it, each part one click away, then the club, then
+    // billing. A club device sees its club, not a price list.
+    if ((clubActive || isPro) && phase !== 'done') {
+      const subscribed = entitlement.source === 'subscription';
+      // A Pro user with no club can join one: "Join my club with a code" in
+      // ⋯ leads here. A subscriber with no club is offered to set up their
+      // own instead, unless that is what they came for.
+      const showJoin = !clubActive && (!canCreateClub || source === 'more_join_club');
       return (
         <>
           <div className="flex items-start gap-2 mb-3">
-            <Users className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+            {clubActive ? (
+              <Users className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+            ) : (
+              <Sparkles className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+            )}
             <p className="text-sm text-gray-700">
-              You&apos;re on <span className="font-semibold">Pro</span> through{' '}
-              <span className="font-semibold">{clubName}</span>.
+              {clubActive ? (
+                <>
+                  You&apos;re on <span className="font-semibold">Pro</span> through{' '}
+                  <span className="font-semibold">{clubName}</span>.
+                </>
+              ) : (
+                <>
+                  You&apos;re on <span className="font-semibold">Pro</span>.
+                </>
+              )}
+              {entitlement.cancelAtPeriodEnd && entitlement.currentPeriodEnd && (
+                <> Your plan ends on {new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.</>
+              )}
             </p>
           </div>
-          <ul className="text-sm text-gray-600 space-y-1.5 mb-4">
-            <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s shared timing presets</li>
-            <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s branding on cards and reports</li>
-            {identity?.identified && (
-              <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your own settings and artwork follow you between devices</li>
-            )}
-          </ul>
-          {entitlement.source === 'subscription' && (
-            <button
-              onClick={handleManage}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold rounded-lg transition-colors text-sm mb-2"
-            >
-              <ExternalLink className="w-4 h-4" />
-              Manage billing
-            </button>
-          )}
-          {error && <p className="text-xs text-red-600 mb-2">{error}</p>}
-          {clubError && <p className="text-xs text-red-600 mb-2" role="alert">{clubError}</p>}
-          {/* Leaving is by account, on every computer it is signed in on, so it
-              asks first. The owner pays for the club and ends it by cancelling,
-              so they are never offered it. Their own presets and artwork were
-              never written over, so leaving cannot take them away. */}
-          {!club?.isOwner && !confirmingLeave && (
-            <button
-              onClick={() => setConfirmingLeave(true)}
-              disabled={leaveBusy}
-              className="w-full px-4 py-2 text-gray-500 hover:text-gray-700 text-xs"
-            >
-              Leave {clubName}
-            </button>
-          )}
-          {!club?.isOwner && confirmingLeave && (
-            <div role="alertdialog" aria-label={`Leave ${clubName}`} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-              <p className="text-sm text-gray-700">{leaveCopy(clubName)}</p>
-              <div className="mt-3 flex justify-end gap-2">
-                <button
-                  onClick={() => setConfirmingLeave(false)}
-                  className="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-lg text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleLeave}
-                  className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg text-xs"
-                >
-                  Leave
-                </button>
-              </div>
+
+          <ProFeatures onOpen={openPart} clubName={clubActive ? clubName : null} synced={Boolean(identity?.identified)} />
+          {renderProHelp()}
+
+          {clubActive && (
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <p className="text-sm font-medium text-gray-700">Your club: {clubName}</p>
+              <ul className="mt-1.5 text-sm text-gray-600 space-y-1">
+                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s shared timing presets</li>
+                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s branding on cards and reports</li>
+                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Every meeting saved to your club&apos;s archive</li>
+              </ul>
             </div>
           )}
-          {/* An admin's code and invite link, on the surface they already use. */}
+          {showJoin && renderCodeEntry('Join your club with a code')}
+          {/* An admin's code and invite link, or a subscriber's own club to set up. */}
           {renderClubSetup()}
-        </>
-      );
-    }
 
-    if (isPro && phase !== 'done') {
-      return (
-        <>
-          <p className="text-sm text-gray-600 mb-4">
-            You are on <span className="font-semibold">Pro</span>. Your settings and card artwork
-            follow you to every device you run the meeting from.
-            {entitlement.cancelAtPeriodEnd && entitlement.currentPeriodEnd && (
-              <> Your plan ends on {new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.</>
+          <div className="mt-4 pt-3 border-t border-gray-200">
+            {/* Billing is Stripe's, so only a subscription has any. Pro given
+                to an account, or paid for by a club, has nothing to manage. */}
+            {subscribed ? (
+              <button
+                onClick={handleManage}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold rounded-lg transition-colors text-sm"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Manage billing
+              </button>
+            ) : (
+              <p className="text-xs text-gray-500" data-testid="pro-billing-note">
+                {clubActive
+                  ? `${clubName} pays for this Pro, so there is no billing here.`
+                  : 'Nothing to pay: this Pro was given to your account.'}
+              </p>
             )}
-          </p>
-          <button
-            onClick={handleManage}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold rounded-lg transition-colors text-sm"
-          >
-            <ExternalLink className="w-4 h-4" />
-            Manage billing
-          </button>
-          {/* The subscriber who has never set up a club: the reason a paying
-              user could reach none of the features they are paying for. */}
-          {renderClubSetup()}
+            {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+            {clubError && <p className="text-xs text-red-600 mt-2" role="alert">{clubError}</p>}
+            {/* Leaving is by account, on every computer it is signed in on, so it
+                asks first. The owner pays for the club and ends it by cancelling,
+                so they are never offered it. Their own presets and artwork were
+                never written over, so leaving cannot take them away. */}
+            {clubActive && !club?.isOwner && !confirmingLeave && (
+              <button
+                onClick={() => setConfirmingLeave(true)}
+                disabled={leaveBusy}
+                className="mt-2 w-full px-4 py-2 text-gray-500 hover:text-gray-700 text-xs"
+              >
+                Leave {clubName}
+              </button>
+            )}
+            {clubActive && !club?.isOwner && confirmingLeave && (
+              <div role="alertdialog" aria-label={`Leave ${clubName}`} className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                <p className="text-sm text-gray-700">{leaveCopy(clubName)}</p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    onClick={() => setConfirmingLeave(false)}
+                    className="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold rounded-lg text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleLeave}
+                    className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg text-xs"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </>
       );
     }
@@ -586,6 +647,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
           </div>
           <p className="text-sm text-gray-700 font-medium">You&apos;re on Pro. Thank you!</p>
           <p className="text-xs text-gray-500 mt-1">Your settings will start syncing right away.</p>
+          <div className="flex justify-center">{renderProHelp()}</div>
           {/* The moment the buyer is most willing to finish setting up. The
               webhook has usually minted the club already, and the endpoint is
               idempotent — so this puts this device on it and shows the code. */}
@@ -731,9 +793,14 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="upgrade-modal-title"
+        className="bg-white rounded-lg p-6 w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto"
+      >
         <div className="flex justify-between items-start mb-4">
-          <h3 className="text-lg font-semibold flex items-center gap-2">
+          <h3 id="upgrade-modal-title" className="text-lg font-semibold flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-500" />
             {/* The pitch that passes the 30-second test: a treasurer who never
                 times a meeting has to see what their whole club gets, not what

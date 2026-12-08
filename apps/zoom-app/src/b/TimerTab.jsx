@@ -15,6 +15,7 @@ import { useLiveTimer } from '../hooks/useLiveTimer';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { useSoundSettings } from '../hooks/useSounds';
+import { usePanelRequest } from '../utils/panelRequests';
 import { isClubBadgeMoved, isVideoOverlayMode, OVERLAY_MODE_CARD } from '../utils/zoomSdk';
 import TimerStage from '../components/TimerStage';
 import TimerCard from './TimerCard';
@@ -74,6 +75,9 @@ export default function TimerTab({ clearRequest = 0, onGoToAgenda, onOpenRules }
   const { showToast } = useToast();
   const soundSettings = useSoundSettings();
   const [sheet, setSheet] = useState(null);
+  // The Pro sheet's "Open" for Sounds or Cards, made from anywhere: the shell
+  // switches here, and this tab opens the sheet.
+  usePanelRequest(['sounds', 'cards'], setSheet);
   const [coachSeen, setCoachSeen] = useState(readCoachSeen);
   const [finishNotice, setFinishNotice] = useState(null);
   const [backgroundGeneration, setBackgroundGeneration] = useState(0);

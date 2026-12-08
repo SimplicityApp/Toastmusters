@@ -6,7 +6,7 @@ import MoreMenu from './MoreMenu';
 // Agenda, Timer, Report: the meeting's own order. The ids stay what NavTabs
 // sends to PostHog ('live' for the timer), so tab_viewed compares across looks.
 export const TABS = Object.freeze([
-  { id: 'agenda', label: 'Agenda' },
+  { id: 'agenda', label: 'Agenda', tour: 'agenda-tab' },
   { id: 'live', label: 'Timer' },
   { id: 'report', label: 'Report' },
 ]);

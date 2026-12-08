@@ -584,8 +584,20 @@ describe('404 handling', () => {
       expect(res.headers.get('x-asset-path')).toBe('/index.html');
     }
 
-    // Bare /pro is not a route; only a code under it is.
+    // Bare /pro is not an app route: without its page it is a 404 ...
     expect((await worker.fetch(get('https://www.timer.simple-tech.app/pro'), env, ctx)).status).toBe(404);
+  });
+
+  // ... and with it (apps/web/public/pro.html, which the assets binding serves
+  // at /pro), the page, while a code under /pro still opens the app.
+  it('serves the Pro page at bare /pro, and still the SPA shell for /pro/<code>', async () => {
+    const env = makeEnv(['/index.html', '/404.html', '/pro']);
+    const page = await worker.fetch(get('https://www.toastmusters.com/pro'), env, ctx);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('x-asset-path')).toBe('/pro');
+    const join = await worker.fetch(get('https://www.toastmusters.com/pro/DTSP-7K2QM9'), env, ctx);
+    expect(join.status).toBe(200);
+    expect(join.headers.get('x-asset-path')).toBe('/index.html');
   });
 
   // The club logo is an API route, not an asset the SPA owns: it must never

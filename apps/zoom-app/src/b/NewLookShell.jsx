@@ -10,6 +10,8 @@ import TopBar from './TopBar';
 import NewLookBanner from './NewLookBanner';
 import { PollVoteBanner } from '../components/PollVote';
 import { useFlag } from '../hooks/useFlag';
+import { useProTourAutoStart } from '../hooks/useProTourAutoStart';
+import { usePanelRequest } from '../utils/panelRequests';
 import { LookContext } from './LookContext';
 
 const TimerTab = lazy(() => import('./TimerTab'));
@@ -47,6 +49,8 @@ export default function NewLookShell() {
   const { enabled: pollsOn } = useFlag('polls');
   // Where the running tour was started from ('banner' or 'menu'), or null.
   const [touring, setTouring] = useState(null);
+  // The Pro tour, the same way: 'auto' or 'pro_sheet', or null.
+  const [proTouring, setProTouring] = useState(null);
   const [tourTaken, setTourTaken] = useState(false);
 
   // Stable, so the memoised top bar keeps its menu as it is.
@@ -54,8 +58,30 @@ export default function NewLookShell() {
     setShowRules(false);
     setActiveTab('live');
     setTourTaken(true);
+    setProTouring(null);
     setTouring(source);
   }, []);
+  const startProTour = useCallback((source) => {
+    setShowRules(false);
+    setActiveTab('live');
+    setTouring(null);
+    setProTouring(source);
+  }, []);
+  // Once, by itself, on a device with Pro; and from the Pro sheet any time.
+  // By itself only while the timer's own tab is open: it never takes someone
+  // away from the agenda they are typing or the poll they are running.
+  useProTourAutoStart(
+    useCallback(() => startProTour('auto'), [startProTour]),
+    Boolean(touring || proTouring) || activeTab !== 'live'
+  );
+  // The Pro sheet's "Open" buttons: the tabs, the rules sheet and the Pro tour
+  // here; the Sounds and Cards sheets belong to the Timer tab, which opens them.
+  usePanelRequest(['agenda', 'poll', 'rules', 'pro-tour'], (part) => {
+    if (part === 'pro-tour') startProTour('pro_sheet');
+    else if (part === 'rules') setShowRules(true);
+    else setActiveTab(part);
+  });
+  usePanelRequest(['sounds', 'cards'], () => setActiveTab('live'), { take: false });
   const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
 
   const handleClearVideo = () => {
@@ -107,6 +133,11 @@ export default function NewLookShell() {
       {touring && (
         <Suspense fallback={null}>
           <GuideTour look="new" source={touring} onClose={() => setTouring(null)} />
+        </Suspense>
+      )}
+      {proTouring && (
+        <Suspense fallback={null}>
+          <GuideTour look="new" tour="pro" source={proTouring} onClose={() => setProTouring(null)} />
         </Suspense>
       )}
       <PeriodicPrompts />
