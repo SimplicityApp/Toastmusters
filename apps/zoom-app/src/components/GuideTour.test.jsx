@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { resetFlagsForTests, setFlags } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import GuideTour from './GuideTour';
-import { CLASSIC_STEPS, NEW_LOOK_STEPS } from './guideSteps';
+import { CLASSIC_STEPS, NEW_LOOK_STEPS, guideStepsFor } from './guideSteps';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 
@@ -30,20 +31,62 @@ const counter = (text) => expect(card()).toHaveTextContent(text);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetFlagsForTests();
 });
 
 const Tour = (props) => <GuideTour look="new" source="banner" {...props} />;
 
 describe('the guided tour', () => {
   it('walks each look from the tabs down, and ends on the menu it can be taken again from', () => {
-    expect(NEW_LOOK_STEPS.map((step) => step.id)).toEqual(['tabs', 'speaker', 'preview', 'controls', 'look', 'more']);
-    expect(CLASSIC_STEPS.map((step) => step.id)).toEqual(['tabs', 'speaker', 'timer', 'controls', 'display']);
+    expect(NEW_LOOK_STEPS.map((step) => step.id)).toEqual(['tabs', 'poll-tab', 'speaker', 'preview', 'controls', 'look', 'more']);
+    expect(CLASSIC_STEPS.map((step) => step.id)).toEqual(['tabs', 'poll-tab', 'speaker', 'timer', 'controls', 'display']);
     for (const step of [...NEW_LOOK_STEPS, ...CLASSIC_STEPS]) {
       expect(step.title).toBeTruthy();
       expect(step.body.length).toBeGreaterThan(20);
     }
     expect(NEW_LOOK_STEPS.at(-1).body).toMatch(/this tour again/);
     expect(CLASSIC_STEPS.at(-1).body).toMatch(/This tour is in the display menu/);
+  });
+
+  it('keeps the Poll tab step only while the polls flag is on', () => {
+    const ids = (look, flags) => guideStepsFor(look, flags).map((step) => step.id);
+    expect(ids('new')).toEqual(['tabs', 'speaker', 'preview', 'controls', 'look', 'more']);
+    expect(ids('classic', { polls: false })).toEqual(['tabs', 'speaker', 'timer', 'controls', 'display']);
+    expect(ids('new', { polls: true })).toEqual(['tabs', 'poll-tab', 'speaker', 'preview', 'controls', 'look', 'more']);
+    expect(ids('classic', { polls: true })).toEqual(['tabs', 'poll-tab', 'speaker', 'timer', 'controls', 'display']);
+    expect(guideStepsFor('nope', { polls: true })).toEqual([]);
+    for (const look of ['new', 'classic']) {
+      expect(guideStepsFor(look, { polls: true })[1].body).toMatch(/Best Speaker/);
+    }
+  });
+
+  it('walks the Poll tab right after the tabs while polls are on', async () => {
+    setFlags({ polls: true });
+    render(
+      <>
+        <Targets ids={['tabs', 'poll-tab', 'speaker', 'timer', 'swatches', 'controls', 'display']} />
+        <GuideTour look="classic" source="menu" onClose={() => {}} />
+      </>
+    );
+    await waitFor(() => expect(card()).toBeInTheDocument());
+    counter('1 of 6');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(card()).toHaveAttribute('data-step', 'poll-tab');
+    expect(screen.getByRole('dialog', { name: 'Poll, at the end' })).toBeInTheDocument();
+    counter('2 of 6');
+  });
+
+  it('does not wait for a Poll tab while polls are off', async () => {
+    setFlags({ polls: false });
+    render(
+      <>
+        <Targets ids={['tabs', 'speaker', 'timer', 'swatches', 'controls', 'display']} />
+        <GuideTour look="classic" source="menu" onClose={() => {}} waitMs={60_000} />
+      </>
+    );
+    // Every step it wants is there, so it starts at once rather than after waitMs.
+    await waitFor(() => expect(card()).toBeInTheDocument());
+    counter('1 of 5');
   });
 
   it('counts the start, with the look and where it was started from', async () => {

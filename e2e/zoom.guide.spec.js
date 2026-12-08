@@ -14,7 +14,7 @@ function session(page, extra = {}) {
   );
 }
 
-async function openPanel(page, { width = 400, height = 860, speeches = 0 } = {}) {
+async function openPanel(page, { width = 400, height = 860, speeches = 0, flags = CLASSIC } = {}) {
   await page.setViewportSize({ width, height });
   if (speeches) {
     // A device that has timed speeches here: not new.
@@ -22,7 +22,7 @@ async function openPanel(page, { width = 400, height = 860, speeches = 0 } = {})
       localStorage.setItem('toastmaster_prompts', JSON.stringify({ speechesFinished: count }));
     }, speeches);
   }
-  await session(page);
+  await session(page, { flags });
   await page.goto('/zoom/');
   await expect(displayMenu(page)).toBeVisible();
 }
@@ -104,6 +104,26 @@ test('Take the tour circles each part of the LIVE tab in turn, and the note does
   await page.reload();
   await expect(displayMenu(page)).toBeVisible();
   await expect(welcome(page)).toHaveCount(0);
+});
+
+test('with meeting polls on, the tour shows the POLL tab right after the tabs', async ({ page }) => {
+  await openPanel(page, { speeches: 3, flags: { ...CLASSIC, polls: true } });
+  await displayMenu(page).click();
+  await page.getByRole('menuitem', { name: /Take the tour/ }).click();
+  const first = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
+  await expect(first).toContainText('1 of 6');
+  await first.getByRole('button', { name: 'Next' }).click();
+
+  const poll = page.getByRole('dialog', { name: 'Poll, at the end' });
+  await expect(poll).toContainText('2 of 6');
+  await expect(poll).toContainText('Best Speaker');
+  await expect(page.locator('[data-tour="poll-tab"]')).toHaveText('POLL');
+  await expectRingAround(page, 'poll-tab');
+  await expectCardBesideRing(page);
+  await poll.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('dialog', { name: 'Speaker and role' })).toContainText('3 of 6');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the display menu runs the tour again any time, for someone who has timed speeches', async ({ page }) => {

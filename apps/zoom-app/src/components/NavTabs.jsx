@@ -13,7 +13,7 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
   ];
   // The poll comes last, as it does in the meeting: the vote is taken at the end.
   const { enabled: pollsOn } = useFlag('polls');
-  if (pollsOn) tabs.push({ id: 'poll', label: 'POLL' });
+  if (pollsOn) tabs.push({ id: 'poll', label: 'POLL', tour: 'poll-tab' });
 
   const handleTabChange = (tabId) => {
     (window.requestIdleCallback || setTimeout)(() => trackEvent('tab_viewed', {
@@ -29,6 +29,7 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            data-tour={tab.tour}
             onClick={() => handleTabChange(tab.id)}
             className={`
               flex-1 px-4 py-3 text-sm font-medium text-center

@@ -3,9 +3,14 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PeriodicPrompts from './PeriodicPrompts';
 import { trackEvent } from '../utils/posthog';
+import { LookContext } from '../b/LookContext';
+import { setNewLookChoice } from '../hooks/useNewLook';
 import {
+  NEW_LOOK_PROMPT,
+  NEW_LOOK_REVERT_PROMPT,
   PRO_LAUNCH_PROMPT,
   forcePrompt,
+  recordNewLookRevert,
   loadPromptState,
   recordSpeechFinished,
   resetEntitlementForTests,
@@ -157,5 +162,99 @@ describe('the Pro launch announcement', () => {
 
     await waitFor(() => expect(announcement()).toBeInTheDocument());
     expect(loadPromptState().prompts[PRO_LAUNCH_PROMPT].asks).toBe(0);
+  });
+});
+
+describe("the new look's questions", () => {
+  const rating = () => screen.queryByRole('dialog', { name: 'How do you like the new look?' });
+  const why = () => screen.queryByRole('dialog', { name: 'What made you switch back?' });
+  const DAY1 = new Date(2026, 11, 1, 12).getTime();
+  const onNewLook = (count, now = Date.now()) =>
+    act(() => {
+      for (let i = 0; i < count; i += 1) recordSpeechFinished({ newLook: true, now });
+    });
+  const renderOn = (look) =>
+    render(
+      <LookContext.Provider value={look}>
+        <PeriodicPrompts />
+      </LookContext.Provider>
+    );
+
+  beforeEach(() => {
+    setNewLookChoice(null);
+  });
+
+  it('asks how the new look is going on design B, after two days and three speeches there', async () => {
+    setNewLookChoice('new');
+    renderOn('b');
+    onNewLook(2, DAY1);
+    afterDelay();
+    expect(rating()).not.toBeInTheDocument();
+    // The first Finish on a second day.
+    onNewLook(1);
+    expect(rating()).not.toBeInTheDocument();
+    afterDelay();
+    await waitFor(() => expect(rating()).toBeInTheDocument());
+    expect(trackEvent).toHaveBeenCalledWith('periodic_prompt_shown', { prompt: NEW_LOOK_PROMPT });
+    expect(loadPromptState().prompts[NEW_LOOK_PROMPT].asks).toBe(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(rating()).not.toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith('periodic_prompt_dismissed', { prompt: NEW_LOOK_PROMPT });
+    // Once per device.
+    onNewLook(5);
+    afterDelay();
+    expect(rating()).not.toBeInTheDocument();
+  });
+
+  it('never asks it on today\'s panel', () => {
+    renderOn('classic');
+    onNewLook(2, DAY1);
+    onNewLook(2);
+    afterDelay();
+    expect(rating()).not.toBeInTheDocument();
+  });
+
+  it('asks why on today\'s panel when it opens after the second switch back, not the first', async () => {
+    setNewLookChoice('old');
+    act(() => {
+      recordNewLookRevert();
+    });
+    const first = renderOn('classic');
+    afterDelay();
+    expect(why()).not.toBeInTheDocument();
+    first.unmount();
+
+    act(() => {
+      recordNewLookRevert();
+    });
+    renderOn('classic');
+    expect(why()).not.toBeInTheDocument();
+    afterDelay();
+    await waitFor(() => expect(why()).toBeInTheDocument());
+    expect(trackEvent).toHaveBeenCalledWith('periodic_prompt_shown', { prompt: NEW_LOOK_REVERT_PROMPT });
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'What made you switch back?' }), 'Too much white space');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_revert_reason_sent', { reason: 'Too much white space' });
+    act(() => vi.advanceTimersByTime(2000));
+    await waitFor(() => expect(why()).not.toBeInTheDocument());
+    expect(loadPromptState().prompts[NEW_LOOK_REVERT_PROMPT].resolution).toBe('answered');
+  });
+
+  it('does not ask why on design B, or on today\'s panel for a device that never chose the new look', () => {
+    act(() => {
+      recordNewLookRevert();
+      recordNewLookRevert();
+    });
+    setNewLookChoice('new');
+    const onB = renderOn('b');
+    afterDelay();
+    expect(why()).not.toBeInTheDocument();
+    onB.unmount();
+    setNewLookChoice(null);
+    renderOn('classic');
+    afterDelay();
+    expect(why()).not.toBeInTheDocument();
   });
 });

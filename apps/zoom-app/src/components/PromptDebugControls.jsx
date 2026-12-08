@@ -9,13 +9,17 @@ import {
   isPromptDebugMode,
   loadPromptState,
   recordSpeechFinished,
+  NEW_LOOK_PROMPT,
+  NEW_LOOK_REVERT_PROMPT,
   resetPromptState,
   selectDuePrompt,
   subscribeToPromptState,
 } from '@toastmaster-timer/shared';
 
 const LABELS = {
+  [NEW_LOOK_REVERT_PROMPT]: 'Why switch back',
   [PRO_LAUNCH_PROMPT]: 'Pro launch',
+  [NEW_LOOK_PROMPT]: 'New look rating',
   [CLUB_PROMPT]: 'Club survey',
   [REVIEW_PROMPT]: 'Review ask',
 };
