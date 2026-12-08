@@ -56,34 +56,36 @@ Evidence: screenshot; PostHog `guide_welcome_shown` (`surface: "zoom"`).
 ### GD-02 · auto · The tour walks today's panel
 Do: go to REPORT. Click "Take the tour". Click Next through every step, then Done. Refresh app.
 Expect: the panel goes to LIVE and dims; a blue ring circles one thing at a time, with a white card
-beside it (never over it) reading "1 of 5" to "5 of 5": the AGENDA / LIVE / REPORT tabs, the role
-and speaker fields, the timer with its Preview colours, START and RESET, and the Clear Background /
+beside it (never over it) reading "1 of 6" to "6 of 6": the AGENDA / LIVE / REPORT / POLL tabs,
+the POLL tab on its own ("Poll, at the end": the vote for Best Table Topics Speaker, Best Speaker
+and Best Evaluator; FLAGS_FORCE "1" has `polls` on), the role and speaker fields, the timer with its Preview colours, START and RESET, and the Clear Background /
 display mode row, whose card says the tour is in the display menu any time. A click on START under
 the dim does nothing, and the video keeps its colour. Done removes the dim and the ring. The
 "New here?" note went at the first click and is still gone after Refresh app.
 Evidence: screenshots of each step; PostHog `guide_opened` (`look: "classic"`,
-`source: "welcome"`), then `guide_closed` with `step: 5, steps: 5, completed: true, how: "done"`;
+`source: "welcome"`), then `guide_closed` with `step: 6, steps: 6, completed: true, how: "done"`;
 `localStorage.toastmaster_guide_welcome_closed` is "1".
 
 ### GD-03 · auto · The display menu has it any time
 Do: put `toastmaster_prompts` back and Refresh app. Open the display menu (the "Timer + Camera"
-button). Click "Take the tour". Press Escape on step 3.
+button). Click "Take the tour". Press Escape on step 4.
 Expect: no "New here?" note (the device has timed speeches). The menu ends with "Take the tour ·
 A quick walk through this panel", under "Show my own background". The click closes the menu and
-starts the tour at "1 of 5"; Escape ends it on the timer step.
+starts the tour at "1 of 6"; Escape ends it on the timer step.
 Evidence: PostHog `guide_opened` (`look: "classic"`, `source: "menu"`), then `guide_closed` with
-`step: 3, completed: false, how: "escape"`.
+`step: 4, completed: false, how: "escape"`.
 
 ### GD-04 · auto · ⋯ → Take the tour on the new look
 Do: with FLAGS_FORCE "1,pro=0", open the Agenda tab. ⋯ → Take the tour. Click Next through every
 step, then Done.
 Expect: ⋯ lists "Take the tour" above "How-to videos". The panel goes to the Timer tab and dims; the
-ring and card walk "1 of 6" to "6 of 6": the Agenda / Timer / Report switch, the speaker and role
+ring and card walk "1 of 7" to "7 of 7": the Agenda / Timer / Report / Poll switch, the Poll tab on
+its own ("Poll, at the end"; `polls` is on with "1,pro=0"), the speaker and role
 row, the 16:9 preview with its colour dots, Start and Reset, the Look & sound rows, and ⋯, whose
 card says the tour is there any time. Focus goes back to ⋯ at the end. The new-look banner, if it
 still shows, is untouched.
 Evidence: screenshots; PostHog `guide_opened` (`look: "new"`, `source: "menu"`), then
-`guide_closed` with `step: 6, steps: 6, completed: true`.
+`guide_closed` with `step: 7, steps: 7, completed: true`.
 
 ### GD-05 · auto · The tour never starts by itself for a known account
 Do: with any FLAGS_FORCE, close the app (Apps → Close all) and open the timer again as the test
@@ -140,3 +142,12 @@ only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the 
 - The tour while a speech runs: it circles STOP and FINISH instead of START and RESET, and the
   colour dots are left out of the timer step. Not stepped here or in Playwright.
 - Design B has no "New here?" note: its banner's Learn more is the first offer (new-look NL-25).
+- The Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08): with `polls` on, both tours
+  ring the POLL / Poll tab right after the tabs ("Poll, at the end"); with it off the step is left
+  out before the tour starts, so the tour never waits for it. GD-02, GD-03 and GD-04 count one step
+  more, since FLAGS_FORCE "1" turns `polls` on. Panel UI only: the step reads where the tab is, no
+  SDK call is new or moved, so not rerun in Zoom; the release check runs it. Stand-ins:
+  `e2e/zoom.guide.spec.js` ("with meeting polls on, the tour shows the POLL tab right after the
+  tabs": "2 of 6", the ring around the tab, the card beside it) and
+  `e2e/zoom.new-look.banner.spec.js` (the same on design B, "2 of 7"), Chromium and WebKit; the
+  flag gate in `GuideTour.test.jsx`.

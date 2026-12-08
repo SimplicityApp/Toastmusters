@@ -485,13 +485,14 @@ Do: with FLAGS_FORCE "1,pro=0", clear `toastmaster_new_look_banner_closed`, open
 to the Report tab. Click "Learn more" on the banner. Click Next through every step, then Done.
 Do it again and press Escape on step 2.
 Expect: the panel goes to the Timer tab and dims; a blue ring circles one thing at a time with a
-white card beside it (never over it) reading "1 of 6" to "6 of 6": the Agenda / Timer / Report
-switch, the speaker and role row of the timer card, the 16:9 preview with its colour dots, Start
+white card beside it (never over it) reading "1 of 7" to "7 of 7": the Agenda / Timer / Report /
+Poll switch, the Poll tab on its own ("Poll, at the end"; FLAGS_FORCE "1,pro=0" has `polls` on),
+the speaker and role row of the timer card, the 16:9 preview with its colour dots, Start
 and Reset, the Look & sound rows, and the ⋯ button (whose card says the tour is there any time),
 each with its title and a line saying what it is. Nothing under the dim takes a click. Done (or
 Escape) removes the dim and the ring; the banner is still there.
 Evidence: screenshots of each step; PostHog `new_look_learn_more_clicked`, `guide_opened`
-(`look: "new"`, `source: "banner"`), then `guide_closed` with `step: 6, completed: true` and with
+(`look: "new"`, `source: "banner"`), then `guide_closed` with `step: 7, completed: true` and with
 `step: 2, how: "escape"`.
 
 ### NL-26 · auto · Revert to old look, and back
@@ -565,6 +566,11 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
   `PeriodicPrompts.test.jsx`, `NewLookFeedbackModal.test.jsx` and `promptScheduler.test.js`. The
   PostHog surveys are not created yet (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` null), so
   the answers arrive as `new_look_feedback_sent` / `new_look_revert_reason_sent` only.
+- The Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08): `b/TopBar.jsx` marks the Poll
+  tab `data-tour="poll-tab"`, and with `polls` on the tour rings it right after the switch. NL-25
+  counts seven steps. Panel UI only, not rerun in Zoom; `e2e/zoom.new-look.banner.spec.js` ("with
+  meeting polls on, the tour shows the Poll tab right after the tabs", Chromium and WebKit) stands
+  in, with [guide](guide.md) GD-04.
 - Reviewed against the tour's auto-start (2026-12-08): `App.jsx` starts the guided tour by itself
   on today's panel only, for someone new (a fresh device and an account the Worker has never
   seen); design B never starts it, and a device on design B has chosen it, so it is not fresh. No

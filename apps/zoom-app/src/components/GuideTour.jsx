@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { trackEvent } from '../utils/posthog';
-import { GUIDE_STEPS } from './guideSteps';
-
-const NO_STEPS = Object.freeze([]);
+import { useFlag } from '../hooks/useFlag';
+import { guideStepsFor } from './guideSteps';
 
 const findTarget = (id) => document.querySelector(`[data-tour="${id}"]`);
 
@@ -58,9 +57,14 @@ const TOUR_CSS = `
  *   onClose: () => void,
  *   steps?: ReadonlyArray<{id: string, with?: string[], title: string, body: string}>,
  *   waitMs?: number,
- * }} props - `steps` and `waitMs` for tests; the app uses the look's steps
+ * }} props - `steps` and `waitMs` for tests; the app uses the look's steps,
+ *   less those whose release flag is off (the Poll tab's while `polls` is off)
  */
-export default function GuideTour({ look, source, onClose, steps: allSteps = GUIDE_STEPS[look] ?? NO_STEPS, waitMs = WAIT_MS }) {
+export default function GuideTour({ look, source, onClose, steps: givenSteps, waitMs = WAIT_MS }) {
+  const { enabled: pollsOn } = useFlag('polls');
+  // Fixed when the tour opens: flags that land mid-tour must not shift the
+  // steps under the card.
+  const [allSteps] = useState(() => givenSteps ?? guideStepsFor(look, { polls: pollsOn }));
   const [steps, setSteps] = useState(null);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
