@@ -95,6 +95,11 @@ finished a speech.
 Evidence: `seen:zoom:<uid>` in dev's PROFILES unchanged by the open (its value is the seeded or the
 first one); PostHog has `$set` `zoom_identified: true` for the open and no `guide_opened` with
 `source: "auto"` and no `first_open_auto_tour` for the account.
+Run 2026-12-08 (feat/new-look-banner 2f34f62 on dev, bundle index-BKUAUlZE.js, FLAGS_FORCE "0" as
+committed; Zoom on macOS, the test account's usual webview): GD-05 passes. Today's panel opened
+undimmed and stayed so for 10 s; `seen:zoom:<uid>` kept its seeded value; PostHog has `$set` with
+`zoom_identified: true` at 13:52:07 UTC and no `guide_opened` or `first_open_auto_tour`. Only
+GD-05 ran, so the spec stays a draft. Log: test-runs/2026-12-08-guide-auto-tour/run.md.
 
 ## Not covered
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
