@@ -196,6 +196,9 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against the tour's auto-start (2026-12-08): `App.jsx`'s today's panel starts the guided
+  tour by itself only for someone new (a fresh device and an unseen account). The test devices
+  are neither; the POLL tab and vote banner are untouched. No step moves.
 - Reviewed against "today's panel by default" (2026-12-07): `App.jsx` draws design B only on a device
   that chose it, even with `new_look` on (opt-in until January 30). MP-20's Do and needs now press
   "Try the new look" on both devices first; nothing else moves. The POLL tab and vote banner are
