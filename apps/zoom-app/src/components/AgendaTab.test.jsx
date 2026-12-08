@@ -292,7 +292,7 @@ describe('AgendaTab', () => {
 
       expect(screen.getByRole('status')).toHaveTextContent('Nobody to time here. 2 left out: the timer does not time those roles.');
       expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'add all 2 lines as they are' }));
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
       expect(await screen.findByText('Imported 2 speaker(s). 2 need a role')).toBeInTheDocument();
     });
 
@@ -339,7 +339,7 @@ describe('AgendaTab', () => {
       expect(screen.queryByRole('button', { name: /upload a photo or file/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'See Pro' })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /^add all \d+ lines as they are$/ }));
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
 
       expect(await screen.findByText('Imported 3 speaker(s). 3 need a role')).toBeInTheDocument();
       expect(savedAgenda()).toHaveLength(3);
@@ -483,7 +483,7 @@ describe('AgendaTab', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('The AI reader is not available right now');
       expect(savedAgenda()).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Agenda text' })).toHaveValue(UNKNOWN_FORMAT);
-      expect(screen.getByRole('button', { name: /^add all \d+ lines as they are$/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'add each line as a speaker' })).toBeInTheDocument();
     });
 
     it('offers the AI read for a text a format did match, too', async () => {
@@ -553,7 +553,7 @@ describe('AgendaTab', () => {
 
       await user.click(screen.getByRole('button', { name: 'Upload a photo or file (Pro)' }));
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /^add all \d+ lines as they are$/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'add each line as a speaker' })).toBeInTheDocument();
     });
 
     it('locks the controls when the Worker says the plan has ended', async () => {

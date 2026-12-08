@@ -280,12 +280,6 @@ const LOOKS = {
 const LINK = 'font-semibold text-blue-600 underline hover:text-blue-700';
 const PRO_TAG = 'rounded bg-amber-100 px-1.5 py-px text-[10px] font-bold tracking-wide text-amber-800';
 
-/** What the AI read does with a text, said where it is offered, against what adding every line does. */
-const AI_DOES = 'It picks out the speakers and their roles, and leaves out headings and times.';
-/** How many speakers adding every line makes: one per line that is not blank (readAgendaLines). */
-const lineCount = (text) => text.split('\n').filter((line) => line.trim()).length;
-const addLinesLabel = (count) => (count === 1 ? 'add the line as it is' : `add all ${count} lines as they are`);
-
 /**
  * A row's role in the review list, with the slot as the agenda worded it beside
  * it ("Standard Speech · Speech 1"), so a wrong pairing shows before it is added.
@@ -416,7 +410,6 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
   }
 
   const status = reading ? flow.readingLabel : statusLine(flow, variant);
-  const lines = lineCount(flow.text);
   const askAi = flow.unrecognised && aiUsable;
   const canSubmit = Boolean(flow.text.trim()) && !reading && (askAi || flow.recognised);
   const mainLabel = askAi
@@ -467,32 +460,27 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
       )}
 
       {flow.unrecognised && !reading && (
-        // The way we recommend on top, the way that always works under a rule. Each says
-        // what it puts in the agenda, so the two can be told apart before either is tried.
+        // The recommended way first, then the one that always works, each in a line.
         <div data-testid="agenda-import-unrecognised" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[13px] text-amber-900">
           {aiUsable && (
             <p className="m-0">
-              <strong className="font-semibold">Recommended: Read with AI.</strong> {AI_DOES} You check the list before
-              anything is added.
+              <strong className="font-semibold">Recommended:</strong> AI finds speakers and roles.
             </p>
           )}
           {flow.ai === 'locked' && (
             <p className="m-0">
-              <strong className="font-semibold">With Pro, AI reads it for you.</strong> {AI_DOES}{' '}
+              <strong className="font-semibold">With Pro,</strong> AI finds speakers and roles.{' '}
               <button type="button" onClick={flow.upgrade} className={LINK}>
                 See Pro
               </button>
             </p>
           )}
-          {!aiShown && (
-            <p className="m-0">To have the roles read, put one speaker per line, like “Sarah Chen (Ice Breaker)”.</p>
-          )}
-          <p className="mb-0 mt-2 border-t border-amber-200 pt-2">
-            Or{' '}
+          <p className={aiShown ? 'mb-0 mt-1' : 'm-0'}>
+            {aiShown && 'Or '}
             <button type="button" onClick={flow.addLines} className={LINK}>
-              {addLinesLabel(lines)}
+              {aiShown ? 'add each line as a speaker' : 'Add each line as a speaker'}
             </button>
-            : each line becomes a speaker, headings and times too. You pick the roles after import.
+            , headings too.
           </p>
         </div>
       )}
@@ -502,9 +490,9 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
         <p data-testid="agenda-import-unused" className={`${look.status} m-0`}>
           Or{' '}
           <button type="button" onClick={flow.addLines} className={LINK}>
-            {addLinesLabel(lines)}
-          </button>{' '}
-          instead.
+            add each line as a speaker
+          </button>
+          .
         </p>
       )}
 

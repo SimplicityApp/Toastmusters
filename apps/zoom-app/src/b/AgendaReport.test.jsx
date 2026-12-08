@@ -127,7 +127,7 @@ describe('the new-look Agenda tab', () => {
     // AI import is not released here, so nothing about it shows.
     expect(screen.queryByRole('button', { name: /upload a photo or file/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'add all 2 lines as they are' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
     expect(within(screen.getByRole('list', { name: 'Agenda' })).getAllByRole('listitem')).toHaveLength(2);
   });
 

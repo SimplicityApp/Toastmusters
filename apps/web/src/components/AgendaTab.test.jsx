@@ -386,7 +386,7 @@ describe('AgendaTab', () => {
       expect(screen.getByRole('button', { name: /^import$/i })).toBeDisabled();
       expect(screen.queryByRole('button', { name: /upload a photo or file/i })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /^add all \d+ lines as they are$/ }));
+      await user.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
       expect(await screen.findByText('Imported 3 speaker(s). 3 need a role')).toBeInTheDocument();
     });
   });

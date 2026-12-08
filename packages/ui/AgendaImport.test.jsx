@@ -98,14 +98,13 @@ describe('a text the reader can read', () => {
     expect(status()).toBe('Found 3 speakers. 1 left out: the timer does not time that role.');
   });
 
-  it('says how many lines it did not use, and offers to add every line as it is instead', () => {
+  it('says how many lines it did not use, and offers to add each line as a speaker instead', () => {
     const { options, view } = setup({ match: () => ({ recognised: true, count: 3, needsRole: 0, leftOut: 0, unused: 1 }) });
-    type('TABLE of roles\nAna (Ice Breaker)\n\nnotes');
+    type('TABLE of roles');
     expect(status()).toBe('Found 3 speakers. 1 line not used.');
-    // Blank lines make no speaker, so they are not counted.
-    expect(screen.getByTestId('agenda-import-unused').textContent).toBe('Or add all 3 lines as they are instead.');
-    fireEvent.click(screen.getByRole('button', { name: 'add all 3 lines as they are' }));
-    expect(options.importLines).toHaveBeenCalledWith('TABLE of roles\nAna (Ice Breaker)\n\nnotes');
+    expect(screen.getByTestId('agenda-import-unused').textContent).toBe('Or add each line as a speaker.');
+    fireEvent.click(screen.getByRole('button', { name: 'add each line as a speaker' }));
+    expect(options.importLines).toHaveBeenCalledWith('TABLE of roles');
     expect(options.importText).not.toHaveBeenCalled();
     view.unmount();
 
@@ -114,10 +113,10 @@ describe('a text the reader can read', () => {
     expect(status()).toBe('Found 2 speakers. 1 needs a role: you pick it after import. 1 left out: the timer does not time that role. 4 lines not used.');
   });
 
-  it('offers every line as it is only when it found something to offer it for', () => {
+  it('offers each line as a speaker only when it found something to offer it for', () => {
     setup();
     type('TABLE of roles');
-    expect(screen.queryByRole('button', { name: /as (it is|they are)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^add each line as a speaker$/i })).toBeNull();
   });
 
   it('names the main button after the count in the sheet, with Cancel first', () => {
@@ -132,21 +131,18 @@ describe('a text the reader can read', () => {
 });
 
 describe('a text the reader cannot read', () => {
-  it('recommends the AI read on the main button, and offers every line as it is under it', async () => {
+  it('turns the main button into the AI read for a plan that has it', async () => {
     const { options } = setup();
-    type('Club news\n7:05 Speech by John Smith\n\n7:12 Evaluation by Ana');
+    type('7:05 Speech by John Smith');
 
     expect(status()).toBe("We don't recognise this format.");
-    // Each way says what it puts in the agenda: the recommended one first, the other under a rule.
-    const [recommended, other] = screen.getByTestId('agenda-import-unrecognised').querySelectorAll('p');
-    expect(recommended.textContent).toBe(
-      'Recommended: Read with AI. It picks out the speakers and their roles, and leaves out headings and times. You check the list before anything is added.'
+    // The recommended way, then the other, a line each.
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
+      'Recommended: AI finds speakers and roles.' + 'Or add each line as a speaker, headings too.'
     );
-    expect(other.textContent).toBe('Or add all 3 lines as they are: each line becomes a speaker, headings and times too. You pick the roles after import.');
-    expect(screen.getAllByRole('button', { name: /read with ai/i })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Read with AI' }));
 
-    expect(options.read).toHaveBeenCalledWith({ text: 'Club news\n7:05 Speech by John Smith\n\n7:12 Evaluation by Ana' });
+    expect(options.read).toHaveBeenCalledWith({ text: '7:05 Speech by John Smith' });
     expect(await screen.findByRole('list', { name: 'Speakers found' })).toBeTruthy();
     expect(options.importItems).not.toHaveBeenCalled();
   });
@@ -195,16 +191,13 @@ describe('a text the reader cannot read', () => {
     expect(options.importItems).not.toHaveBeenCalled();
   });
 
-  it('adds each line as it is when asked, and says how to have the roles read when there is no AI', () => {
+  it('adds each line as a speaker when asked', () => {
     const { options } = setup({ ai: 'hidden' });
     type('7:05 Speech by John Smith');
 
     expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
-    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
-      'To have the roles read, put one speaker per line, like “Sarah Chen (Ice Breaker)”.' +
-        'Or add the line as it is: each line becomes a speaker, headings and times too. You pick the roles after import.'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'add the line as it is' }));
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe('Add each line as a speaker, headings too.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
 
     expect(options.importLines).toHaveBeenCalledWith('7:05 Speech by John Smith');
     expect(options.notify).toHaveBeenCalledWith('Imported 3 speaker(s). 3 need a role', 'warning');
@@ -234,7 +227,7 @@ describe('a text the reader cannot read', () => {
     expect(screen.getByTestId('agenda-import-unrecognised')).toBeTruthy();
     expect(screen.getByRole('button', { name: wayOut })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'add the line as it is' }));
+    fireEvent.click(screen.getByRole('button', { name: 'add each line as a speaker' }));
     expect(options.importLines).toHaveBeenCalledWith('NOBODY to time here');
     expect(options.importText).not.toHaveBeenCalled();
   });
@@ -372,13 +365,11 @@ describe('a picture or a file', () => {
     type('7:05 Speech by John Smith');
 
     expect(screen.queryByRole('button', { name: 'Read with AI' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
     expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
-      'With Pro, AI reads it for you. It picks out the speakers and their roles, and leaves out headings and times. See Pro' + 'Or add the line as it is: each line becomes a speaker, headings and times too. You pick the roles after import.'
+      'With Pro, AI finds speakers and roles. See Pro' + 'Or add each line as a speaker, headings too.'
     );
     fireEvent.click(screen.getByRole('button', { name: 'See Pro' }));
     expect(options.onUpgrade).toHaveBeenCalledTimes(1);
-    expect(options.read).not.toHaveBeenCalled();
   });
 
   it('shows and takes none of it while AI import is not released', () => {

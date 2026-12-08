@@ -184,29 +184,28 @@ test('a format it does not know adds nothing, and each line can still be added',
   await expect(dialog.getByRole('button', { name: /Read with AI|See Pro/ })).toHaveCount(0);
   expect(await savedAgenda(page)).toBeNull();
 
-  await dialog.getByRole('button', { name: 'add all 3 lines as they are' }).click();
+  await dialog.getByRole('button', { name: 'Add each line as a speaker' }).click();
   await expect(page.getByText('Imported 3 speaker(s). 3 need a role')).toBeVisible();
   await expect(page.locator('[data-needs-role]')).toHaveCount(3);
 });
 
-test('Pro: a text no format matched recommends the AI read, and says what adding every line does instead', async ({ page }) => {
+test('Pro: a text no format matched recommends the AI read in a line, and the other way in a line under it', async ({ page }) => {
   await session(page, PRO, AI_RELEASED);
   await stubReader(page);
   const dialog = await openImport(page);
   await box(page).fill(UNKNOWN_FORMAT);
 
   const note = dialog.getByTestId('agenda-import-unrecognised');
-  const recommended = note.locator('p').filter({ hasText: 'Recommended: Read with AI.' });
-  const other = note.locator('p').filter({ hasText: 'Or add all 3 lines as they are' });
-  await expect(recommended).toHaveText(
-    'Recommended: Read with AI. It picks out the speakers and their roles, and leaves out headings and times. You check the list before anything is added.'
-  );
-  await expect(other).toHaveText('Or add all 3 lines as they are: each line becomes a speaker, headings and times too. You pick the roles after import.');
-  // The recommended way is the main button; the other is a link under it, below a rule.
+  const recommended = note.locator('p').filter({ hasText: 'Recommended:' });
+  const other = note.locator('p').filter({ hasText: 'Or add each line as a speaker' });
+  await expect(recommended).toHaveText('Recommended: AI finds speakers and roles.');
+  await expect(other).toHaveText('Or add each line as a speaker, headings too.');
   expect((await recommended.boundingBox()).y).toBeLessThan((await other.boundingBox()).y);
+  // The recommended way is the main button, the only control named for it.
   await expect(dialog.getByRole('button', { name: /Read with AI/ })).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: 'Read with AI' })).toHaveClass(/bg-blue/);
-  await expect(other).toHaveCSS('border-top-style', 'solid');
+  // A line each: short enough for a 360 px panel.
+  for (const line of [recommended, other]) expect((await line.boundingBox()).height).toBeLessThan(40);
 });
 
 test('Pro: AI reads a text no format matched, and it is added only after the review', async ({ page }) => {
@@ -254,7 +253,7 @@ test('Pro: a failed read says why, adds nothing and keeps the text', async ({ pa
   await expect(dialog.getByRole('alert')).toContainText('The AI reader is not available right now');
   await expect(box(page)).toHaveValue(UNKNOWN_FORMAT);
   expect(await savedAgenda(page)).toBeNull();
-  await expect(dialog.getByRole('button', { name: 'add all 3 lines as they are' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
 });
 
 test('Pro: a document goes through the file dialog and is named in the review', async ({ page }) => {
@@ -316,7 +315,7 @@ test('a paste with nobody to time in it is not a dead end', async ({ page }) => 
 
   await expect(dialog.getByRole('status')).toHaveText('Nobody to time here. 3 left out: the timer does not time those roles.');
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'add all 3 lines as they are' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Read with AI' }).click();
   await expect(dialog.getByRole('list', { name: 'Speakers found' })).toBeVisible();
 });
@@ -370,10 +369,10 @@ test('free plan, AI import released: the AI read and the upload are locked and o
   await expect(dialog.getByRole('button', { name: 'Read with AI' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Upload a photo or file (Pro)' })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'add all 3 lines as they are' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Add each line as a speaker' })).toBeVisible();
 
-  await expect(dialog.getByTestId('agenda-import-unrecognised')).toContainText(
-    'With Pro, AI reads it for you. It picks out the speakers and their roles, and leaves out headings and times. See Pro'
+  await expect(dialog.getByTestId('agenda-import-unrecognised')).toHaveText(
+    'With Pro, AI finds speakers and roles. See ProOr add each line as a speaker, headings too.'
   );
 
   await dialog.getByRole('button', { name: 'See Pro' }).click();
@@ -392,7 +391,7 @@ for (const width of [360, 400]) {
     const upload = dialog.getByRole('button', { name: 'Upload a photo or file' });
     await expect(upload).toBeVisible();
     const viewport = await page.evaluate(() => document.documentElement.clientWidth);
-    for (const control of [upload, dialog.getByRole('button', { name: 'Read with AI' }), dialog.getByRole('button', { name: 'add all 3 lines as they are' }), dialog.getByRole('button', { name: 'Cancel' })]) {
+    for (const control of [upload, dialog.getByRole('button', { name: 'Read with AI' }), dialog.getByRole('button', { name: 'add each line as a speaker' }), dialog.getByRole('button', { name: 'Cancel' })]) {
       const rect = await control.boundingBox();
       expect(rect.x).toBeGreaterThanOrEqual(0);
       expect(rect.x + rect.width).toBeLessThanOrEqual(viewport + 0.5);
