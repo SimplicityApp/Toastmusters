@@ -196,7 +196,7 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
-- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Agenda tab gains `data-tour="agenda-tab"` (`NavTabs.jsx`, `b/TopBar.jsx`). The Pro sheet's "Open" on Meeting polls switches to the POLL tab. The Pro tour that starts by itself waits for the Timer/LIVE tab, so it never takes an organizer off a running poll (`e2e/zoom.meeting-polls.spec.js` caught the first draft doing exactly that). The POLL tab, its banner and every MP step are untouched; [pro-help](pro-help.md) PH-01 covers the Open button.
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Agenda tab gains `data-tour="agenda-tab"` (`NavTabs.jsx`, `b/TopBar.jsx`). The Pro sheet's "Open" on Meeting polls switches to the POLL tab. The Pro tour that starts by itself waits for the Timer/LIVE tab, so it never takes an organizer off a running poll (`e2e/zoom.meeting-polls.spec.js` caught the first draft doing exactly that). The POLL tab, its banner and every MP step are untouched; [pro-help](pro-help.md) PH-01 covers the Open button. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08):
   `components/NavTabs.jsx` and `b/TopBar.jsx` give the POLL / Poll tab a `data-tour="poll-tab"`
   mark, so the guided tour can ring it ([guide](guide.md) GD-02, GD-04). The tab, its place after
