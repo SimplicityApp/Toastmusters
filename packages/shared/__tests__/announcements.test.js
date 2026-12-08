@@ -92,6 +92,12 @@ describe('the shipped pre-launch announcement', () => {
     expect(ANNOUNCEMENTS.some((a) => a.id === 'new-look-2026-11')).toBe(false);
   });
 
+  it('gives way on today\'s panel while it offers "Try the new look"', () => {
+    const pick = (flags) => pickAnnouncement({ surface: 'zoom', flags, flagsKnown: true, dismissed: [], now: NOW });
+    expect(pick({ pro: false, sounds: true, new_look_try: true })).toBeNull();
+    expect(pick({ pro: false, sounds: true, new_look_try: false })?.id).toBe('pre-launch-2026-11');
+  });
+
   it('has unique ids across the list', () => {
     const ids = ANNOUNCEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);

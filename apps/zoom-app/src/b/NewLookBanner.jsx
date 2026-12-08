@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { setUserProperties, trackEvent } from '../utils/posthog';
-import { setNewLookOptOut } from '../hooks/useNewLook';
+import { setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
 
 /** Device-local: the × on the banner was pressed. */
 export const NEW_LOOK_BANNER_CLOSED_KEY = 'toastmaster_new_look_banner_closed';
@@ -21,7 +21,8 @@ function readClosed() {
  * one-line "New look:" announcement, which had no room for two buttons.
  *
  * PostHog: `new_look_banner_shown`, `new_look_learn_more_clicked`,
- * `new_look_reverted` (plus the person property `new_look_reverted`) and
+ * `new_look_reverted` (plus the person property `new_look_reverted`; `tried`
+ * says the device came here by "Try the new look" or "Use the new look") and
  * `new_look_banner_dismissed`, so a dashboard can show how many of those who
  * saw it took the tour, and how many went back.
  *
@@ -30,6 +31,7 @@ function readClosed() {
  */
 export default function NewLookBanner({ onLearnMore, tourTaken = false }) {
   const [closed, setClosed] = useState(readClosed);
+  const choice = useNewLookChoice();
 
   useEffect(() => {
     if (!closed) trackEvent('new_look_banner_shown', { surface: 'zoom' });
@@ -46,9 +48,14 @@ export default function NewLookBanner({ onLearnMore, tourTaken = false }) {
 
   const handleRevert = () => {
     // Sent before the switch: this panel is gone a moment later.
-    trackEvent('new_look_reverted', { surface: 'zoom', source: 'banner', took_tour: tourTaken });
+    trackEvent('new_look_reverted', {
+      surface: 'zoom',
+      source: 'banner',
+      took_tour: tourTaken,
+      tried: choice === 'new',
+    });
     setUserProperties({ new_look_reverted: true });
-    setNewLookOptOut(true);
+    setNewLookChoice('old');
   };
 
   const handleDismiss = () => {

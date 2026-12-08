@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { recordSpeechFinished, resetPromptState } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
-import { setNewLookOptOut } from '../hooks/useNewLook';
+import { setNewLookChoice } from '../hooks/useNewLook';
 import GuideWelcome, { GUIDE_WELCOME_CLOSED_KEY } from './GuideWelcome';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
@@ -10,7 +10,7 @@ vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 beforeEach(() => {
   localStorage.clear();
   resetPromptState();
-  setNewLookOptOut(false);
+  setNewLookChoice(null);
   vi.clearAllMocks();
 });
 
@@ -59,7 +59,7 @@ describe('the "New here?" note', () => {
   });
 
   it('is not for a device that reverted from the new look', () => {
-    setNewLookOptOut(true);
+    setNewLookChoice('old');
     render(<GuideWelcome onStartTour={() => {}} />);
     expect(note()).toBeNull();
   });

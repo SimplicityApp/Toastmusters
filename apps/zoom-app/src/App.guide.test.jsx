@@ -4,7 +4,8 @@ import { recordSpeechFinished, resetFlagsForTests, resetPromptState, setFlags } 
 import { ToastProvider } from './context/ToastContext';
 import { TimerProvider } from './context/TimerContext';
 import { trackEvent } from './utils/posthog';
-import { ClassicShell } from './App';
+import App, { ClassicShell } from './App';
+import { setNewLookChoice } from './hooks/useNewLook';
 
 // Same stub as LiveTab.test.jsx: the real module pulls in @zoom/appssdk, which
 // hangs vitest under jsdom.
@@ -76,6 +77,7 @@ const tour = () => screen.queryByRole('dialog');
 
 beforeEach(() => {
   localStorage.clear();
+  setNewLookChoice(null);
   resetPromptState();
   resetFlagsForTests();
   setFlags({ new_look: false, pro: false });
@@ -124,5 +126,46 @@ describe("today's panel: the guided tour", () => {
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'menu' });
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(card).not.toBeInTheDocument();
+  });
+});
+
+describe("today's panel: Try the new look", () => {
+  it('only while new_look_try is on: tour, try, revert and back, all on this device', async () => {
+    setFlags({ new_look: false, new_look_try: true, pro: false });
+    render(<App />);
+    const offer = await screen.findByTestId('new-look-try-banner');
+    expect(screen.getByRole('navigation', { name: 'Tabs' })).toBeInTheDocument();
+    // One banner: no pre-launch "Coming soon" notice beside the offer.
+    expect(screen.queryByText('Coming soon:')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Take the tour' }));
+    await screen.findByRole('dialog', { name: 'Agenda, Live, Report' });
+    expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'banner' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    fireEvent.click(within(screen.getByTestId('new-look-try-banner')).getByRole('button', { name: 'Try the new look' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_tried', {
+      surface: 'zoom',
+      source: 'old_look_banner',
+      took_tour: true,
+    });
+    await screen.findByTestId('timer-card');
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByTestId('new-look-banner')).getByRole('button', { name: 'Revert to old look' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', expect.objectContaining({ tried: true }));
+    await screen.findByRole('navigation', { name: 'Tabs' });
+    expect(screen.queryByTestId('new-look-try-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use the new look' }));
+    await screen.findByTestId('timer-card');
+  });
+
+  it('is not offered while new_look_try is off', async () => {
+    recordSpeechFinished();
+    setFlags({ new_look: false, new_look_try: false, pro: false });
+    render(<App />);
+    await screen.findByRole('button', { name: /^Display mode:/ });
+    expect(screen.queryByTestId('new-look-try-banner')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try the new look' })).toBeNull();
   });
 });

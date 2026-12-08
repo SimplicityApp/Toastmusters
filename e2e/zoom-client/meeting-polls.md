@@ -192,6 +192,8 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against "Try the new look" (2026-12-07): `App.jsx` mounts the old-look banner in place
+  of the "New here?" note. The POLL tab and the poll banner are untouched; no step moves.
 - Reviewed against the guided tour (2026-12-07): `App.jsx` and `b/NewLookShell.jsx` mount the
   tour and the "New here?" note, `components/NavTabs.jsx` and `b/TopBar.jsx` only gained a
   `data-tour` mark and the ⋯ entry. The POLL tab and the poll banner are untouched; no step moves.

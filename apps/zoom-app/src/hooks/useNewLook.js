@@ -2,17 +2,22 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useFlag } from './useFlag';
 
 /**
- * Device-local memory of the last `new_look` answer. Plain localStorage, not
- * the shared storage helpers: this is a rendering hint for this device, never
- * something to sync.
+ * Device-local memory of the last answer the flags gave (design B or not, the
+ * device's "Try the new look" included). Plain localStorage, not the shared
+ * storage helpers: this is a rendering hint for this device, never something
+ * to sync.
  */
 export const NEW_LOOK_LAST_KEY = 'toastmaster_new_look_last';
 
 /**
- * Set when someone pressed "Revert to old look" on this device: today's panel
- * then draws even while `new_look` is on. Per device, like the answer above.
+ * What this device chose, whatever the flags say: "new" after "Try the new
+ * look" (today's panel, while `new_look_try` is on) or "Use the new look",
+ * "old" after "Revert to old look". Absent: follow the flags. Per device, like
+ * the answer above.
  */
-export const NEW_LOOK_OPT_OUT_KEY = 'toastmaster_new_look_opt_out';
+export const NEW_LOOK_CHOICE_KEY = 'toastmaster_new_look_choice';
+
+const CHOICES = ['new', 'old'];
 
 function readLastAnswer() {
   try {
@@ -23,71 +28,78 @@ function readLastAnswer() {
 }
 
 // What a refused write asked for, so the click still works until the app
-// closes. Null while storage holds the answer.
-let optOutFallback = null;
-const optOutListeners = new Set();
+// closes. Undefined while storage holds the answer.
+let choiceFallback;
+const choiceListeners = new Set();
 
-function isOptedOut() {
-  if (optOutFallback !== null) return optOutFallback;
+function readChoice() {
+  if (choiceFallback !== undefined) return choiceFallback;
   try {
-    return localStorage.getItem(NEW_LOOK_OPT_OUT_KEY) === '1';
+    const stored = localStorage.getItem(NEW_LOOK_CHOICE_KEY);
+    return CHOICES.includes(stored) ? stored : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-function subscribeOptOut(listener) {
-  optOutListeners.add(listener);
-  return () => optOutListeners.delete(listener);
+function subscribeChoice(listener) {
+  choiceListeners.add(listener);
+  return () => choiceListeners.delete(listener);
 }
 
 /**
- * Keep today's panel on this device (`true`, "Revert to old look") or go back
- * to following `new_look` (`false`). Every useNewLook redraws at once.
+ * Pick the look on this device: "new" (Try the new look, Use the new look),
+ * "old" (Revert to old look), or null to follow the flags again. Every
+ * useNewLook redraws at once.
  *
- * @param {boolean} optOut
+ * @param {'new' | 'old' | null} choice
  */
-export function setNewLookOptOut(optOut) {
+export function setNewLookChoice(choice) {
+  const next = CHOICES.includes(choice) ? choice : null;
   try {
-    if (optOut) localStorage.setItem(NEW_LOOK_OPT_OUT_KEY, '1');
-    else localStorage.removeItem(NEW_LOOK_OPT_OUT_KEY);
-    optOutFallback = null;
+    if (next) localStorage.setItem(NEW_LOOK_CHOICE_KEY, next);
+    else localStorage.removeItem(NEW_LOOK_CHOICE_KEY);
+    choiceFallback = undefined;
   } catch {
-    optOutFallback = optOut;
+    choiceFallback = next;
   }
-  optOutListeners.forEach((listener) => listener());
+  choiceListeners.forEach((listener) => listener());
 }
 
-/** Whether this device chose the old look. Live. */
-export function useNewLookOptOut() {
-  return useSyncExternalStore(subscribeOptOut, isOptedOut, isOptedOut);
+/** This device's choice: 'new', 'old' or null. Live. */
+export function useNewLookChoice() {
+  return useSyncExternalStore(subscribeChoice, readChoice, readChoice);
 }
 
 /**
- * Whether to draw the redesigned panel (design B).
+ * Whether to draw the redesigned panel (design B): where `new_look` is on, or
+ * where this device chose to try it while `new_look_try` is on. Turning
+ * `new_look_try` off sends every device that only tried it back to today's
+ * panel; "Revert to old look" keeps today's panel whatever the flags say.
  *
  * Flags arrive with the session response, a moment after the first paint. Until
- * then this answers what the server said last time on this device, so someone
- * on the new look does not see the old panel flash up at every open. A device
- * that has never had an answer starts on today's panel, and so does one that
- * chose "Revert to old look", whatever the flag says.
+ * then this answers what it answered last time on this device, so someone on
+ * the new look does not see the old panel flash up at every open. A device
+ * that has never had an answer starts on today's panel.
  *
  * @returns {boolean}
  */
 export function useNewLook() {
   const { enabled, known } = useFlag('new_look');
+  const { enabled: tryOn } = useFlag('new_look_try');
   const [lastAnswer] = useState(readLastAnswer);
-  const optedOut = useNewLookOptOut();
+  const choice = useNewLookChoice();
+  const answer = enabled || (choice === 'new' && tryOn);
 
   useEffect(() => {
     if (!known) return;
     try {
-      localStorage.setItem(NEW_LOOK_LAST_KEY, enabled ? '1' : '0');
+      localStorage.setItem(NEW_LOOK_LAST_KEY, answer ? '1' : '0');
     } catch {
       // Storage refused: the next open starts on today's panel until flags land.
     }
-  }, [known, enabled]);
+  }, [known, answer]);
 
-  if (optedOut) return false;
-  return known ? enabled : lastAnswer;
+  if (choice === 'old') return false;
+  return known ? answer : lastAnswer;
 }

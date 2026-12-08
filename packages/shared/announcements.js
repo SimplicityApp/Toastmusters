@@ -32,8 +32,9 @@ export const ANNOUNCEMENTS = Object.freeze([
     tone: 'info',
     surfaces: ['zoom'],
     // Retires itself at launch, when the Pro launch announcement takes over,
-    // and for anyone already on the new look (or who reverted from it).
-    when: ({ flags }) => !flags.pro && flags.new_look !== true,
+    // for anyone already on the new look (or who reverted from it), and while
+    // today's panel offers "Try the new look" instead (`new_look_try`).
+    when: ({ flags }) => !flags.pro && flags.new_look !== true && flags.new_look_try !== true,
   }),
 ]);
 

@@ -10,11 +10,12 @@ import {
 } from '@toastmaster-timer/shared';
 import { ToastProvider } from '../context/ToastContext';
 import { openExternalUrl } from '../utils/zoomSdk';
-import { trackEvent } from '../utils/posthog';
+import { setUserProperties, trackEvent } from '../utils/posthog';
+import { NEW_LOOK_CHOICE_KEY, setNewLookChoice } from '../hooks/useNewLook';
 import TopBar from './TopBar';
 
 vi.mock('../utils/zoomSdk', () => ({ openExternalUrl: vi.fn(async () => true) }));
-vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
+vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn(), setUserProperties: vi.fn() }));
 
 const PRO = { plan: 'pro', status: 'active', entitled: true, source: 'subscription' };
 
@@ -36,6 +37,7 @@ beforeEach(() => {
   resetFlagsForTests();
   resetEntitlementForTests();
   resetClubForTests();
+  setNewLookChoice(null);
   vi.clearAllMocks();
 });
 
@@ -131,6 +133,17 @@ describe('the ⋯ menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     // Focus goes back to ⋯, where the tour hands it back when it ends.
     expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
+  });
+
+  it('gives a device that chose the new look itself the way back, and counts it', () => {
+    setNewLookChoice('new');
+    renderBar();
+    openMore();
+    expect(menuItems().at(-1)).toBe('Back to the old look');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to the old look' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'more_menu', tried: true });
+    expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
+    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
   });
 
   it('opens the tutorials in the browser', async () => {

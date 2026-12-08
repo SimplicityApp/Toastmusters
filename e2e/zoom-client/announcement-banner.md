@@ -15,7 +15,8 @@ needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (`pro` on) for AB-01; "0" (`pro` off) for AB-02 to AB-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
-    today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
+    today's panel, so wherever they say "1", deploy "1,new_look=0,new_look_try=0" ("0" already has
+    both off)
 verified_at: cb49176
 verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
 ---
@@ -75,6 +76,11 @@ above the top row instead; new-look NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against "Try the new look" (2026-12-07): the pre-launch notice also gives way while
+  `new_look_try` is on, when today's panel offers the new look in its own banner
+  (`components/OldLookBanner.jsx`, new-look NL-27). AB-01 to AB-04 run with it off (needs
+  updated); no step moves. Unit: `announcements.test.js`; Playwright:
+  `e2e/zoom.new-look.try.spec.js` (no "Coming soon" beside the offer).
 - Reviewed against the guided tour (2026-12-07): `App.jsx` mounts a "New here?" note
   (`components/GuideWelcome.jsx`) in the same banner style under this one, on today's panel, for a
   device that has never finished a speech. AB-01 to AB-04 run on the test device, which has timed

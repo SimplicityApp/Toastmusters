@@ -18,7 +18,7 @@ automated:
   - apps/zoom-app/src/b/NewLookShell.test.jsx
 needs:
   - dev deployed
-  - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,pro=0" (today's panel), restored after
+  - for GD-01 to GD-03, FLAGS_FORCE "1,new_look=0,new_look_try=0,pro=0" (today's panel, no "Try the new look" offer, which takes the "New here?" note's place), restored after
   - for GD-04, FLAGS_FORCE "1,pro=0" (design B)
   - for GD-01, a device that has never finished a speech: save `localStorage.toastmaster_prompts`, then remove it and `toastmaster_guide_welcome_closed`; put `toastmaster_prompts` back before GD-03
 verified_at: never
@@ -78,6 +78,11 @@ Evidence: screenshots; PostHog `guide_opened` (`look: "new"`, `source: "menu"`),
 `guide_closed` with `step: 6, steps: 6, completed: true`.
 
 ## Not covered
+- Reviewed against "Try the new look" (2026-12-07): while `new_look_try` is on, today's panel shows
+  the old-look banner (`components/OldLookBanner.jsx`, new-look NL-27) instead of "New here?", and
+  its "Take the tour" starts this tour with `source: "banner"`. `GuideWelcome.jsx` now reads the
+  device's look choice instead of the opt-out key. GD-01 to GD-03 need `new_look_try` off (needs
+  updated); no step moves. Stand-in for the banner's tour: `e2e/zoom.new-look.try.spec.js`.
 - Added 2026-12-07 with the tour for today's panel and the menu entries in both looks. Panel UI
   only: no SDK call is new or moved, and the tour only reads where the panel's parts are, so no
   Zoom run yet; the release check runs it. Stand-ins: `e2e/zoom.guide.spec.js` ("New here?" at 360

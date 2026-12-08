@@ -10,7 +10,7 @@ import ZoomConnectionNotice from './components/ZoomConnectionNotice';
 import ClubStatusBanner from './components/ClubStatusBanner';
 import AnnouncementBanner from './components/AnnouncementBanner';
 import OldLookNote from './components/OldLookNote';
-import GuideWelcome from './components/GuideWelcome';
+import OldLookBanner from './components/OldLookBanner';
 import { useNewLook } from './hooks/useNewLook';
 import { PollVoteBanner } from './components/PollVote';
 import { useFlag } from './hooks/useFlag';
@@ -27,17 +27,19 @@ const GuideTour = lazy(() => import('./components/GuideTour'));
 
 /**
  * The panel shipped today: tabs, the Live tab, the footer. The guided tour
- * starts from the "New here?" note or the Live tab's display menu, on the Live
- * tab, where everything it shows is.
+ * starts from the old-look banner (or its "New here?" note) or the Live tab's
+ * display menu, on the Live tab, where everything it shows is.
  */
 export function ClassicShell() {
   const [activeTab, setActiveTab] = useState('live');
   const { enabled: pollsOn } = useFlag('polls');
-  // Where the running tour was started from ('welcome' or 'menu'), or null.
+  // Where the running tour was started from ('banner', 'welcome' or 'menu'), or null.
   const [touring, setTouring] = useState(null);
+  const [tourTaken, setTourTaken] = useState(false);
   // Stable, so the memoised Live tab is not drawn again for it.
   const startTour = useCallback((source) => {
     setActiveTab('live');
+    setTourTaken(true);
     setTouring(source);
   }, []);
   const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
@@ -52,8 +54,9 @@ export function ClassicShell() {
       <AnnouncementBanner />
       {/* After "Revert to old look": the way back to design B. */}
       <OldLookNote />
-      {/* Someone new: the tour, once. */}
-      <GuideWelcome onStartTour={() => startTour('welcome')} />
+      {/* "Try the new look" and the tour while `new_look_try` is on; else, for
+          someone new, the tour once. */}
+      <OldLookBanner onStartTour={startTour} tourTaken={tourTaken} />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       {/* A poll someone opened in this meeting: one tap to the ballot. Design B
           mounts the same banner and tab (b/NewLookShell.jsx). */}

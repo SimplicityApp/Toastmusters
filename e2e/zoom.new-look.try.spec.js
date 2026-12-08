@@ -1,0 +1,106 @@
+import { test, expect } from '@playwright/test';
+
+// "Try the new look" on today's panel (components/OldLookBanner.jsx), only
+// while the `new_look_try` flag is on: design B on this device, kept across
+// reloads, with the way back on its banner and under ⋯; off again, every
+// device that only tried it goes back. Plain browser, Zoom SDK absent; the
+// PostHog events are unit-tested.
+
+const TRY_ON = { new_look: false, new_look_try: true, pro: false, sounds: true };
+const TRY_OFF = { new_look: false, new_look_try: false, pro: false, sounds: true };
+
+/** Answers the session with `flags`; call again to change them before a reload. */
+async function session(page, flags) {
+  await page.unroute('**/api/zoom/session');
+  await page.route('**/api/zoom/session', (route) =>
+    route.fulfill({ json: { identified: true, uid: 'e2e-new-look-try', entitlement: { plan: 'free' }, flags } })
+  );
+}
+
+async function openPanel(page, flags = TRY_ON, { width = 400, height = 860 } = {}) {
+  await page.setViewportSize({ width, height });
+  await session(page, flags);
+  await page.goto('/zoom/');
+}
+
+const offer = (page) => page.getByTestId('new-look-try-banner');
+const classicTabs = (page) => page.getByRole('navigation', { name: 'Tabs' });
+const newLookTabs = (page) => page.getByRole('navigation', { name: 'Sections' });
+const choice = (page) => page.evaluate(() => localStorage.getItem('toastmaster_new_look_choice'));
+
+const noSidewaysScroll = (page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+for (const width of [360, 400]) {
+  test(`at ${width}px today's panel offers the new look and the tour above the tabs, alone`, async ({ page }) => {
+    await openPanel(page, TRY_ON, { width });
+    await expect(offer(page)).toContainText('A new look is ready. Try it, or take a one-minute tour of this one.');
+    await expect(offer(page).getByRole('button', { name: 'Try the new look' })).toBeVisible();
+    await expect(offer(page).getByRole('button', { name: 'Take the tour' })).toBeVisible();
+    const [offerBox, tabsBox] = await Promise.all([offer(page).boundingBox(), classicTabs(page).boundingBox()]);
+    expect(offerBox.y + offerBox.height).toBeLessThanOrEqual(tabsBox.y);
+    // No "Coming soon" notice and no "New here?" note beside it.
+    await expect(page.getByTestId('announcement-banner')).toHaveCount(0);
+    expect(await noSidewaysScroll(page)).toBe(true);
+  });
+}
+
+test('no offer while new_look_try is off', async ({ page }) => {
+  await openPanel(page, TRY_OFF);
+  await expect(page.getByRole('button', { name: /^Display mode:/ })).toBeVisible();
+  await expect(offer(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try the new look' })).toHaveCount(0);
+});
+
+test('Take the tour on the offer walks today\'s panel and leaves the offer up', async ({ page }) => {
+  await openPanel(page);
+  await offer(page).getByRole('button', { name: 'Take the tour' }).click();
+  const card = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
+  await expect(card).toContainText('1 of 5');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(offer(page)).toBeVisible();
+});
+
+test('Try the new look keeps design B across reloads; ⋯ → Back to the old look returns, with the way back', async ({ page }) => {
+  await openPanel(page);
+  await offer(page).getByRole('button', { name: 'Try the new look' }).click();
+  await expect(newLookTabs(page)).toBeVisible();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  expect(await choice(page)).toBe('new');
+
+  await page.reload();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  await expect(classicTabs(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
+  await expect(classicTabs(page)).toBeVisible();
+  expect(await choice(page)).toBe('old');
+  // The way back to the new look, not the offer.
+  await expect(offer(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use the new look' })).toBeVisible();
+  await page.getByRole('button', { name: 'Use the new look' }).click();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+});
+
+test('turning new_look_try off sends a device that only tried it back to today\'s panel', async ({ page }) => {
+  await openPanel(page);
+  await offer(page).getByRole('button', { name: 'Try the new look' }).click();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+
+  await session(page, TRY_OFF);
+  await page.reload();
+  await expect(classicTabs(page)).toBeVisible();
+  await expect(page.getByTestId('timer-card')).toHaveCount(0);
+  await expect(offer(page)).toHaveCount(0);
+});
+
+test('a closed offer stays closed after reopening', async ({ page }) => {
+  await openPanel(page);
+  await offer(page).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(offer(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Display mode:/ })).toBeVisible();
+  await expect(offer(page)).toHaveCount(0);
+});

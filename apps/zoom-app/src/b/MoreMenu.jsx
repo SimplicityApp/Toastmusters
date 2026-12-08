@@ -1,12 +1,13 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Compass, Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import { Compass, Eraser, KeyRound, MoreHorizontal, PlayCircle, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { TUTORIALS_URL } from '@toastmaster-timer/shared';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useClub } from '../hooks/useClub';
 import { useToast } from '../context/ToastContext';
 import { openExternalUrl } from '../utils/zoomSdk';
-import { trackEvent } from '../utils/posthog';
+import { setUserProperties, trackEvent } from '../utils/posthog';
+import { setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
 import { moveFocusWithArrows, usePopover } from './usePopover';
 
 const UpgradeModal = lazy(() => import('../components/UpgradeModal'));
@@ -25,7 +26,9 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
  * other door into Pro. "Clear the timer from my video", "Roles & timing
  * rules" and "Take the tour" are handed to the shell, which owns the Timer tab,
  * the rules dialog and the tour; the tutorials are handled here. Send feedback
- * and Rate the app live in the footer's Feedback menu (#160).
+ * and Rate the app live in the footer's Feedback menu (#160). A device that
+ * chose this look itself ("Try the new look", "Use the new look") also gets
+ * "Back to the old look", so closing the banner never leaves it here.
  *
  * @param {{onClearVideo: () => void, onOpenRules: () => void, onStartTour?: () => void}} props
  */
@@ -39,6 +42,7 @@ export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
   const { enabled: proEnabled, known: flagsKnown } = useFlag('pro');
   const { club } = useClub();
   const proOn = flagsKnown && proEnabled && known;
+  const chosenHere = useNewLookChoice() === 'new';
 
   const close = () => setOpen(false);
   usePopover(open, close, [buttonRef, menuRef]);
@@ -61,6 +65,13 @@ export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
     if (!(await openExternalUrl(TUTORIALS_URL))) {
       showToast('Could not open the browser. The videos are at toastmusters.com/tutorials.', 'error', 6000);
     }
+  };
+
+  const handleOldLook = () => {
+    // Sent before the switch: this panel is gone a moment later.
+    trackEvent('new_look_reverted', { surface: 'zoom', source: 'more_menu', tried: true });
+    setUserProperties({ new_look_reverted: true });
+    setNewLookChoice('old');
   };
 
   return (
@@ -127,6 +138,15 @@ export default function MoreMenu({ onClearVideo, onOpenRules, onStartTour }) {
             <PlayCircle className={ICON} aria-hidden="true" />
             How-to videos
           </button>
+          {chosenHere && (
+            <>
+              <div className="my-1 border-t border-slate-100" role="separator" />
+              <button type="button" role="menuitem" className={ITEM} onClick={choose(handleOldLook)}>
+                <Undo2 className={ICON} aria-hidden="true" />
+                Back to the old look
+              </button>
+            </>
+          )}
         </div>
       )}
 

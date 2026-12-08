@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnnouncementBanner as Banner } from '@toastmaster-timer/ui';
 import { useFlag } from '../hooks/useFlag';
-import { setNewLookOptOut, useNewLookOptOut } from '../hooks/useNewLook';
+import { setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
 import { setUserProperties, trackEvent } from '../utils/posthog';
 
 /** Device-local: the × on this note was pressed. */
@@ -17,23 +17,27 @@ function readClosed() {
 
 /**
  * The way back after "Revert to old look" (b/NewLookBanner.jsx): on today's
- * panel, while `new_look` is on and this device chose the old look, one line
- * offers the new look again. Nothing for anyone else.
+ * panel, while design B is open to this device (`new_look`, or `new_look_try`
+ * for one that tried it) and it chose the old look, one line offers the new
+ * look again. Nothing for anyone else.
  *
  * PostHog: `new_look_restored` (and the person property `new_look_reverted`
  * back to false), `old_look_note_dismissed`.
  */
 export default function OldLookNote() {
   const { enabled, known } = useFlag('new_look');
-  const optedOut = useNewLookOptOut();
+  const { enabled: tryOn } = useFlag('new_look_try');
+  const choice = useNewLookChoice();
   const [closed, setClosed] = useState(readClosed);
 
-  if (!known || !enabled || !optedOut || closed) return null;
+  if (!known || !(enabled || tryOn) || choice !== 'old' || closed) return null;
 
   const handleRestore = () => {
     trackEvent('new_look_restored', { surface: 'zoom', source: 'old_look_note' });
     setUserProperties({ new_look_reverted: false });
-    setNewLookOptOut(false);
+    // 'new' rather than "follow the flags": with only `new_look_try` on, the
+    // flags alone would keep today's panel.
+    setNewLookChoice('new');
   };
 
   const handleDismiss = () => {

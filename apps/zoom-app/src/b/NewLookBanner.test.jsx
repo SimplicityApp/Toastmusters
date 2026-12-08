@@ -1,14 +1,14 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { setUserProperties, trackEvent } from '../utils/posthog';
-import { NEW_LOOK_OPT_OUT_KEY, setNewLookOptOut } from '../hooks/useNewLook';
+import { NEW_LOOK_CHOICE_KEY, setNewLookChoice } from '../hooks/useNewLook';
 import NewLookBanner, { NEW_LOOK_BANNER_CLOSED_KEY } from './NewLookBanner';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn(), setUserProperties: vi.fn() }));
 
 beforeEach(() => {
   localStorage.clear();
-  setNewLookOptOut(false);
+  setNewLookChoice(null);
   vi.clearAllMocks();
 });
 
@@ -33,12 +33,25 @@ describe('the new-look banner', () => {
     expect(trackEvent).toHaveBeenCalledWith('new_look_learn_more_clicked', { surface: 'zoom' });
   });
 
+  it('says a revert came after a try, for a device that chose this look itself', () => {
+    setNewLookChoice('new');
+    render(<NewLookBanner onLearnMore={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Revert to old look' }));
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', expect.objectContaining({ tried: true }));
+    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
+  });
+
   it('counts a revert, marks the person, and keeps the old look on this device', () => {
     render(<NewLookBanner onLearnMore={() => {}} tourTaken />);
     fireEvent.click(screen.getByRole('button', { name: 'Revert to old look' }));
-    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', { surface: 'zoom', source: 'banner', took_tour: true });
+    expect(trackEvent).toHaveBeenCalledWith('new_look_reverted', {
+      surface: 'zoom',
+      source: 'banner',
+      took_tour: true,
+      tried: false,
+    });
     expect(setUserProperties).toHaveBeenCalledWith({ new_look_reverted: true });
-    expect(localStorage.getItem(NEW_LOOK_OPT_OUT_KEY)).toBe('1');
+    expect(localStorage.getItem(NEW_LOOK_CHOICE_KEY)).toBe('old');
   });
 
   it('stays closed after the × on this device, and is not counted as shown again', () => {

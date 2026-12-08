@@ -163,7 +163,7 @@ test('Revert to old look draws today\'s panel on this device, and its note bring
   await expect(page.getByTestId('timer-card')).toBeVisible();
   await page.reload();
   await expect(newLookTabs(page)).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('toastmaster_new_look_opt_out'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('toastmaster_new_look_choice'))).toBe('new');
 });
 
 test('a closed banner stays closed after reopening', async ({ page }) => {

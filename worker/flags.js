@@ -44,6 +44,11 @@ export const FLAG_FALLBACKS = Object.freeze({
   // the panel is the one shipped today.
   // removeBy: 2027-03-31
   new_look: false,
+  // "Try the new look" on today's panel: a device whose `new_look` is off may
+  // switch itself to design B (apps/zoom-app/src/components/OldLookBanner.jsx,
+  // hooks/useNewLook.js). Off again, every device that only tried it goes back.
+  // removeBy: 2027-03-31
+  new_look_try: false,
   // Meeting polls (Pro to run, free to vote): the Zoom app's POLL tab and
   // POST /api/polls (worker/polls.js). Voting needs no flag: with it off, no
   // poll can be opened to vote in.

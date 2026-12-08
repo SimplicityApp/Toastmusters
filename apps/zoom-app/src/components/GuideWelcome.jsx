@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnnouncementBanner as Banner } from '@toastmaster-timer/ui';
 import { loadPromptState, subscribeToPromptState } from '@toastmaster-timer/shared';
-import { useNewLookOptOut } from '../hooks/useNewLook';
+import { useNewLookChoice } from '../hooks/useNewLook';
 import { trackEvent } from '../utils/posthog';
 
 /** Device-local: this note was closed, or its tour taken. */
@@ -28,8 +28,10 @@ const isNewHere = (state) => state.speechesFinished === 0;
 /**
  * Today's panel, for someone new: one line offering the guided tour, until
  * they take it, close it, or finish their first speech. New means this device
- * has never finished a speech. Design B offers the same tour from its
- * new-look banner; both looks keep it in their menu for later.
+ * has never finished a speech. While `new_look_try` is on, the old-look banner
+ * (OldLookBanner.jsx) takes this one's place, with the tour and "Try the new
+ * look". Design B offers the same tour from its new-look banner; both looks
+ * keep it in their menu for later.
  *
  * PostHog: `guide_welcome_shown`, `guide_welcome_dismissed`; taking the tour
  * is the tour's own `guide_opened` with `source: 'welcome'`.
@@ -40,7 +42,7 @@ export default function GuideWelcome({ onStartTour }) {
   const [closed, setClosed] = useState(readClosed);
   const [newHere, setNewHere] = useState(() => isNewHere(loadPromptState()));
   // Someone who reverted from the new look is not new, and has a note of their own.
-  const optedOut = useNewLookOptOut();
+  const optedOut = useNewLookChoice() === 'old';
   const shown = !closed && newHere && !optedOut;
   const countedRef = useRef(false);
 
