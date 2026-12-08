@@ -98,11 +98,12 @@ describe('a text the reader can read', () => {
     expect(status()).toBe('Found 3 speakers. 1 left out: the timer does not time that role.');
   });
 
-  it('says how many lines it did not use, and offers to add each line as a speaker', () => {
+  it('says how many lines it did not use, and offers to add each line as a speaker instead', () => {
     const { options, view } = setup({ match: () => ({ recognised: true, count: 3, needsRole: 0, leftOut: 0, unused: 1 }) });
     type('TABLE of roles');
     expect(status()).toBe('Found 3 speakers. 1 line not used.');
-    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+    expect(screen.getByTestId('agenda-import-unused').textContent).toBe('Or add each line as a speaker.');
+    fireEvent.click(screen.getByRole('button', { name: 'add each line as a speaker' }));
     expect(options.importLines).toHaveBeenCalledWith('TABLE of roles');
     expect(options.importText).not.toHaveBeenCalled();
     view.unmount();
@@ -115,7 +116,7 @@ describe('a text the reader can read', () => {
   it('offers each line as a speaker only when it found something to offer it for', () => {
     setup();
     type('TABLE of roles');
-    expect(screen.queryByRole('button', { name: 'Add each line as a speaker' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^add each line as a speaker$/i })).toBeNull();
   });
 
   it('names the main button after the count in the sheet, with Cancel first', () => {
@@ -135,6 +136,10 @@ describe('a text the reader cannot read', () => {
     type('7:05 Speech by John Smith');
 
     expect(status()).toBe("We don't recognise this format.");
+    // The recommended way, then the other, a line each.
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
+      'Recommended: AI finds speakers and roles.' + 'Or add each line as a speaker, headings too.'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Read with AI' }));
 
     expect(options.read).toHaveBeenCalledWith({ text: '7:05 Speech by John Smith' });
@@ -191,6 +196,7 @@ describe('a text the reader cannot read', () => {
     type('7:05 Speech by John Smith');
 
     expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe('Add each line as a speaker, headings too.');
     fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
 
     expect(options.importLines).toHaveBeenCalledWith('7:05 Speech by John Smith');
@@ -221,7 +227,7 @@ describe('a text the reader cannot read', () => {
     expect(screen.getByTestId('agenda-import-unrecognised')).toBeTruthy();
     expect(screen.getByRole('button', { name: wayOut })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add each line as a speaker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'add each line as a speaker' }));
     expect(options.importLines).toHaveBeenCalledWith('NOBODY to time here');
     expect(options.importText).not.toHaveBeenCalled();
   });
@@ -359,6 +365,9 @@ describe('a picture or a file', () => {
     type('7:05 Speech by John Smith');
 
     expect(screen.queryByRole('button', { name: 'Read with AI' })).toBeNull();
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
+      'With Pro, AI finds speakers and roles. See Pro' + 'Or add each line as a speaker, headings too.'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'See Pro' }));
     expect(options.onUpgrade).toHaveBeenCalledTimes(1);
   });

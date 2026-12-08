@@ -44,9 +44,10 @@ function cardSetLabel(clubLabel) {
   return index >= 0 ? `Custom ${index + 1}` : DEFAULT_CARD_SETS[0].label;
 }
 
-function soundsNote({ cues, music }) {
-  if (cues && music) return 'Chime + music';
-  if (cues) return 'Chime on';
+function soundsNote({ cues, cueStyle, music }) {
+  const cue = cueStyle === 'voice' ? 'Voice' : 'Chime';
+  if (cues && music) return `${cue} + music`;
+  if (cues) return `${cue} on`;
   if (music) return 'Music on';
   return 'Off';
 }

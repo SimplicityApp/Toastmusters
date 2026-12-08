@@ -12,9 +12,19 @@ const CUE_BUTTONS = [
   { color: 'red', label: 'Red', className: 'bg-red-500 hover:bg-red-600' },
 ]
 
+const CUE_STYLE_OPTIONS = [
+  { value: 'chime', label: 'Chime' },
+  { value: 'voice', label: 'Voice' },
+]
+
+const CUE_DESCRIPTIONS = {
+  chime: 'One soft note at green, two at yellow, three at red.',
+  voice: 'Says “Green”, “Yellow, yellow”, then “Red, red, red”, in this device’s voice.',
+}
+
 /**
- * Sound settings (Pro): the card-change chime and its volume. Break music is
- * the Zoom app's; this timer has no Take a Break role.
+ * Sound settings (Pro): the card-change cue (a chime or a voice) and its
+ * volume. Break music is the Zoom app's; this timer has no Take a Break role.
  */
 export default function SoundsModal({ isOpen, onClose }) {
   const settings = useSoundSettings()
@@ -81,23 +91,52 @@ export default function SoundsModal({ isOpen, onClose }) {
               />
               <span className="min-w-0 flex-1">
                 <span className={`flex items-center gap-1 text-sm font-medium ${usable ? 'text-gray-900' : 'text-gray-400'}`}>
-                  Chime when the card changes
+                  Sound when the card changes
                   {!usable && <Lock className="h-3 w-3" aria-hidden="true" />}
                 </span>
                 <span className={`block text-xs ${usable ? 'text-gray-500' : 'text-gray-400'}`}>
-                  One soft note at green, two at yellow, three at red.
+                  {CUE_DESCRIPTIONS[settings.cueStyle]}
                 </span>
               </span>
             </label>
+            <div className="pl-6">
+              <div role="radiogroup" aria-label="Card change sound" className="inline-flex rounded-md border border-gray-300 bg-gray-50 p-0.5">
+                {CUE_STYLE_OPTIONS.map(({ value, label }) => {
+                  const picked = settings.cueStyle === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={picked}
+                      onClick={() => {
+                        if (picked) return
+                        updateSoundSettings({ cueStyle: value })
+                        trackEvent('sound_settings_changed', { setting: 'cueStyle', value })
+                        soundEngine.playCue('green', settings.volume, value)
+                      }}
+                      className={`rounded px-2.5 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed ${
+                        picked ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+              {settings.cueStyle === 'voice' && !soundEngine.canSpeak() && (
+                <p className="mt-1 text-xs text-amber-700">This device has no voice to speak with, so it chimes instead.</p>
+              )}
+            </div>
             <div className="flex items-center gap-2 pl-6">
               <span className="text-xs text-gray-500">Test:</span>
               {CUE_BUTTONS.map(({ color, label, className }) => (
                 <button
                   key={color}
                   type="button"
-                  onClick={() => soundEngine.playCue(color, settings.volume)}
+                  onClick={() => soundEngine.playCue(color, settings.volume, settings.cueStyle)}
                   className={`px-2.5 py-1 rounded-md text-white text-xs font-medium transition-colors disabled:cursor-not-allowed ${className}`}
-                  aria-label={`Play the ${label.toLowerCase()} chime`}
+                  aria-label={`Play the ${label.toLowerCase()} sound`}
                 >
                   {label}
                 </button>
@@ -114,7 +153,7 @@ export default function SoundsModal({ isOpen, onClose }) {
               step="0.05"
               value={settings.volume}
               onChange={(e) => updateSoundSettings({ volume: Number(e.target.value) })}
-              onPointerUp={() => soundEngine.playCue('green', settings.volume)}
+              onPointerUp={() => soundEngine.playCue('green', settings.volume, settings.cueStyle)}
               className="w-full"
               aria-label="Volume"
             />

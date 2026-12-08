@@ -146,7 +146,8 @@ Evidence: screenshots after each Finish; `toastmaster_reveal_face_when_idle`.
 Do: open "Sounds" with FLAGS_FORCE "1,pro=0". Then redeploy with "1" on the club Pro device
 and open it again.
 Expect: first the row shows PRO and the sheet says "Hold tight! Sounds are coming soon." with
-the controls disabled; then the controls work and the row's note reads "Off" (or what is on).
+the controls disabled; then the controls work and the row's note reads "Off" (or what is on:
+"Chime on", "Voice on", "Chime + music", "Voice + music", "Music on").
 Evidence: screenshots.
 
 ### NL-10 · auto · Club badge: hover controls and drag reach the video
@@ -558,6 +559,13 @@ Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `tried: true`), th
   across a reload) and `e2e/zoom.new-look.spec.js` "the top banner says the new look is in…";
   the PostHog events in `NewLookBanner.test.jsx`, `NewLookTour.test.jsx` and
   `OldLookNote.test.jsx`.
+- Reviewed against the paste sheet's shorter note (2026-12-07, fix/agenda-import-choices): for a
+  text no format matched, the amber note now reads "Recommended: AI finds speakers and roles." and
+  "Or add each line as a speaker, headings too." The main button is still "Read with AI", so
+  NL-24's Do and Expect hold. `b/AgendaReport.test.jsx` only went back to dev's version. Wording
+  only, so no Zoom run: `e2e/zoom.new-look.spec.js` "agenda: Pro reads a paste no format matched
+  with AI, from the sheet…" and `e2e/zoom.agenda-import.spec.js` "Pro: a text no format matched
+  recommends the AI read in a line…" stand in.
 - Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
   middle of the preview, with or without the chip and badge, instead of at its bottom. At its
   default spot the count-up chip covers the clock's first digit until it is dragged away (the
@@ -581,6 +589,13 @@ Evidence: PostHog `new_look_reverted` (`source: "more_menu"`, `tried: true`), th
   device gets both keys through profile sync (`profileMerge.test.js`). Checking it here would need
   a redeploy with FLAGS_FORCE "1,new_look=0" or a web sign-in.
 - Audio of the sounds: timer-sounds.
+- The break music line under the card (`BreakMusicRow`, board B-T13) naming the track a
+  shuffle is on and its Next button (feat/sounds-voice-music): timer-sounds TS-14, and
+  `e2e/zoom.timer-sounds.spec.js` ("design B says which track a shuffled break is playing")
+  in Chromium and WebKit. Since 88a22bb the line is a "Break music" caption over the track's
+  name in full, because at Zoom's ~362 pt the one-line "Break music is playing: …" hid the name
+  (TS-14, 2026-12-07); the Playwright test runs at 362 px and checks that the name does not
+  overflow. Reviewed: no NL step moves; NL-09's note gains "Voice on".
 - The connection and club-renewal banners: unchanged by design B (they already sit at the top
   as the boards draw them); connection-notice and club-renewal-reminder cover them.
 - Dragging agenda rows: the same dnd-kit sorting as today's tab, covered by the e2e and unit tests.
