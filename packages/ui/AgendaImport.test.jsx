@@ -53,8 +53,6 @@ const type = (text) => fireEvent.change(box(), { target: { value: text } });
 const status = () => screen.getByRole('status').textContent;
 const photo = () => new File(['jpeg'], 'IMG_0042.jpg', { type: 'image/jpeg' });
 const pdf = () => new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
-/** The text a control is described by (aria-describedby), as a screen reader reads it after the name. */
-const described = (element) => document.getElementById(element.getAttribute('aria-describedby'))?.textContent;
 
 describe('a text the reader can read', () => {
   it('says what it found and adds it with the main button', () => {
@@ -105,7 +103,8 @@ describe('a text the reader can read', () => {
     type('TABLE of roles\nAna (Ice Breaker)\n\nnotes');
     expect(status()).toBe('Found 3 speakers. 1 line not used.');
     // Blank lines make no speaker, so they are not counted.
-    fireEvent.click(screen.getByRole('button', { name: 'Add all 3 lines as they are instead' }));
+    expect(screen.getByTestId('agenda-import-unused').textContent).toBe('Or add all 3 lines as they are instead.');
+    fireEvent.click(screen.getByRole('button', { name: 'add all 3 lines as they are' }));
     expect(options.importLines).toHaveBeenCalledWith('TABLE of roles\nAna (Ice Breaker)\n\nnotes');
     expect(options.importText).not.toHaveBeenCalled();
     view.unmount();
@@ -133,27 +132,19 @@ describe('a text the reader can read', () => {
 });
 
 describe('a text the reader cannot read', () => {
-  it('offers two ways side by side, each saying what it adds, and leaves the main button for a text it can read', async () => {
+  it('recommends the AI read on the main button, and offers every line as it is under it', async () => {
     const { options } = setup();
     type('Club news\n7:05 Speech by John Smith\n\n7:12 Evaluation by Ana');
 
     expect(status()).toBe("We don't recognise this format.");
-    const choices = screen.getByTestId('agenda-import-unrecognised');
-    expect(choices.textContent).toContain('Two ways to add it:');
-    const ai = screen.getByRole('button', { name: 'Read with AI' });
-    const lines = screen.getByRole('button', { name: 'Add all 3 lines as they are' });
-    expect(described(ai)).toBe(
-      'Picks out each speaker and their role, and leaves out headings, times and notes. You check the list before anything is added.'
+    // Each way says what it puts in the agenda: the recommended one first, the other under a rule.
+    const [recommended, other] = screen.getByTestId('agenda-import-unrecognised').querySelectorAll('p');
+    expect(recommended.textContent).toBe(
+      'Recommended: Read with AI. It picks out the speakers and their roles, and leaves out headings and times. You check the list before anything is added.'
     );
-    expect(described(lines)).toBe(
-      'Each line becomes one speaker, word for word: headings and times too. You pick the roles in the agenda.'
-    );
-    // One button per name: the choices are the way on, the main button waits for a text the reader can read.
-    expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
-    expect(options.read).not.toHaveBeenCalled();
-
-    fireEvent.click(ai);
+    expect(other.textContent).toBe('Or add all 3 lines as they are: each line becomes a speaker, headings and times too. You pick the roles after import.');
+    expect(screen.getAllByRole('button', { name: /read with ai/i })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Read with AI' }));
 
     expect(options.read).toHaveBeenCalledWith({ text: 'Club news\n7:05 Speech by John Smith\n\n7:12 Evaluation by Ana' });
     expect(await screen.findByRole('list', { name: 'Speakers found' })).toBeTruthy();
@@ -209,10 +200,11 @@ describe('a text the reader cannot read', () => {
     type('7:05 Speech by John Smith');
 
     expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
-    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toContain('You can still add it:');
-    expect(screen.queryByRole('button', { name: /Read with AI/ })).toBeNull();
-    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toContain('one speaker per line, like “Sarah Chen (Ice Breaker)”');
-    fireEvent.click(screen.getByRole('button', { name: 'Add the line as it is' }));
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
+      'To have the roles read, put one speaker per line, like “Sarah Chen (Ice Breaker)”.' +
+        'Or add the line as it is: each line becomes a speaker, headings and times too. You pick the roles after import.'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'add the line as it is' }));
 
     expect(options.importLines).toHaveBeenCalledWith('7:05 Speech by John Smith');
     expect(options.notify).toHaveBeenCalledWith('Imported 3 speaker(s). 3 need a role', 'warning');
@@ -232,7 +224,7 @@ describe('a text the reader cannot read', () => {
 
   it.each([
     ['usable', 'Read with AI'],
-    ['locked', 'Read with AI (Pro)'],
+    ['locked', 'See Pro'],
   ])('is not a dead end when the text reads, with nobody to time in it (AI %s)', (ai, wayOut) => {
     const { options } = setup({ ai });
     type('NOBODY to time here');
@@ -242,7 +234,7 @@ describe('a text the reader cannot read', () => {
     expect(screen.getByTestId('agenda-import-unrecognised')).toBeTruthy();
     expect(screen.getByRole('button', { name: wayOut })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Read it with AI' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add the line as it is' }));
+    fireEvent.click(screen.getByRole('button', { name: 'add the line as it is' }));
     expect(options.importLines).toHaveBeenCalledWith('NOBODY to time here');
     expect(options.importText).not.toHaveBeenCalled();
   });
@@ -375,17 +367,18 @@ describe('a picture or a file', () => {
     expect(options.read).not.toHaveBeenCalled();
   });
 
-  it('offers the AI read locked, opening the upgrade, for a text the reader cannot read on a free plan', () => {
+  it('offers the upgrade for a text the reader cannot read on a free plan', () => {
     const { options } = setup({ ai: 'locked' });
     type('7:05 Speech by John Smith');
 
     expect(screen.queryByRole('button', { name: 'Read with AI' })).toBeNull();
-    const locked = screen.getByRole('button', { name: 'Read with AI (Pro)' });
-    expect(locked.textContent).toContain('PRO');
-    fireEvent.click(locked);
+    expect(screen.getByRole('button', { name: 'Import' }).disabled).toBe(true);
+    expect(screen.getByTestId('agenda-import-unrecognised').textContent).toBe(
+      'With Pro, AI reads it for you. It picks out the speakers and their roles, and leaves out headings and times. See Pro' + 'Or add the line as it is: each line becomes a speaker, headings and times too. You pick the roles after import.'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'See Pro' }));
     expect(options.onUpgrade).toHaveBeenCalledTimes(1);
     expect(options.read).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Add the line as it is' })).toBeTruthy();
   });
 
   it('shows and takes none of it while AI import is not released', () => {

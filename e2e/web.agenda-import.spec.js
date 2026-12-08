@@ -117,7 +117,7 @@ test('a format it does not know adds nothing, and each line can still be added',
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: /Upload a photo or file/ })).toHaveCount(0);
 
-  await dialog.getByRole('button', { name: 'Add all 3 lines as they are' }).click();
+  await dialog.getByRole('button', { name: 'add all 3 lines as they are' }).click();
   await expect(page.getByText('Imported 3 speaker(s). 3 need a role')).toBeVisible();
 });
 

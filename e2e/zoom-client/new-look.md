@@ -417,14 +417,13 @@ the URL does not depend on the plan. The other steps were not rerun. Log: test-r
 ### NL-24 · auto · Pro: the paste sheet reads a text no format matched with AI, and takes an upload (#111)
 Do: deploy with FLAGS_FORCE "1" (the new look, `pro` and `agenda_ai` on) on a Pro device.
 Agenda tab → Paste (or "Paste your agenda" on an empty agenda). Paste
-`e2e/zoom-client/fixtures/agenda-import/agenda.txt` into the box. In the amber box press "Read with AI"; when
+`e2e/zoom-client/fixtures/agenda-import/agenda.txt` into the box. Press "Read with AI"; when
 the list appears, press Back. Then press "Upload a photo or file" and pick
 `fixtures/agenda-import/agenda.pdf` in the macOS file dialog (⌘⇧G, the path, Return, Open);
 when the list appears, press "Add N speakers".
 Expect: the sheet fits the panel with no sideways scroll. After the paste: "We don't
-recognise this format.", "Add speakers" is greyed out, an amber box "Two ways to add it:" holds
-"Read with AI" and "Add all 22 lines as they are", each with a line saying what it adds, and
-"Upload a photo or file" with a PRO tag sits under Cancel and "Add speakers". "Read with AI" shows "Reading your
+recognise this format.", the main button reads "Read with AI", and "Upload a photo or file"
+with a PRO tag sits under Cancel and the main button. "Read with AI" shows "Reading your
 agenda…", then "AI found N speakers." with a list (the same people as
 [agenda-import](agenda-import.md) IM-09). Back returns to the text, which is still there. The
 upload opens the system file dialog; after Open, "Reading agenda.pdf…", then "AI found N
@@ -459,14 +458,6 @@ confirmed (it would empty the device's 17-speech report). The other steps were n
 spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
 
 ## Not covered
-- Reviewed against the paste sheet's two ways (2026-12-07): for a text no format matched, the
-  sheet's main button no longer turns into "Read with AI". It stays "Add speakers", greyed out,
-  and an amber box "Two ways to add it:" holds "Read with AI" and "Add all N lines as they are",
-  each saying what it adds ([agenda-import](agenda-import.md) IM-09). NL-24's Do and Expect
-  follow. Panel wording and layout only, so no Zoom run: `e2e/zoom.new-look.spec.js` "agenda: Pro
-  reads a paste no format matched with AI, from the sheet…" presses the AI choice in the sheet, and
-  `e2e/zoom.agenda-import.spec.js` "Pro: a text no format matched offers two ways side by side…"
-  checks the two lines.
 - Reviewed against the centred clock (2026-12-07): the card's clock and status line now sit in the
   middle of the preview, with or without the chip and badge, instead of at its bottom. At its
   default spot the count-up chip covers the clock's first digit until it is dragged away (the
