@@ -1,9 +1,11 @@
 ---
 id: timer-sounds
-title: Timer sounds (card-change chime, break music)
+title: Timer sounds (card-change chime or voice, break music, your own music)
 status: stale
 covers:
   - packages/shared/timerSounds.js
+  - packages/shared/breakMusic.js
+  - packages/shared/musicLibrary.js
   - apps/zoom-app/src/components/TimerSounds.jsx
   - apps/zoom-app/src/components/SoundsModal.jsx
   - apps/zoom-app/src/components/SoundsPanel.jsx
@@ -13,6 +15,7 @@ covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
 automated:
   - packages/shared/__tests__/timerSounds.test.js
+  - packages/shared/__tests__/musicLibrary.test.js
   - apps/zoom-app/src/components/TimerSounds.test.jsx
   - e2e/zoom.timer-sounds.spec.js
   - e2e/web.timer-sounds.spec.js
@@ -23,24 +26,35 @@ needs:
   - a free account, then a Pro one (club code via /pro/<CODE>, or a subscription)
   - speakers or headphones on the test computer
   - a second participant on another computer, for TS-07 only
+  - for TS-12, the 9-second test tone `e2e/zoom-client/fixtures/timer-sounds/break-tone.m4a`,
+    copied to `~/Downloads/break-tone.m4a` so Zoom's file dialog opens near it
+  - for TS-14 only, FLAGS_FORCE "1" (design B on); every other step "1,new_look=0"
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: never
 verified_on: never
 ---
 
-# Timer sounds (card-change chime, break music)
+# Timer sounds (card-change chime or voice, break music, your own music)
 
 The Pro sound feature from #105. Sound comes out of the Zoom webview on the timer's own
 computer; no Zoom Apps API plays it into the meeting. Unit tests prove when the engine is
 asked to play. Only a real client proves that the webview is allowed to make sound at all,
 and only a second participant proves that "Share sound" carries it.
 
+Since feat/sounds-voice-music the card change can be a chime or a voice (the computer's own
+speech synthesis saying "Green", "Yellow, yellow", "Red, red, red"); break music has seven
+built-in tracks, played one at a time or shuffled, and the user can add up to ten audio files
+of their own, kept in the webview's IndexedDB on this computer.
+
 ## Purpose
 Catches a webview that blocks Web Audio (autoplay policy), so the chime is silent in Zoom
 while it works in a browser. Also catches music that keeps playing after a break ends, a
 free user who can switch sounds on, a Sounds button that hides instead of locking, a lock
 that sells Pro before Pro can be bought, and a chime that stops when the timer switches tabs.
+Since the voice and your own music: a webview with no speech synthesis (the voice silently
+falls back to the chime), a file dialog that Zoom does not open, and own tracks that do not
+survive closing the app (IndexedDB not kept by Zoom's webview).
 
 ## Steps
 
@@ -73,31 +87,37 @@ its controls cannot be used. The footer shows no Pro chip. Pro cannot be bought 
 nothing. Production stays in this state (with `sounds` on) until Pro launches.
 Evidence: screenshot; `GET /api/me?flags=1` shows `"pro":false`.
 
-### TS-02 · human · Test chimes are audible in the Zoom webview
-Do: on a Pro account, open Sounds and click Test: Green, Yellow, Red.
-Expect: one, two, then three soft rising notes. Not loud, no clicks or distortion.
+### TS-02 · human · Test sounds are audible in the Zoom webview, chime and voice
+Do: on a Pro account, open Sounds. With Chime picked under "Sound when the card changes",
+click Test: Green, Yellow, Red. Then pick Voice and click them again.
+Expect: with Chime, one, two, then three soft rising notes. Not loud, no clicks or
+distortion. Picking Voice says "Green" at once; then the buttons say "Green", "Yellow,
+yellow", "Red, red, red" in an English voice. A click while it is still talking cuts it off.
 Evidence: the user confirms by ear (audio cannot be read from a screenshot).
 
-### TS-03 · human · Chime at each card during a real speech
-Do: tick "Chime when the card changes" and close the modal. Pick Custom with green 0:05,
-yellow 0:10, red 0:15. Start. At 0:07, switch to the Agenda tab.
+### TS-03 · human · A sound at each card during a real speech
+Do: tick "Sound when the card changes" (Chime picked) and close the modal. Pick Custom with
+green 0:05, yellow 0:10, red 0:15. Start. At 0:07, switch to the Agenda tab. Reset, pick
+Voice in Sounds, and run it again.
 Expect: one note at 0:05, two at 0:10 (heard while on Agenda), three at 0:15. Reset makes
-no sound.
+no sound. On the second run the voice says "Green" at 0:05, "Yellow, yellow" at 0:10, "Red,
+red, red" at 0:15.
 Evidence: the user confirms by ear; PostHog `sound_settings_changed` with
-`setting: "cues"`, `value: true`.
+`setting: "cues"`, `value: true`, then `setting: "cueStyle"`, `value: "voice"`.
 
 ### TS-04 · human · Break music plays, pauses and stops at 00:00
-Do: tick "Music during breaks". Pick Take a Break, set Custom to 0:30, Start. After 10 s,
-Stop, then Start again.
+Do: tick "Music during breaks", leave "One track" on Music box. Pick Take a Break, set
+Custom to 0:30, Start. After 10 s, Stop, then Start again.
 Expect: a cheerful music-box loop while it counts down. It stops on Stop and resumes on
 Start. It stops at 00:00 (red).
 Evidence: the user confirms by ear.
 
 ### TS-05 · auto · Settings survive closing the app
 Do: close the app and reopen it from the Apps menu. Open Sounds.
-Expect: the chime and music checkboxes are as left in TS-03/TS-04, and so is the volume.
+Expect: the cue and music checkboxes, Chime or Voice, One track or Shuffle, the track and
+the volume are as left in TS-03/TS-04. (Your own music's reopen is TS-12.)
 Evidence: `localStorage.toastmaster_sound_settings`, e.g.
-`{"cues":true,"music":true,"track":"music-box","volume":0.7}`.
+`{"cues":true,"cueStyle":"voice","music":true,"track":"music-box","shuffle":false,"volume":0.7,"myTracks":[]}`.
 
 ### TS-06 · human · Volume slider
 Do: drag Volume to the far left and release, then to the middle and release.
@@ -108,10 +128,56 @@ Evidence: the user confirms by ear.
 Do: a second participant joins from another computer. Share the screen with "Share sound"
 on, then run the Custom speech from TS-03. Repeat while sharing the stage with the app's own
 share (Timer Stage).
-Expect: the second participant hears the chimes with screen share plus Share sound. Record
-whether the app's own share carries sound. The modal's tip only promises the former.
+Expect: the second participant hears the chimes with screen share plus Share sound, and the
+voice too once Voice is picked (speech synthesis plays through the system's output, which
+Share sound captures). Record whether the app's own share carries sound. The modal's tip only
+promises the former.
 Evidence: the second participant confirms; note the result for each share path in the run
 log.
+
+### TS-10 · auto · Zoom's webview can speak
+Do: on a Pro account, open Sounds and pick Voice under "Sound when the card changes".
+Expect: Voice is selected and its description reads "Says “Green”, “Yellow, yellow”, then
+“Red, red, red”, in this computer’s voice." No amber "This computer has no voice to speak
+with, so it chimes instead." appears: the webview has speech synthesis. (If the note shows,
+the voice falls back to the chime in Zoom; record it and report it, it is not a pass.)
+Evidence: screenshot of the Sounds panel with Voice picked.
+
+### TS-11 · auto · Every built-in track, one at a time or shuffled
+Do: under "Music during breaks", open the track list. Pick Lo-fi chill, then Preview music,
+then Stop. Pick Shuffle, Preview music, then press Next twice. Stop, and pick One track.
+Expect: the list has Music box, Lounge jazz, Lo-fi chill, Sunny marimba, Calm ambient, Upbeat
+pop, Garden waltz under "Built-in". With Shuffle the list hides and reads "All 7 tracks,
+built-in and your own, in a random order." (8 after TS-12); while it previews, "Now: <track>"
+shows beside Next, and each Next shows a different track.
+Evidence: screenshots of the list, and of "Now:" before and after each Next;
+`toastmaster_sound_settings` has `"shuffle":true` while Shuffle is picked.
+
+### TS-12 · auto · Add your own music through Zoom's file dialog
+Do: with the test tone at `~/Downloads/break-tone.m4a`, click "Add your music". In Zoom's
+file dialog go to Downloads (Cmd+Shift+G, `~/Downloads`, Return), pick break-tone.m4a and
+press Open. Then close the app, reopen it from the Apps menu, and open Sounds.
+Expect: Zoom opens the system file dialog. Within a second or two "Your music" lists
+"break-tone", and the track list has picked it under "Your music". After the reopen it is
+still listed and still picked. No red message appears under the button.
+Evidence: screenshots; `toastmaster_sound_settings.myTracks` is
+`[{"id":"mine-…","name":"break-tone"}]` and `track` is that id; PostHog
+`music_track_added` with `type: "audio/x-m4a"` (or `audio/mp4`).
+
+### TS-13 · human · Your music plays, alone and in the shuffle
+Do: with break-tone picked, Preview music. Stop. Pick Shuffle and Preview, pressing Next
+until "Now: break-tone" shows. Stop. Then remove break-tone (the bin beside it).
+Expect: the test tone (six rising and falling notes, three times) plays on Preview, and again
+when the shuffle reaches it. After Remove it leaves the list, and the track list is back on
+Music box.
+Evidence: the user confirms by ear; screenshot after Remove; `myTracks` is `[]`.
+
+### TS-14 · auto · Design B names the shuffled track and skips on Next
+Do: with FLAGS_FORCE "1" (design B), Shuffle and music on, pick Take a Break from the role
+chip and Start. Press Next on the music line under the card, then Stop music.
+Expect: the line reads "Break music" over the track's name, in full, with Next and Stop music; Next
+changes the track name; Stop music reads "Break music stopped" and Next goes away.
+Evidence: screenshots before and after Next.
 
 ## Not covered
 - Production's exact pre-launch state, `sounds` on with `pro` off, for a free account.
@@ -119,11 +185,20 @@ log.
   same either way. `e2e/zoom.announcement-banner.spec.js` and the unit tests cover that pair.
 - Meeting polls (#80, `LiveTab.jsx` passes poll winners to the Stage). Reviewed 2026-11-15: no
   effect on sounds; see [meeting-polls](meeting-polls.md). Not rerun for it.
-- Break music from audio files. Only the synthesized "Music box" track ships so far; licensed
-  tracks under `apps/zoom-app/public/music/` will add file playback, which needs its own
-  step.
-- The web timer's chime (`apps/web/src/components/TimerSounds.jsx`). It runs in a plain
-  browser, which `e2e/` covers.
+- The Content-Security-Policy TS-12 depends on (`media-src 'self' blob:` in `ZOOM_CSP`,
+  `worker/index.js`) is not in `covers`: any Worker change would drift this spec.
+  `worker/csp.test.js` guards it instead.
+- Licensed break music shipped as files under `apps/zoom-app/public/music/`. None ships;
+  the seven built-in tracks are synthesized. File playback itself is covered by your own
+  music (TS-12, TS-13) and by `e2e/zoom.timer-sounds.spec.js`.
+- Which voice speaks. The engine picks an English voice, the system default first; Machine B
+  (Windows, Chinese UI) may have none and then reads the English words in its own voice.
+  `pickCueVoice` is unit-tested; the voice heard is not checked.
+- A track over 20 MB, an eleventh track, a file that is not music: refused before anything
+  is stored. Unit tests (`musicLibrary.test.js`) and `e2e/zoom.timer-sounds.spec.js` cover
+  them in Chromium and WebKit.
+- The web timer's chime and voice (`apps/web/src/components/TimerSounds.jsx`). It runs in a
+  plain browser, which `e2e/web.timer-sounds.spec.js` covers.
 - Sound on Zoom mobile and web clients.
 - START's `timer_started` analytics, including `audience_size` (#107). See
   [timer-core](timer-core.md) TC-10 to TC-12.
@@ -160,3 +235,16 @@ unticked, survived a close and reopen, re-ticked); TS-08 passed with "1,new_look
 (grey locked icon, "Hold tight! Sounds are coming soon.", no Upgrade link, amber Pro in the
 footer); TS-09 passed with "0". TS-01 not run (needs a free account); TS-02/03/04/06/07 human
 (audio). Still stale for TS-01 only. Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+
+Run 2026-12-07 (feat/sounds-voice-music e95d249, then 23b3b27; dev ce59fb83 → 5d97ea79 with
+"1,new_look=0", aa7faf7d with "1" for TS-14; Mac Zoom, BETA entry, club Pro device). TS-10 passed:
+no "no voice" note, so Zoom's macOS webview has speechSynthesis. TS-11 passed (7 tracks in
+order; shuffle Now: Sunny marimba → Calm ambient → Music box). TS-12 failed first with "That
+file can't be played here": the zoom. CSP had no `media-src`, so blob: audio fell back to
+`default-src 'self'`. Fixed in 23b3b27 (`media-src 'self' blob:`, guarded by
+`worker/csp.test.js`); TS-12 passed on 5d97ea79, own track kept across a close and reopen. TS-05
+and TS-13's on-screen part passed. TS-14 ⚠️: works, but at the sidebar's width the line showed
+"Break music is playing: …" without the name. Fixed after the run (the name on its own line;
+Playwright checks it at 362 px in Chromium and WebKit); not rerun in Zoom. Not run: the human
+audio steps (TS-02/03/04/06/07, TS-13's listening part) and TS-01/08/09 (lock text unchanged).
+Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.

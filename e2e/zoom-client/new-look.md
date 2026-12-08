@@ -134,7 +134,8 @@ Evidence: screenshots after each Finish; `toastmaster_reveal_face_when_idle`.
 Do: open "Sounds" with FLAGS_FORCE "1,pro=0". Then redeploy with "1" on the club Pro device
 and open it again.
 Expect: first the row shows PRO and the sheet says "Hold tight! Sounds are coming soon." with
-the controls disabled; then the controls work and the row's note reads "Off" (or what is on).
+the controls disabled; then the controls work and the row's note reads "Off" (or what is on:
+"Chime on", "Voice on", "Chime + music", "Voice + music", "Music on").
 Evidence: screenshots.
 
 ### NL-10 · auto · Club badge: hover controls and drag reach the video
@@ -488,6 +489,13 @@ spec stays stale. Log: test-runs/2026-12-07-copy-in-zoom/run.md.
   device gets both keys through profile sync (`profileMerge.test.js`). Checking it here would need
   a redeploy with FLAGS_FORCE "1,new_look=0" or a web sign-in.
 - Audio of the sounds: timer-sounds.
+- The break music line under the card (`BreakMusicRow`, board B-T13) naming the track a
+  shuffle is on and its Next button (feat/sounds-voice-music): timer-sounds TS-14, and
+  `e2e/zoom.timer-sounds.spec.js` ("design B says which track a shuffled break is playing")
+  in Chromium and WebKit. Since 88a22bb the line is a "Break music" caption over the track's
+  name in full, because at Zoom's ~362 pt the one-line "Break music is playing: …" hid the name
+  (TS-14, 2026-12-07); the Playwright test runs at 362 px and checks that the name does not
+  overflow. Reviewed: no NL step moves; NL-09's note gains "Voice on".
 - The connection and club-renewal banners: unchanged by design B (they already sit at the top
   as the boards draw them); connection-notice and club-renewal-reminder cover them.
 - Dragging agenda rows: the same dnd-kit sorting as today's tab, covered by the e2e and unit tests.
