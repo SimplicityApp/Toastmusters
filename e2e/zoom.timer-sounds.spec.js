@@ -81,23 +81,33 @@ async function openSounds(page) {
   await expect(page.getByRole('heading', { name: /Sounds/ })).toBeVisible();
 }
 
-test('the voice says the colour, in place of the chime', async ({ page }) => {
-  // A speechSynthesis that records what it is asked to say: headless browsers
-  // may have no voices at all. Patched on the prototype: WebKit can swap the
+test('the voice says the colour, in place of the chime, half a second between the words', async ({ page }) => {
+  // A speechSynthesis that records what it is asked to say, and when: headless
+  // browsers may have no voices at all. Each word "takes" 300 ms, then reports
+  // it is done, as a voice does. Patched on the prototype: WebKit can swap the
   // window's instance after an init script has run.
   await page.addInitScript(() => {
     window.__said = [];
-    SpeechSynthesis.prototype.speak = (utterance) => window.__said.push(utterance.text);
+    window.__saidAt = [];
+    SpeechSynthesis.prototype.speak = (utterance) => {
+      window.__said.push(utterance.text);
+      window.__saidAt.push(performance.now());
+      setTimeout(() => utterance.onend?.(), 300);
+    };
     SpeechSynthesis.prototype.cancel = () => {};
   });
   await openSounds(page);
   await page.getByRole('radio', { name: 'Voice' }).click();
   await expect(page.getByRole('radio', { name: 'Voice' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Play the yellow sound' }).click();
+  await expect.poll(() => page.evaluate(() => window.__said)).toEqual(['Green', 'Yellow', 'Yellow']);
   await page.getByRole('button', { name: 'Play the red sound' }).click();
   await expect
     .poll(() => page.evaluate(() => window.__said))
-    .toEqual(['Green', 'Yellow, yellow', 'Red, red, red']);
+    .toEqual(['Green', 'Yellow', 'Yellow', 'Red', 'Red', 'Red']);
+  // Each repeat starts after the word before it (300 ms) and a 500 ms pause.
+  const at = await page.evaluate(() => window.__saidAt);
+  for (const [a, b] of [[1, 2], [3, 4], [4, 5]]) expect(at[b] - at[a]).toBeGreaterThanOrEqual(790);
   expect(await tones(page)).toBe(0);
 });
 

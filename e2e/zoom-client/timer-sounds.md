@@ -91,8 +91,10 @@ Evidence: screenshot; `GET /api/me?flags=1` shows `"pro":false`.
 Do: on a Pro account, open Sounds. With Chime picked under "Sound when the card changes",
 click Test: Green, Yellow, Red. Then pick Voice and click them again.
 Expect: with Chime, one, two, then three soft rising notes. Not loud, no clicks or
-distortion. Picking Voice says "Green" at once; then the buttons say "Green", "Yellow,
-yellow", "Red, red, red" in an English voice. A click while it is still talking cuts it off.
+distortion. Picking Voice says "Green" at once; then the buttons say "Green", "Yellow …
+yellow", "Red … red … red" in an English voice, each word on its own with a clear half-second
+pause before the next (easy to count). A click while it is still talking cuts it off, and the
+words it had still to say are not said.
 Evidence: the user confirms by ear (audio cannot be read from a screenshot).
 
 ### TS-03 · human · A sound at each card during a real speech
@@ -100,8 +102,8 @@ Do: tick "Sound when the card changes" (Chime picked) and close the modal. Pick 
 green 0:05, yellow 0:10, red 0:15. Start. At 0:07, switch to the Agenda tab. Reset, pick
 Voice in Sounds, and run it again.
 Expect: one note at 0:05, two at 0:10 (heard while on Agenda), three at 0:15. Reset makes
-no sound. On the second run the voice says "Green" at 0:05, "Yellow, yellow" at 0:10, "Red,
-red, red" at 0:15.
+no sound. On the second run the voice says "Green" at 0:05, "Yellow … yellow" at 0:10, "Red …
+red … red" at 0:15, with the half-second pauses of TS-02.
 Evidence: the user confirms by ear; PostHog `sound_settings_changed` with
 `setting: "cues"`, `value: true`, then `setting: "cueStyle"`, `value: "voice"`.
 
@@ -251,3 +253,17 @@ and TS-13's on-screen part passed. TS-14 ⚠️: works, but at the sidebar's wid
 Playwright checks it at 362 px in Chromium and WebKit); not rerun in Zoom. Not run: the human
 audio steps (TS-02/03/04/06/07, TS-13's listening part) and TS-01/08/09 (lock text unchanged).
 Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.
+- Half a second between the voice's words (`fix/tour-poll-voice-gap`, 2026-12-08): said as one
+  sentence, "Yellow, yellow" left 50 to 120 ms between the words (measured with the Mac's own
+  voice), too quick to count. `packages/shared/timerSounds.js` now says each word on its own and
+  waits `SPOKEN_CUE_GAP_MS` (500 ms) after the voice reports it said, or after 2.5 s if it never
+  does; a newer cue stops the words still to come. Checked in Playwright's WebKit on macOS with
+  the real Samantha voice (the one Zoom's webview picks): `end` comes about 140 ms after a word's
+  sound stops ("Yellow" 610 ms start to end, its audio 468 ms), so the gap there is about 0.6 s
+  where the comma gave about 0.1 s. This reaches sound in Zoom's webview, so
+  TS-02 and TS-03 (by ear) owe a run on this change; until then the stand-ins are
+  `e2e/zoom.timer-sounds.spec.js` (Test buttons: "Yellow", "Yellow", then three "Red", each repeat
+  at least 800 ms after the one before with a 300 ms word; Chromium and WebKit),
+  `e2e/web.timer-sounds.spec.js` (the same at each card during a real speech) and
+  `packages/shared/__tests__/timerSounds.test.js` (the 500 ms, the 2.5 s fallback, a cut-off cue
+  saying no more words).
