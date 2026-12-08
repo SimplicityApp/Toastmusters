@@ -91,7 +91,7 @@ export default function NewLookShell() {
           )}
           {activeTab === 'agenda' && <AgendaTabB onSwitchToLive={() => setActiveTab('live')} />}
           {activeTab === 'report' && <ReportTabB onGoToTimer={() => setActiveTab('live')} />}
-          {activeTab === 'poll' && pollsOn && <PollTab />}
+          {activeTab === 'poll' && <PollTab />}
         </div>
       </Suspense>
 

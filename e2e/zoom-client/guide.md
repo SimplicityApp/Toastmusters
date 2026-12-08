@@ -108,6 +108,13 @@ only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the 
 `guide_opened`. Log: test-runs/2026-12-08-guide-auto-tour-2/run.md.
 
 ## Not covered
+- The POLL tab for everyone (`feat/polls-locked`, 2026-12-08): the tab always shows, locked until
+  `polls` and Pro are the user's ([meeting-polls](meeting-polls.md) MP-24), so the tour's Poll step
+  is no longer tied to the flag. Today's panel's tour is six steps and design B's seven for
+  everyone. GD-02 to GD-04 ran with `polls` on (FLAGS_FORCE "1…"), so their counts stand. The
+  step now ends "Running a poll is Pro; voting is free." Stand-ins: `e2e/zoom.guide.spec.js`,
+  `e2e/zoom.new-look.banner.spec.js` and `e2e/zoom.new-look.try.spec.js` (the counts), and
+  `GuideTour.test.jsx`, `App.guide.test.jsx` and `b/NewLookShell.test.jsx`. Not run in Zoom.
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
   device (`utils/firstOpen.js`: no `toastmaster_*` or PostHog `ph_*` key in storage before the app
   wrote any) **and** an account the Worker has never seen (`POST /api/zoom/first-open`,

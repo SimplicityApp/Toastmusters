@@ -26,8 +26,7 @@ import {
 } from '@toastmaster-timer/shared';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { useEntitlement } from '../hooks/useEntitlement';
-import { useFlag } from '../hooks/useFlag';
+import { POLLS_LOCK_MESSAGES, usePollsAccess } from '../hooks/usePollsAccess';
 import {
   inviteAllParticipants,
   readAppContext,
@@ -116,8 +115,9 @@ function PathSplit({ byPath, cat }) {
 export default function PollTab() {
   const { reports, roleOptions, addRoleRules } = useTimer();
   const { showToast } = useToast();
-  const { isPro, known } = useEntitlement();
-  const { enabled: proReleased } = useFlag('pro');
+  // Running a poll needs the `polls` flag and Pro; the tab shows either way,
+  // locked like Sounds, with the setup greyed out under the reason.
+  const { usable, lockReason } = usePollsAccess();
 
   const [template] = useState(() => activePollTemplate());
   // This meeting's choices (chat post, Stage, who sees the results) are kept
@@ -160,7 +160,7 @@ export default function PollTab() {
   // it back here, counts and Close included, rather than a setup screen and a
   // "Vote now" for their own poll. A poll opened in the meantime wins.
   useEffect(() => {
-    if (poll?.id || !isPro) return undefined;
+    if (poll?.id || !usable) return undefined;
     let alive = true;
     lookupCurrentPoll().then((current) => {
       if (!alive || !current?.mine) return;
@@ -182,7 +182,7 @@ export default function PollTab() {
     return () => {
       alive = false;
     };
-  }, [poll?.id, isPro]);
+  }, [poll?.id, usable]);
 
   // Counts every five seconds while the poll is open and this tab is showing.
   useEffect(() => {
@@ -560,12 +560,12 @@ export default function PollTab() {
   return (
     <div className="p-4 space-y-4">
       <PollVote />
-      {known && !isPro && (
-        <div className="flex items-start gap-2 text-sm text-gray-700 bg-blue-50 border border-blue-100 rounded-lg p-3">
+      {lockReason && (
+        <div className="flex items-start gap-2 text-sm text-gray-700 bg-blue-50 border border-blue-100 rounded-lg p-3" data-testid="poll-lock">
           <Lock className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-500" aria-hidden="true" />
           <span>
-            Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens.
-            {proReleased && (
+            {POLLS_LOCK_MESSAGES[lockReason]}
+            {lockReason === 'pro' && (
               <>
                 {' '}
                 <button type="button" onClick={() => setShowUpgrade(true)} className="text-blue-600 hover:text-blue-700 underline">
@@ -578,7 +578,7 @@ export default function PollTab() {
       )}
       {/* The closed view goes when the tab does (the LIVE tab is where the
           Stage is), so the winners can always be taken down from here. */}
-      {isPro && onStage && !closed && (
+      {usable && onStage && !closed && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
           <span>The poll winners are on the Stage.</span>
           <button type="button" onClick={hideFromStage} className="shrink-0 rounded border border-blue-300 bg-white px-2 py-1 text-sm font-medium hover:bg-blue-100">
@@ -586,7 +586,19 @@ export default function PollTab() {
           </button>
         </div>
       )}
-      {isPro && (reveal || open || setup)}
+      {usable && (reveal || open || setup)}
+      {/* Locked: the setup shows greyed out, so everyone can see what a poll
+          is before they can run one. */}
+      {lockReason && (
+        <fieldset
+          disabled
+          data-testid="poll-setup-locked"
+          data-tooltip={POLLS_LOCK_MESSAGES[lockReason]}
+          className="opacity-50 cursor-not-allowed"
+        >
+          {setup}
+        </fieldset>
+      )}
       <ConfirmModal
         isOpen={showForkConfirm}
         title="Make your own copy?"

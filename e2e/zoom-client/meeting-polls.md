@@ -16,6 +16,7 @@ covers:
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/club.js
   - packages/shared/clubArchive.js
+  - apps/zoom-app/src/hooks/usePollsAccess.js
   - packages/shared/polls.js
   - packages/shared/reportImage.js
   - worker/club-meetings.js
@@ -70,7 +71,7 @@ tab or the club archive, and a native poll whose results never come back after t
 
 ### MP-01 · auto · A free plan sees the setup locked, and can still vote
 Do: with ENTITLEMENT_ENFORCE "1", sign in as a free account, open the app, click the POLL tab.
-Expect: the POLL tab sits after REPORT; the setup is replaced by "Upgrade to Pro", which opens the upgrade modal. No "Open poll" button. (That is the POLL tab's own button: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
+Expect: the POLL tab sits after REPORT. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
 Evidence: `upgrade_prompt_shown` with `source: "polls"` in PostHog; a direct `POST /api/polls` with this session answers 402 `upgrade_required`.
 
 ### MP-02 · auto · The ballot is built from this meeting's timed speakers
@@ -195,7 +196,22 @@ Do: as A, open a poll.
 Expect: under the buttons, "People who don't see the poll can open it from Zoom's Share button at the top of this panel → All participants". If "Invite everyone" fails, the toast names the Share button too.
 Evidence: screenshot of the open poll.
 
+### MP-24 · auto · Before polls are out, the POLL tab is there, locked: coming soon
+Do: with FLAGS_FORCE "1,polls=0" (and again with "1,pro=0"), open the app as a Pro account and click POLL, in both looks.
+Expect: the POLL / Poll tab sits after REPORT anyway. It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
+Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
+
 ## Not covered
+- The POLL tab for everyone, locked like Sounds (`feat/polls-locked`, 2026-12-08, the owner's call):
+  `NavTabs.jsx` and `b/TopBar.jsx` always show the tab, and `App.jsx` and `b/NewLookShell.jsx`
+  always render it. Running a poll needs the `polls` flag and Pro (`hooks/usePollsAccess.js`, the
+  same rule the Worker applies). Anyone else gets the setup greyed out under "Hold tight! Polls are
+  coming soon." (before polls or Pro are out) or "Running a poll is a Pro feature… Upgrade to Pro".
+  MP-01 is reworded and MP-24 is added. The "Vote now" banner stays behind `polls`: it asks the
+  Worker every 15 s, and until polls are out nobody can open a poll. Panel UI only, so it is not
+  run in Zoom; `e2e/zoom.meeting-polls.spec.js` stands in, in Chromium and WebKit ("is there with
+  the polls flag off too, locked like Sounds", "locks the setup on the free plan behind Upgrade to
+  Pro, greyed out"), with `PollTab.test.jsx` and `usePollsAccess.test.jsx`.
 - Reviewed against the Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08):
   `components/NavTabs.jsx` and `b/TopBar.jsx` give the POLL / Poll tab a `data-tour="poll-tab"`
   mark, so the guided tour can ring it ([guide](guide.md) GD-02, GD-04). The tab, its place after

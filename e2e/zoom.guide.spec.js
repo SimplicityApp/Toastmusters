@@ -84,6 +84,7 @@ test('Take the tour circles each part of the LIVE tab in turn, and the note does
 
   const steps = [
     ['tabs', 'Agenda, Live, Report'],
+    ['poll-tab', 'Poll, at the end'],
     ['speaker', 'Speaker and role'],
     ['timer', 'The timer and your video'],
     ['controls', 'Start, then Finish'],
@@ -106,7 +107,7 @@ test('Take the tour circles each part of the LIVE tab in turn, and the note does
   await expect(welcome(page)).toHaveCount(0);
 });
 
-test('with meeting polls on, the tour shows the POLL tab right after the tabs', async ({ page }) => {
+test('the tour shows the POLL tab right after the tabs (with polls on, and locked without)', async ({ page }) => {
   await openPanel(page, { speeches: 3, flags: { ...CLASSIC, polls: true } });
   await displayMenu(page).click();
   await page.getByRole('menuitem', { name: /Take the tour/ }).click();
@@ -134,7 +135,7 @@ test('the display menu runs the tour again any time, for someone who has timed s
   await page.getByRole('menuitem', { name: /Take the tour/ }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
   const first = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
-  await expect(first).toContainText('1 of 5');
+  await expect(first).toContainText('1 of 6');
   await expectRingAround(page, 'tabs');
 
   // The START button sits under the dim: the click lands on the layer instead.
@@ -185,7 +186,7 @@ test.describe('the tour starts by itself for someone new', () => {
   test('on a fresh device with a new account, once', async ({ page }) => {
     const calls = await openFresh(page, { newAccount: true });
     const card = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
-    await expect(card).toContainText('1 of 5');
+    await expect(card).toContainText('1 of 6');
     await expectRingAround(page, 'tabs');
     await expect(welcome(page)).toHaveCount(0);
     expect(calls).toEqual(['Bearer e2e-token']);

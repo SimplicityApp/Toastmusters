@@ -78,6 +78,9 @@ NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against the POLL tab for everyone (`feat/polls-locked`, 2026-12-08): `App.jsx` always
+  renders the POLL tab, locked until `polls` and Pro are the user's. The tab row gains POLL for
+  everyone, and the announcement banner above it does not move; no step moves.
 - Reviewed against the tour's auto-start (2026-12-08): `App.jsx`'s today's panel starts the guided
   tour by itself only on a fresh device with an account the Worker has never seen
   (`hooks/useGuideAutoStart.js`). AB-01 to AB-05 run on the test device, which is neither, so no

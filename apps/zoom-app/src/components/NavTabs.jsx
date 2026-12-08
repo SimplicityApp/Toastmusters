@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { trackEvent } from '../utils/posthog';
-import { useFlag } from '../hooks/useFlag';
 
 export default memo(function NavTabs({ activeTab, onTabChange }) {
   // Agenda, Live, Report: the meeting's own order. The agenda is prepared
@@ -11,9 +10,10 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
     { id: 'live', label: 'LIVE' },
     { id: 'report', label: 'REPORT' },
   ];
-  // The poll comes last, as it does in the meeting: the vote is taken at the end.
-  const { enabled: pollsOn } = useFlag('polls');
-  if (pollsOn) tabs.push({ id: 'poll', label: 'POLL', tour: 'poll-tab' });
+  // The poll comes last, as it does in the meeting: the vote is taken at the
+  // end. Always there, like Sounds: locked until polls and Pro are this user's
+  // (hooks/usePollsAccess.js).
+  tabs.push({ id: 'poll', label: 'POLL', tour: 'poll-tab' });
 
   const handleTabChange = (tabId) => {
     (window.requestIdleCallback || setTimeout)(() => trackEvent('tab_viewed', {

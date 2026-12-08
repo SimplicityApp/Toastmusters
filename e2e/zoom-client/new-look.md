@@ -555,6 +555,11 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- The Poll tab for everyone (`feat/polls-locked`, 2026-12-08): `b/TopBar.jsx` always shows the
+  Poll tab, and `b/NewLookShell.jsx` always renders it, locked until `polls` and Pro are the user's
+  ([meeting-polls](meeting-polls.md) MP-24). The tour's Poll step goes to everyone. NL-25 ran with
+  `polls` on, so its seven steps stand. The top row reads Agenda, Timer, Report, Poll for everyone
+  (`e2e/zoom.new-look.spec.js` at 360 and 400 px). Not run in Zoom.
 - The new look's two questions (`feat/new-look-feedback`, 2026-12-08, the owner's rules): "How do
   you like the new look?" once per device on design B, from the first Finish that makes two days
   and three speeches on it (NL-29); "What made you switch back?" once, from the second switch back

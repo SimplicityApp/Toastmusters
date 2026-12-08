@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { trackEvent } from '../utils/posthog';
-import { useFlag } from '../hooks/useFlag';
 import MoreMenu from './MoreMenu';
 
 // Agenda, Timer, Report: the meeting's own order. The ids stay what NavTabs
@@ -11,7 +10,7 @@ export const TABS = Object.freeze([
   { id: 'report', label: 'Report' },
 ]);
 
-/** Last, as in today's panel: the vote is taken at the end of the meeting. */
+/** Last, as in today's panel: the vote is taken at the end of the meeting. Always there, locked until polls and Pro are this user's. */
 const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll', tour: 'poll-tab' });
 
 /**
@@ -28,8 +27,7 @@ const POLL_TAB = Object.freeze({ id: 'poll', label: 'Poll', tour: 'poll-tab' });
  * }} props
  */
 export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOpenRules, onStartTour }) {
-  const { enabled: pollsOn } = useFlag('polls');
-  const tabs = pollsOn ? [...TABS, POLL_TAB] : TABS;
+  const tabs = [...TABS, POLL_TAB];
   const select = (id) => {
     if (id === activeTab) return;
     (window.requestIdleCallback || setTimeout)(() =>

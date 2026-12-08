@@ -85,6 +85,7 @@ test('Learn more circles each change in turn, with what it is, and ends on Done'
 
   const steps = [
     ['tabs', 'Agenda, Timer, Report'],
+    ['poll-tab', 'Poll, at the end'],
     ['speaker', 'Speaker and role, on the timer'],
     ['preview', 'Your video, in small'],
     ['controls', 'Start, then Finish'],
@@ -118,7 +119,7 @@ test('⋯ → Take the tour runs it again any time, after the banner is closed',
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Take the tour' }).click();
   const first = page.getByRole('dialog', { name: 'Agenda, Timer, Report' });
-  await expect(first).toContainText('1 of 6');
+  await expect(first).toContainText('1 of 7');
   await expectRingAround(page, 'tabs');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -126,7 +127,7 @@ test('⋯ → Take the tour runs it again any time, after the banner is closed',
   await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
 });
 
-test('with meeting polls on, the tour shows the Poll tab right after the tabs', async ({ page }) => {
+test('the tour shows the Poll tab right after the tabs (with polls on, and locked without)', async ({ page }) => {
   await openPanel(page, { flags: { ...NEW_LOOK, polls: true } });
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Take the tour' }).click();
@@ -148,6 +149,8 @@ test('the tour holds the panel still: a click outside the card does nothing, Esc
   await openPanel(page);
   await banner(page).getByRole('button', { name: 'Learn more' }).click();
   await expect(page.getByRole('dialog', { name: 'Agenda, Timer, Report' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog', { name: 'Poll, at the end' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('dialog', { name: 'Speaker and role, on the timer' })).toBeVisible();
 
