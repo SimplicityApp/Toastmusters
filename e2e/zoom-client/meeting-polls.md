@@ -35,7 +35,7 @@ automated:
   - e2e/zoom.meeting-polls.spec.js
 needs:
   - dev deployed (this branch, `npm run cf:deploy:dev`)
-  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19 and MP-21…MP-23, so `polls` (and `polls_zoom`, for MP-13) is on in today's panel; FLAGS_FORCE "1" for MP-20 (design B)
+  - FLAGS_FORCE "1,new_look=0" on dev for MP-01…MP-19 and MP-21…MP-23, so `polls` (and `polls_zoom`, for MP-13) is on in today's panel; FLAGS_FORCE "1" for MP-20, with both devices on design B ("Try the new look" first: it is opt-in until January 30)
   - Zoom account A on Pro, host of the test meeting, an editor of a dev club (club-member record)
   - Zoom account B, a second participant on another computer, on the free plan
   - a guest device with `defaults write ZoomChat enableGuestModeTesting true`, Zoom restarted (MP-17)
@@ -165,7 +165,7 @@ Expect: both list each category with its winners (ties joined, "No votes" for an
 Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<token>-full.png`.
 
 ### MP-20 · auto · Design B has the same POLL tab and vote banner
-Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B; open a poll as A.
+Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B and press "Try the new look" on each (today's panel is the default until January 30); open a poll as A.
 Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
 Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only): the top row read Agenda,
@@ -192,6 +192,10 @@ Expect: under the buttons, "People who don't see the poll can open it from Zoom'
 Evidence: screenshot of the open poll.
 
 ## Not covered
+- Reviewed against "today's panel by default" (2026-12-07): `App.jsx` draws design B only on a device
+  that chose it, even with `new_look` on (opt-in until January 30). MP-20's Do and needs now press
+  "Try the new look" on both devices first; nothing else moves. The POLL tab and vote banner are
+  untouched.
 - Reviewed against "Try the new look" (2026-12-07): `App.jsx` mounts the old-look banner in place
   of the "New here?" note. The POLL tab and the poll banner are untouched; no step moves.
 - Reviewed against the guided tour (2026-12-07): `App.jsx` and `b/NewLookShell.jsx` mount the
