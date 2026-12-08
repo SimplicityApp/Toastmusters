@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
 import { chooseNewLook } from './support/newLook.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 /**
  * Copying where navigator.clipboard is refused, as in Zoom.

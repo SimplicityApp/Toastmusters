@@ -22,7 +22,11 @@ function readStarted() {
   }
 }
 
-function markStarted() {
+/**
+ * Remember that the Pro tour has run on this device, so it never starts by
+ * itself after. The shells call it for a tour taken from the Pro sheet too.
+ */
+export function markProTourStarted() {
   try {
     localStorage.setItem(PRO_TOUR_STARTED_KEY, String(Date.now()));
   } catch {
@@ -30,9 +34,15 @@ function markStarted() {
   }
 }
 
-/** A sheet, a dialog or the other tour is on screen: not the moment. */
+// What is in the way: a sheet or dialog that says so (design B, the Pro
+// sheet), an open menu, and today's panel's own dialogs, which are full-panel
+// overlays without a role (Sounds, Card Images, the rules, the prompts), as is
+// the full-screen timer and the tour's own layer.
+const IN_THE_WAY = '[role="dialog"], [role="alertdialog"], [role="menu"], .fixed.inset-0';
+
+/** A sheet, a dialog, a menu or the other tour is on screen: not the moment. */
 function somethingOpen() {
-  return Boolean(document.querySelector('[role="dialog"], [role="alertdialog"], [data-testid="guide-tour-layer"]'));
+  return Boolean(document.querySelector(IN_THE_WAY));
 }
 
 /**
@@ -64,7 +74,7 @@ export function useProTourAutoStart(onStart, busy) {
         timer = setTimeout(attempt, RETRY_MS);
         return;
       }
-      markStarted();
+      markProTourStarted();
       startRef.current();
     };
     timer = setTimeout(attempt, PRO_TOUR_DELAY_MS);

@@ -1,4 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 // Joining a club by Zoom account (#167). Plain browser, but with a stand-in for
 // the Zoom Apps SDK: the code form depends on the user's Zoom sign-in status

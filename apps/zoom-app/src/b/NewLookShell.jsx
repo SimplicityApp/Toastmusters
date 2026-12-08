@@ -10,7 +10,7 @@ import TopBar from './TopBar';
 import NewLookBanner from './NewLookBanner';
 import { PollVoteBanner } from '../components/PollVote';
 import { useFlag } from '../hooks/useFlag';
-import { useProTourAutoStart } from '../hooks/useProTourAutoStart';
+import { markProTourStarted, useProTourAutoStart } from '../hooks/useProTourAutoStart';
 import { usePanelRequest } from '../utils/panelRequests';
 import { LookContext } from './LookContext';
 
@@ -66,6 +66,8 @@ export default function NewLookShell() {
     setActiveTab('live');
     setTouring(null);
     setProTouring(source);
+    // Taken from the Pro sheet or started by itself: either way, never again by itself.
+    markProTourStarted();
   }, []);
   // Once, by itself, on a device with Pro; and from the Pro sheet any time.
   // By itself only while the timer's own tab is open: it never takes someone

@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { act, render } from '@testing-library/react';
 import { resetEntitlementForTests, resetFlagsForTests, setEntitlement, setFlags } from '@toastmaster-timer/shared';
-import { PRO_TOUR_DELAY_MS, PRO_TOUR_STARTED_KEY, useProTourAutoStart } from './useProTourAutoStart';
+import { PRO_TOUR_DELAY_MS, PRO_TOUR_STARTED_KEY, markProTourStarted, useProTourAutoStart } from './useProTourAutoStart';
 import { isFreshDevice } from '../utils/firstOpen';
 
 let running = false;
@@ -105,5 +105,37 @@ describe('the Pro tour starting by itself', () => {
     later(10_000);
     expect(onStart).not.toHaveBeenCalled();
     expect(localStorage.getItem(PRO_TOUR_STARTED_KEY)).toBeNull();
+  });
+
+  it("waits out today's panel's own dialogs and an open menu, which carry no dialog role", () => {
+    setEntitlement(PRO);
+    const onStart = vi.fn();
+    render(<Probe onStart={onStart} />);
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 bg-black bg-opacity-50';
+    document.body.appendChild(overlay);
+    later(6_000);
+    expect(onStart).not.toHaveBeenCalled();
+    overlay.remove();
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    document.body.appendChild(menu);
+    later(3_000);
+    expect(onStart).not.toHaveBeenCalled();
+    menu.remove();
+    later(2_000);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('never starts by itself after the tour was taken from the Pro sheet', () => {
+    setEntitlement(PRO);
+    const onStart = vi.fn();
+    // Held back (another tour running), then the person takes it from the sheet.
+    const { rerender } = render(<Probe onStart={onStart} busy />);
+    later(3_000);
+    act(() => markProTourStarted());
+    rerender(<Probe onStart={onStart} busy={false} />);
+    later(10_000);
+    expect(onStart).not.toHaveBeenCalled();
   });
 });

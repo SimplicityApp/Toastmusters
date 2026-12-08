@@ -87,6 +87,17 @@ describe('the Pro sheet for someone on Pro', () => {
     expect(screen.getByRole('button', { name: 'Activate' })).toBeDisabled();
   });
 
+  it('says a refused code once, under the code field', async () => {
+    const user = userEvent.setup();
+    setEntitlement(GRANT);
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'not_found' }), { status: 404 }));
+    renderModal({ source: 'more_join_club' });
+    await user.type(screen.getByLabelText('Join your club with a code'), 'NOPE-123456');
+    await user.click(screen.getByRole('button', { name: 'Activate' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/isn.t active/);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
   it('shows the club, and says the club pays, on a club device', () => {
     localStorage.setItem(
       CLUB_STORAGE_KEY,

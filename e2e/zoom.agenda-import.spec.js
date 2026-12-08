@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
 import { readFileSync } from 'node:fs';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 // Agenda import (#111) in a plain browser, today's panel: one paste box for
 // every format, and for Pro an AI read and an upload. The Worker's side is

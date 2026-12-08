@@ -1,7 +1,7 @@
 ---
 id: pro-help
 title: Pro, explained (the Pro sheet's features, the Pro tour, the /pro page)
-status: draft
+status: stale
 covers:
   - apps/zoom-app/src/components/ProFeatures.jsx
   - apps/zoom-app/src/utils/panelRequests.js

@@ -157,6 +157,9 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
   const [phase, setPhase] = useState('choose'); // choose | opening | waiting | done | error
   const [checkoutUrl, setCheckoutUrl] = useState(null);
   const [error, setError] = useState(null);
+  // "See everything in Pro" could not open the browser: its own line, so a
+  // checkout error from before never shows on the Thank-you screen.
+  const [pageError, setPageError] = useState(null);
   const [code, setCode] = useState('');
   const [clubBusy, setClubBusy] = useState(false);
   const [clubError, setClubError] = useState(null);
@@ -398,8 +401,9 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
 
   const handleProPage = async () => {
     trackEvent('pro_page_opened', { surface: 'zoom', source });
+    setPageError(null);
     if (!(await openExternalUrl(PRO_URL))) {
-      setError('Could not open the browser. Everything in Pro is explained at toastmusters.com/pro.');
+      setPageError('Could not open the browser. Everything in Pro is explained at toastmusters.com/pro.');
     }
   };
 
@@ -422,6 +426,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
         <ExternalLink className="h-4 w-4" aria-hidden="true" />
         See everything in Pro
       </button>
+      {pageError && <p className="w-full text-xs text-red-600">{pageError}</p>}
     </div>
   );
 
@@ -601,7 +606,8 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
               </p>
             )}
             {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
-            {clubError && <p className="text-xs text-red-600 mt-2" role="alert">{clubError}</p>}
+            {/* With the join form above, its own line says it. */}
+            {clubError && !showJoin && <p className="text-xs text-red-600 mt-2" role="alert">{clubError}</p>}
             {/* Leaving is by account, on every computer it is signed in on, so it
                 asks first. The owner pays for the club and ends it by cancelling,
                 so they are never offered it. Their own presets and artwork were
