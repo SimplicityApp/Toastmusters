@@ -78,6 +78,10 @@ NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
 ## Not covered
+- Reviewed against the tour's auto-start (2026-12-08): `App.jsx`'s today's panel starts the guided
+  tour by itself only on a fresh device with an account the Worker has never seen
+  (`hooks/useGuideAutoStart.js`). AB-01 to AB-05 run on the test device, which is neither, so no
+  step moves; the auto-start is [guide](guide.md) GD-05 and Playwright.
 - Reviewed against "today's panel by default" (2026-12-07): `new_look` on keeps today's panel with
   its "Try the new look" offer (the `new_look_try` flag is gone), and the pre-launch notice gives
   way wherever `new_look` is on, as before. AB-05 reworded; AB-01 to AB-04 run with

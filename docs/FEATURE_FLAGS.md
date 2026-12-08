@@ -195,13 +195,28 @@ steps on design B, five on today's panel). Design B starts it from Learn more an
 here?" note, `components/GuideWelcome.jsx`, for a device that has never finished a speech) and
 from the end of the LIVE tab's display menu. It is not behind a flag of its own.
 
+It also starts by itself, once, for someone new (`hooks/useGuideAutoStart.js`), only when both
+checks say new: the app's first open on this device (`utils/firstOpen.js`, imported first in
+`main.jsx`: storage held no `toastmaster_*` or PostHog `ph_*` key) and an account the Worker
+has never seen (`POST /api/zoom/first-open`, kept as `seen:zoom:<uid>` in PROFILES by
+`worker/seen.js`). Signed in, not a guest, timer idle; any doubt (a KV error, unreadable
+storage, no answer in 5 s) answers no. It costs sign-in nothing: `/api/zoom/session` does none
+of it, and the check is one request after the session answers, made only on a device's first
+open (a used device never makes it). The start-up storage scan takes microseconds. The accounts
+PostHog knew before the record existed are seeded with `scripts/seed-seen-accounts.mjs` (dry
+run by default; `--apply`, `--env dev`; production only with the owner's OK). Gaps: an account
+that used the app only before 2026-09-07 (when the app started identifying users) gets it once
+on a fresh device, and so does a newer account whose first open was on a used device (only a
+first open records the account); a new account on a used device does not get it, and keeps the
+"New here?" note.
+
 PostHog, all with `surface: 'zoom'`:
 
 | Event | When | Properties |
 |---|---|---|
 | `new_look_banner_shown` | the banner draws (once per panel open) | |
 | `new_look_learn_more_clicked` | Learn more | |
-| `guide_opened` | the tour starts, in either look | `look` (`new`, `classic`), `source` (`banner` on either look's banner, `welcome`, `menu`) |
+| `guide_opened` | the tour starts, in either look | `look` (`new`, `classic`), `source` (`banner` on either look's banner, `welcome`, `menu`, `auto` when it started by itself) |
 | `guide_closed` | the tour ends | `look`, `source`, `step` reached, `steps`, `completed`, `how` (`done`, `close`, `escape`, `empty`) |
 | `guide_welcome_shown` | "New here?" draws, today's panel (once per panel open) | |
 | `guide_welcome_dismissed` | that note's × | |
@@ -215,7 +230,8 @@ PostHog, all with `surface: 'zoom'`:
 
 Revert and restore also set the person property `new_look_reverted` (true / false), so
 "persons where `new_look_reverted` = true" counts who is on the old look by choice right now,
-while the events count the clicks; a try sets `new_look_tried: true`. Learn-more rate:
+while the events count the clicks; a try sets `new_look_tried: true`, and a tour that started by
+itself sets `first_open_auto_tour: true`. Learn-more rate:
 `new_look_learn_more_clicked` over `new_look_banner_shown`, unique persons. Try rate:
 `new_look_tried` over `new_look_try_shown`.
 

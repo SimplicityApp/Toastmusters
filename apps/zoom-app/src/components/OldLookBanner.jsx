@@ -32,15 +32,19 @@ function readClosed() {
  * `new_look_tried`), `new_look_try_dismissed`; the tour is `guide_opened` with
  * `look: 'classic'`, `source: 'banner'`.
  *
- * @param {{onStartTour: (source: 'banner' | 'welcome') => void, tourTaken?: boolean}} props
- *   `tourTaken` says whether the tour ran in this panel before a try or close.
+ * @param {{
+ *   onStartTour: (source: 'banner' | 'welcome') => void,
+ *   tourTaken?: boolean,
+ *   hideWelcome?: boolean,
+ * }} props - `tourTaken` says whether the tour ran in this panel before a try
+ *   or close; `hideWelcome` hides "New here?" once the tour started by itself.
  */
-export default function OldLookBanner({ onStartTour, tourTaken = false }) {
+export default function OldLookBanner({ onStartTour, tourTaken = false, hideWelcome = false }) {
   const { enabled: tryOn, known } = useFlag('new_look');
   const choice = useNewLookChoice();
 
   if (!known || choice === 'old') return null;
-  if (!tryOn) return <GuideWelcome onStartTour={() => onStartTour('welcome')} />;
+  if (!tryOn) return <GuideWelcome onStartTour={() => onStartTour('welcome')} hidden={hideWelcome} />;
   return <TryBanner onStartTour={() => onStartTour('banner')} tourTaken={tourTaken} />;
 }
 

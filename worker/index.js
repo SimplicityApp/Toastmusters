@@ -2,6 +2,7 @@ import { handleZoomWebhook } from './zoom-webhook.js';
 import { handleStats } from './stats.js';
 import { handleZoomSession } from './session.js';
 import { handleZoomContact, captureInstallContact } from './contact.js';
+import { handleFirstOpen } from './seen.js';
 import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
 import { handleAsset } from './assets.js';
@@ -166,6 +167,13 @@ export default {
     // reasons: a POST body, and reachable from the zoom.<domain> host.
     if (pathname === '/api/zoom/contact') {
       return handleZoomContact(request, env);
+    }
+
+    // Whether this Zoom account is new to the timer, asked only on a device's
+    // first open (worker/seen.js). Off the session path, so sign-in never
+    // waits on it; with the identity endpoint for the zoom.<domain> host.
+    if (pathname === '/api/zoom/first-open') {
+      return handleFirstOpen(request, env, ctx);
     }
 
     // Cross-device settings. Ahead of the redirect for the same body-dropping

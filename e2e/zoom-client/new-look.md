@@ -524,6 +524,10 @@ Evidence: PostHog `new_look_reverted` (`source: "more_menu"`), then
 `new_look_restored`; `toastmaster_new_look_choice` "old", then "new".
 
 ## Not covered
+- Reviewed against the tour's auto-start (2026-12-08): `App.jsx` starts the guided tour by itself
+  on today's panel only, for someone new (a fresh device and an account the Worker has never
+  seen); design B never starts it, and a device on design B has chosen it, so it is not fresh. No
+  step moves; [guide](guide.md) GD-05 and `e2e/zoom.guide.spec.js` cover it.
 - Reviewed against "today's panel by default" (2026-12-07, the owner's call): design B is opt-in
   until it becomes everyone's panel on January 30. `new_look` no longer draws it: with the flag
   on, today's panel stays the default and offers "Try the new look"; design B draws only on a

@@ -1,3 +1,6 @@
+// First, before anything else can write storage: whether this device has ever
+// opened the app (utils/firstOpen.js). Module order is evaluation order.
+import './utils/firstOpen'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
