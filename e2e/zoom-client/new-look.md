@@ -567,8 +567,10 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
   account's devices, and the look is chosen per device. So NL-29 and NL-30 are not run in
   Zoom; `e2e/zoom.new-look.feedback.spec.js` stands in (Chromium and WebKit), with
   `PeriodicPrompts.test.jsx`, `NewLookFeedbackModal.test.jsx` and `promptScheduler.test.js`. The
-  PostHog surveys are not created yet (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` null), so
-  the answers arrive as `new_look_feedback_sent` / `new_look_revert_reason_sent` only.
+  two PostHog surveys exist since 2026-12-08 (API mode, ids in `packages/shared/surveyIds.js`), and
+  each answer goes to them under its question id as well as in `new_look_feedback_sent` /
+  `new_look_revert_reason_sent` (`chore/new-look-survey-ids`); NL-29 and NL-30's steps are
+  unchanged, and the answer then shows on the survey's Results tab.
 - The Poll tab in the tour (`fix/tour-poll-voice-gap`, 2026-12-08): `b/TopBar.jsx` marks the Poll
   tab `data-tour="poll-tab"`, and with `polls` on the tour rings it right after the switch. NL-25
   counts seven steps. Panel UI only, not rerun in Zoom; `e2e/zoom.new-look.banner.spec.js` ("with

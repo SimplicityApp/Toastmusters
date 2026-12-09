@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { trackEvent } from '../utils/posthog';
+import { NEW_LOOK_SURVEY_ID, NEW_LOOK_SURVEY_QUESTIONS } from '@toastmaster-timer/shared';
 import NewLookFeedbackModal from './NewLookFeedbackModal';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
@@ -42,6 +43,16 @@ describe('the new look feedback sheet', () => {
       has_comment: true,
       comment: 'Bigger Start button',
     });
+    // To the PostHog survey, each answer under its question's id.
+    expect(trackEvent).toHaveBeenCalledWith(
+      'survey sent',
+      expect.objectContaining({
+        $survey_id: NEW_LOOK_SURVEY_ID,
+        $survey_completed: true,
+        [`$survey_response_${NEW_LOOK_SURVEY_QUESTIONS.rating}`]: '4',
+        [`$survey_response_${NEW_LOOK_SURVEY_QUESTIONS.change}`]: 'Bigger Start button',
+      })
+    );
     expect(screen.getByRole('status')).toHaveTextContent('Thank you');
     act(() => vi.advanceTimersByTime(1600));
     expect(onAnswered).toHaveBeenCalledTimes(1);
@@ -62,5 +73,6 @@ describe('the new look feedback sheet', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onAnswered).not.toHaveBeenCalled();
     expect(trackEvent).not.toHaveBeenCalledWith('new_look_feedback_sent', expect.anything());
+    expect(trackEvent).toHaveBeenCalledWith('survey dismissed', { $survey_id: NEW_LOOK_SURVEY_ID });
   });
 });

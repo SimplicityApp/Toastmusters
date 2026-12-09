@@ -8,6 +8,8 @@ import { setNewLookChoice } from '../hooks/useNewLook';
 import {
   NEW_LOOK_PROMPT,
   NEW_LOOK_REVERT_PROMPT,
+  NEW_LOOK_REVERT_SURVEY_ID,
+  NEW_LOOK_REVERT_SURVEY_QUESTION,
   PRO_LAUNCH_PROMPT,
   forcePrompt,
   recordNewLookRevert,
@@ -237,6 +239,13 @@ describe("the new look's questions", () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'What made you switch back?' }), 'Too much white space');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(trackEvent).toHaveBeenCalledWith('new_look_revert_reason_sent', { reason: 'Too much white space' });
+    expect(trackEvent).toHaveBeenCalledWith(
+      'survey sent',
+      expect.objectContaining({
+        $survey_id: NEW_LOOK_REVERT_SURVEY_ID,
+        [`$survey_response_${NEW_LOOK_REVERT_SURVEY_QUESTION}`]: 'Too much white space',
+      })
+    );
     act(() => vi.advanceTimersByTime(2000));
     await waitFor(() => expect(why()).not.toBeInTheDocument());
     expect(loadPromptState().prompts[NEW_LOOK_REVERT_PROMPT].resolution).toBe('answered');

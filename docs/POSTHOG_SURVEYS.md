@@ -35,15 +35,14 @@ That means each modal needs the ID of a survey created in the PostHog dashboard.
 
 ## Creating the surveys
 
-The two new-look questions (`NEW_LOOK_SURVEY_ID`, `NEW_LOOK_REVERT_SURVEY_ID` in
-`packages/shared/surveyIds.js`) are null until their surveys exist. Meanwhile every answer
-still arrives as `new_look_feedback_sent` (`rating`, `has_comment`, `comment`) or
-`new_look_revert_reason_sent` (`reason`). To roll them up under Surveys, create them as below
-with **Presentation → API** and:
-- New look: two questions, **Rating** (1–5, number scale) "How do you like the new look?", then
-  **Open text** "What would you change?". The app sends `$survey_response` (the rating) and
-  `$survey_response_1` (the comment, possibly empty).
-- Switch back: one **Open text** question "What made you switch back?" (`$survey_response`).
+The two new-look questions were created on 2026-12-08, through the API, in API mode:
+"New look: how do you like it?" (a 1–5 **Rating**, then an optional **Open text** "What would you
+change?") and "New look: what made you switch back?" (one **Open text**). Their survey ids and
+question ids are in `packages/shared/surveyIds.js`. The app sends each answer under its question
+id (`$survey_response_<question id>`, as PostHog now recommends), and by position too, through
+`surveySentProperties` in `apps/zoom-app/src/utils/surveys.js`. A new question means a new question
+id in `surveyIds.js`. Every answer also arrives as `new_look_feedback_sent` (`rating`, `has_comment`,
+`comment`) or `new_look_revert_reason_sent` (`reason`), for insights.
 
 Do this twice — once for the club question, once for the review ask.
 
