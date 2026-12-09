@@ -139,6 +139,8 @@ choice kept) and Classic GREEN on B's video at green passed. Finding: the first 
 the plan is known, was CUSTOM BLUE; Classic followed on the next push (on a guest the follow-up push was lost
 behind Zoom's permission prompt). The Pro-again half and the My background upload were not run (B cannot hold
 Pro as a guest). Log: test-runs/2026-12-09-cc10-pro-card-sets/run.md.
+Rerun 2026-12-09 after the hold (c9adb3c): the first card B's video got at load was the Classic blue card, and
+the stored choice stayed custom-1; the finding above is fixed. Log: test-runs/2026-12-09-cc10-first-card-hold/run.md.
 
 Run 2026-11-24 (factory/167 9d094d6, dev fd826c9b with FLAGS_FORCE "1,new_look=0", then c5175c33 with "1" for
 CC-09 in the new look's Cards sheet, which has the same Share rows): CC-01, CC-02, CC-05 (on A's device) and
