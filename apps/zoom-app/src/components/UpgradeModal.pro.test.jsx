@@ -55,8 +55,13 @@ describe('the Pro sheet for someone on Pro', () => {
     setEntitlement(GRANT);
     renderModal();
     expect(screen.getByText(/You.re on/)).toHaveTextContent("You're on Pro.");
-    await waitFor(() => expect(featureTitles()).toContain('Settings that follow you'));
-    expect(featureTitles()).toEqual(['Sounds', 'Your own cards', 'Timing rules', 'Settings that follow you']);
+    await waitFor(() => expect(featureTitles()).toContain('Follows you to every computer'));
+    // The club leads; own cards and timing rules are free on one computer, so
+    // they come in only as what follows the account.
+    expect(featureTitles()).toEqual(['Pro for your club', 'Sounds', 'Follows you to every computer']);
+    expect(within(features()).getByText(/Up to 3 more people get Pro/)).toBeInTheDocument();
+    expect(within(features()).getByText(/Your own cards, timing rules and settings/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open (Your own cards|Timing rules)/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Sounds' })).toBeInTheDocument();
     // Billing is a subscription's: none here, and a line saying why.
     expect(screen.queryByRole('button', { name: /Manage billing/ })).toBeNull();
@@ -70,7 +75,8 @@ describe('the Pro sheet for someone on Pro', () => {
     setEntitlement(GRANT);
     resolveZoomIdentity.mockResolvedValue({ identified: false });
     renderModal();
-    expect(featureTitles()).toEqual(['Your own cards', 'Timing rules', 'Agenda, read by AI', 'Meeting polls']);
+    // Not signed in: nothing follows the account, so no "Follows you" row.
+    expect(featureTitles()).toEqual(['Pro for your club', 'Agenda, read by AI', 'Meeting polls']);
   });
 
   it('keeps Manage billing for a subscription', () => {
@@ -109,7 +115,10 @@ describe('the Pro sheet for someone on Pro', () => {
     initClubFromCache();
     renderModal();
     expect(screen.getByText(/through/)).toHaveTextContent("You're on Pro through Downtown Speakers.");
-    expect(screen.getByText('Your club: Downtown Speakers')).toBeInTheDocument();
+    // The club is the first row, saying what it shares (the line above names it).
+    expect(featureTitles()[0]).toBe('Your club');
+    expect(within(features()).getByText(/Shared timing presets, your club.s branding/)).toBeInTheDocument();
+    expect(featureTitles()).not.toContain('Pro for your club');
     expect(screen.getByTestId('pro-billing-note')).toHaveTextContent('Downtown Speakers pays for this Pro');
     expect(screen.queryByLabelText('Join your club with a code')).toBeNull();
     expect(screen.getByRole('button', { name: 'Leave Downtown Speakers' })).toBeInTheDocument();
@@ -117,11 +126,12 @@ describe('the Pro sheet for someone on Pro', () => {
 
   it.each([
     ['Open Sounds', 'sounds'],
-    ['Open Your own cards', 'cards'],
-    ['Open Timing rules', 'rules'],
+    ['Open Agenda, read by AI', 'agenda'],
+    ['Open Meeting polls', 'poll'],
   ])('%s closes the sheet and asks the panel for %s', async (name, part) => {
     const user = userEvent.setup();
     setEntitlement(GRANT);
+    setFlags({ pro: true, sounds: true, agenda_ai: true, polls: true });
     const heard = vi.fn();
     subscribePanelRequests(heard);
     const { onClose } = renderModal();
@@ -163,8 +173,10 @@ describe('the Sounds row', () => {
     expect(soundsNote({ cues: false, music: true })).toBe('Music in breaks');
   });
 
-  it('says the timing rules stay on this computer for a device that is not signed in', () => {
+  it('lists nothing free as Pro: no own cards or timing rules on a device that is not signed in', () => {
     render(<ProFeatures onOpen={() => {}} clubName={null} synced={false} />);
-    expect(screen.getByText('Yours, on this computer')).toBeInTheDocument();
+    expect(screen.queryByText(/Your own cards/)).toBeNull();
+    expect(screen.queryByText(/Timing rules/)).toBeNull();
+    expect(screen.queryByText('Follows you to every computer')).toBeNull();
   });
 });

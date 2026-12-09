@@ -36,20 +36,21 @@ The Pro tour doesn't start once by itself, starts twice, or pulls someone off an
 
 ### PH-01 · auto · The Pro sheet lists what is in Pro, and each Open lands on it (design B)
 Do: with FLAGS_FORCE "1" and the device on design B, press the footer's Pro. Then press Open on
-Sounds, Your own cards (from the Report tab), Timing rules and Meeting polls, reopening the sheet
-each time.
+Sounds, Sounds again from the Report tab, and Meeting polls, reopening the sheet each time.
 Expect: the sheet has "You're on Pro through Claude Test Club." Under it, "What's in your Pro"
-lists Sounds (what it is set to), Your own cards, Timing rules, Agenda read by AI, Meeting polls
-and Settings that follow you. Below that come "Take the Pro tour" and "See everything in Pro",
-then "Your club: Claude Test Club" with its three ticks, then a line that the club pays. Each Open
-closes the sheet and opens the Sounds sheet, the Cards sheet (the panel goes to the Timer tab),
-Roles & timing rules, or the Poll tab.
+lists, in order: Your club (shared timing presets, branding on cards and reports, the meeting
+archive; no Open), Sounds (what it is set to), Agenda read by AI, Meeting polls, and Follows you
+to every computer (own cards, timing rules and settings; no Open). There is no Your own cards or
+Timing rules row. Below that come "Take the Pro tour" and "See everything in Pro", then a line
+that the club pays. Each Open closes the sheet and opens the Sounds sheet (from Report, the panel
+goes to the Timer tab first) or the Poll tab. On a Pro device with no club, the first row is "Pro
+for your club" (up to 3 more people), with "Join your club with a code" below.
 Evidence: screenshots; PostHog `pro_feature_opened` (`part`).
 
 ### PH-02 · auto · The same on today's panel
-Do: with FLAGS_FORCE "1,new_look=0", go to AGENDA, press Pro, then Open on Your own cards. Close
+Do: with FLAGS_FORCE "1,new_look=0", go to AGENDA, press Pro, then Open on Sounds. Close
 it, press Pro again, and Take the Pro tour; Next through every step.
-Expect: the panel goes to LIVE and the Card Images dialog opens. The tour rings the Sounds button,
+Expect: the panel goes to LIVE and the Sounds dialog opens. The tour rings the Sounds button,
 the card images button, AGENDA, POLL and the footer's Pro button, "1 of 5" to "5 of 5", with the
 card beside each ring.
 Evidence: screenshots; PostHog `guide_opened` (`tour: "pro"`, `source: "pro_sheet"`).
@@ -93,5 +94,8 @@ Evidence: screenshot; the page source's robots meta.
   PH-04 opens a link, so it is on the Zoom-only surface and owes a run in the real client. It
   goes through the same `openExternalUrl` and apex rewrite that [new-look](new-look.md) NL-11 and
   NL-23 prove for the tutorials and Buy me a coffee links.
+- Reviewed (`feat/polls-locked`, 2026-12-09): "What's in your Pro" now lists only what Pro adds. The club comes first ("Your club" with what it shares, or "Pro for your club": up to 3 more people), then Sounds, Agenda read by AI and Meeting polls, then one "Follows you to every computer" row (own cards, timing rules and settings) while signed in. The Your own cards and Timing rules rows and their Open buttons are gone: both are free on one computer. The club's three ticks under "Your club: <club>" are gone from the sheet; the club row says them. Panel UI only, not the Zoom-only surface: `e2e/zoom.pro-help.spec.js` and `UpgradeModal.pro.test.jsx` stand in. PH-01 and PH-02 now press Open on Sounds where they pressed Your own cards and
+  Timing rules (`design B: the Pro sheet says what is in Pro…` and `today's panel: Open goes to the
+  LIVE tab's dialogs…` stand in). The Pro tour (PH-03) still visits Your own cards and Timing rules; it is unchanged.
 - Checkout's "Thank you" with Take the Pro tour (a real purchase) is not stepped. The Pro tour
   waits while any sheet or dialog is open, which is unit-tested.
