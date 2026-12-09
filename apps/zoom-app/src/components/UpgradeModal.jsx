@@ -573,16 +573,6 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
           <ProFeatures onOpen={openPart} clubName={clubActive ? clubName : null} synced={Boolean(identity?.identified)} />
           {renderProHelp()}
 
-          {clubActive && (
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <p className="text-sm font-medium text-gray-700">Your club: {clubName}</p>
-              <ul className="mt-1.5 text-sm text-gray-600 space-y-1">
-                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s shared timing presets</li>
-                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Your club&apos;s branding on cards and reports</li>
-                <li className="flex gap-2"><Check className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" /> Every meeting saved to your club&apos;s archive</li>
-              </ul>
-            </div>
-          )}
           {showJoin && renderCodeEntry('Join your club with a code')}
           {/* An admin's code and invite link, or a subscriber's own club to set up. */}
           {renderClubSetup()}

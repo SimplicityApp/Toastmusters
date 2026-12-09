@@ -233,6 +233,7 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Pro panel for someone on Pro now leads with "What's in your Pro" ([pro-help](pro-help.md)). For a club member it still reads "You're on Pro through <club>", with the club's three ticks under "Your club: <club>", the admin's code and places, and "Leave <club>" behind its confirm. It adds a line saying the club pays. CM-01's code field for a free device is unchanged. A Pro device with no club now gets "Join your club with a code" too. No CM step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
+- Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): the club's three ticks under "Your club: <club>" are gone; "What's in your Pro" now opens with a "Your club" row that names the same three things. The admin's code and places, the club-pays line and "Leave <club>" are unchanged. Panel UI only; `UpgradeModal.pro.test.jsx` ("shows the club, and says the club pays") stands in. No CM step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
   `utils/firstOpen.js` first (it only reads which keys storage holds, about 0.0004 ms for a used
   device's keys, then writes `toastmaster_first_open_at`). `/api/zoom/session` and
