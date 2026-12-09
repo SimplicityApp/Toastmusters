@@ -110,6 +110,7 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `UpgradeModal.jsx`'s body for someone already on Pro is rewritten as "What's in your Pro" ([pro-help](pro-help.md)). The free pitch, the prices, the code field below them and the one-time announcement that leads there are unchanged, and `Footer.jsx` only gains a `data-tour` mark. No PL step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
+- Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): only the sheet for someone already on Pro changes (the club's tick list moves into "What's in your Pro"). The free pitch, the prices and the code field are unchanged. No PL step moves.
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
   `promptScheduler.js` adds two prompts and `PeriodicPrompts.jsx` enables them by look ("How do you
   like the new look?" on design B only, "What made you switch back?" on today's panel after a

@@ -1,5 +1,4 @@
-import { Clock, Cloud, FileText, Image, Trophy, Volume2 } from 'lucide-react';
-import { clubPresetsLive } from '@toastmaster-timer/shared';
+import { Cloud, FileText, Trophy, Users, Volume2 } from 'lucide-react';
 import { useFlag } from '../hooks/useFlag';
 import { useSoundSettings } from '../hooks/useSounds';
 
@@ -13,14 +12,23 @@ export function soundsNote({ cues, cueStyle, music }) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
+/** People a club's Pro covers besides its owner (worker/club-places.js, CLUB_PLACES). */
+export const CLUB_PLACES = 3;
+
 /**
- * "What's in your Pro": each Pro feature, what it is set to on this device,
+ * "What's in your Pro": what only Pro gives, what it is set to on this device,
  * and an Open button that takes the panel to it (utils/panelRequests.js,
  * through `onOpen`). A feature still behind its release flag is left out,
  * the same way the panel leaves it out.
  *
+ * Your own cards and timing rules are free on one computer, so they are not
+ * listed as features of their own: what Pro adds to them is that they follow
+ * the account, and the one "Follows you" row says that while signed in.
+ * The club comes first. It needs no Open: joining or setting one up, and the
+ * club's code, are on this same sheet just below.
+ *
  * @param {{
- *   onOpen: (part: 'sounds' | 'cards' | 'rules' | 'agenda' | 'poll') => void,
+ *   onOpen: (part: 'sounds' | 'agenda' | 'poll') => void,
  *   clubName?: string | null,
  *   synced?: boolean,
  * }} props - `clubName` while Pro comes through a club; `synced` while the
@@ -31,33 +39,41 @@ export default function ProFeatures({ onOpen, clubName = null, synced = false })
   const { enabled: agendaAiOn } = useFlag('agenda_ai');
   const { enabled: pollsOn } = useFlag('polls');
   const sounds = useSoundSettings();
-  const clubRules = clubName && clubPresetsLive();
 
   const rows = [
-    soundsOn && { part: 'sounds', Icon: Volume2, title: 'Sounds', note: soundsNote(sounds) },
-    {
-      part: 'cards',
-      Icon: Image,
-      title: 'Your own cards',
-      note: synced ? 'Your pictures, backed up for every computer' : 'Your pictures on the cards',
-    },
-    {
-      part: 'rules',
-      Icon: Clock,
-      title: 'Timing rules',
-      note: clubRules ? `${clubName}'s presets` : synced ? 'Yours, on every computer you sign in on' : 'Yours, on this computer',
-    },
+    clubName
+      ? {
+          key: 'club',
+          Icon: Users,
+          title: 'Your club',
+          note: 'Shared timing presets, your club’s branding on cards and reports, and every meeting saved to its archive',
+        }
+      : {
+          key: 'club',
+          Icon: Users,
+          title: 'Pro for your club',
+          note: `Up to ${CLUB_PLACES} more people get Pro, with shared timing presets, your club’s branding and a meeting archive`,
+        },
+    soundsOn && { key: 'sounds', part: 'sounds', Icon: Volume2, title: 'Sounds', note: soundsNote(sounds) },
     agendaAiOn && {
+      key: 'agenda',
       part: 'agenda',
       Icon: FileText,
       title: 'Agenda, read by AI',
       note: 'Paste an agenda, or upload a photo or a file',
     },
     pollsOn && {
+      key: 'poll',
       part: 'poll',
       Icon: Trophy,
       title: 'Meeting polls',
       note: 'Best Speaker and the other awards',
+    },
+    synced && {
+      key: 'sync',
+      Icon: Cloud,
+      title: 'Follows you to every computer',
+      note: 'Your own cards, timing rules and settings, saved with your Zoom account',
     },
   ].filter(Boolean);
 
@@ -67,32 +83,25 @@ export default function ProFeatures({ onOpen, clubName = null, synced = false })
         What&apos;s in your Pro
       </h4>
       <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-        {rows.map(({ part, Icon, title, note }) => (
-          <li key={part} className="flex items-center gap-2.5 px-3 py-2">
+        {rows.map(({ key, part, Icon, title, note }) => (
+          <li key={key} data-row={key} className="flex items-center gap-2.5 px-3 py-2">
             <Icon className="h-4 w-4 flex-shrink-0 text-amber-600" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-gray-900">{title}</p>
               <p className="text-xs text-gray-500">{note}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => onOpen(part)}
-              aria-label={`Open ${title}`}
-              className="flex-shrink-0 rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-200"
-            >
-              Open
-            </button>
+            {part && (
+              <button
+                type="button"
+                onClick={() => onOpen(part)}
+                aria-label={`Open ${title}`}
+                className="flex-shrink-0 rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-200"
+              >
+                Open
+              </button>
+            )}
           </li>
         ))}
-        {synced && (
-          <li className="flex items-center gap-2.5 px-3 py-2">
-            <Cloud className="h-4 w-4 flex-shrink-0 text-amber-600" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-gray-900">Settings that follow you</p>
-              <p className="text-xs text-gray-500">Saved with your Zoom account and kept in step on every computer</p>
-            </div>
-          </li>
-        )}
       </ul>
     </section>
   );
