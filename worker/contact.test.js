@@ -172,6 +172,23 @@ describe('handleZoomContact', () => {
     });
   });
 
+  // The Home URL moves to toastmusters.com when Zoom approves it; both hosts
+  // must exchange their own codes without a deploy at that instant.
+  it('exchanges with the Home URL the app was loaded from when that is one of its zoom hosts', async () => {
+    const env = baseEnv({ ZOOM_APP_HOME_URL: 'https://zoom.timer.simple-tech.app' });
+    const fetchImpl = zoomFetch();
+    const req = request();
+    const moved = new Request('https://zoom.timer.toastmusters.com/api/zoom/contact', {
+      method: 'POST',
+      headers: req.headers,
+      body: await req.text(),
+    });
+    const res = await handleZoomContact(moved, env, { fetchImpl, now: NOW });
+    expect(res.status).toBe(200);
+    const form = new URLSearchParams(fetchImpl.mock.calls[0][1].body);
+    expect(form.get('redirect_uri')).toBe('https://zoom.timer.toastmusters.com');
+  });
+
   // The answer is the only thing the client sees; it must not carry the email.
   it('never returns the contact, even when nothing changed', async () => {
     const env = baseEnv({ PROFILES: makeKv({ [KEY]: { email: 'sarah@example.com', firstName: 'Sarah', lastName: 'Smith', updatedAt: 1 } }) });

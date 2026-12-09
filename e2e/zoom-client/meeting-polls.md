@@ -203,6 +203,7 @@ Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
 ## Not covered
+- Reviewed against step A1 (`feat/zoom-home-url-both`, 2026-12-09): `worker/polls-zoom.js` exchanges its code with the Home URL the app was loaded from (`zoomAppHomeUrl`). The native Zoom poll stays retired in the UI (MP-13), so no step moves; `worker/auth.test.js` covers the choice of host.
 - Reviewed (`feat/pro-list-club`, 2026-12-09): the POLL tab itself is now locked the way the Sounds button is
   (`NavTabs.jsx`, `b/TopBar.jsx`): greyed, a small lock, the reason as its tooltip, and it still
   opens; a Pro user sees it plain. MP-01 and MP-24 say so. `ReportTab.jsx` gains a locked "With

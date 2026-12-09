@@ -12,6 +12,7 @@ import {
   classifyProfileFailure,
   SESSION_COOKIE,
   WEB_SESSION_TTL_MS,
+  zoomAppHomeUrl,
 } from './auth.js';
 import { mintSessionToken, verifySessionToken } from './session-token.js';
 import { POSTHOG_CAPTURE_URL } from './posthog.js';
@@ -675,5 +676,35 @@ describe('handleLogout', () => {
     expect(res.status).toBe(200);
     expect(setCookies(res)[0]).toMatch(new RegExp(`^${SESSION_COOKIE}=; Path=/; Max-Age=0`));
     expect(handleLogout(new Request('https://x/api/auth/logout')).status).toBe(405);
+  });
+});
+
+describe('zoomAppHomeUrl', () => {
+  const at = (url) => new Request(url, { method: 'POST' });
+  const PROD = { ZOOM_APP_HOME_URL: 'https://zoom.timer.simple-tech.app' };
+  const DEV = { ZOOM_APP_HOME_URL: 'https://zoom.timer-dev.simple-tech.app' };
+
+  it('uses the zoom host the request came in on, old or new domain', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer.simple-tech.app/api/zoom/contact'), PROD)).toBe('https://zoom.timer.simple-tech.app');
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), PROD)).toBe('https://zoom.timer.toastmusters.com');
+    expect(zoomAppHomeUrl(at('https://zoom.timer-dev.toastmusters.com/api/polls/zoom'), DEV)).toBe('https://zoom.timer-dev.toastmusters.com');
+  });
+
+  it('never crosses dev and production', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer-dev.toastmusters.com/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), DEV)).toBe(DEV.ZOOM_APP_HOME_URL);
+  });
+
+  it('falls back to ZOOM_APP_HOME_URL for any other host or plain http', () => {
+    expect(zoomAppHomeUrl(at('https://www.timer.simple-tech.app/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.evil.example/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com.evil.example/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('http://zoom.timer.toastmusters.com/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('http://localhost:8788/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+  });
+
+  it('accepts a known zoom host when ZOOM_APP_HOME_URL is some other host (e.g. local config)', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), { ZOOM_APP_HOME_URL: 'https://zoom.example.test' }))
+      .toBe('https://zoom.timer.toastmusters.com');
   });
 });
