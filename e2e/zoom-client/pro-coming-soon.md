@@ -64,6 +64,7 @@ rerun for it). Feedback stays on its left and Buy me a coffee on its right.
 Evidence: screenshot of the footer.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `Footer.jsx`'s Pro button gains `data-tour="pro-footer"`, where the Pro tour ends. Before the release the slot is still "Pro coming soon", locked; no step moves.
 - The web app, whose header has no Pro button of this kind.
 - Touch: the Zoom desktop client is mouse-driven, and a click works the same as a tap.
 - Reviewed against #167: `Footer.jsx` now fetches the Upgrade dialog right after the first

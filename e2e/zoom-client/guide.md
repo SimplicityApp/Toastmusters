@@ -115,6 +115,7 @@ only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the 
   step now ends "Running a poll is Pro; voting is free." Stand-ins: `e2e/zoom.guide.spec.js`,
   `e2e/zoom.new-look.banner.spec.js` and `e2e/zoom.new-look.try.spec.js` (the counts), and
   `GuideTour.test.jsx`, `App.guide.test.jsx` and `b/NewLookShell.test.jsx`. Not run in Zoom.
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `GuideTour.jsx` gains a `tour` prop for the Pro tour (its own steps in `guideSteps.js`, `PRO_GUIDE_STEPS`, and `tour: "pro"` on its two events). The panel's tour, its steps and its events are unchanged. [pro-help](pro-help.md) PH-02 and PH-03 cover the Pro tour.
 - Added 2026-12-08: the tour starts by itself, once, for someone new: the app's first open on the
   device (`utils/firstOpen.js`: no `toastmaster_*` or PostHog `ph_*` key in storage before the app
   wrote any) **and** an account the Worker has never seen (`POST /api/zoom/first-open`,

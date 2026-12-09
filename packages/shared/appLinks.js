@@ -29,6 +29,9 @@ export const TIMER_APP_URL = 'https://www.toastmusters.com/timer/app';
  */
 export const TUTORIALS_URL = 'https://www.toastmusters.com/tutorials';
 
+/** What Pro is, feature by feature (apps/web/public/pro.html); the Pro sheet links to it. */
+export const PRO_URL = 'https://www.toastmusters.com/pro';
+
 /**
  * The owner's Buy Me a Coffee page (#160): the "Buy me a coffee" link on the
  * website. A thank-you only: it unlocks nothing and gates nothing.

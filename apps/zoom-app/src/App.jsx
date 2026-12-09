@@ -13,6 +13,8 @@ import OldLookNote from './components/OldLookNote';
 import OldLookBanner from './components/OldLookBanner';
 import { useNewLook } from './hooks/useNewLook';
 import { useGuideAutoStart } from './hooks/useGuideAutoStart';
+import { markProTourStarted, useProTourAutoStart } from './hooks/useProTourAutoStart';
+import { usePanelRequest } from './utils/panelRequests';
 import { PollVoteBanner } from './components/PollVote';
 import { useFlag } from './hooks/useFlag';
 import './App.css';
@@ -37,13 +39,37 @@ export function ClassicShell() {
   const { enabled: pollsOn } = useFlag('polls');
   // Where the running tour was started from ('banner', 'welcome' or 'menu'), or null.
   const [touring, setTouring] = useState(null);
+  // The Pro tour, the same way: 'auto' or 'pro_sheet', or null.
+  const [proTouring, setProTouring] = useState(null);
   const [tourTaken, setTourTaken] = useState(false);
   // Stable, so the memoised Live tab is not drawn again for it.
   const startTour = useCallback((source) => {
     setActiveTab('live');
     setTourTaken(true);
+    setProTouring(null);
     setTouring(source);
   }, []);
+  const startProTour = useCallback((source) => {
+    setActiveTab('live');
+    setTouring(null);
+    setProTouring(source);
+    // Taken from the Pro sheet or started by itself: either way, never again by itself.
+    markProTourStarted();
+  }, []);
+  // Once, by itself, on a device with Pro; and from the Pro sheet any time.
+  // By itself only while the timer's own tab is open: it never takes someone
+  // away from the agenda they are typing or the poll they are running.
+  useProTourAutoStart(
+    useCallback(() => startProTour('auto'), [startProTour]),
+    Boolean(touring || proTouring) || activeTab !== 'live'
+  );
+  // The Pro sheet's "Open" buttons: this shell's tabs and the Pro tour; the
+  // Sounds, Cards and rules dialogs belong to the LIVE tab, which opens them.
+  usePanelRequest(['agenda', 'poll', 'pro-tour'], (part) => {
+    if (part === 'pro-tour') startProTour('pro_sheet');
+    else setActiveTab(part);
+  });
+  usePanelRequest(['sounds', 'cards', 'rules'], () => setActiveTab('live'), { take: false });
   const startMenuTour = useCallback(() => startTour('menu'), [startTour]);
   // Someone new (a fresh device and an account the Worker has never seen):
   // the tour starts by itself, once.
@@ -93,6 +119,11 @@ export function ClassicShell() {
       {touring && (
         <Suspense fallback={null}>
           <GuideTour look="classic" source={touring} onClose={() => setTouring(null)} />
+        </Suspense>
+      )}
+      {proTouring && (
+        <Suspense fallback={null}>
+          <GuideTour look="classic" tour="pro" source={proTouring} onClose={() => setProTouring(null)} />
         </Suspense>
       )}
       <PeriodicPrompts />

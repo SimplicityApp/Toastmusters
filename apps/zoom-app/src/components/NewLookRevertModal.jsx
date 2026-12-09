@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Send, X } from 'lucide-react';
-import { NEW_LOOK_REVERT_SURVEY_ID } from '@toastmaster-timer/shared';
+import { NEW_LOOK_REVERT_SURVEY_ID, NEW_LOOK_REVERT_SURVEY_QUESTION } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
+import { surveySentProperties } from '../utils/surveys';
 
 /**
  * "What made you switch back?": one line, asked once, on today's panel, after
  * a device goes back from the new look for the second time (the first is often
  * just a look around). Shown by PeriodicPrompts (NEW_LOOK_REVERT_PROMPT).
  *
- * PostHog: `survey sent` under NEW_LOOK_REVERT_SURVEY_ID and
- * `new_look_revert_reason_sent` with the answer, so none is lost while the
- * survey's id is not filled in; `survey dismissed` for Not now.
+ * PostHog: `survey sent` under NEW_LOOK_REVERT_SURVEY_ID (the answer under its
+ * question's id), shown on the survey's Results tab; also
+ * `new_look_revert_reason_sent` with the answer, for insights; `survey
+ * dismissed` for Not now.
  *
  * @param {{ isOpen: boolean, onAnswered: () => void, onDismiss: () => void }} props
  */
@@ -22,11 +24,12 @@ export default function NewLookRevertModal({ isOpen, onAnswered, onDismiss }) {
     const text = reason.trim();
     if (sent || !text) return;
     if (NEW_LOOK_REVERT_SURVEY_ID) {
-      trackEvent('survey sent', {
-        $survey_id: NEW_LOOK_REVERT_SURVEY_ID,
-        $survey_response: text,
-        $survey_response_0: text,
-      });
+      trackEvent(
+        'survey sent',
+        surveySentProperties(NEW_LOOK_REVERT_SURVEY_ID, [
+          { id: NEW_LOOK_REVERT_SURVEY_QUESTION, question: 'What made you switch back?', response: text },
+        ])
+      );
     }
     trackEvent('new_look_revert_reason_sent', { reason: text });
     setSent(true);

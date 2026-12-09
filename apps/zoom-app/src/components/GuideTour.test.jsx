@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { resetFlagsForTests } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import GuideTour from './GuideTour';
-import { CLASSIC_STEPS, NEW_LOOK_STEPS, guideStepsFor } from './guideSteps';
+import { CLASSIC_STEPS, NEW_LOOK_STEPS, PRO_CLASSIC_STEPS, PRO_NEW_LOOK_STEPS, guideStepsFor } from './guideSteps';
 
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 
@@ -235,5 +235,40 @@ describe('the guided tour', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(card()).toBeNull();
     expect(start).toHaveFocus();
+  });
+
+  describe('the Pro tour', () => {
+    it('walks what Pro adds, each step on a release flag where it has one, and ends on the Pro button', () => {
+      const ids = (look, flags) => guideStepsFor(look, flags, 'pro').map((step) => step.id);
+      expect(ids('new', { sounds: true, agenda_ai: true, polls: true })).toEqual([
+        'look-sounds', 'look-cards', 'more', 'agenda-tab', 'poll-tab', 'pro-footer',
+      ]);
+      expect(ids('new', {})).toEqual(['look-cards', 'more', 'pro-footer']);
+      expect(ids('classic', { sounds: true, agenda_ai: true, polls: true })).toEqual([
+        'pro-sounds', 'pro-cards', 'agenda-tab', 'poll-tab', 'pro-footer',
+      ]);
+      expect(ids('classic', { sounds: true })).toEqual(['pro-sounds', 'pro-cards', 'pro-footer']);
+      for (const step of [...PRO_NEW_LOOK_STEPS, ...PRO_CLASSIC_STEPS]) {
+        expect(step.title).toBeTruthy();
+        expect(step.body.length).toBeGreaterThan(20);
+      }
+      expect(PRO_NEW_LOOK_STEPS.at(-1).body).toMatch(/This tour is there too/);
+    });
+
+    it('says it is the Pro tour in its events', async () => {
+      setFlags({ sounds: true });
+      render(
+        <>
+          <Targets ids={['look-sounds', 'look-cards', 'more', 'pro-footer']} />
+          <GuideTour look="new" tour="pro" source="pro_sheet" onClose={() => {}} />
+        </>
+      );
+      await waitFor(() => expect(card()).toBeInTheDocument());
+      counter('1 of 4');
+      expect(screen.getByRole('dialog', { name: 'Sounds' })).toHaveAttribute('data-step', 'look-sounds');
+      expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'new', source: 'pro_sheet', tour: 'pro' });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(trackEvent).toHaveBeenCalledWith('guide_closed', expect.objectContaining({ tour: 'pro', how: 'escape', steps: 4 }));
+    });
   });
 });

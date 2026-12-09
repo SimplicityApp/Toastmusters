@@ -1,4 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 // Club features are on only when the club is active AND Pro is released. A club
 // member whose `pro` flag is off is treated as a lapsed one: no badge, no club

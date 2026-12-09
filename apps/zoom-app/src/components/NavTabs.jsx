@@ -6,7 +6,7 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
   // before the meeting, the timer runs during it, the report is read after —
   // so Live sits in the middle even though it is still the tab the app opens on.
   const tabs = [
-    { id: 'agenda', label: 'AGENDA' },
+    { id: 'agenda', label: 'AGENDA', tour: 'agenda-tab' },
     { id: 'live', label: 'LIVE' },
     { id: 'report', label: 'REPORT' },
   ];
