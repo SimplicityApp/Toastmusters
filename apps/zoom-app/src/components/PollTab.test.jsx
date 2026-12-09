@@ -224,18 +224,53 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('on the free plan (AC-1)', () => {
-  it('locks the setup, and "Upgrade to Pro" opens the upgrade modal', async () => {
+  it('shows the setup locked, greyed out, and "Upgrade to Pro" opens the upgrade modal', async () => {
     setEntitlement(FREE);
     const user = renderTab();
 
     const [upgrade] = await screen.findAllByRole('button', { name: /upgrade to pro/i });
-    expect(screen.queryByRole('button', { name: /open poll/i })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('combobox', { name: /role/i })).toHaveLength(0);
+    expect(screen.getByTestId('poll-lock')).toHaveTextContent('Running a poll is a Pro feature. Voting is free');
+    // The setup is there to see, like the Sounds controls, and none of it works.
+    const locked = screen.getByTestId('poll-setup-locked');
+    expect(locked).toBeDisabled();
+    const roles = within(locked).getAllByRole('combobox', { name: /role/i });
+    expect(roles.length).toBeGreaterThan(0);
+    for (const role of roles) expect(role).toBeDisabled();
+    for (const button of within(locked).queryAllByRole('button', { name: /open poll/i })) expect(button).toBeDisabled();
 
     await user.click(upgrade);
     await waitFor(() =>
       expect(trackEvent).toHaveBeenCalledWith('upgrade_prompt_shown', expect.objectContaining({ source: 'polls' }))
     );
+  });
+});
+
+describe('before polls are out (the polls flag off)', () => {
+  it('says polls are coming soon, with the setup greyed out and no upgrade, even for Pro', async () => {
+    setFlags({ pro: true, polls: false, polls_zoom: false });
+    setEntitlement(PRO);
+    renderTab();
+    expect(await screen.findByTestId('poll-lock')).toHaveTextContent('Hold tight! Polls are coming soon.');
+    expect(screen.queryByRole('button', { name: /upgrade to pro/i })).toBeNull();
+    expect(screen.getByTestId('poll-setup-locked')).toBeDisabled();
+  });
+
+  it('says the same while Pro itself is not out yet', async () => {
+    setFlags({ pro: false, polls: true, polls_zoom: false });
+    setEntitlement(FREE);
+    renderTab();
+    expect(await screen.findByTestId('poll-lock')).toHaveTextContent('Hold tight! Polls are coming soon.');
+    expect(screen.queryByRole('button', { name: /upgrade to pro/i })).toBeNull();
+  });
+});
+
+describe('for Pro with polls out', () => {
+  it('has no lock and a working setup', async () => {
+    setEntitlement(PRO);
+    renderTab();
+    expect((await screen.findAllByRole('combobox', { name: /role/i }))[0]).toBeEnabled();
+    expect(screen.queryByTestId('poll-lock')).toBeNull();
+    expect(screen.queryByTestId('poll-setup-locked')).toBeNull();
   });
 });
 

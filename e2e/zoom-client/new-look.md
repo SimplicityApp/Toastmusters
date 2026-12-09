@@ -557,6 +557,11 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- The Poll tab for everyone (`feat/polls-locked`, 2026-12-08): `b/TopBar.jsx` always shows the
+  Poll tab, and `b/NewLookShell.jsx` always renders it, locked until `polls` and Pro are the user's
+  ([meeting-polls](meeting-polls.md) MP-24). The tour's Poll step goes to everyone. NL-25 ran with
+  `polls` on, so its seven steps stand. The top row reads Agenda, Timer, Report, Poll for everyone
+  (`e2e/zoom.new-look.spec.js` at 360 and 400 px). Not run in Zoom.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `b/LookRows.jsx` marks each row (`data-tour="look-<id>"`) for the Pro tour, and `b/TimerTab.jsx` opens the Sounds or Cards sheet when the Pro sheet's "Open" asks. `b/NewLookShell.jsx` mounts the Pro tour. NL-17's Pro sheet now leads with "What's in your Pro" (reworded). The 2026-11-19 finding that ⋯ → "Join my club with a code" on a personal-Pro device showed no code field is fixed: the field is "Join your club with a code". Not rerun in Zoom; [pro-help](pro-help.md) and `e2e/zoom.pro-help.spec.js` cover it. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - The new look's two questions (`feat/new-look-feedback`, 2026-12-08, the owner's rules): "How do
   you like the new look?" once per device on design B, from the first Finish that makes two days

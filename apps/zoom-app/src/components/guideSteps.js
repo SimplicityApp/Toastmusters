@@ -11,9 +11,9 @@
  * Each tour ends on the menu it can be taken again from.
  */
 
-/** The POLL tab, while the `polls` flag shows it (last in the tab row, in both looks). */
+/** The POLL tab, last in the tab row in both looks (locked until polls and Pro are the user's). */
 const POLL_BODY =
-  'When the meeting ends, run the vote here: Best Table Topics Speaker, Best Speaker and Best Evaluator, filled in with the speakers you timed.';
+  'When the meeting ends, run the vote here: Best Table Topics Speaker, Best Speaker and Best Evaluator, filled in with the speakers you timed. Running a poll is Pro; voting is free.';
 
 /** Design B: the new-look banner's "Learn more", and ⋯ → Take the tour. */
 export const NEW_LOOK_STEPS = Object.freeze([
@@ -24,7 +24,6 @@ export const NEW_LOOK_STEPS = Object.freeze([
   },
   {
     id: 'poll-tab',
-    flag: 'polls',
     title: 'Poll, at the end',
     body: POLL_BODY,
   },
@@ -65,7 +64,6 @@ export const CLASSIC_STEPS = Object.freeze([
   },
   {
     id: 'poll-tab',
-    flag: 'polls',
     title: 'Poll, at the end',
     body: POLL_BODY,
   },

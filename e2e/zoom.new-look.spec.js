@@ -89,7 +89,7 @@ for (const width of [360, 400]) {
   test(`fits ${width}px: one top row, the three-column footer, nothing scrolls sideways`, async ({ page }) => {
     await openPanel(page, { width });
     const nav = page.getByRole('navigation', { name: 'Sections' });
-    await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report']);
+    await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report', 'Poll']);
     await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
     // #160: the Pro chip moved to the footer's middle column.
     await expect(page.getByRole('button', { name: /pro.*coming soon/i })).toHaveCount(1);

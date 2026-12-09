@@ -60,7 +60,7 @@ test('Take the tour on the offer walks today\'s panel and leaves the offer up', 
   await openPanel(page);
   await offer(page).getByRole('button', { name: 'Take the tour' }).click();
   const card = page.getByRole('dialog', { name: 'Agenda, Live, Report' });
-  await expect(card).toContainText('1 of 5');
+  await expect(card).toContainText('1 of 6');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(offer(page)).toBeVisible();

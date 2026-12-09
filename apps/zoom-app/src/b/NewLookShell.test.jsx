@@ -116,7 +116,7 @@ describe('the new-look panel', () => {
     fireEvent.click(within(banner).getByRole('button', { name: 'Learn more' }));
     expect(trackEvent).toHaveBeenCalledWith('new_look_learn_more_clicked', { surface: 'zoom' });
     const tour = await screen.findByRole('dialog', { name: 'Agenda, Timer, Report' });
-    expect(tour).toHaveTextContent('1 of 6');
+    expect(tour).toHaveTextContent('1 of 7');
     expect(screen.getByTestId('timer-card')).toBeInTheDocument();
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'new', source: 'banner' });
     fireEvent.click(within(tour).getByRole('button', { name: 'Close the tour' }));
@@ -135,12 +135,12 @@ describe('the new-look panel', () => {
     const tour = await screen.findByRole('dialog', { name: 'Agenda, Timer, Report' });
     expect(screen.getByTestId('timer-card')).toBeInTheDocument();
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'new', source: 'menu' });
-    for (let i = 0; i < 5; i += 1) fireEvent.click(within(tour).getByRole('button', { name: 'Next' }));
+    for (let i = 0; i < 6; i += 1) fireEvent.click(within(tour).getByRole('button', { name: 'Next' }));
     expect(tour).toHaveAttribute('data-step', 'more');
     fireEvent.click(within(tour).getByRole('button', { name: 'Done' }));
     expect(trackEvent).toHaveBeenCalledWith(
       'guide_closed',
-      expect.objectContaining({ look: 'new', source: 'menu', completed: true, steps: 6 })
+      expect.objectContaining({ look: 'new', source: 'menu', completed: true, steps: 7 })
     );
   });
 

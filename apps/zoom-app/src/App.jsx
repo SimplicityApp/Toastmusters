@@ -96,7 +96,9 @@ export function ClassicShell() {
       <OldLookBanner onStartTour={startTour} tourTaken={tourTaken} hideWelcome={autoToured} />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       {/* A poll someone opened in this meeting: one tap to the ballot. Design B
-          mounts the same banner and tab (b/NewLookShell.jsx). */}
+          mounts the same banner and tab (b/NewLookShell.jsx). Only while
+          `polls` is out for this account: the banner asks the Worker every
+          15 s, and until polls are out nobody can open one. */}
       {pollsOn && activeTab !== 'poll' && <PollVoteBanner onOpen={() => setActiveTab('poll')} />}
 
       <Suspense fallback={
@@ -109,7 +111,7 @@ export function ClassicShell() {
           {activeTab === 'live' && <LiveTab onStartTour={startMenuTour} />}
           {activeTab === 'agenda' && <AgendaTab onSwitchToLive={() => setActiveTab('live')} />}
           {activeTab === 'report' && <ReportTab />}
-          {activeTab === 'poll' && pollsOn && <PollTab />}
+          {activeTab === 'poll' && <PollTab />}
         </div>
       </Suspense>
 
