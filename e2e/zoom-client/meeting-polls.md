@@ -73,6 +73,7 @@ tab or the club archive, and a native poll whose results never come back after t
 Do: with ENTITLEMENT_ENFORCE "1", sign in as a free account, open the app, click the POLL tab.
 Expect: the POLL tab sits after REPORT, greyed, with a small lock, as the Sounds button is while locked; hovering it says why. Clicking it still opens the tab. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
 Evidence: `upgrade_prompt_shown` with `source: "polls"` in PostHog; a direct `POST /api/polls` with this session answers 402 `upgrade_required`.
+Seen 2026-12-09 (feat/pro-gating 4f06587 on dev, FLAGS_FORCE "1,new_look=0"): on machine B as a free guest (Windows) the POLL tab sits greyed with the lock ("POLL 🔒"); on A (Mac, Pro through the dev club) it is plain. Evidence and setup notice not re-checked in that run. Log: test-runs/2026-12-09-cc10-pro-card-sets/run.md.
 
 ### MP-02 · auto · The ballot is built from this meeting's timed speakers
 Do: as A, time two Table Topics speakers (Bob, Carol, then Bob again) and one Standard Speech (Alice), then open the POLL tab.

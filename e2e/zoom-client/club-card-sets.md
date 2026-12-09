@@ -130,6 +130,13 @@ Custom 1 is selected without picking it, and its green image reaches the video.
 Evidence: screenshots of the panel and of the video at green, both times; while locked,
 `toastmaster_custom_card_images` still reads `selectedSetId: "custom-1"`.
 
+Run 2026-12-09 (feat/pro-gating 4f06587, dev with FLAGS_FORCE "1,new_look=0"; B = machine B as a guest
+with a seeded custom-1): the locked panel, choosing Custom 1 (opens the upgrade, switches nothing, stored
+choice kept) and Classic GREEN on B's video at green passed. Finding: the first card pushed at load, before
+the plan is known, was CUSTOM BLUE; Classic followed on the next push (on a guest the follow-up push was lost
+behind Zoom's permission prompt). The Pro-again half and the My background upload were not run (B cannot hold
+Pro as a guest). Log: test-runs/2026-12-09-cc10-pro-card-sets/run.md.
+
 Run 2026-11-24 (factory/167 9d094d6, dev fd826c9b with FLAGS_FORCE "1,new_look=0", then c5175c33 with "1" for
 CC-09 in the new look's Cards sheet, which has the same Share rows): CC-01, CC-02, CC-05 (on A's device) and
 CC-09 passed — the republish pruned both old images (404) and the club set was then re-shared from Custom 1, so
