@@ -203,6 +203,7 @@ Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
 ## Not covered
+- Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
 - Reviewed (`feat/pro-list-club`, 2026-12-09): the POLL tab itself is now locked the way the Sounds button is
   (`NavTabs.jsx`, `b/TopBar.jsx`): greyed, a small lock, the reason as its tooltip, and it still
   opens; a Pro user sees it plain. MP-01 and MP-24 say so. `ReportTab.jsx` gains a locked "With
