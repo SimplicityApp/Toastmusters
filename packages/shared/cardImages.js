@@ -493,9 +493,9 @@ export function getCustomCardImage(setId, color) {
  * Whether this device's own card sets are locked (owner, 2026-12-09: custom
  * card sets are Pro). True only once Pro is on sale (the `pro` flag is known
  * and on), the plan is known, and the device has Pro neither of its own nor
- * through a club. While `pro` is dark they stay free, as they always were, and
- * until both answers are in nothing locks, so a Pro user never sees a set
- * vanish at load.
+ * through a club. While `pro` is dark they stay free, as they always were.
+ * Until both answers are in this says false, so the picker never flashes a
+ * lock at a Pro user; what the card shows meanwhile is customCardSetsPending's.
  *
  * Locked is not deleted: the sets and the stored choice stay on the device.
  * activeCardSetId shows the Classic card in their place, and the chosen set is
@@ -508,10 +508,45 @@ export function customCardSetsLocked() {
   return !clubFeaturesOn();
 }
 
-/** A custom set while they are locked shows as Classic; anything else as itself. */
+/**
+ * How long a custom card waits at load for the answers customCardSetsLocked
+ * needs. The session answer that carries both usually lands within a second;
+ * past this the device is offline or the Worker is slow, and the organizer's
+ * own set shows rather than Classic for the whole meeting.
+ */
+export const CUSTOM_CARD_HOLD_MS = 4000;
+
+let holdStartedAt = Date.now();
+
+/** Whether the answers that decide the lock are in (or not needed). */
+function lockDecided() {
+  if (!areFlagsKnown()) return false;
+  if (getFlags().pro !== true) return true;
+  return isEntitlementKnown() || clubFeaturesOn();
+}
+
+/**
+ * Whether a custom card is being held back at load (owner, 2026-12-09: hold
+ * the first card). Until it is known whether the sets are locked, the card
+ * shows Classic, so a free device never puts its locked set on the video,
+ * not even for the first card. A Pro device sees Classic for that moment
+ * (about a second) and then its own set. Never longer than CUSTOM_CARD_HOLD_MS.
+ */
+export function customCardSetsPending(now = Date.now()) {
+  if (lockDecided()) return false;
+  return now - holdStartedAt < CUSTOM_CARD_HOLD_MS;
+}
+
+/** A custom set while locked or held shows as Classic; anything else as itself. */
 function shownOwnSet(setId) {
-  if (getDefaultCardSet(setId) || !customCardSetsLocked()) return setId;
-  return DEFAULT_SET_ID;
+  if (getDefaultCardSet(setId)) return setId;
+  if (customCardSetsLocked() || customCardSetsPending()) return DEFAULT_SET_ID;
+  return setId;
+}
+
+/** Restart the load-time hold (tests). */
+export function resetCustomCardHoldForTests(startedAt = Date.now()) {
+  holdStartedAt = startedAt;
 }
 
 /**
