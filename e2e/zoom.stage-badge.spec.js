@@ -1,4 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 // The club badge on the Full-Screen Timer stage is sized and placed against the
 // 16:9 card the stage shows, as on the video, and never sits on the stage's

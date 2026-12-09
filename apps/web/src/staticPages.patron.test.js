@@ -1,5 +1,5 @@
 // #160: the "Buy me a coffee" patron link on the hand-written HTML pages, which
-// React never renders: the 13 pages in public/ (in their footer) and /support
+// React never renders: the 14 pages in public/ (in their footer) and /support
 // (apps/zoom-app/public/support.html, which has no footer). A thank-you only:
 // a plain link to the Buy Me a Coffee page, in a new tab.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -22,8 +22,8 @@ function expectPatronLink(link) {
 }
 
 describe('"Buy me a coffee" on the static pages', () => {
-  it('finds all 13 pages', () => {
-    expect(pages).toHaveLength(13);
+  it('finds all 14 pages', () => {
+    expect(pages).toHaveLength(14);
   });
 
   it.each(pages)('%s has it in its footer, opening in a new tab', (file) => {

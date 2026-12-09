@@ -250,8 +250,10 @@ blue with the red launch dot, Feedback on its left and Buy me a coffee on its ri
 line each; Upgrade opens as a sheet from the bottom edge with the PRO tag, the prices and the
 club code field; ⋯ starts with "Your plan · Free · See Pro" and "Join my club with a code". On
 the club Pro device the middle column reads "Pro" in amber; it opens the Pro sheet ("You're on
-Pro through Claude Test Club", Manage billing; no "Leave" for the club's owner), and ⋯ starts
-with "Your plan · Pro · Manage" with no "Join my club" row.
+Pro through Claude Test Club", then "What's in your Pro" with an Open on each feature, Take the
+Pro tour and See everything in Pro, "Your club: Claude Test Club"; Manage billing only if the
+account pays by subscription; no "Leave" for the club's owner), and ⋯ starts with "Your plan ·
+Pro · Manage" with no "Join my club" row.
 Evidence: screenshots.
 
 ### NL-18 · auto · The full-screen timer from its sheet
@@ -555,6 +557,7 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `b/LookRows.jsx` marks each row (`data-tour="look-<id>"`) for the Pro tour, and `b/TimerTab.jsx` opens the Sounds or Cards sheet when the Pro sheet's "Open" asks. `b/NewLookShell.jsx` mounts the Pro tour. NL-17's Pro sheet now leads with "What's in your Pro" (reworded). The 2026-11-19 finding that ⋯ → "Join my club with a code" on a personal-Pro device showed no code field is fixed: the field is "Join your club with a code". Not rerun in Zoom; [pro-help](pro-help.md) and `e2e/zoom.pro-help.spec.js` cover it. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - The new look's two questions (`feat/new-look-feedback`, 2026-12-08, the owner's rules): "How do
   you like the new look?" once per device on design B, from the first Finish that makes two days
   and three speeches on it (NL-29); "What made you switch back?" once, from the second switch back

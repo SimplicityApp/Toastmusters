@@ -1,0 +1,172 @@
+import { test, expect } from '@playwright/test';
+
+// Pro, explained (components/ProFeatures.jsx in components/UpgradeModal.jsx,
+// the Pro tour in components/guideSteps.js and hooks/useProTourAutoStart.js,
+// the "Open" buttons through utils/panelRequests.js): what is in Pro, each part
+// one click away, a tour of it that starts once by itself, and the web page.
+// Plain browser, Zoom SDK absent; the PostHog events are unit-tested.
+
+const GRANT = { plan: 'pro', status: 'granted', entitled: true, source: 'grant' };
+const FLAGS = { pro: true, sounds: true, new_look: true, polls: true, agenda_ai: true };
+
+function session(page, { entitlement = GRANT, flags = FLAGS } = {}) {
+  return page.route('**/api/zoom/session', (route) =>
+    route.fulfill({ json: { identified: true, uid: 'e2e-pro-help', entitlement, flags } })
+  );
+}
+
+/** A device that has opened the app before (the Pro tour never starts on a first open). */
+function knownDevice(page, { newLook = false, toured = false } = {}) {
+  return page.addInitScript(
+    ({ newLook, toured }) => {
+      if (sessionStorage.getItem('e2e_seeded')) return;
+      sessionStorage.setItem('e2e_seeded', '1');
+      localStorage.setItem('toastmaster_first_open_at', '1');
+      if (newLook) localStorage.setItem('toastmaster_new_look_choice', 'new');
+      if (toured) localStorage.setItem('toastmaster_pro_tour_started', '1');
+    },
+    { newLook, toured }
+  );
+}
+
+async function expectRingAround(page, id) {
+  await expect(async () => {
+    const spot = await page.getByTestId('guide-tour-spot').boundingBox();
+    const target = await page.locator(`[data-tour="${id}"]`).first().boundingBox();
+    expect(spot.x).toBeLessThanOrEqual(target.x + 0.5);
+    expect(spot.y).toBeLessThanOrEqual(target.y + 0.5);
+    expect(spot.x + spot.width).toBeGreaterThanOrEqual(target.x + target.width - 0.5);
+    expect(spot.y + spot.height).toBeGreaterThanOrEqual(target.y + target.height - 0.5);
+  }).toPass({ timeout: 3000 });
+}
+
+const proButton = (page) => page.locator('footer').getByRole('button', { name: 'Manage your Pro plan' });
+const proSheet = (page) => page.getByRole('dialog', { name: 'Toastmasters Timer Pro' });
+
+test('design B: the Pro tour starts once by itself, walks what Pro adds, and ends on the Pro button', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await knownDevice(page, { newLook: true });
+  await session(page);
+  await page.goto('/zoom/');
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+
+  const steps = [
+    ['look-sounds', 'Sounds'],
+    ['look-cards', 'Your own cards'],
+    ['more', 'Timing rules and your club'],
+    ['agenda-tab', 'Agenda, read for you'],
+    ['poll-tab', 'Run the vote'],
+    ['pro-footer', 'Your Pro'],
+  ];
+  for (const [index, [id, title]] of steps.entries()) {
+    const card = page.getByRole('dialog', { name: title });
+    await expect(card).toBeVisible({ timeout: index === 0 ? 8000 : 3000 });
+    await expect(card).toContainText(`${index + 1} of ${steps.length}`);
+    await expectRingAround(page, id);
+    await card.getByRole('button', { name: index === steps.length - 1 ? 'Done' : 'Next' }).click();
+  }
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
+
+  // Once per device.
+  await page.reload();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  await page.waitForTimeout(4000);
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
+});
+
+test('the Pro tour never pulls someone off another tab: it waits for the timer\'s tab', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await knownDevice(page, { newLook: true });
+  await session(page);
+  await page.goto('/zoom/');
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Sections' });
+  await tabs.getByRole('button', { name: 'Agenda' }).click();
+  await page.waitForTimeout(4500);
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
+  await expect(tabs.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
+  await tabs.getByRole('button', { name: 'Timer' }).click();
+  await expect(page.getByRole('dialog', { name: 'Sounds' })).toContainText('1 of 6', { timeout: 6000 });
+});
+
+test("design B: the Pro sheet says what is in Pro, and each Open goes straight to it", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await knownDevice(page, { newLook: true, toured: true });
+  await session(page);
+  await page.goto('/zoom/');
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+
+  await proButton(page).click();
+  const features = proSheet(page).getByTestId('pro-features');
+  await expect(features).toContainText('Sounds');
+  await expect(features).toContainText('Off: a chime, a voice or break music');
+  await expect(features).toContainText('Agenda, read by AI');
+  await expect(features).toContainText('Meeting polls');
+  await expect(features).toContainText('Settings that follow you');
+  await expect(proSheet(page)).toContainText('Nothing to pay: this Pro was given to your account.');
+  await expect(proSheet(page).getByRole('button', { name: /Manage billing/ })).toHaveCount(0);
+  await expect(proSheet(page).getByLabel('Join your club with a code')).toBeVisible();
+
+  await proSheet(page).getByRole('button', { name: 'Open Sounds' }).click();
+  await expect(proSheet(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /^Sounds/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // From another tab, too: the panel goes to the Timer tab and opens Cards.
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Report' }).click();
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
+  await expect(page.getByRole('dialog', { name: /^Cards/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: 'Open Timing rules' }).click();
+  await expect(page.getByRole('dialog', { name: 'Roles & timing rules' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: 'Open Meeting polls' }).click();
+  await expect(page.locator('[data-tour="poll-tab"]')).toHaveAttribute('aria-current', 'page');
+
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: /Take the Pro tour/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Sounds' })).toContainText('1 of 6');
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+});
+
+test("today's panel: Open goes to the LIVE tab's dialogs, and the Pro tour walks its buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await knownDevice(page, { toured: true });
+  await session(page, { flags: { ...FLAGS, new_look: false } });
+  await page.goto('/zoom/');
+  await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'AGENDA' }).click();
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
+  await expect(page.getByRole('heading', { name: 'Card Images' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).first().click();
+
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: /Take the Pro tour/ }).click();
+  const steps = ['pro-sounds', 'pro-cards', 'agenda-tab', 'poll-tab', 'pro-footer'];
+  for (const [index, id] of steps.entries()) {
+    const card = page.getByTestId('guide-tour');
+    await expect(card).toHaveAttribute('data-step', id);
+    await expect(card).toContainText(`${index + 1} of ${steps.length}`);
+    await expectRingAround(page, id);
+    await card.getByRole('button', { name: index === steps.length - 1 ? 'Done' : 'Next' }).click();
+  }
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
+});
+
+test('a subscriber keeps Manage billing, and no Pro tour starts on a first open', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await session(page, { entitlement: { plan: 'pro', status: 'active', entitled: true, source: 'subscription' } });
+  await page.goto('/zoom/');
+  await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeVisible();
+  await page.waitForTimeout(4000);
+  await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
+  await proButton(page).click();
+  await expect(proSheet(page).getByRole('button', { name: /Manage billing/ })).toBeVisible();
+});
