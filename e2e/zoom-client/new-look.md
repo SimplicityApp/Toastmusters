@@ -557,6 +557,13 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- Reviewed (`feat/pro-list-club`, 2026-12-09): `b/TopBar.jsx` greys the Poll tab with a small lock while polls are
+  locked (as today's POLL tab and the Sounds button); `b/RulesSheet.jsx` shows a free plan with no
+  club a locked "Share these timings with your club" with See Pro; `b/ReportTabB.jsx`'s archive
+  offer now carries a lock instead of the sparkle. The Cards sheet's custom sets are Pro
+  ([club-card-sets](club-card-sets.md) CC-10). NL steps run as Pro on a club device, which sees
+  none of these locks, so no NL step moves. Panel UI only: `e2e/zoom.pro-gating.spec.js` ("design
+  B" block) and `b/TopBar.test.jsx`, `EditRulesModal.test.jsx` stand in.
 - The Poll tab for everyone (`feat/polls-locked`, 2026-12-08): `b/TopBar.jsx` always shows the
   Poll tab, and `b/NewLookShell.jsx` always renders it, locked until `polls` and Pro are the user's
   ([meeting-polls](meeting-polls.md) MP-24). The tour's Poll step goes to everyone. NL-25 ran with

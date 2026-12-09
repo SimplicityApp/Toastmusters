@@ -24,6 +24,8 @@
 
 import { notifyLocalWrite } from './storageEvents.js';
 import { clubFeaturesOn, loadClubCards, readCardSource, writeCardSource } from './club.js';
+import { getEntitlement, isEntitlementKnown } from './entitlement.js';
+import { areFlagsKnown, getFlags } from './flags.js';
 const SETTINGS_KEY = 'toastmaster_custom_card_images';
 const SETTINGS_VERSION = 3;
 
@@ -488,6 +490,31 @@ export function getCustomCardImage(setId, color) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether this device's own card sets are locked (owner, 2026-12-09: custom
+ * card sets are Pro). True only once Pro is on sale (the `pro` flag is known
+ * and on), the plan is known, and the device has Pro neither of its own nor
+ * through a club. While `pro` is dark they stay free, as they always were, and
+ * until both answers are in nothing locks, so a Pro user never sees a set
+ * vanish at load.
+ *
+ * Locked is not deleted: the sets and the stored choice stay on the device.
+ * activeCardSetId shows the Classic card in their place, and the chosen set is
+ * back the moment the plan is Pro, with nothing to pick again. The organizer's
+ * own background (the video between speeches) is not a card set and stays free.
+ */
+export function customCardSetsLocked() {
+  if (!areFlagsKnown() || getFlags().pro !== true) return false;
+  if (!isEntitlementKnown() || getEntitlement().plan === 'pro') return false;
+  return !clubFeaturesOn();
+}
+
+/** A custom set while they are locked shows as Classic; anything else as itself. */
+function shownOwnSet(setId) {
+  if (getDefaultCardSet(setId) || !customCardSetsLocked()) return setId;
+  return DEFAULT_SET_ID;
+}
+
+/**
  * Whether this device has a club set it could show: club features on (an
  * active club, with Pro released), with a set published. A lapsed club keeps
  * its cached record, so this is what makes lapse — or `pro` being off — fall
@@ -508,11 +535,11 @@ export function clubCardSetAvailable() {
  */
 export function activeCardSetId() {
   const { selectedSetId } = getCardImageSettings();
-  if (!clubCardSetAvailable()) return selectedSetId;
+  if (!clubCardSetAvailable()) return shownOwnSet(selectedSetId);
   const source = readCardSource();
   if (source === 'club') return CLUB_CARD_SET_ID;
-  if (source === 'own') return selectedSetId;
-  return settingsStored ? selectedSetId : CLUB_CARD_SET_ID;
+  if (source === 'own') return shownOwnSet(selectedSetId);
+  return settingsStored ? shownOwnSet(selectedSetId) : CLUB_CARD_SET_ID;
 }
 
 /**
@@ -586,8 +613,9 @@ export function notifyCardImages() {
  * the card switch explicitly, so the derived default never decides for someone
  * who has already decided.
  *
- * @returns {boolean} false when the id names no existing set or storage
- *   refused the write
+ * @returns {boolean} false when the id names no existing set, names a custom
+ *   set while they are locked (customCardSetsLocked), or storage refused the
+ *   write
  */
 export function selectCardSet(setId) {
   if (setId === CLUB_CARD_SET_ID) {
@@ -597,6 +625,8 @@ export function selectCardSet(setId) {
   }
   const meta = getCardImageSettings();
   if (!getDefaultCardSet(setId) && !meta.customSets.some((set) => set.id === setId)) return false;
+  // A locked custom set cannot be chosen; the picker offers the upgrade instead.
+  if (!getDefaultCardSet(setId) && customCardSetsLocked()) return false;
   if (clubCardSetAvailable()) writeCardSource('own');
   return writeSettings({ ...meta, selectedSetId: setId });
 }
@@ -609,9 +639,12 @@ export function selectCardSet(setId) {
  * @param {Object<string, Blob>} imagesByColor - color -> re-encoded upload
  * @returns {Promise<string|null>} the new set id, or null when nothing could
  *   be stored — the caller should tell the user rather than silently losing
- *   their upload
+ *   their upload. Also null while custom sets are locked
+ *   (customCardSetsLocked): callers check that first and offer the upgrade.
  */
 export async function addCustomCardSet(imagesByColor) {
+  // Making a set is Pro once Pro is on sale; the picker offers the upgrade.
+  if (customCardSetsLocked()) return null;
   await initCardImages();
   const colors = CARD_COLORS.filter((color) => imagesByColor?.[color] instanceof Blob);
   if (colors.length === 0) return null;

@@ -56,12 +56,13 @@ describe('the Pro sheet for someone on Pro', () => {
     renderModal();
     expect(screen.getByText(/You.re on/)).toHaveTextContent("You're on Pro.");
     await waitFor(() => expect(featureTitles()).toContain('Follows you to every computer'));
-    // The club leads; own cards and timing rules are free on one computer, so
-    // they come in only as what follows the account.
-    expect(featureTitles()).toEqual(['Pro for your club', 'Sounds', 'Follows you to every computer']);
+    // The club leads. Your own cards are Pro (2026-12-09); timing rules are
+    // free on one computer, so they come in only as what follows the account.
+    expect(featureTitles()).toEqual(['Pro for your club', 'Sounds', 'Your own cards', 'Follows you to every computer']);
     expect(within(features()).getByText(/Up to 3 more people get Pro/)).toBeInTheDocument();
-    expect(within(features()).getByText(/Your own cards, timing rules and settings/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Open (Your own cards|Timing rules)/ })).toBeNull();
+    expect(within(features()).getByText(/Timing rules, settings and your card pictures/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Your own cards' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open Timing rules/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Sounds' })).toBeInTheDocument();
     // Billing is a subscription's: none here, and a line saying why.
     expect(screen.queryByRole('button', { name: /Manage billing/ })).toBeNull();
@@ -76,7 +77,7 @@ describe('the Pro sheet for someone on Pro', () => {
     resolveZoomIdentity.mockResolvedValue({ identified: false });
     renderModal();
     // Not signed in: nothing follows the account, so no "Follows you" row.
-    expect(featureTitles()).toEqual(['Pro for your club', 'Agenda, read by AI', 'Meeting polls']);
+    expect(featureTitles()).toEqual(['Pro for your club', 'Your own cards', 'Agenda, read by AI', 'Meeting polls']);
   });
 
   it('keeps Manage billing for a subscription', () => {
@@ -126,6 +127,7 @@ describe('the Pro sheet for someone on Pro', () => {
 
   it.each([
     ['Open Sounds', 'sounds'],
+    ['Open Your own cards', 'cards'],
     ['Open Agenda, read by AI', 'agenda'],
     ['Open Meeting polls', 'poll'],
   ])('%s closes the sheet and asks the panel for %s', async (name, part) => {
@@ -173,9 +175,9 @@ describe('the Sounds row', () => {
     expect(soundsNote({ cues: false, music: true })).toBe('Music in breaks');
   });
 
-  it('lists nothing free as Pro: no own cards or timing rules on a device that is not signed in', () => {
+  it('lists nothing free as Pro: no timing rules on a device that is not signed in', () => {
     render(<ProFeatures onOpen={() => {}} clubName={null} synced={false} />);
-    expect(screen.queryByText(/Your own cards/)).toBeNull();
+    expect(screen.getByText('Your own cards')).toBeInTheDocument();
     expect(screen.queryByText(/Timing rules/)).toBeNull();
     expect(screen.queryByText('Follows you to every computer')).toBeNull();
   });

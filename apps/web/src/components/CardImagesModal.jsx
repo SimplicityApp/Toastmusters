@@ -18,10 +18,15 @@ import {
   publishCardSet,
   loadClubCards,
   subscribeCardImages,
+  customCardSetsLocked,
 } from '@toastmaster-timer/shared';
 import { getCardAssetUrl } from '../utils/cardArtwork';
 import { useClub } from '../hooks/useClub';
 import { useToast } from '../context/ToastContext';
+
+// Custom sets are Pro once Pro is on sale (customCardSetsLocked). The Zoom app
+// offers the upgrade; the web page only says why, rather than "storage is full".
+const CUSTOM_SETS_LOCKED_MESSAGE = 'Your own card sets are a Pro feature. Your saved sets are kept for when you upgrade.';
 
 const COLOR_LABELS = {
   blue: 'Idle (blue)',
@@ -180,7 +185,7 @@ export default function CardImagesModal({ isOpen, onClose, onImagesChanged }) {
   const handleSelect = (setId) => {
     if (setId === activeSetId) return;
     if (selectCardSet(setId)) changed();
-    else showToast(STORAGE_FULL_MESSAGE, 'error');
+    else showToast(customCardSetsLocked() ? CUSTOM_SETS_LOCKED_MESSAGE : STORAGE_FULL_MESSAGE, 'error');
   };
 
   const handleDraftUpload = async (color, file) => {
@@ -203,7 +208,7 @@ export default function CardImagesModal({ isOpen, onClose, onImagesChanged }) {
     }
     const id = await addCustomCardSet(images);
     if (!id) {
-      showToast(STORAGE_FULL_MESSAGE, 'error');
+      showToast(customCardSetsLocked() ? CUSTOM_SETS_LOCKED_MESSAGE : STORAGE_FULL_MESSAGE, 'error');
       return;
     }
     Object.values(draft).forEach((entry) => URL.revokeObjectURL(entry.url));

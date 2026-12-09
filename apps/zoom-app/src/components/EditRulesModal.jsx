@@ -2,6 +2,7 @@ import { X, Plus, Trash2 } from 'lucide-react';
 import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
 import ConfirmModal from './ConfirmModal';
 import ClubPresetBanner from './ClubPresetBanner';
+import ProLockedNote from './ProLockedNote';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useRulesEditor } from '../hooks/useRulesEditor';
 
@@ -154,6 +155,16 @@ export default function EditRulesModal({ isOpen, onClose }) {
           <Plus className="h-4 w-4" />
           Add role
         </button>
+
+        {/* Sharing timings with a club is Pro: a free user with no club sees
+            it, locked, where a club's admin shares. */}
+        {!clubName && !lapsedClub && (
+          <div className="mt-6">
+            <ProLockedNote source="rules_club" testId="rules-club-locked">
+              Share these timings with your club: with Pro, every timer in the club gets the same list.
+            </ProLockedNote>
+          </div>
+        )}
 
         {mayPublish && (
           <div className="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4">

@@ -3,6 +3,7 @@ import { ChevronDown, Plus, Trash2, Users } from 'lucide-react';
 import { DEFAULT_CUSTOM_RULES, DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, saveTimeInputMode } from '@toastmaster-timer/shared';
 import { useRulesEditor } from '../hooks/useRulesEditor';
 import ConfirmModal from '../components/ConfirmModal';
+import ProLockedNote from '../components/ProLockedNote';
 import Sheet from './Sheet';
 import { TimeField, TimeModeSwitch } from './TimerPanels';
 import { thresholdsLine } from './format';
@@ -150,6 +151,16 @@ export default function RulesSheet({ open, onClose }) {
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add role
           </button>
+
+          {/* Sharing timings with a club is Pro: a free user with no club sees
+              it, locked, where a club's admin shares. */}
+          {!e.clubName && !e.lapsedClub && (
+            <div className="mt-1">
+              <ProLockedNote source="rules_club" testId="rules-club-locked" tone="b">
+                Share these timings with your club: with Pro, every timer in the club gets the same list.
+              </ProLockedNote>
+            </div>
+          )}
 
           {e.mayPublish && (
             <div className="mt-1 flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">

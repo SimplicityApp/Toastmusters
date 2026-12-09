@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, CloudOff, Copy, FileText, History, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, CloudOff, Copy, FileText, History, Lock, Share2, Trash2 } from 'lucide-react';
 import BrandedReportHeader from '@toastmaster-timer/ui/BrandedReportHeader';
 import ReportHistoryList from '@toastmaster-timer/ui/ReportHistoryList';
 import ShareStep from '@toastmaster-timer/ui/ShareStep';
@@ -157,8 +157,8 @@ export default memo(function ReportTabB({ onGoToTimer }) {
       )}
 
       {offerPro && count > 0 && (
-        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
-          <Sparkles className="h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600" data-testid="report-archive-locked" data-locked="true">
+          <Lock className="h-4 w-4 flex-shrink-0 text-gray-500" aria-hidden="true" />
           <span className="flex-1">With Pro, every speech is saved to your club&apos;s history, and you can share the evening in one tap.</span>
           <button type="button" onClick={() => setShowUpgrade(true)} className="flex-shrink-0 font-semibold text-blue-600 hover:underline">
             See Pro

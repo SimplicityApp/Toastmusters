@@ -102,12 +102,14 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(features).toContainText('Off: a chime, a voice or break music');
   await expect(features).toContainText('Agenda, read by AI');
   await expect(features).toContainText('Meeting polls');
-  // The club leads, and what Pro adds to free own cards and timing rules is one row.
+  // The club leads. Your own cards are Pro (2026-12-09); what Pro adds to free
+  // timing rules and settings is the one "Follows you" row.
   await expect(features.getByRole('listitem').first()).toContainText('Pro for your club');
   await expect(features).toContainText('Up to 3 more people get Pro');
+  await expect(features).toContainText('Your own cards');
   await expect(features).toContainText('Follows you to every computer');
   await expect(features).not.toContainText('Settings that follow you');
-  await expect(features.getByRole('button', { name: /Open (Your own cards|Timing rules)/ })).toHaveCount(0);
+  await expect(features.getByRole('button', { name: /Open Timing rules/ })).toHaveCount(0);
   await expect(proSheet(page)).toContainText('Nothing to pay: this Pro was given to your account.');
   await expect(proSheet(page).getByRole('button', { name: /Manage billing/ })).toHaveCount(0);
   await expect(proSheet(page).getByLabel('Join your club with a code')).toBeVisible();
@@ -116,13 +118,17 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(proSheet(page)).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: /^Sounds/ })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /^Sounds/ })).toHaveCount(0);
 
-  // From another tab, too: the panel goes to the Timer tab and opens Sounds.
+  // From another tab, too: the panel goes to the Timer tab and opens Cards.
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Report' }).click();
   await proButton(page).click();
-  await proSheet(page).getByRole('button', { name: 'Open Sounds' }).click();
-  await expect(page.getByRole('dialog', { name: /^Sounds/ })).toBeVisible();
+  await expect(proSheet(page).getByRole('button', { name: 'Open Your own cards' })).toBeVisible();
+  await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
+  await expect(proSheet(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /^Cards/ })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /^Cards/ })).toHaveCount(0);
 
   await proButton(page).click();
   await proSheet(page).getByRole('button', { name: 'Open Meeting polls' }).click();
@@ -143,8 +149,8 @@ test("today's panel: Open goes to the LIVE tab's dialogs, and the Pro tour walks
 
   await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'AGENDA' }).click();
   await proButton(page).click();
-  await proSheet(page).getByRole('button', { name: 'Open Sounds' }).click();
-  await expect(page.getByRole('heading', { name: /^Sounds/ })).toBeVisible();
+  await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
+  await expect(page.getByRole('heading', { name: 'Card Images' })).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).first().click();
 
   await proButton(page).click();

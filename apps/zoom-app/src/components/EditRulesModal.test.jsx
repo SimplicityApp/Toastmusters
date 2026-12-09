@@ -13,6 +13,7 @@ import {
   loadClubPresets,
   resetClubForTests,
   resetEntitlementForTests,
+  setEntitlement,
   setFlags,
 } from '@toastmaster-timer/shared';
 
@@ -233,5 +234,36 @@ describe('a device with no club', () => {
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(screen.queryByText(/Make your own copy\?/)).not.toBeInTheDocument();
+  });
+});
+
+// Sharing timings with a club is Pro (owner, 2026-12-09: free users see what
+// Pro has, locked): a free user with no club sees it, locked, with See Pro.
+describe('the club sharing offer', () => {
+  const offer = () => screen.queryByTestId('rules-club-locked');
+
+  it('shows a free user with no club the locked offer', () => {
+    setEntitlement({ plan: 'free' });
+    renderModal();
+    expect(offer()).toHaveTextContent('Share these timings with your club');
+    expect(offer()).toHaveAttribute('data-locked', 'true');
+    expect(screen.getByRole('button', { name: 'See Pro' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a Pro plan', () => setEntitlement({ plan: 'pro', entitled: true, source: 'subscription' })],
+    ['a plan not known yet', () => {}],
+    ['pro still dark', () => {
+      setEntitlement({ plan: 'free' });
+      setFlags({ pro: false });
+    }],
+    ['a club device', () => {
+      setEntitlement({ plan: 'pro', entitled: true, source: 'club' });
+      joinClub();
+    }],
+  ])('does not show it to %s', (_, seed) => {
+    seed();
+    renderModal();
+    expect(offer()).toBeNull();
   });
 });

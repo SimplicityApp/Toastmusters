@@ -182,6 +182,10 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
+  sets lock or unlock with the plan (`customCardSetsLocked`), which re-pushes the card exactly
+  as a pick does; no timing, colour or sound step moves. The locked card on real video is
+  [club-card-sets](club-card-sets.md) CC-10. Not rerun for it.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx`'s Sounds button gains `data-tour="pro-sounds"` (the Pro tour's first step), and the Pro sheet's "Open" on Sounds opens this dialog ([pro-help](pro-help.md) PH-01, PH-02). The sounds themselves are untouched; no step moves.
 - Reviewed against the guided tour (2026-12-07): `LiveTab.jsx` only gained `data-tour` marks
   and boxes for the tour, and the display menu a "Take the tour" item. The Sounds icon stays
