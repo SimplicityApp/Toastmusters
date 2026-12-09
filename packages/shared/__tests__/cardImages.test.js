@@ -10,9 +10,15 @@ const RED_DATA_URL = `data:image/png;base64,${btoa('red-pixels')}`;
 // one-shot init promise), so every test imports a fresh copy. IndexedDB and
 // localStorage persist across those reloads unless a test clears them —
 // exactly like a page reload in the browser.
-async function loadModule() {
+//
+// A fresh copy also restarts the load-time hold on custom cards
+// (customCardSetsPending). Tests that are not about the hold start with it
+// over; `{ hold: true }` keeps it running, as on a real load.
+async function loadModule({ hold = false } = {}) {
   vi.resetModules();
-  return import('../cardImages.js');
+  const mod = await import('../cardImages.js');
+  if (!hold) mod.resetCustomCardHoldForTests(0);
+  return mod;
 }
 
 beforeEach(() => {
@@ -290,6 +296,56 @@ describe('custom sets are Pro once Pro is on sale', () => {
     await mod.initCardImages();
     expect(mod.activeCardSetId()).toBe('custom-1');
     expect(mod.selectCardSet('custom-1')).toBe(true);
+  });
+
+  it('holds a custom card as Classic at load until the plan is known, then shows it for Pro', async () => {
+    await seedCustomSet();
+    const mod = await loadModule({ hold: true });
+    await mod.initCardImages();
+    expect(mod.customCardSetsPending()).toBe(true);
+    expect(mod.customCardSetsLocked()).toBe(false); // the picker shows no lock meanwhile
+    expect(mod.activeCardSetId()).toBe('classic');
+    const { setFlags } = await import('../flags.js');
+    const { setEntitlement } = await import('../entitlement.js');
+    setFlags({ pro: true });
+    expect(mod.activeCardSetId()).toBe('classic'); // plan still unknown
+    setEntitlement({ plan: 'pro', entitled: true });
+    expect(mod.customCardSetsPending()).toBe(false);
+    expect(mod.activeCardSetId()).toBe('custom-1');
+  });
+
+  it('never shows a free device its locked set, not even the first card', async () => {
+    await seedCustomSet();
+    const mod = await loadModule({ hold: true });
+    await mod.initCardImages();
+    expect(mod.activeCardSetId()).toBe('classic'); // held
+    const { setFlags } = await import('../flags.js');
+    const { setEntitlement } = await import('../entitlement.js');
+    setFlags({ pro: true });
+    setEntitlement({ plan: 'free' });
+    expect(mod.customCardSetsPending()).toBe(false);
+    expect(mod.activeCardSetId()).toBe('classic'); // locked
+  });
+
+  it('does not hold while pro is dark: the set shows as soon as the flags are in', async () => {
+    await seedCustomSet();
+    const mod = await loadModule({ hold: true });
+    await mod.initCardImages();
+    const { setFlags } = await import('../flags.js');
+    setFlags({ pro: false });
+    expect(mod.customCardSetsPending()).toBe(false);
+    expect(mod.activeCardSetId()).toBe('custom-1');
+  });
+
+  it('stops holding after CUSTOM_CARD_HOLD_MS with no answer (offline)', async () => {
+    await seedCustomSet();
+    const mod = await loadModule({ hold: true });
+    await mod.initCardImages();
+    mod.resetCustomCardHoldForTests(1000);
+    expect(mod.customCardSetsPending(1000 + mod.CUSTOM_CARD_HOLD_MS - 1)).toBe(true);
+    expect(mod.customCardSetsPending(1000 + mod.CUSTOM_CARD_HOLD_MS)).toBe(false);
+    mod.resetCustomCardHoldForTests(0);
+    expect(mod.activeCardSetId()).toBe('custom-1');
   });
 
   it('keeps the own background free', async () => {
