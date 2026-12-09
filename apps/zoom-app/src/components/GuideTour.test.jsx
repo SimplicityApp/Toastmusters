@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { resetFlagsForTests } from '@toastmaster-timer/shared';
+import { resetFlagsForTests, setFlags } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import GuideTour from './GuideTour';
 import { CLASSIC_STEPS, NEW_LOOK_STEPS, PRO_CLASSIC_STEPS, PRO_NEW_LOOK_STEPS, guideStepsFor } from './guideSteps';
