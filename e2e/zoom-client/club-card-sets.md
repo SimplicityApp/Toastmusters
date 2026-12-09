@@ -16,6 +16,8 @@ automated:
   - worker/club-cards.test.js
   - packages/shared/__tests__/clubCards.test.js
   - apps/zoom-app/src/components/CardImagesModal.test.jsx
+  - packages/shared/__tests__/cardImages.test.js
+  - e2e/zoom.pro-gating.spec.js
 needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (the club doors are behind `pro`, and since 2026-11-14 every club
@@ -114,6 +116,20 @@ it next opens the timer (see CC-07).
 Evidence: `PUT /api/club/cards` → 200; KV `club-cards:<clubId>` names only the new hashes and
 `ver` went up by 1; `GET /api/club/cards/<old hash>` with B's session → 404 (pruned).
 
+### CC-10 · auto · Without Pro, the device's own set is locked and Classic reaches the video
+Do: with FLAGS_FORCE "1,new_look=0" on dev, on an account with neither Pro nor a club (B as a
+guest on machine B, or A after leaving the club), with a custom set "Custom 1" chosen earlier
+(made while `pro` was off, or with Pro), open Card Images. Then time a speech in Timer + Camera
+until green. Then give the device Pro (rejoin the club) and reopen the app.
+Expect: without Pro, Custom 1 is listed greyed with a lock and Classic is selected; under "Add
+your own": "Your own cards are a Pro feature. Your saved sets are kept, and come back when you
+upgrade. Upgrade to Pro". Choosing Custom 1 opens the upgrade and switches nothing. The virtual
+background at green is the **Classic** green card, not the custom image. My background (the
+own background between speeches) still uploads and shows: it is not a card set. With Pro again,
+Custom 1 is selected without picking it, and its green image reaches the video.
+Evidence: screenshots of the panel and of the video at green, both times; while locked,
+`toastmaster_custom_card_images` still reads `selectedSetId: "custom-1"`.
+
 Run 2026-11-24 (factory/167 9d094d6, dev fd826c9b with FLAGS_FORCE "1,new_look=0", then c5175c33 with "1" for
 CC-09 in the new look's Cards sheet, which has the same Share rows): CC-01, CC-02, CC-05 (on A's device) and
 CC-09 passed — the republish pruned both old images (404) and the club set was then re-shared from Custom 1, so
@@ -121,6 +137,17 @@ Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Custom card sets made Pro (`feat/pro-list-club`, 2026-12-09) (owner: "make it a pro feature"; the own background
+  stays free; a free device keeps its sets, locked). `customCardSetsLocked()` in `cardImages.js`
+  locks them once `pro` is known and on and the plan is known, not Pro and not a club's;
+  `activeCardSetId()` then shows Classic while the stored choice stays, and `selectCardSet` /
+  `addCustomCardSet` refuse a custom set. `CardSetsPanel.jsx` lists them greyed with a lock and
+  offers the upgrade; `useLiveTimer.js` re-pushes the card when the lock moves. Club devices are
+  unaffected (the club has Pro), so CC-01 to CC-09 stand. CC-08's lapsed device now also shows
+  Classic for its own custom sets unless the account has Pro of its own. CC-10 is new and is on
+  the Zoom-only surface (what reaches the virtual background), so it owes a real run on dev;
+  `e2e/zoom.pro-gating.spec.js` and `CardImagesModal.test.jsx` / `cardImages.test.js` cover the
+  panel and the resolver meanwhile.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx`'s card images button gains `data-tour="pro-cards"`, and the LIVE tab opens Card Images when the Pro sheet's "Open" asks for it. The dialog and its club sets are untouched; no step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
   `utils/firstOpen.js` first (it only reads which keys storage holds, about 0.0004 ms for a used

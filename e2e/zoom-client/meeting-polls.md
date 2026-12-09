@@ -71,7 +71,7 @@ tab or the club archive, and a native poll whose results never come back after t
 
 ### MP-01 · auto · A free plan sees the setup locked, and can still vote
 Do: with ENTITLEMENT_ENFORCE "1", sign in as a free account, open the app, click the POLL tab.
-Expect: the POLL tab sits after REPORT. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
+Expect: the POLL tab sits after REPORT, greyed, with a small lock, as the Sounds button is while locked; hovering it says why. Clicking it still opens the tab. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
 Evidence: `upgrade_prompt_shown` with `source: "polls"` in PostHog; a direct `POST /api/polls` with this session answers 402 `upgrade_required`.
 
 ### MP-02 · auto · The ballot is built from this meeting's timed speakers
@@ -198,10 +198,20 @@ Evidence: screenshot of the open poll.
 
 ### MP-24 · auto · Before polls are out, the POLL tab is there, locked: coming soon
 Do: with FLAGS_FORCE "1,polls=0" (and again with "1,pro=0"), open the app as a Pro account and click POLL, in both looks.
-Expect: the POLL / Poll tab sits after REPORT anyway. It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
+Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (hover: "Hold tight! Polls are coming soon."). It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
 ## Not covered
+- Reviewed (`feat/pro-list-club`, 2026-12-09): the POLL tab itself is now locked the way the Sounds button is
+  (`NavTabs.jsx`, `b/TopBar.jsx`): greyed, a small lock, the reason as its tooltip, and it still
+  opens; a Pro user sees it plain. MP-01 and MP-24 say so. `ReportTab.jsx` gains a locked "With
+  Pro, every speech is saved to your club's history" offer for a free plan with a speech and no
+  archive; MP-09 runs on a club device and does not see it. `useLiveTimer.js` only re-pushes the
+  card when custom card sets lock or unlock ([club-card-sets](club-card-sets.md) CC-10); no poll
+  step moves. Panel UI only, not run in Zoom: `e2e/zoom.pro-gating.spec.js` stands in, in
+  Chromium and WebKit ("the POLL tab is greyed with a lock for a free plan, still opens…", "the
+  Poll tab is greyed with a lock…", "the club archive shows on the Report tab, locked…"), with
+  `NavTabs.test.jsx` and `b/TopBar.test.jsx`.
 - The POLL tab for everyone, locked like Sounds (`feat/polls-locked`, 2026-12-08, the owner's call):
   `NavTabs.jsx` and `b/TopBar.jsx` always show the tab, and `App.jsx` and `b/NewLookShell.jsx`
   always render it. Running a poll needs the `polls` flag and Pro (`hooks/usePollsAccess.js`, the

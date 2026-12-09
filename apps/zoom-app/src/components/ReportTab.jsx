@@ -6,6 +6,7 @@ import ShareStep from '@toastmaster-timer/ui/ShareStep';
 import { categoryTitle } from '@toastmaster-timer/shared';
 import ConfirmModal from './ConfirmModal';
 import { useReportView } from '../hooks/useReportView';
+import ProLockedNote from './ProLockedNote';
 
 function ColorDot({ color }) {
   const colorClasses = {
@@ -105,6 +106,14 @@ export default memo(function ReportTab() {
             History
           </button>
         </div>
+      )}
+
+      {/* The club's archive is Pro: a free user sees it, locked, where a club
+          device says "Saved to <club>" (design B shows the same offer). */}
+      {!archiving && reports.length > 0 && (
+        <ProLockedNote source="report" testId="report-archive-locked">
+          With Pro, every speech is saved to your club&apos;s history, and you can share the evening in one tap.
+        </ProLockedNote>
       )}
 
       {polls.length > 0 && (

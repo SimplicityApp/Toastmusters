@@ -217,3 +217,84 @@ describe('without IndexedDB', () => {
     expect(await mod.addCustomCardSet({ red: new Blob(['r'], { type: 'image/jpeg' }) })).toBeNull();
   });
 });
+
+// Owner, 2026-12-09: custom card sets are Pro. Locked is not deleted.
+describe('custom sets are Pro once Pro is on sale', () => {
+  // The flag and plan stores the reloaded module reads (same module graph).
+  async function loadWithPlan({ pro = true, plan = 'free' } = {}) {
+    const mod = await loadModule();
+    const { setFlags } = await import('../flags.js');
+    const { setEntitlement } = await import('../entitlement.js');
+    setFlags({ pro });
+    setEntitlement({ plan, entitled: plan === 'pro' });
+    return mod;
+  }
+
+  async function seedCustomSet() {
+    const mod = await loadModule();
+    const id = await mod.addCustomCardSet({ green: new Blob(['g'], { type: 'image/jpeg' }) });
+    expect(id).toBe('custom-1');
+  }
+
+  it('locks a free plan only while pro is released and both answers are in', async () => {
+    const mod = await loadModule();
+    expect(mod.customCardSetsLocked()).toBe(false); // nothing known yet
+    const { setFlags } = await import('../flags.js');
+    const { setEntitlement } = await import('../entitlement.js');
+    setFlags({ pro: true });
+    expect(mod.customCardSetsLocked()).toBe(false); // plan not known yet
+    setEntitlement({ plan: 'free' });
+    expect(mod.customCardSetsLocked()).toBe(true);
+    setFlags({ pro: false });
+    expect(mod.customCardSetsLocked()).toBe(false); // pro dark: free, as always
+    setFlags({ pro: true });
+    setEntitlement({ plan: 'pro', entitled: true });
+    expect(mod.customCardSetsLocked()).toBe(false);
+  });
+
+  it('shows Classic for a free plan, keeps the set and the choice, and brings them back with Pro', async () => {
+    await seedCustomSet();
+    const mod = await loadWithPlan({ plan: 'free' });
+    await mod.initCardImages();
+    expect(mod.activeCardSetId()).toBe('classic');
+    expect(mod.resolveCardImage('green')).toEqual({ file: 'timer-green-background.png' });
+    // Nothing deleted, nothing re-picked.
+    expect(mod.getCardImageSettings()).toEqual({
+      selectedSetId: 'custom-1',
+      customSets: [{ id: 'custom-1', colors: ['green'] }],
+    });
+    expect(mod.getCustomCardImage('custom-1', 'green')).toMatch(/^blob:/);
+
+    const { setEntitlement } = await import('../entitlement.js');
+    setEntitlement({ plan: 'pro', entitled: true });
+    expect(mod.activeCardSetId()).toBe('custom-1');
+    expect(mod.resolveCardImage('green')).toEqual({ url: expect.stringMatching(/^blob:/) });
+  });
+
+  it('refuses choosing or making a custom set while locked, but not a built-in set or a delete', async () => {
+    await seedCustomSet();
+    const mod = await loadWithPlan({ plan: 'free' });
+    await mod.initCardImages();
+    expect(mod.selectCardSet('custom-1')).toBe(false);
+    expect(await mod.addCustomCardSet({ red: new Blob(['r'], { type: 'image/jpeg' }) })).toBeNull();
+    expect(mod.getCardImageSettings().customSets).toHaveLength(1);
+    expect(mod.selectCardSet('modern')).toBe(true);
+    expect(mod.activeCardSetId()).toBe('modern');
+    expect(await mod.deleteCustomCardSet('custom-1')).toBe(true);
+    expect(mod.getCardImageSettings().customSets).toEqual([]);
+  });
+
+  it('leaves custom sets free while pro is dark', async () => {
+    await seedCustomSet();
+    const mod = await loadWithPlan({ pro: false, plan: 'free' });
+    await mod.initCardImages();
+    expect(mod.activeCardSetId()).toBe('custom-1');
+    expect(mod.selectCardSet('custom-1')).toBe(true);
+  });
+
+  it('keeps the own background free', async () => {
+    const mod = await loadWithPlan({ plan: 'free' });
+    expect(await mod.saveOwnBackground(new Blob(['me'], { type: 'image/jpeg' }))).toBeTruthy();
+    expect(mod.hasOwnBackground()).toBe(true);
+  });
+});

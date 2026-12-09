@@ -210,3 +210,72 @@ describe('the card set panel', () => {
     expect(screen.queryByText(/background/i)).toBeNull();
   });
 });
+
+// Owner, 2026-12-09: custom card sets are Pro once Pro is on sale. A free
+// device keeps its sets, locked, and shows Classic in their place.
+describe('custom card sets are Pro', () => {
+  function seedCustomSet() {
+    localStorage.setItem(
+      'toastmaster_custom_card_images',
+      JSON.stringify({ version: 3, selectedSetId: 'custom-1', customSets: [{ id: 'custom-1', colors: ['blue'] }] })
+    );
+    resetCardImagesForTests();
+  }
+  const customRow = () => screen.getByRole('radio', { name: /Custom 1/ });
+
+  it('locks a free plan\'s set: listed with a lock, Classic on show, the choice kept', async () => {
+    setEntitlement({ plan: 'free' });
+    setFlags({ pro: true });
+    seedCustomSet();
+    await renderModal();
+
+    expect(customRow()).toHaveAttribute('data-locked', 'true');
+    expect(customRow()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: /Classic/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('custom-cards-locked')).toHaveTextContent(
+      'Your own cards are a Pro feature. Your saved sets are kept, and come back when you upgrade.'
+    );
+    expect(upgradeLink()).toBeInTheDocument();
+
+    // Choosing it offers the upgrade instead: nothing is switched or lost.
+    fireEvent.click(customRow());
+    expect(customRow()).toHaveAttribute('aria-checked', 'false');
+    expect(JSON.parse(localStorage.getItem('toastmaster_custom_card_images')).selectedSetId).toBe('custom-1');
+  });
+
+  it('says "a Pro feature" without the kept-sets line when there are none', async () => {
+    setEntitlement({ plan: 'free' });
+    setFlags({ pro: true });
+    await renderModal();
+    expect(screen.getByTestId('custom-cards-locked')).toHaveTextContent(/^Your own cards are a Pro feature\. Upgrade to Pro$/);
+  });
+
+  it('leaves a Pro plan\'s set unlocked and on show', async () => {
+    setEntitlement({ plan: 'pro', status: 'active', entitled: true, source: 'subscription' });
+    setFlags({ pro: true });
+    seedCustomSet();
+    await renderModal();
+    expect(customRow()).not.toHaveAttribute('data-locked');
+    expect(customRow()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('custom-cards-locked')).toBeNull();
+  });
+
+  it('leaves them free while pro is dark, as they always were', async () => {
+    setEntitlement({ plan: 'free' });
+    setFlags({ pro: false });
+    seedCustomSet();
+    await renderModal();
+    expect(customRow()).not.toHaveAttribute('data-locked');
+    expect(customRow()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('custom-cards-locked')).toBeNull();
+  });
+
+  it('leaves a club member\'s sets unlocked: the club has Pro', async () => {
+    setEntitlement({ plan: 'free' });
+    setFlags({ pro: true });
+    joinClub({ cards: null });
+    seedCustomSet();
+    await renderModal();
+    expect(customRow()).not.toHaveAttribute('data-locked');
+  });
+});

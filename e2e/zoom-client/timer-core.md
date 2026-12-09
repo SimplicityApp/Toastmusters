@@ -317,6 +317,10 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
+  sets lock or unlock with the plan (`customCardSetsLocked`), which re-pushes the card exactly
+  as a pick does; no timing, colour or sound step moves. The locked card on real video is
+  [club-card-sets](club-card-sets.md) CC-10. Not rerun for it.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx` gains `data-tour` marks on the card images and Sounds buttons, and opens Card Images, Sounds or the timing rules when the Pro sheet's "Open" asks. Timing, colours, FINISH and RESET are untouched; no step moves.
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
   `TimerContext.jsx`'s FINISH also counts the speech towards the new look's question when design B
