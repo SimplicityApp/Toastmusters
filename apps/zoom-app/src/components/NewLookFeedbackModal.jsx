@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
-import { NEW_LOOK_SURVEY_ID } from '@toastmaster-timer/shared';
+import { NEW_LOOK_SURVEY_ID, NEW_LOOK_SURVEY_QUESTIONS } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
+import { surveySentProperties } from '../utils/surveys';
 import Sheet from '../b/Sheet';
 
 const RATINGS = [1, 2, 3, 4, 5];
@@ -13,9 +14,9 @@ const RATINGS = [1, 2, 3, 4, 5];
  * in it (promptScheduler's NEW_LOOK_PROMPT). Design B's own sheet: the prompt
  * never shows on today's panel.
  *
- * PostHog: `survey sent` under NEW_LOOK_SURVEY_ID (question 1 the rating,
- * question 2 the comment) and `new_look_feedback_sent` with the rating, so no
- * answer is lost while the survey's id is not filled in; `survey dismissed`
+ * PostHog: `survey sent` under NEW_LOOK_SURVEY_ID (the rating and the comment,
+ * each under its question's id), shown on the survey's Results tab; also
+ * `new_look_feedback_sent` with the rating, for insights; `survey dismissed`
  * for Not now.
  *
  * @param {{ isOpen: boolean, onAnswered: () => void, onDismiss: () => void }} props
@@ -29,12 +30,13 @@ export default function NewLookFeedbackModal({ isOpen, onAnswered, onDismiss }) 
     if (sent || !rating) return;
     const text = comment.trim();
     if (NEW_LOOK_SURVEY_ID) {
-      trackEvent('survey sent', {
-        $survey_id: NEW_LOOK_SURVEY_ID,
-        $survey_response: String(rating),
-        $survey_response_0: String(rating),
-        $survey_response_1: text,
-      });
+      trackEvent(
+        'survey sent',
+        surveySentProperties(NEW_LOOK_SURVEY_ID, [
+          { id: NEW_LOOK_SURVEY_QUESTIONS.rating, question: 'How do you like the new look?', response: String(rating) },
+          { id: NEW_LOOK_SURVEY_QUESTIONS.change, question: 'What would you change?', response: text },
+        ])
+      );
     }
     trackEvent('new_look_feedback_sent', { rating, has_comment: Boolean(text), comment: text || undefined });
     setSent(true);

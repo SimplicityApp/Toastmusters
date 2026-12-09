@@ -166,6 +166,7 @@ export default memo(function Footer({ look = 'classic' }) {
           <button
             type="button"
             onClick={() => setOpenUpgradeModal(() => LoadedUpgradeModal ?? LazyUpgradeModal)}
+            data-tour="pro-footer"
             className={`${FOOTER_COLUMN} ${
               isPro ? 'text-amber-600 hover:bg-amber-50' : 'font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700'
             }`}

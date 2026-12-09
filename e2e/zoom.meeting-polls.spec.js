@@ -1,8 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
 import * as workerModule from '../worker/index.js';
 import { makeDurableObjectNamespace, makeKv, makeCtx, makeEmptyAssets } from '../worker/durable-object-fake.js';
 import { mintSessionToken } from '../worker/session-token.js';
 import { entitlementKey } from '../worker/entitlements.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 /**
  * Meeting polls (#80) in a plain browser. The Zoom app half stubs the Worker
@@ -76,21 +82,31 @@ test.describe('the POLL tab', () => {
     await expect(tabs(page)).toHaveText(['AGENDA', 'LIVE', 'REPORT', 'POLL']);
   });
 
-  test('is not there with the polls flag off', async ({ page }) => {
+  test('is there with the polls flag off too, locked like Sounds: coming soon, the setup greyed out', async ({ page }) => {
     await session(page, { flags: { pro: true } });
+    await noCurrentPoll(page);
     await page.goto('/zoom/');
-    await expect(tabs(page)).toHaveText(['AGENDA', 'LIVE', 'REPORT']);
+    await expect(tabs(page)).toHaveText(['AGENDA', 'LIVE', 'REPORT', 'POLL']);
+    await openPollTab(page);
+    await expect(page.getByTestId('poll-lock')).toHaveText('Hold tight! Polls are coming soon.');
+    await expect(page.getByTestId('poll-setup-locked')).toHaveAttribute('disabled', '');
+    await expect(page.getByRole('combobox', { name: 'Role' }).first()).toBeDisabled();
+    await expect(page.getByRole('button', { name: /upgrade to pro/i })).toHaveCount(0);
+    // Until polls are out, nobody can open one, so the panel never asks the Worker for it.
+    await expect(page.getByText(/vote now/i)).toHaveCount(0);
   });
 
   // AC-1
-  test('locks the setup on the free plan behind Upgrade to Pro', async ({ page }) => {
+  test('locks the setup on the free plan behind Upgrade to Pro, greyed out', async ({ page }) => {
     await session(page, { plan: 'free' });
     await noCurrentPoll(page);
     await page.goto('/zoom/');
     await openPollTab(page);
 
-    await expect(page.getByRole('button', { name: /upgrade to pro/i }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /open poll/i })).toHaveCount(0);
+    await expect(page.getByTestId('poll-lock')).toContainText('Running a poll is a Pro feature.');
+    await expect(page.getByTestId('poll-lock').getByRole('button', { name: /upgrade to pro/i })).toBeVisible();
+    await expect(page.getByTestId('poll-setup-locked')).toHaveAttribute('disabled', '');
+    await expect(page.getByRole('combobox', { name: 'Role' }).first()).toBeDisabled();
   });
 });
 

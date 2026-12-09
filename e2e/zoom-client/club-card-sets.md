@@ -121,6 +121,7 @@ Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx`'s card images button gains `data-tour="pro-cards"`, and the LIVE tab opens Card Images when the Pro sheet's "Open" asks for it. The dialog and its club sets are untouched; no step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
   `utils/firstOpen.js` first (it only reads which keys storage holds, about 0.0004 ms for a used
   device's keys, then writes `toastmaster_first_open_at`). `/api/zoom/session` and

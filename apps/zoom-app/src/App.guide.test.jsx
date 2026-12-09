@@ -99,12 +99,12 @@ describe("today's panel: the guided tour", () => {
 
     fireEvent.click(within(note).getByRole('button', { name: 'Take the tour' }));
     const card = await screen.findByRole('dialog', { name: 'Agenda, Live, Report' });
-    expect(card).toHaveTextContent('1 of 5');
+    expect(card).toHaveTextContent('1 of 6');
     expect(screen.getByRole('button', { name: /^Display mode:/ })).toBeInTheDocument();
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'welcome' });
     expect(screen.queryByText('New here?')).toBeNull();
 
-    for (const id of ['speaker', 'timer', 'controls', 'display']) {
+    for (const id of ['poll-tab', 'speaker', 'timer', 'controls', 'display']) {
       fireEvent.click(within(card).getByRole('button', { name: 'Next' }));
       expect(card).toHaveAttribute('data-step', id);
     }
@@ -114,8 +114,8 @@ describe("today's panel: the guided tour", () => {
       surface: 'zoom',
       look: 'classic',
       source: 'welcome',
-      step: 5,
-      steps: 5,
+      step: 6,
+      steps: 6,
       completed: true,
       how: 'done',
     });
@@ -194,7 +194,7 @@ describe("today's panel: the tour starts by itself for someone new, once", () =>
     vi.stubGlobal('fetch', firstOpen(true));
     await renderShell();
     const card = await screen.findByRole('dialog', { name: 'Agenda, Live, Report' });
-    expect(card).toHaveTextContent('1 of 5');
+    expect(card).toHaveTextContent('1 of 6');
     expect(trackEvent).toHaveBeenCalledWith('guide_opened', { surface: 'zoom', look: 'classic', source: 'auto' });
     expect(setUserProperties).toHaveBeenCalledWith({ first_open_auto_tour: true });
     expect(localStorage.getItem(GUIDE_AUTO_STARTED_KEY)).not.toBeNull();

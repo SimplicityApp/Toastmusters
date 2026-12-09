@@ -41,6 +41,7 @@ export default function LookRows({ video, cards, sounds, soundsLocked, between, 
           <button
             key={id}
             type="button"
+            data-tour={`look-${id}`}
             onClick={() => onOpen(id)}
             aria-label={`${label}${pro ? ', Pro' : note ? `: ${note}` : ''}`}
             className={ROW}

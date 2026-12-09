@@ -194,7 +194,15 @@ on dev by the normal pipeline and rolled back with the deploy.
   because the slash is part of that site's addresses.
 - **What stays.** Every app route: `/api/*`, `/oauth/redirect`, `/timer/app`,
   `/account`, `/billing/*`, `/club/*`, `/pro/*`, `/r/*`, `/zoom/*`,
-  `/add-to-zoom`, `/app`, `/web`, the static files and `robots.txt`. Sign-in,
+  `/add-to-zoom`, `/app`, `/web`, the static files and `robots.txt`.
+- **`/pro` (the Pro page, `apps/web/public/pro.html`).** Until Pro is out for
+  everyone it is for Pro users only, opened from the Zoom app's Pro sheet
+  (`PRO_URL` in `packages/shared/appLinks.js`): `noindex`, not in the sitemap,
+  `MOVED_PAGES`, `llms.txt` or any footer. Its screenshots are in
+  `apps/web/public/zoom/pro/` (never `public/pro/`, which would shadow
+  `/pro/<code>`). When Pro launches: drop its `robots` meta, add it to
+  `scripts/generate-sitemap.mjs` and `MOVED_PAGES`, to `llms.txt`, and to the
+  footers' Resources list (every page in `public/` and `Landing.jsx`). Sign-in,
   Stripe returns and the Zoom install all come back to `WEB_ORIGIN` on this
   host, and the session cookie belongs to it. `/app` already 301s to
   `/timer/app` on the same host, and stays on that host. `robots.txt` still

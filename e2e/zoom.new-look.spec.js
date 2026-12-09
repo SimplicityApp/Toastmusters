@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { skipProTour } from './support/proTour.js';
 import { chooseNewLook } from './support/newLook.js';
+
+// A Pro device here is not about the Pro tour: it never starts over these steps.
+test.beforeEach(async ({ page }) => {
+  await skipProTour(page);
+});
 
 // Design B, the redesigned panel (plan 13), behind the new_look flag. Plain
 // browser, Zoom SDK absent: what is proven here is the layout and the flow,
@@ -83,7 +89,7 @@ for (const width of [360, 400]) {
   test(`fits ${width}px: one top row, the three-column footer, nothing scrolls sideways`, async ({ page }) => {
     await openPanel(page, { width });
     const nav = page.getByRole('navigation', { name: 'Sections' });
-    await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report']);
+    await expect(nav.getByRole('button')).toHaveText(['Agenda', 'Timer', 'Report', 'Poll']);
     await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
     // #160: the Pro chip moved to the footer's middle column.
     await expect(page.getByRole('button', { name: /pro.*coming soon/i })).toHaveCount(1);

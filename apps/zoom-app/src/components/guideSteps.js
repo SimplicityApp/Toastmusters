@@ -11,9 +11,9 @@
  * Each tour ends on the menu it can be taken again from.
  */
 
-/** The POLL tab, while the `polls` flag shows it (last in the tab row, in both looks). */
+/** The POLL tab, last in the tab row in both looks (locked until polls and Pro are the user's). */
 const POLL_BODY =
-  'When the meeting ends, run the vote here: Best Table Topics Speaker, Best Speaker and Best Evaluator, filled in with the speakers you timed.';
+  'When the meeting ends, run the vote here: Best Table Topics Speaker, Best Speaker and Best Evaluator, filled in with the speakers you timed. Running a poll is Pro; voting is free.';
 
 /** Design B: the new-look banner's "Learn more", and ⋯ → Take the tour. */
 export const NEW_LOOK_STEPS = Object.freeze([
@@ -24,7 +24,6 @@ export const NEW_LOOK_STEPS = Object.freeze([
   },
   {
     id: 'poll-tab',
-    flag: 'polls',
     title: 'Poll, at the end',
     body: POLL_BODY,
   },
@@ -65,7 +64,6 @@ export const CLASSIC_STEPS = Object.freeze([
   },
   {
     id: 'poll-tab',
-    flag: 'polls',
     title: 'Poll, at the end',
     body: POLL_BODY,
   },
@@ -95,6 +93,74 @@ export const CLASSIC_STEPS = Object.freeze([
 /** The steps for a look: 'new' is design B, 'classic' is today's panel. */
 export const GUIDE_STEPS = Object.freeze({ new: NEW_LOOK_STEPS, classic: CLASSIC_STEPS });
 
+/*
+ * The Pro tour: what Pro adds, on the Timer / LIVE tab where its controls sit,
+ * started once by itself on a device that has Pro (hooks/useProTourAutoStart.js)
+ * and from the Pro sheet any time. It ends on the footer's Pro button, where it
+ * can be taken again.
+ */
+const PRO_AGENDA = {
+  id: 'agenda-tab',
+  flag: 'agenda_ai',
+  title: 'Agenda, read for you',
+  body: 'In Agenda, paste any agenda or upload a photo or a file, and AI fills in the speakers and their roles.',
+};
+const PRO_POLL = {
+  id: 'poll-tab',
+  flag: 'polls',
+  title: 'Run the vote',
+  body: 'At the end of the meeting, run the vote for Best Speaker and the other awards here. Members vote in their own timer.',
+};
+const PRO_FOOTER = {
+  id: 'pro-footer',
+  title: 'Your Pro',
+  body: 'Everything in your Pro, your club and your billing, in one place. This tour is there too, any time.',
+};
+
+/** Design B's Pro tour. */
+export const PRO_NEW_LOOK_STEPS = Object.freeze([
+  {
+    id: 'look-sounds',
+    flag: 'sounds',
+    title: 'Sounds',
+    body: 'A chime or a voice when the card changes, and music during breaks. Open Sounds to switch them on.',
+  },
+  {
+    id: 'look-cards',
+    title: 'Your own cards',
+    body: 'Put your own pictures on the cards. With Pro they are backed up and come with you to every computer you sign in on.',
+  },
+  {
+    id: 'more',
+    title: 'Timing rules and your club',
+    body: 'Roles & timing rules are under ⋯: yours follow you to every computer. Joining a club with a code, also under ⋯, brings its presets and branding.',
+  },
+  PRO_AGENDA,
+  PRO_POLL,
+  PRO_FOOTER,
+]);
+
+/** Today's panel's Pro tour. */
+export const PRO_CLASSIC_STEPS = Object.freeze([
+  {
+    id: 'pro-sounds',
+    flag: 'sounds',
+    title: 'Sounds',
+    body: 'A chime or a voice when the card changes, and music during breaks. This button opens them.',
+  },
+  {
+    id: 'pro-cards',
+    title: 'Your own cards',
+    body: 'Put your own pictures on the cards. With Pro they are backed up and come with you to every computer you sign in on.',
+  },
+  PRO_AGENDA,
+  PRO_POLL,
+  PRO_FOOTER,
+]);
+
+/** The Pro tour's steps for a look. */
+export const PRO_GUIDE_STEPS = Object.freeze({ new: PRO_NEW_LOOK_STEPS, classic: PRO_CLASSIC_STEPS });
+
 const NO_STEPS = Object.freeze([]);
 
 /**
@@ -103,8 +169,9 @@ const NO_STEPS = Object.freeze([]);
  *
  * @param {'new' | 'classic'} look
  * @param {Record<string, boolean>} [flags] - e.g. `{ polls: true }`
+ * @param {'main' | 'pro'} [tour] - the panel's tour, or the Pro tour
  */
-export function guideStepsFor(look, flags = {}) {
-  const steps = GUIDE_STEPS[look] ?? NO_STEPS;
+export function guideStepsFor(look, flags = {}, tour = 'main') {
+  const steps = (tour === 'pro' ? PRO_GUIDE_STEPS : GUIDE_STEPS)[look] ?? NO_STEPS;
   return steps.filter((step) => !step.flag || flags[step.flag] === true);
 }

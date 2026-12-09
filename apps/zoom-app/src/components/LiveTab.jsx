@@ -9,6 +9,7 @@ import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { DEFAULT_CUSTOM_RULES, saveTimeInputMode, BREAK_ROLE, BREAK_QUICK_PICKS } from '@toastmaster-timer/shared';
 import { isVideoOverlayMode, isClubBadgeMoved, OVERLAY_MODE_CARD } from '../utils/zoomSdk';
 import { SOUNDS_LOCK_MESSAGES } from '../hooks/useSounds';
+import { usePanelRequest } from '../utils/panelRequests';
 const EditRulesModal = lazy(() => import('./EditRulesModal'));
 const CardImagesModal = lazy(() => import('./CardImagesModal'));
 const SoundsModal = lazy(() => import('./SoundsModal'));
@@ -117,6 +118,13 @@ export default memo(function LiveTab({ onStartTour }) {
     handleToggleStageClock,
     handleTurnVideoOn,
   } = useLiveTimer();
+  // The Pro sheet's "Open" for Sounds, Cards or the timing rules, made from
+  // anywhere: the shell switches to LIVE, and this tab opens the dialog.
+  usePanelRequest(['sounds', 'cards', 'rules'], (part) => {
+    if (part === 'sounds') setShowSoundsModal(true);
+    else if (part === 'cards') setShowCardImagesModal(true);
+    else setShowEditRulesModal(true);
+  });
 
   return (
     <div className="p-4 space-y-4 relative">
@@ -465,6 +473,7 @@ export default memo(function LiveTab({ onStartTour }) {
               own Card Images… item for discovery from the mode settings. */}
           <button
             onClick={() => setShowCardImagesModal(true)}
+            data-tour="pro-cards"
             className="p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             data-tooltip="Customize card images"
             aria-label="Customize card images"
@@ -475,6 +484,7 @@ export default memo(function LiveTab({ onStartTour }) {
               modal still opens; its controls are what is locked. */}
           <button
             onClick={() => setShowSoundsModal(true)}
+            data-tour="pro-sounds"
             className={`relative p-1.5 rounded-lg hover:bg-gray-100 transition-colors ${
               soundsLockReason ? 'text-gray-300 hover:text-gray-400' : 'text-gray-500 hover:text-gray-700'
             }`}
