@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toastmasters Timer: architecture (December 2026)</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1f2937; margin: 0; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 2px; }
+  p.sub { font-size: 11px; color: #4b5563; margin: 0 0 10px; }
+  svg text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  .notes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; font-size: 10px; line-height: 1.45; margin-top: 8px; }
+  .notes div { border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 8px; }
+  .notes b { display: block; font-size: 10.5px; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<h1>Toastmasters Timer: architecture and data flows</h1>
+<p class="sub">Zoom App (sidebar) and website, served by one Cloudflare Worker. Production: zoom.timer.toastmusters.com, www.toastmusters.com (old hosts zoom.timer.simple-tech.app, www.timer.simple-tech.app still served). December 2026.</p>
+<svg width="100%" viewBox="0 0 1060 470" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4b5563"/></marker>
+  </defs>
+  <g font-size="12">
+    <rect x="10" y="20" width="250" height="190" rx="8" fill="#eef2ff" stroke="#6366f1"/>
+    <text x="22" y="42" font-weight="600" font-size="13">Zoom client (user's computer)</text>
+    <rect x="25" y="55" width="220" height="70" rx="6" fill="#fff" stroke="#a5b4fc"/>
+    <text x="35" y="75" font-weight="600">Toastmasters Timer (webview)</text>
+    <text x="35" y="93">React app, @zoom/appssdk</text>
+    <text x="35" y="110">localStorage / IndexedDB</text>
+    <rect x="25" y="135" width="220" height="60" rx="6" fill="#fff" stroke="#a5b4fc"/>
+    <text x="35" y="155" font-weight="600">Zoom SDK bridge</text>
+    <text x="35" y="173">virtual background / foreground,</text>
+    <text x="35" y="188">authorize, chat, app invitation</text>
+
+    <rect x="10" y="240" width="250" height="90" rx="8" fill="#f9fafb" stroke="#9ca3af"/>
+    <text x="22" y="262" font-weight="600" font-size="13">System browser</text>
+    <text x="22" y="282">Website, club console, sign-in,</text>
+    <text x="22" y="298">voting link (any participant)</text>
+    <text x="22" y="314">Stripe Checkout / portal pages</text>
+
+    <rect x="370" y="20" width="320" height="330" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+    <text x="382" y="42" font-weight="600" font-size="13">Cloudflare Worker (our backend)</text>
+    <text x="382" y="62">zoom.* = sidebar app; www.* = website, API</text>
+    <rect x="385" y="75" width="290" height="60" rx="6" fill="#fff" stroke="#6ee7b7"/>
+    <text x="395" y="95" font-weight="600">Identity</text>
+    <text x="395" y="112">decrypts x-zoom-app-context (client secret);</text>
+    <text x="395" y="127">issues HMAC-SHA256 session token (24 h)</text>
+    <rect x="385" y="145" width="290" height="95" rx="6" fill="#fff" stroke="#6ee7b7"/>
+    <text x="395" y="165" font-weight="600">Storage (encrypted at rest)</text>
+    <text x="395" y="182">Workers KV: synced settings, Zoom email + name,</text>
+    <text x="395" y="197">club records, club meeting archive</text>
+    <text x="395" y="212">R2: uploaded card images</text>
+    <text x="395" y="227">Durable Objects: club seats; polls (24 h max)</text>
+    <rect x="385" y="250" width="290" height="85" rx="6" fill="#fff" stroke="#6ee7b7"/>
+    <text x="395" y="270" font-weight="600">Webhooks in (signature-verified)</text>
+    <text x="395" y="287">Zoom: meeting.started / ended,</text>
+    <text x="395" y="302">app_deauthorized (deletes user data)</text>
+    <text x="395" y="317">Stripe: checkout + subscription events</text>
+
+    <rect x="800" y="20" width="250" height="110" rx="8" fill="#eff6ff" stroke="#3b82f6"/>
+    <text x="812" y="42" font-weight="600" font-size="13">Zoom platform</text>
+    <text x="812" y="62">OAuth token exchange (PKCE)</text>
+    <text x="812" y="78">GET /v2/users/me (user:read:user)</text>
+    <text x="812" y="94">Data-compliance API (on uninstall)</text>
+    <text x="812" y="110">Webhook delivery</text>
+
+    <rect x="800" y="145" width="250" height="75" rx="8" fill="#fef3c7" stroke="#f59e0b"/>
+    <text x="812" y="167" font-weight="600" font-size="13">Stripe</text>
+    <text x="812" y="187">Checkout, customer portal, webhooks</text>
+    <text x="812" y="203">Card data stays with Stripe</text>
+
+    <rect x="800" y="235" width="250" height="75" rx="8" fill="#fdf2f8" stroke="#ec4899"/>
+    <text x="812" y="257" font-weight="600" font-size="13">AI agenda import (Pro)</text>
+    <text x="812" y="277">Cloudflare Workers AI (Gemma),</text>
+    <text x="812" y="293">fallback OpenRouter; not stored</text>
+
+    <rect x="800" y="325" width="250" height="60" rx="8" fill="#f3f4f6" stroke="#9ca3af"/>
+    <text x="812" y="347" font-weight="600" font-size="13">PostHog (analytics, flags)</text>
+    <text x="812" y="367">through our own proxy</text>
+
+    <line x1="260" y1="100" x2="368" y2="105" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <text x="268" y="92">HTTPS + session</text>
+    <line x1="260" y1="285" x2="368" y2="285" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <text x="272" y="278">HTTPS</text>
+    <path d="M245 150 L330 150 L330 10 L760 10 L760 40 L798 40" fill="none" stroke="#3b82f6" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+        <line x1="690" y1="80" x2="798" y2="75" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <line x1="798" y1="100" x2="690" y2="285" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <line x1="690" y1="300" x2="798" y2="180" stroke="#4b5563" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="690" y1="315" x2="798" y2="270" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <line x1="690" y1="330" x2="798" y2="350" stroke="#4b5563" stroke-width="1.4" marker-end="url(#a)"/>
+    <path d="M260 320 L330 320 L330 395 L770 395 L770 200 L798 200" fill="none" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+
+    <text x="10" y="425" font-size="11" fill="#4b5563">Solid arrows: HTTPS calls (TLS 1.2+). Blue dashed: in-client OAuth (authorize, PKCE) handled by Zoom; the code is exchanged on our server. Orange dashed: payment pages hosted by Stripe.</text>
+    <text x="10" y="443" font-size="11" fill="#4b5563">No Zoom access or refresh tokens are stored. Free users' data stays on the device; Pro data is stored server-side as listed, keyed by the Zoom user ID.</text>
+  </g>
+</svg>
+<div class="notes">
+  <div><b>Sign-in and identity</b>Zoom's encrypted app context identifies the user; the Worker mints its own session token. Web sign-in and in-client authorize exchange an OAuth code server-side, call users/me once, and discard the token.</div>
+  <div><b>What is stored</b>Zoom user ID; Zoom email and name (to email the user, opt-out in every email); Pro settings and card images; Pro club records, billing email, meeting archive (speaker names, times, poll results); polls 24 h, voters as hashes only.</div>
+  <div><b>Deletion</b>On app_deauthorized with user_data_retention false: synced settings, card images and the email/name record are deleted, and the deletion is confirmed to Zoom's data-compliance API.</div>
+</div>
+</body>
+</html>
