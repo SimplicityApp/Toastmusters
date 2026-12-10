@@ -293,15 +293,18 @@
       ],
       // FLAGS_FORCE "1" keeps dev working with every feature on, and makes no
       // flag requests. "0" exercises the dark path; clear it to test the real
-      // PostHog round trip.
+      // PostHog round trip. During the Zoom Marketplace review (December 2026)
+      // dev runs as the reviewer must see it: every Pro feature on, the new look
+      // opt-in as in production, and no native Zoom poll (its scopes are not
+      // submitted). Back to "0" once the review is approved.
       "vars": {
         "WEB_ORIGIN": "https://www.timer-dev.simple-tech.app",
         "ROOT_ORIGIN": "https://www.timer-dev.toastmusters.com",
         "ENTITLEMENT_ENFORCE": "1",
         "STRIPE_AUTOMATIC_TAX": "0",
         "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
-        "FLAGS_FORCE": "0",
-        "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.simple-tech.app"
+        "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
+        "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.toastmusters.com"
       }
     }
   }

@@ -1,4 +1,4 @@
-import { readSession, exchangeZoomCode, fetchZoomMe, zoomAppHomeUrl } from './auth.js';
+import { readSession, exchangeZoomCode, fetchZoomMe, inClientRedirectUri } from './auth.js';
 import { json, methodNotAllowed, notConfigured, unauthorized } from './http.js';
 import { isEmailish, normalizeEmail } from './email.js';
 
@@ -129,18 +129,21 @@ async function readCodeBody(request) {
   const codeVerifier = body?.codeVerifier;
   if (typeof code !== 'string' || !code || code.length > MAX_CODE_LENGTH) return null;
   if (typeof codeVerifier !== 'string' || !VERIFIER_PATTERN.test(codeVerifier)) return null;
-  return { code, codeVerifier };
+  // Optional, and vetted by inClientRedirectUri: anything unusable is ignored.
+  const redirectUri = typeof body?.redirectUri === 'string' ? body.redirectUri : undefined;
+  return { code, codeVerifier, redirectUri };
 }
 
 /**
  * POST /api/zoom/contact — the in-client door.
  *
  *   Authorization: Bearer <zoom session token>
- *   { code, codeVerifier }  →  200 { saved }   (never the email)
+ *   { code, codeVerifier, redirectUri? }  →  200 { saved }   (never the email)
  *
  * The uid comes from the signed session, never from the body. The code is
- * exchanged with the app's Home URL as the redirect URI (Zoom's rule for an
- * in-client authorize): the one the app was loaded from (zoomAppHomeUrl), and the users/me answer must belong to that same uid:
+ * exchanged with the redirect URI Zoom issued it for, as the app reports it
+ * (inClientRedirectUri: only the app's own Zoom hosts, else the Home URL the
+ * app was loaded from), and the users/me answer must belong to that same uid:
  * a code for another Zoom account never lands on this user's record.
  *
  * Any non-200 tells the app to back off for a week, so every failure here is
@@ -168,11 +171,15 @@ export async function handleZoomContact(request, env, { fetchImpl = fetch, now =
 
   let accessToken;
   try {
-    const tokens = await exchangeZoomCode(env, body.code, zoomAppHomeUrl(request, env), {
+    const redirectUri = inClientRedirectUri(request, env, body.redirectUri);
+    const tokens = await exchangeZoomCode(env, body.code, redirectUri, {
       codeVerifier: body.codeVerifier,
       fetchImpl,
     });
-    if (!tokens.ok) return json({ error: 'exchange' }, 502);
+    if (!tokens.ok) {
+      console.error('Zoom contact exchange refused; redirect_uri was', redirectUri);
+      return json({ error: 'exchange' }, 502);
+    }
     accessToken = tokens.accessToken;
   } catch (error) {
     console.error('Zoom contact exchange failed:', error?.message || error);

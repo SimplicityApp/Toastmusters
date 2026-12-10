@@ -318,6 +318,9 @@ the merge, so `status: stale` until it is.
 
 ## Not covered
 - Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
+- Reviewed against `fix/in-client-code-exchange` (2026-12-10): the `zoomSdk.js` change is the
+  in-client authorize code only (`authorizedRedirectUri`, `deliver(code, redirectUri)`); nothing in
+  the timer, the card push or FINISH/RESET. No step changes; not rerun.
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
   sets lock or unlock with the plan (`customCardSetsLocked`), which re-pushes the card exactly
   as a pick does; no timing, colour or sound step moves. The locked card on real video is
