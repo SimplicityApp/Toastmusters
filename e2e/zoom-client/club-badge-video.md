@@ -93,3 +93,7 @@ blocked before any click (the Mac was in use).
   screenshots. `useLiveTimer.test.jsx` ("asks for the badge after the card the same flags
   released, in one render") and `zoomSdk.test.js` ("leaves it to a card change asked for in
   the same breath") prove one push of the new card, carrying the badge.
+- Reviewed against `fix/in-client-code-exchange` (PR 226, merged into this branch from dev on
+  2026-12-10): its `zoomSdk.js` change is `requestZoomAuthorizeCode` returning Zoom's
+  `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
+  merged with it (43a5543).
