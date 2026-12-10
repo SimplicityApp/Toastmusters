@@ -1,7 +1,7 @@
 ---
 id: club-badge-video
 title: Club badge on the video, including after a reload
-status: draft
+status: stale
 covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/utils/zoomSdk.js
@@ -73,6 +73,9 @@ Expect: each time the chosen set with the badge and logo from 3 s on.
 Evidence: screenshots.
 
 ## Not covered
+- Not run yet. 2026-12-10: the run on `fix/badge-after-reload` e10cd95 (dev 40bb195d) was blocked before
+  the first click because the Mac was in use (test-runs/2026-12-10-badge-after-reload/run.md), so
+  `status: stale`. Until it runs, the unit tests under `automated:` are the only proof.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
 - Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
   (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").
