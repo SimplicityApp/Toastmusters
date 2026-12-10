@@ -19,18 +19,51 @@ scope is asked for) and [ZOOM_TEST_PLAN.md](ZOOM_TEST_PLAN.md) (what the reviewe
     first release.
 - The 7 resolved notes date from the first review (January) and need nothing.
 
+## State on 2026-12-10
+
+Done in the Marketplace (both modes share Scopes, the SDK list, the domain allow
+list and In-client OAuth; production edits go live on approval):
+
+- Both review notes acknowledged.
+- Scopes: `meeting:write:poll` and `meeting:read:list_poll_results` removed;
+  `meeting:read:meeting` stays (Zoom ties it to the event subscription); new
+  scope description.
+- Zoom App SDK: 22 APIs + 8 events, exactly `USED_SDK_APIS` minus
+  `getMeetingContext`.
+- **In-client OAuth turned on.** It was off, so `authorize` never completed:
+  on 2026-12-10 the dev app sent `contact_capture_prompted` and nothing
+  followed. Without it the reviewer cannot see the in-client approval this
+  release adds.
+- Domain reasons rewritten; `www.timer-dev.simple-tech.app` added (Allowed).
+- Event subscription URLs: production `https://www.toastmusters.com/api/zoom/webhook`
+  (validated), development `https://www.timer-dev.toastmusters.com/api/zoom/webhook`
+  (a meeting.started arrived there, 200).
+- Technical Design: technology stack, architecture PDF, webhook signature Yes,
+  at-rest text. App listing: short and long description, direct landing URL,
+  Privacy / Terms / Support / Documentation on `www.toastmusters.com`.
+
+Still to do before **Send Updates**:
+
+- **Verify domains: toastmusters.com.** The submit form now asks for it. TXT
+  record on the apex: `zoom-domain-verification=ZOOM_verify_9fbe1293c4d34d3bb468630e9abb0420`
+  (Cloudflare DNS, `@`, TXT), then tick "I have added the TXT record" and Verify.
+- Merge `dev` into `master`, so the test plan link shows this release's plan.
+- Release notes for the reviewer: the text in section 3.
+- Not yet proven in real Zoom: the in-client code exchange (PR #223) saving a
+  contact. Run contact-capture CC-02 again now that In-client OAuth is on.
+
 ## 1. Before submitting: the dev environment the reviewer uses
 
 The reviewer installs the **development** app, so dev must show this release.
 
 | Item | State on 2026-12-09 | Needed |
 |---|---|---|
-| Pro flags on dev | `FLAGS_FORCE: "0"` in `wrangler.jsonc` `env.dev`: every Pro feature is dark | `FLAGS_FORCE: "1,new_look=0"` on dev for the review period (Pro, polls, sounds, AI agenda on; the new look stays opt-in, as in production) |
+| Pro flags on dev | `FLAGS_FORCE: "0"` in `wrangler.jsonc` `env.dev`: every Pro feature is dark | `FLAGS_FORCE: "1,new_look=0,polls_zoom=0"` on dev for the review period (Pro, polls, sounds, AI agenda and the in-client approval on; the new look stays opt-in, as in production; no native Zoom poll). Back to `"0"` after approval |
 | Entitlement on dev | `ENTITLEMENT_ENFORCE: "1"` | Keep: the reviewer sees free, buys with the test card, then sees Pro |
 | Stripe on dev | Test mode | Keep. Card `4242 4242 4242 4242` |
 | Dev Home URL | `https://zoom.timer-dev.toastmusters.com` (changed 2026-12-09; loads, signs in) | Done |
-| In-Zoom code exchange (A1) | PR #223 | Merged and deployed to dev, so `authorize` works on the new Home URL |
-| Dev web host (`WEB_ORIGIN`) | Still `www.timer-dev.simple-tech.app`; links opened from Zoom stop at "Accessing Untrusted Web Site" | Move `env.dev` `WEB_ORIGIN` to `https://www.timer-dev.toastmusters.com` (step 2b, dev half) |
+| In-Zoom code exchange (A1) | PR #223, merged to `dev` 2026-12-09 | Done. `env.dev` `ZOOM_APP_HOME_URL` also moved to `https://zoom.timer-dev.toastmusters.com` |
+| Dev web host (`WEB_ORIGIN`) | Still `www.timer-dev.simple-tech.app`; links opened from Zoom stop at "Accessing Untrusted Web Site" | Add `www.timer-dev.simple-tech.app` to the **development** domain allow list, so those links open. Moving `WEB_ORIGIN` itself is step 2b of [TOASTMUSTERS_PATHS.md](TOASTMUSTERS_PATHS.md) (not built: it moves sign-in, Stripe returns and the install redirect together), so it waits until after the review |
 | Dev event subscription URL | `https://www.timer-dev.simple-tech.app/api/zoom/webhook` (works) | `https://www.timer-dev.toastmusters.com/api/zoom/webhook`, as the test plan says (answers Zoom's URL check; same secret) |
 | Test plan link | This repo, `docs/ZOOM_TEST_PLAN.md` | Merged to `master` before submitting, so the link in the release notes shows this version |
 
@@ -47,7 +80,7 @@ Still to do:
 | Page | Now | Change to |
 |---|---|---|
 | Publish | 2 notes unacknowledged | Acknowledge both; reply on the Test Plan note (text below) |
-| Scopes | `user:read:user`, `zoomapp:inmeeting`, **and** `meeting:read:meeting`, `meeting:write:poll`, `meeting:read:list_poll_results` | **Remove the three meeting scopes**: the native "Create as Zoom poll" button was retired on 2026-11-28 ([ZOOM_LISTING_PRO.md](ZOOM_LISTING_PRO.md#not-submitted-the-native-zoom-poll)); a reviewer would look for it. Replace the scope description (text below) |
+| Scopes | `user:read:user`, `zoomapp:inmeeting`, **and** `meeting:read:meeting`, `meeting:write:poll`, `meeting:read:list_poll_results` | **Remove the two poll scopes** (`meeting:write:poll`, `meeting:read:list_poll_results`): the native "Create as Zoom poll" button was retired on 2026-11-28 ([ZOOM_LISTING_PRO.md](ZOOM_LISTING_PRO.md#not-submitted-the-native-zoom-poll)); a reviewer would look for it. `meeting:read:meeting` cannot be removed: Zoom ties it to the `meeting.started` / `meeting.ended` event subscription, so the description explains it. Replace the scope description (text below) |
 | Surface → Zoom App SDK | 27 APIs + 9 events. Includes all new ones (`authorize`, `promptAuthorize`, `sendMessageToChat`, `sendAppInvitationToAllParticipants`, `onAuthorized`) | Untick what the app does not use: `getMeetingContext` (native poll, not submitted), `drawImage`, `clearImage`, `getUserMediaVideo`, `addVirtualBackground`, and the event `onParticipantChange` |
 | Surface → Domain allow list | `zoom.timer.toastmusters.com` and `www.toastmusters.com` added, "requires review" | Keep; reason text below |
 | Access → Event subscription | `meeting.started`, `meeting.ended` at `https://www.timer.simple-tech.app/api/zoom/webhook` | URL → `https://www.toastmusters.com/api/zoom/webhook` (answers Zoom's URL check; same secret) |
@@ -111,6 +144,12 @@ Still to do:
 > other users, not shared or sold, and deleted when the user removes the app and
 > Zoom tells us not to keep their data. The access token is used for that one
 > call and discarded; we do not store access or refresh tokens.
+>
+> meeting:read:meeting: Zoom requires it for our meeting.started and
+> meeting.ended event subscription; we call no meeting API with it. From those
+> two events we record the meeting ID, host ID and topic in our product
+> analytics (PostHog) to count the meetings held by users who added the app.
+> Nothing from them is shown to other users or shared.
 >
 > zoomapp:inmeeting: runs the timer app in the meeting's side panel. No data is
 > read through this scope.
