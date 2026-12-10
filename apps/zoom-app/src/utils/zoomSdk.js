@@ -492,6 +492,37 @@ export function resetClubBadgePlacement() {
 }
 
 /**
+ * Bring the badge on the video up to date after it changed under a card that
+ * is already pushed, or on its way.
+ *
+ * The badge is read when a frame is rendered, so a push only carries the badge
+ * as it stood then. At load that is before the club is known: the `pro` flag
+ * and the club arrive with the session, and the logo decodes after that. With
+ * nothing to repaint for the badge alone, the card stayed on the video without
+ * it, while the preview tile, which re-renders, showed it (2026-12-10, after
+ * ⋯ → Refresh app).
+ *
+ * Waits for whatever the queue holds before looking. An op queued after the
+ * change reads the new badge itself, so then there is nothing to do, and a
+ * card change asked for in the same breath (the load-time hold letting go as
+ * the flags land) reaches the video as one push with the badge on it, not the
+ * old card with the badge and then the new one. Otherwise it repaints only
+ * what is stale: the filter frame in card mode, the foreground layer in camera
+ * mode (never the background, which carries no badge), each skipped when it
+ * already shows this badge.
+ *
+ * @returns {Promise<void>} settles once the repaint, if any, is queued
+ */
+export function repaintClubBadge() {
+  const queued = overlayQueue;
+  const check = () => {
+    if (overlayQueue !== queued) return;
+    repaintOverlayFrame();
+  };
+  return queued.then(check, check);
+}
+
+/**
  * Set the elapsed-time readout and repaint what other participants see.
  *
  * Driven by the timer once per second while a speech runs. Each change
@@ -2038,14 +2069,31 @@ export function handleAuthorized(event) {
     return;
   }
   pendingAuthorizations.delete(state);
-  // Logged so the dev-client check can compare it with ZOOM_APP_HOME_URL, the
-  // redirect_uri the Worker exchanges the code with.
   if (event.redirectUri) log(`onAuthorized redirectUri: ${event.redirectUri}`, 'info');
   const code = event.result !== false && typeof event.code === 'string' && event.code ? event.code : null;
   try {
-    pending.deliver(code);
+    pending.deliver(code, authorizedRedirectUri(event));
   } catch (error) {
     log(`Handling the authorization code failed: ${error.message || error.name}`, 'warn');
+  }
+}
+
+/**
+ * The redirect URI Zoom issued an in-client code for, for the Worker to
+ * exchange it with: Zoom's own echo in onAuthorized when it sends one, else
+ * this page's address, which is what Zoom's Zoom Apps sample exchanges with.
+ * The Worker accepts it only for the app's own Zoom hosts
+ * (worker/auth.js inClientRedirectUri).
+ *
+ * @param {{redirectUri?: unknown}} event
+ * @returns {string|undefined}
+ */
+function authorizedRedirectUri(event) {
+  if (typeof event?.redirectUri === 'string' && event.redirectUri) return event.redirectUri;
+  try {
+    return typeof window !== 'undefined' && window.location?.href ? window.location.href : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -2074,15 +2122,15 @@ function ensureAuthorizedListener() {
  *                   is not Zoom. Nothing was shown.
  *   'skipped'     — authorize() rejected, the user declined, or no code came
  *                   within the timeout.
- *   'code'        — { code, codeVerifier } for POST /api/zoom/contact.
+ *   'code'        — { code, codeVerifier, redirectUri } for POST /api/zoom/contact.
  *
  * A code that arrives after the timeout is still handed to `onLateCode`, so a
  * user who approved slowly is not lost.
  *
  * Never throws.
  *
- * @param {{timeoutMs?: number, onLateCode?: (r: {code: string, codeVerifier: string}) => void}} [options]
- * @returns {Promise<{status: 'code'|'skipped'|'unavailable', code?: string, codeVerifier?: string}>}
+ * @param {{timeoutMs?: number, onLateCode?: (r: {code: string, codeVerifier: string, redirectUri?: string}) => void}} [options]
+ * @returns {Promise<{status: 'code'|'skipped'|'unavailable', code?: string, codeVerifier?: string, redirectUri?: string}>}
  */
 export async function requestZoomAuthorizeCode({ timeoutMs = AUTHORIZE_CODE_TIMEOUT_MS, onLateCode } = {}) {
   await initializeZoomSdk();
@@ -2121,9 +2169,10 @@ export async function requestZoomAuthorizeCode({ timeoutMs = AUTHORIZE_CODE_TIME
       return true;
     };
     pendingAuthorizations.set(state, {
-      deliver(code) {
-        if (finish(code ? { status: 'code', code, codeVerifier } : { status: 'skipped' })) return;
-        if (code && onLateCode) onLateCode({ code, codeVerifier });
+      deliver(code, redirectUri) {
+        const codes = code ? { code, codeVerifier, ...(redirectUri ? { redirectUri } : {}) } : null;
+        if (finish(codes ? { status: 'code', ...codes } : { status: 'skipped' })) return;
+        if (codes && onLateCode) onLateCode(codes);
       },
     });
   });

@@ -1,4 +1,4 @@
-import { Cloud, FileText, Trophy, Users, Volume2 } from 'lucide-react';
+import { Cloud, FileText, Image, Trophy, Users, Volume2 } from 'lucide-react';
 import { useFlag } from '../hooks/useFlag';
 import { useSoundSettings } from '../hooks/useSounds';
 
@@ -21,14 +21,16 @@ export const CLUB_PLACES = 3;
  * through `onOpen`). A feature still behind its release flag is left out,
  * the same way the panel leaves it out.
  *
- * Your own cards and timing rules are free on one computer, so they are not
- * listed as features of their own: what Pro adds to them is that they follow
- * the account, and the one "Follows you" row says that while signed in.
+ * Timing rules are free on one computer, so they are not listed as a feature
+ * of their own: what Pro adds to them is that they follow the account, and the
+ * one "Follows you" row says that while signed in. Your own card sets are Pro
+ * (owner, 2026-12-09), so they have a row; the own background shown between
+ * speeches stays free and is not listed.
  * The club comes first. It needs no Open: joining or setting one up, and the
  * club's code, are on this same sheet just below.
  *
  * @param {{
- *   onOpen: (part: 'sounds' | 'agenda' | 'poll') => void,
+ *   onOpen: (part: 'sounds' | 'cards' | 'agenda' | 'poll') => void,
  *   clubName?: string | null,
  *   synced?: boolean,
  * }} props - `clubName` while Pro comes through a club; `synced` while the
@@ -55,6 +57,13 @@ export default function ProFeatures({ onOpen, clubName = null, synced = false })
           note: `Up to ${CLUB_PLACES} more people get Pro, with shared timing presets, your club’s branding and a meeting archive`,
         },
     soundsOn && { key: 'sounds', part: 'sounds', Icon: Volume2, title: 'Sounds', note: soundsNote(sounds) },
+    {
+      key: 'cards',
+      part: 'cards',
+      Icon: Image,
+      title: 'Your own cards',
+      note: 'Your own picture for each colour of the card',
+    },
     agendaAiOn && {
       key: 'agenda',
       part: 'agenda',
@@ -73,7 +82,7 @@ export default function ProFeatures({ onOpen, clubName = null, synced = false })
       key: 'sync',
       Icon: Cloud,
       title: 'Follows you to every computer',
-      note: 'Your own cards, timing rules and settings, saved with your Zoom account',
+      note: 'Timing rules, settings and your card pictures, saved with your Zoom account',
     },
   ].filter(Boolean);
 

@@ -172,6 +172,45 @@ describe('handleZoomContact', () => {
     });
   });
 
+  // The Home URL moves to toastmusters.com when Zoom approves it; both hosts
+  // must exchange their own codes without a deploy at that instant.
+  it('exchanges with the Home URL the app was loaded from when that is one of its zoom hosts', async () => {
+    const env = baseEnv({ ZOOM_APP_HOME_URL: 'https://zoom.timer.simple-tech.app' });
+    const fetchImpl = zoomFetch();
+    const req = request();
+    const moved = new Request('https://zoom.timer.toastmusters.com/api/zoom/contact', {
+      method: 'POST',
+      headers: req.headers,
+      body: await req.text(),
+    });
+    const res = await handleZoomContact(moved, env, { fetchImpl, now: NOW });
+    expect(res.status).toBe(200);
+    const form = new URLSearchParams(fetchImpl.mock.calls[0][1].body);
+    expect(form.get('redirect_uri')).toBe('https://zoom.timer.toastmusters.com');
+  });
+
+  // Zoom wants back the exact redirect URI it issued the code for; the app
+  // reports it (onAuthorized's redirectUri, else its own address).
+  it('exchanges with the redirect URI the app reports when it is one of its zoom hosts', async () => {
+    const env = baseEnv({ ZOOM_APP_HOME_URL: 'https://zoom.timer-dev.toastmusters.com' });
+    const fetchImpl = zoomFetch();
+    const req = request({ body: { code: 'the-code', codeVerifier: VERIFIER, redirectUri: 'https://zoom.timer-dev.toastmusters.com/' } });
+    const onDev = new Request('https://zoom.timer-dev.toastmusters.com/api/zoom/contact', { method: 'POST', headers: req.headers, body: await req.text() });
+    const res = await handleZoomContact(onDev, env, { fetchImpl, now: NOW });
+    expect(res.status).toBe(200);
+    expect(new URLSearchParams(fetchImpl.mock.calls[0][1].body).get('redirect_uri')).toBe('https://zoom.timer-dev.toastmusters.com/');
+  });
+
+  it('ignores a reported redirect URI on any other host and uses the Home URL', async () => {
+    const env = baseEnv();
+    const fetchImpl = zoomFetch();
+    const res = await handleZoomContact(
+      request({ body: { code: 'the-code', codeVerifier: VERIFIER, redirectUri: 'https://evil.example/' } }), env, { fetchImpl, now: NOW },
+    );
+    expect(res.status).toBe(200);
+    expect(new URLSearchParams(fetchImpl.mock.calls[0][1].body).get('redirect_uri')).toBe('https://zoom.example.test');
+  });
+
   // The answer is the only thing the client sees; it must not carry the email.
   it('never returns the contact, even when nothing changed', async () => {
     const env = baseEnv({ PROFILES: makeKv({ [KEY]: { email: 'sarah@example.com', firstName: 'Sarah', lastName: 'Smith', updatedAt: 1 } }) });

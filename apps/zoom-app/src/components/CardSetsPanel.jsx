@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
-import { Plus, Check, Trash2, Share2 } from 'lucide-react';
+import { Plus, Check, Trash2, Share2, Lock } from 'lucide-react';
 import {
   CARD_COLORS,
   CLUB_CARD_SET_ID,
@@ -21,6 +21,7 @@ import {
   publishCardSet,
   loadClubCards,
   subscribeCardImages,
+  customCardSetsLocked,
 } from '@toastmaster-timer/shared';
 import { getCardFileUrl, notifyCardImagesChanged, preloadBackgroundImages } from '../utils/zoomSdk';
 import { getSessionToken } from '../utils/zoomIdentity';
@@ -61,11 +62,13 @@ const SHARE_ERRORS = {
  * radio; a custom set also carries a delete button, which must not double as
  * a click on the row.
  */
-function CardSetRow({ label, selected, onSelect, thumbSrc, onDelete, onShare, sharing }) {
+function CardSetRow({ label, selected, onSelect, thumbSrc, onDelete, onShare, sharing, locked = false }) {
   return (
     <div
       role="radio"
       aria-checked={selected}
+      aria-label={locked ? `${label} (Pro)` : undefined}
+      data-locked={locked ? 'true' : undefined}
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => {
@@ -79,8 +82,9 @@ function CardSetRow({ label, selected, onSelect, thumbSrc, onDelete, onShare, sh
       }`}
     >
       <div className="flex items-center justify-between mb-1.5">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-gray-900">
+        <span className={`flex items-center gap-1.5 text-sm font-medium ${locked ? 'text-gray-400' : 'text-gray-900'}`}>
           {label}
+          {locked && <Lock className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" />}
           {selected && <Check className="h-4 w-4 text-blue-600" />}
         </span>
         <span className="flex items-center gap-1">
@@ -112,7 +116,7 @@ function CardSetRow({ label, selected, onSelect, thumbSrc, onDelete, onShare, sh
           )}
         </span>
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className={`grid grid-cols-4 gap-1.5 ${locked ? 'opacity-50 grayscale' : ''}`}>
         {CARD_COLORS.map((color) => (
           <img
             key={color}
@@ -149,6 +153,10 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
   // shared module rather than read off `settings`.
   const [activeSetId, setActiveSetId] = useState(() => activeCardSetId());
   const { club, clubName } = useClub();
+  // Custom sets are Pro once Pro is on sale (owner, 2026-12-09). Read after the
+  // plan, flag and club hooks above, so this re-renders when any of them moves.
+  // Locked sets stay listed, with a lock, and choosing one offers the upgrade.
+  const customLocked = customCardSetsLocked();
   // The kit carries the name when there is one; the club record always does.
   const clubLabel = clubName || club?.club?.name || null;
   const [sharingSetId, setSharingSetId] = useState(null);
@@ -197,6 +205,10 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
 
   const handleSelect = (setId) => {
     if (setId === activeSetId) return;
+    if (customLocked && !DEFAULT_CARD_SETS.some((set) => set.id === setId) && setId !== CLUB_CARD_SET_ID) {
+      setShowUpgrade(true);
+      return;
+    }
     if (selectCardSet(setId)) changed();
     else showToast(STORAGE_FULL_MESSAGE, 'error');
   };
@@ -251,6 +263,10 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
   };
 
   const pickDraftFile = (color) => {
+    if (customLocked) {
+      setShowUpgrade(true);
+      return;
+    }
     draftColorRef.current = color;
     fileInputRef.current?.click();
   };
@@ -290,14 +306,18 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
             // the Classic card.
             thumbSrc={(color) => getCustomCardImage(set.id, color) || getCardFileUrl(CLASSIC_FILES[color])}
             onDelete={() => handleDelete(set.id)}
-            onShare={club && canPublishCards() ? () => handleShare(set.id) : undefined}
+            onShare={club && canPublishCards() && !customLocked ? () => handleShare(set.id) : undefined}
             sharing={sharingSetId === set.id}
+            locked={customLocked}
           />
         ))}
 
-        <div className="rounded-lg border border-dashed border-gray-300 p-2">
+        <div className="rounded-lg border border-dashed border-gray-300 p-2" data-locked={customLocked ? 'true' : undefined}>
           <div className="flex items-center justify-between mb-1.5 min-h-[26px]">
-            <span className="text-sm font-medium text-gray-700">Add your own</span>
+            <span className={`flex items-center gap-1.5 text-sm font-medium ${customLocked ? 'text-gray-400' : 'text-gray-700'}`}>
+              Add your own
+              {customLocked && <Lock className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" />}
+            </span>
             {draftHasImages && (
               <button
                 onClick={handleAddDraft}
@@ -307,7 +327,7 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className={`grid grid-cols-4 gap-1.5 ${customLocked ? 'opacity-50' : ''}`}>
             {CARD_COLORS.map((color) =>
               draft[color] ? (
                 <button
@@ -333,9 +353,23 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
               )
             )}
           </div>
-          <p className="text-xs text-gray-500 mt-1.5">
-            Upload an image for each color, then Add set. Colors you skip use the Classic card.
-          </p>
+          {customLocked ? (
+            <p className="text-xs text-gray-500 mt-1.5" data-testid="custom-cards-locked">
+              Your own cards are a Pro feature.
+              {getCardImageSettings().customSets.length > 0 && ' Your saved sets are kept, and come back when you upgrade.'}{' '}
+              <button
+                type="button"
+                onClick={() => setShowUpgrade(true)}
+                className="text-blue-600 hover:text-blue-700 underline"
+              >
+                Upgrade to Pro
+              </button>
+            </p>
+          ) : (
+            <p className="text-xs text-gray-500 mt-1.5">
+              Upload an image for each color, then Add set. Colors you skip use the Classic card.
+            </p>
+          )}
         </div>
       </div>
 
@@ -361,6 +395,8 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
           </>
         ) : isPro ? (
           <>Custom images are backed up and follow you to your other devices. </>
+        ) : customLocked ? (
+          <>Custom images are stored only in this browser. </>
         ) : known && flagsKnown && proEnabled ? (
           <>
             Custom images are stored only in this browser.{' '}
@@ -382,7 +418,7 @@ export default function CardSetsPanel({ onImagesChanged, children }) {
       </p>
       {showUpgrade && (
         <Suspense fallback={null}>
-          <UpgradeModal isOpen={showUpgrade} onClose={() => setShowUpgrade(false)} source="card_images" />
+          <UpgradeModal isOpen={showUpgrade} onClose={() => setShowUpgrade(false)} source={customLocked ? 'card_sets' : 'card_images'} />
         </Suspense>
       )}
     </>

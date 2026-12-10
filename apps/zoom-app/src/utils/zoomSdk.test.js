@@ -1573,7 +1573,8 @@ describe('asking Zoom for an authorization code (in-client OAuth)', () => {
 
     const result = await requestZoomAuthorizeCode();
 
-    expect(result).toEqual({ status: 'code', code: 'the-code', codeVerifier: expect.any(String) });
+    // Zoom's own echo of the redirect URI travels with the code, for the Worker's exchange.
+    expect(result).toEqual({ status: 'code', code: 'the-code', codeVerifier: expect.any(String), redirectUri: 'https://zoom.example.test' });
     expect(result.codeVerifier).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
     const [{ codeChallenge, state }] = sdkMock.authorize.mock.calls[0];
     expect(typeof state).toBe('string');
@@ -1647,10 +1648,23 @@ describe('asking Zoom for an authorization code (in-client OAuth)', () => {
     expect(result).toEqual({ status: 'skipped' });
 
     answerLate();
-    expect(onLateCode).toHaveBeenCalledWith({ code: 'late-code', codeVerifier: expect.stringMatching(/^[A-Za-z0-9\-._~]{43,128}$/) });
+    expect(onLateCode).toHaveBeenCalledWith({
+      code: 'late-code',
+      codeVerifier: expect.stringMatching(/^[A-Za-z0-9\-._~]{43,128}$/),
+      redirectUri: window.location.href,
+    });
     // Delivered once: the request is spent.
     answerLate();
     expect(onLateCode).toHaveBeenCalledTimes(1);
+  });
+
+  // On 2026-12-10 the dev client refused the bare origin. Zoom's sample sends
+  // the page address, so that is what goes when Zoom sends no echo.
+  it('sends this page\'s address as the redirect URI when Zoom\'s event carries none', async () => {
+    grantingClient((handler, state) => handler({ code: 'c', state, result: true }));
+    const { requestZoomAuthorizeCode } = await loadModule();
+
+    await expect(requestZoomAuthorizeCode()).resolves.toMatchObject({ status: 'code', redirectUri: window.location.href });
   });
 
   it('subscribes to onAuthorized once, however many times it asks', async () => {
@@ -4228,6 +4242,207 @@ describe("the club's badge", () => {
     expect(hasClubBadge()).toBe(false);
     expect(operations.filter(([op]) => op === 'fillText')).toHaveLength(0);
     expect(sdkMock.setVirtualForeground).not.toHaveBeenCalled();
+  });
+
+  /**
+   * 2026-12-10, after ⋯ → Refresh app: the card was back on the video without
+   * the badge, and stayed that way, while the preview tile had it. The load-time
+   * push goes out before the `pro` flag and the club are known, and the logo
+   * decodes after both, so the badge changes under a card already pushed.
+   * repaintClubBadge is what useLiveTimer calls when it does.
+   */
+  describe('when the badge changes under a card already pushed', () => {
+    const GREEN = 'https://zoom.example/backgrounds/green.png';
+    const YELLOW = 'https://zoom.example/backgrounds/yellow.png';
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    // The shared module outlives loadModule(), so a club (and its logo) cached
+    // here would put a badge on every frame the suites below render.
+    afterEach(async () => {
+      const shared = await import('@toastmaster-timer/shared');
+      localStorage.clear();
+      shared.resetClubForTests();
+    });
+
+    /** A cold load: the club is cached, the flags have not arrived yet. */
+    async function loadBeforeFlags(over = {}) {
+      localStorage.setItem('toastmaster_club', JSON.stringify({ ...CLUB, ...over }));
+      const loaded = await loadModule();
+      const shared = await import('@toastmaster-timer/shared');
+      shared.resetClubForTests();
+      shared.resetFlagsForTests();
+      return { ...loaded, shared };
+    }
+
+    /** The club names drawn by each setVideoFilter frame, in push order. */
+    function namesPerFilterPush(operations) {
+      const perPush = [];
+      let drawn = 0;
+      sdkMock.setVideoFilter.mockImplementation(async () => {
+        perPush.push(badgeNames(operations) - drawn);
+        drawn = badgeNames(operations);
+        return { status: 'ok' };
+      });
+      return perPush;
+    }
+
+    it('puts the badge on the card once the club is known (card mode)', async () => {
+      const { operations } = stubCanvas();
+      stubImage();
+      const perPush = namesPerFilterPush(operations);
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge, shared } = await loadBeforeFlags();
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+      expect(perPush).toEqual([0]);
+
+      shared.setFlags({ pro: true });
+      await repaintClubBadge();
+      await flush();
+
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+      expect(perPush[1]).toBeGreaterThan(0);
+    });
+
+    it('adds the logo once it decodes', async () => {
+      const { operations } = stubCanvas();
+      stubImage();
+      sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge, shared } = await loadBeforeFlags({
+        kit: { ...CLUB.kit, logoUrl: '/api/club/logo/club-1' },
+      });
+      shared.setFlags({ pro: true });
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+      const logosDrawn = () => operations.filter(([op]) => op === 'drawImage').length;
+      const before = logosDrawn();
+
+      await shared.warmClubLogo({ loadImage: async () => ({ width: 64, height: 64 }) });
+      await repaintClubBadge();
+      await flush();
+
+      // The first frame went out name-only; the second carries the logo.
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+      expect(logosDrawn()).toBeGreaterThan(before);
+    });
+
+    it('waits for a push still running, then adds the badge it missed', async () => {
+      const { operations } = stubCanvas();
+      stubImage();
+      let finishFirst;
+      sdkMock.setVideoFilter
+        .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = () => resolve({ status: 'ok' }); }))
+        .mockResolvedValue({ status: 'ok' });
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge, shared } = await loadBeforeFlags();
+      await initializeZoomSdk();
+      const first = applyOverlay(GREEN);
+      await vi.waitFor(() => expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1));
+      // The first frame is already rendered, without the badge.
+      expect(badgeNames(operations)).toBe(0);
+
+      shared.setFlags({ pro: true });
+      const repainted = repaintClubBadge();
+      // Nothing is pushed over the top of a push still in flight.
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+      finishFirst();
+      await first;
+      await repainted;
+      await flush();
+
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+      expect(badgeNames(operations)).toBeGreaterThan(0);
+    });
+
+    it.each([
+      ['the card first, as useLiveTimer asks', true],
+      ['the badge first', false],
+    ])('leaves it to a card change asked for in the same breath (%s): one push, the new card with the badge', async (_, cardFirst) => {
+      const { operations } = stubCanvas();
+      const loads = stubImage();
+      const perPush = namesPerFilterPush(operations);
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge, shared } = await loadBeforeFlags();
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+
+      // The flags land and the load-time hold lets go of the card together.
+      shared.setFlags({ pro: true });
+      const asked = cardFirst
+        ? [applyOverlay(YELLOW), repaintClubBadge()]
+        : [repaintClubBadge(), applyOverlay(YELLOW)];
+      await Promise.all(asked);
+      await flush();
+
+      // Not green with the badge and then yellow, nor green with the badge in
+      // place of yellow: yellow, carrying it, in the one push.
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+      expect(loads.at(-1)).toBe(YELLOW);
+      expect(perPush[1]).toBeGreaterThan(0);
+    });
+
+    it('pushes nothing when the video already shows this badge', async () => {
+      stubCanvas();
+      stubImage();
+      sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge } = await loadWithClub();
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+
+      await repaintClubBadge();
+      await flush();
+
+      expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the badge off the card when the club goes', async () => {
+      const { operations } = stubCanvas();
+      stubImage();
+      const perPush = namesPerFilterPush(operations);
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge } = await loadWithClub();
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+      const shared = await import('@toastmaster-timer/shared');
+
+      shared.forgetClub();
+      await repaintClubBadge();
+      await flush();
+
+      expect(perPush.length).toBe(2);
+      expect(perPush[0]).toBeGreaterThan(0);
+      expect(perPush[1]).toBe(0);
+    });
+
+    it('puts nothing on a video that has nothing of ours', async () => {
+      stubCanvas();
+      stubImage();
+      const { initializeZoomSdk, repaintClubBadge } = await loadWithClub();
+      await initializeZoomSdk();
+
+      await repaintClubBadge();
+      await flush();
+
+      expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+      expect(sdkMock.setVirtualBackground).not.toHaveBeenCalled();
+      expect(sdkMock.setVirtualForeground).not.toHaveBeenCalled();
+    });
+
+    it('repaints only the foreground layer in camera mode', async () => {
+      const { operations } = stubCanvas();
+      saveOverlayMode('camera');
+      sdkMock.setVirtualForeground.mockResolvedValue({});
+      const { initializeZoomSdk, applyOverlay, repaintClubBadge, shared } = await loadBeforeFlags();
+      await initializeZoomSdk();
+      await applyOverlay(GREEN);
+      // No readout and no badge yet: nothing to put on the foreground.
+      expect(sdkMock.setVirtualForeground).not.toHaveBeenCalled();
+
+      shared.setFlags({ pro: true });
+      await repaintClubBadge();
+      await flush();
+
+      expect(sdkMock.setVirtualForeground).toHaveBeenCalledTimes(1);
+      expect(badgeNames(operations)).toBeGreaterThan(0);
+      // The background carries no badge, so it is not pushed again.
+      expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

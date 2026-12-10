@@ -70,6 +70,12 @@ Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally): GP-01 an
 "1,new_look=0" (today's panel). Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
 
 ## Not covered
+- Reviewed (`feat/pro-list-club`, 2026-12-09): `ReportTab.jsx` gains a locked "With Pro, every speech is saved to your
+  club's history" offer (`components/ProLockedNote.jsx`) for a free plan with a speech and no
+  archive, shown only while `pro` is on and the plan is known. GP-01 and GP-02 run with `pro` off
+  (no offer) and GP-03 on a club device (archiving, no offer), so no step moves. Panel UI only:
+  `e2e/zoom.pro-gating.spec.js` ("the club archive shows on the Report tab, locked…") and
+  `ProLockedNote.test.jsx` stand in.
 - Reviewed against the #167 implementation: the gate is unchanged. The club copy is now applied
   only after the session has answered (for the same account), and GET /api/club still answers
   while `pro` is off, so GP-01's "nothing is deleted" and GP-03's return need no new step.

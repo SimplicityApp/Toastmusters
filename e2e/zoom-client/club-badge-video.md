@@ -1,0 +1,99 @@
+---
+id: club-badge-video
+title: Club badge on the video, including after a reload
+status: current
+covers:
+  - apps/zoom-app/src/hooks/useLiveTimer.js
+  - apps/zoom-app/src/utils/zoomSdk.js
+  - packages/shared/clubBadge.js
+automated:
+  - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
+  - apps/zoom-app/src/utils/zoomSdk.test.js
+needs:
+  - dev deployed
+  - FLAGS_FORCE with `pro` on and `new_look` off on dev ("1,new_look=0"; the Marketplace review
+    config "1,new_look=0,polls_zoom=0" is the same for these steps)
+  - the test Zoom account signed in, in a meeting, camera on, and in an active club whose badge
+    has a logo and "Show on cards" on (Claude Test Club)
+  - Timer Only, with "Show my own background" (between speeches) off in the display menu, so
+    the card stays on the video while the timer is idle
+  - the device's card set chosen in Card Images (one of its own custom sets is the case that
+    failed; the club's set and Classic are checked by BV-04)
+verified_at: e10cd95
+verified_on: 2026-12-10 (Zoom on macOS, account A in Claude Test Club; e10cd95 merged locally with fix/in-client-code-exchange 43a5543, dev 40bb195d, FLAGS_FORCE "1,new_look=0,polls_zoom=0")
+---
+
+# Club badge on the video, including after a reload
+
+The club's badge (its name and logo in a pill) is drawn into the frame the app pushes to the
+video: baked into the card in Timer Only, on the foreground layer in Timer + Camera. It is a
+club feature, so it is drawn only once the `pro` flag and the club are known, and the logo
+only once it has decoded. At load all three arrive after the first card is pushed.
+
+## Purpose
+Catches the badge missing from the video while the panel's preview tile shows it. On
+2026-12-10 (dev, account A, Timer Only, its own set "Custom 2"), after ⋯ → Refresh app the
+video showed the card without the badge and was still missing it about 25 s later
+(test-runs/2026-12-10-dev-review-ready, R4c): the load-time push went out before the club was
+known, and nothing repainted for the badge alone. Also catches the fix going too far: the
+card flickering, or the old card shown with the badge before the new one.
+
+## Steps
+
+### BV-01 · auto · The badge rides the card in Timer Only
+Do: Live tab, Timer Only, timer idle. Look at the video and the preview tile.
+Expect: the video shows the chosen card with the club's badge, name and logo, at the same
+place and size as on the preview tile.
+Evidence: screenshot of the video and the panel.
+
+### BV-02 · auto · After ⋯ → Refresh app the badge comes back, with its logo, and stays
+Do: with BV-01's card on the video, ⋯ → Refresh app. Screenshot the video at 1, 2, 3, 5, 8
+and 25 s after the click (`capture-timeline.sh --start <Refresh app>`).
+Expect: from 3 s on, every shot shows the chosen card with the badge, logo included, as on
+the preview tile; at 25 s it is still there. Before that, Classic with no badge is the
+load-time hold (a custom set waits as Classic until the plan is known, about a second); what
+must not appear is the chosen card without the badge after the plan is known, or a badge
+with no logo that stays.
+Evidence: the timeline shots; `reqs.sh` shows the reload's GET / and the session and club
+calls (200).
+
+### BV-03 · auto · The same in Timer + Camera, on the foreground layer only
+Do: switch to Timer + Camera (answer Zoom's virtual-background prompt), wait for the card,
+then ⋯ → Refresh app and take the same timeline.
+Expect: from 3 s on the badge, logo included, is on the video over the card, and stays.
+Prompts Zoom raises for the load-time push itself are expected; none is raised later for
+the badge (it is repainted on the foreground layer; `zoomSdk.test.js` "repaints only the
+foreground layer in camera mode" proves the background is not pushed again).
+Evidence: the timeline shots.
+
+### BV-04 · auto · The club's set and Classic come back with the badge too
+Do: Card Images → pick "<club> cards", close, ⋯ → Refresh app, screenshot at 3 and 8 s. Then
+Classic, the same. Put back the set BV-01 started with.
+Expect: each time the chosen set with the badge and logo from 3 s on.
+Evidence: screenshots.
+
+Run 2026-12-10 (e10cd95, dev 40bb195d; test-runs/2026-12-10-badge-after-reload/run.md): BV-01 to
+BV-04 pass. After ⋯ → Refresh app with Custom 2 (PRO TEST BLUE), a capture every ~100 ms showed
+the frame from before the reload, Classic with no badge from 0.6 to 1.1 s (the load-time hold),
+the card with a name-only badge for ~0.3 s, then badge and logo from 1.5 s on, still there at 25 s.
+Timer + Camera had the same shape, about 0.5 s sooner. The club's set showed the name-only badge
+at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt the same day was
+blocked before any click (the Mac was in use).
+
+## Not covered
+- The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
+- Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
+  (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").
+- No badge at all while `pro` is off, and its return when `pro` is turned on:
+  [club-pro-gate](club-pro-gate.md) GP-01 and GP-03.
+- The ~0.3 s name-only badge before the logo: the logo's warm-up waits for the club refresh (#167),
+  so it decodes after the badge first goes up. Seen in BV-02, not a failure.
+- A frame skipped or doubled when the badge arrives in the same moment as a card change (the
+  flags landing as the load-time hold lets go) is sub-second and cannot be told apart in
+  screenshots. `useLiveTimer.test.jsx` ("asks for the badge after the card the same flags
+  released, in one render") and `zoomSdk.test.js` ("leaves it to a card change asked for in
+  the same breath") prove one push of the new card, carrying the badge.
+- Reviewed against `fix/in-client-code-exchange` (PR 226, merged into this branch from dev on
+  2026-12-10): its `zoomSdk.js` change is `requestZoomAuthorizeCode` returning Zoom's
+  `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
+  merged with it (43a5543).

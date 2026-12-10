@@ -71,8 +71,9 @@ tab or the club archive, and a native poll whose results never come back after t
 
 ### MP-01 · auto · A free plan sees the setup locked, and can still vote
 Do: with ENTITLEMENT_ENFORCE "1", sign in as a free account, open the app, click the POLL tab.
-Expect: the POLL tab sits after REPORT. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
+Expect: the POLL tab sits after REPORT, greyed, with a small lock, as the Sounds button is while locked; hovering it says why. Clicking it still opens the tab. Above the setup: "Running a poll is a Pro feature. Voting is free: anyone in the meeting can vote in a poll someone else opens. Upgrade to Pro", and Upgrade to Pro opens the upgrade modal. The setup (categories, roles, candidates, Open poll) shows greyed out and takes no clicks, as the Sounds controls do while locked. (That Upgrade is the POLL tab's own: since #160 the footer's Pro slot reads "Upgrade to Pro" too.)
 Evidence: `upgrade_prompt_shown` with `source: "polls"` in PostHog; a direct `POST /api/polls` with this session answers 402 `upgrade_required`.
+Seen 2026-12-09 (feat/pro-gating 4f06587 on dev, FLAGS_FORCE "1,new_look=0"): on machine B as a free guest (Windows) the POLL tab sits greyed with the lock ("POLL 🔒"); on A (Mac, Pro through the dev club) it is plain. Evidence and setup notice not re-checked in that run. Log: test-runs/2026-12-09-cc10-pro-card-sets/run.md.
 
 ### MP-02 · auto · The ballot is built from this meeting's timed speakers
 Do: as A, time two Table Topics speakers (Bob, Carol, then Bob again) and one Standard Speech (Alice), then open the POLL tab.
@@ -198,10 +199,27 @@ Evidence: screenshot of the open poll.
 
 ### MP-24 · auto · Before polls are out, the POLL tab is there, locked: coming soon
 Do: with FLAGS_FORCE "1,polls=0" (and again with "1,pro=0"), open the app as a Pro account and click POLL, in both looks.
-Expect: the POLL / Poll tab sits after REPORT anyway. It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
+Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (hover: "Hold tight! Polls are coming soon."). It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
 ## Not covered
+- Reviewed against `fix/in-client-code-exchange` (2026-12-10): `requestZoomAuthorizeCode` now also
+  returns `redirectUri` (Zoom's `onAuthorized` echo, else the page address) and contact capture
+  posts it. The native Zoom poll (MP-13, MP-14) ignores the extra field and is retired and dark
+  (`polls_zoom` off, its scopes no longer submitted). No step changes; not rerun.
+- Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. Polls draw nothing on the video, so no step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
+- Reviewed against step A1 (`feat/zoom-home-url-both`, 2026-12-09): `worker/polls-zoom.js` exchanges its code with the Home URL the app was loaded from (`zoomAppHomeUrl`). The native Zoom poll stays retired in the UI (MP-13), so no step moves; `worker/auth.test.js` covers the choice of host.
+- Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
+- Reviewed (`feat/pro-list-club`, 2026-12-09): the POLL tab itself is now locked the way the Sounds button is
+  (`NavTabs.jsx`, `b/TopBar.jsx`): greyed, a small lock, the reason as its tooltip, and it still
+  opens; a Pro user sees it plain. MP-01 and MP-24 say so. `ReportTab.jsx` gains a locked "With
+  Pro, every speech is saved to your club's history" offer for a free plan with a speech and no
+  archive; MP-09 runs on a club device and does not see it. `useLiveTimer.js` only re-pushes the
+  card when custom card sets lock or unlock ([club-card-sets](club-card-sets.md) CC-10); no poll
+  step moves. Panel UI only, not run in Zoom: `e2e/zoom.pro-gating.spec.js` stands in, in
+  Chromium and WebKit ("the POLL tab is greyed with a lock for a free plan, still opens…", "the
+  Poll tab is greyed with a lock…", "the club archive shows on the Report tab, locked…"), with
+  `NavTabs.test.jsx` and `b/TopBar.test.jsx`.
 - The POLL tab for everyone, locked like Sounds (`feat/polls-locked`, 2026-12-08, the owner's call):
   `NavTabs.jsx` and `b/TopBar.jsx` always show the tab, and `App.jsx` and `b/NewLookShell.jsx`
   always render it. Running a poll needs the `polls` flag and Pro (`hooks/usePollsAccess.js`, the

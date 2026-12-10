@@ -175,3 +175,41 @@ describe('the ⋯ menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });
+
+// The Poll tab is locked the way Sounds is (owner, 2026-12-09): greyed, a small
+// lock, the reason on hover, and it still opens.
+describe('the Poll tab lock', () => {
+  const pollTab = () => screen.getByRole('button', { name: 'Poll' });
+
+  it('greys a free plan\'s Poll tab, with a lock and why, and still opens it', () => {
+    setFlags({ pro: true, polls: true });
+    setEntitlement({ plan: 'free' });
+    const { onTabChange } = renderBar();
+    expect(pollTab()).toHaveAttribute('data-locked', 'true');
+    expect(pollTab()).toHaveAttribute('data-tooltip', expect.stringMatching(/^Running a poll is a Pro feature/));
+    expect(screen.getByTestId('poll-tab-lock')).toBeInTheDocument();
+    expect(pollTab().className).toMatch(/text-slate-400/);
+    fireEvent.click(pollTab());
+    expect(onTabChange).toHaveBeenCalledWith('poll');
+  });
+
+  it('shows no lock to Pro', () => {
+    setFlags({ pro: true, polls: true });
+    setEntitlement(PRO);
+    renderBar();
+    expect(pollTab()).not.toHaveAttribute('data-locked');
+    expect(screen.queryByTestId('poll-tab-lock')).toBeNull();
+  });
+
+  it('says coming soon while polls are not out, as Sounds does', () => {
+    setFlags({ pro: true, polls: false });
+    setEntitlement(PRO);
+    renderBar();
+    expect(pollTab()).toHaveAttribute('data-tooltip', 'Hold tight! Polls are coming soon.');
+  });
+
+  it('shows no lock until the flags and the plan are known', () => {
+    renderBar();
+    expect(screen.queryByTestId('poll-tab-lock')).toBeNull();
+  });
+});

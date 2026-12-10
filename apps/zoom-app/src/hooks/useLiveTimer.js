@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners } from '@toastmaster-timer/shared';
-import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages } from '../utils/zoomSdk';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged } from '@toastmaster-timer/shared';
+import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
 import { trackEvent } from '../utils/posthog';
@@ -112,6 +112,48 @@ export function useLiveTimer() {
     preloadBackgroundImages();
     setCardImagesGeneration((generation) => generation + 1);
   }), []);
+
+  // Custom card sets lock and unlock with the plan (customCardSetsLocked), and
+  // at load a custom card is held back as Classic until that is known
+  // (customCardSetsPending). Either moving — the answer arriving at load, the
+  // hold running out offline, a purchase, a club joined or left — changes the
+  // card on show between the organizer's set and Classic, so tell the card
+  // subscribers (the one above re-pushes) exactly as a pick would.
+  useEffect(() => {
+    const heldBack = () => customCardSetsLocked() || customCardSetsPending();
+    let held = heldBack();
+    const recheck = () => {
+      const now = heldBack();
+      if (now === held) return;
+      held = now;
+      notifyCardImages();
+    };
+    const stops = [subscribeEntitlement(recheck), subscribeFlags(recheck), subscribeClub(recheck)];
+    const holdEnd = setTimeout(recheck, CUSTOM_CARD_HOLD_MS + 50);
+    return () => {
+      clearTimeout(holdEnd);
+      stops.forEach((stop) => stop());
+    };
+  }, []);
+
+  // The club's badge is drawn into the frame when a card is pushed, so a badge
+  // that changes after the push stays off the video: at load the `pro` flag and
+  // the club arrive with the session and the logo decodes after that, and a
+  // refresh can rename the club or move its badge. Counted here, beside the
+  // card's own recheck above, so that when both move in one breath (the flags
+  // landing) React runs one render and the video gets one push.
+  const [badgeGeneration, setBadgeGeneration] = useState(0);
+  useEffect(() => {
+    let badge = clubBadgeState();
+    const recheck = () => {
+      const now = clubBadgeState();
+      if (badgeUnchanged(badge, now)) return;
+      badge = now;
+      setBadgeGeneration((generation) => generation + 1);
+    };
+    const stops = [subscribeFlags(recheck), subscribeClub(recheck)];
+    return () => stops.forEach((stop) => stop());
+  }, []);
 
   const [videoState, setVideoStateLocal] = useState(null); // null = unknown, true = on, false = off
   // A clear is in flight. Disables both the eraser and RESET, because in Timer +
@@ -509,6 +551,15 @@ export function useLiveTimer() {
     // cardImagesGeneration re-runs the push when the artwork behind the same
     // status changes; the already-showing guard sees a new URL and pushes it.
   }, [overlayMode, wantsColorNow, desiredStatus, previewColor, clearGeneration, cardImagesGeneration]);
+
+  // Repaint the badge on what the video already shows. After the effect above,
+  // so a card it pushes in the same render is queued first and carries the
+  // badge itself; repaintClubBadge waits behind it and then has nothing to do.
+  // Nothing of ours on the video, nothing repainted: it never puts a card up.
+  useEffect(() => {
+    if (badgeGeneration === 0) return;
+    repaintClubBadge();
+  }, [badgeGeneration]);
 
   // Log when status changes
   useEffect(() => {

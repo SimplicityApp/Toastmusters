@@ -317,6 +317,15 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. No colour, count-up, resume or speaker step changes, and no step here uses a club, so no step moves; `useLiveTimer.test.jsx` and `zoomSdk.test.js` cover it. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
+- Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
+- Reviewed against `fix/in-client-code-exchange` (2026-12-10): the `zoomSdk.js` change is the
+  in-client authorize code only (`authorizedRedirectUri`, `deliver(code, redirectUri)`); nothing in
+  the timer, the card push or FINISH/RESET. No step changes; not rerun.
+- Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
+  sets lock or unlock with the plan (`customCardSetsLocked`), which re-pushes the card exactly
+  as a pick does; no timing, colour or sound step moves. The locked card on real video is
+  [club-card-sets](club-card-sets.md) CC-10. Not rerun for it.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `LiveTab.jsx` gains `data-tour` marks on the card images and Sounds buttons, and opens Card Images, Sounds or the timing rules when the Pro sheet's "Open" asks. Timing, colours, FINISH and RESET are untouched; no step moves.
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
   `TimerContext.jsx`'s FINISH also counts the speech towards the new look's question when design B

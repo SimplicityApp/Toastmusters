@@ -12,6 +12,9 @@ import {
   classifyProfileFailure,
   SESSION_COOKIE,
   WEB_SESSION_TTL_MS,
+  zoomAppHomeUrl,
+  inClientRedirectUri,
+  exchangeZoomCode,
 } from './auth.js';
 import { mintSessionToken, verifySessionToken } from './session-token.js';
 import { POSTHOG_CAPTURE_URL } from './posthog.js';
@@ -675,5 +678,96 @@ describe('handleLogout', () => {
     expect(res.status).toBe(200);
     expect(setCookies(res)[0]).toMatch(new RegExp(`^${SESSION_COOKIE}=; Path=/; Max-Age=0`));
     expect(handleLogout(new Request('https://x/api/auth/logout')).status).toBe(405);
+  });
+});
+
+describe('zoomAppHomeUrl', () => {
+  const at = (url) => new Request(url, { method: 'POST' });
+  const PROD = { ZOOM_APP_HOME_URL: 'https://zoom.timer.simple-tech.app' };
+  const DEV = { ZOOM_APP_HOME_URL: 'https://zoom.timer-dev.simple-tech.app' };
+
+  it('uses the zoom host the request came in on, old or new domain', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer.simple-tech.app/api/zoom/contact'), PROD)).toBe('https://zoom.timer.simple-tech.app');
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), PROD)).toBe('https://zoom.timer.toastmusters.com');
+    expect(zoomAppHomeUrl(at('https://zoom.timer-dev.toastmusters.com/api/polls/zoom'), DEV)).toBe('https://zoom.timer-dev.toastmusters.com');
+  });
+
+  it('never crosses dev and production', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer-dev.toastmusters.com/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), DEV)).toBe(DEV.ZOOM_APP_HOME_URL);
+  });
+
+  it('falls back to ZOOM_APP_HOME_URL for any other host or plain http', () => {
+    expect(zoomAppHomeUrl(at('https://www.timer.simple-tech.app/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.evil.example/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com.evil.example/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('http://zoom.timer.toastmusters.com/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+    expect(zoomAppHomeUrl(at('http://localhost:8788/api/zoom/contact'), PROD)).toBe(PROD.ZOOM_APP_HOME_URL);
+  });
+
+  it('accepts a known zoom host when ZOOM_APP_HOME_URL is some other host (e.g. local config)', () => {
+    expect(zoomAppHomeUrl(at('https://zoom.timer.toastmusters.com/api/zoom/contact'), { ZOOM_APP_HOME_URL: 'https://zoom.example.test' }))
+      .toBe('https://zoom.timer.toastmusters.com');
+  });
+});
+
+describe('inClientRedirectUri', () => {
+  const at = (url) => new Request(url, { method: 'POST' });
+  const DEV = { ZOOM_APP_HOME_URL: 'https://zoom.timer-dev.toastmusters.com' };
+  const PROD = { ZOOM_APP_HOME_URL: 'https://zoom.timer.simple-tech.app' };
+  const DEV_REQ = at('https://zoom.timer-dev.toastmusters.com/api/zoom/contact');
+  const PROD_REQ = at('https://zoom.timer.simple-tech.app/api/zoom/contact');
+
+  // Zoom compares the exact string, so it goes back verbatim: path, slash and all.
+  it('uses the redirect URI the app reports, verbatim, for one of the app\'s zoom hosts', () => {
+    expect(inClientRedirectUri(DEV_REQ, DEV, 'https://zoom.timer-dev.toastmusters.com/')).toBe('https://zoom.timer-dev.toastmusters.com/');
+    expect(inClientRedirectUri(DEV_REQ, DEV, 'https://zoom.timer-dev.simple-tech.app/?x=1#/live')).toBe('https://zoom.timer-dev.simple-tech.app/?x=1#/live');
+    expect(inClientRedirectUri(PROD_REQ, PROD, 'https://zoom.timer.toastmusters.com')).toBe('https://zoom.timer.toastmusters.com');
+  });
+
+  it('falls back to the Home URL the app was loaded from when the report is missing or unusable', () => {
+    for (const claimed of [undefined, null, '', 42, 'not a url', 'x'.repeat(600)]) {
+      expect(inClientRedirectUri(DEV_REQ, DEV, claimed)).toBe('https://zoom.timer-dev.toastmusters.com');
+    }
+  });
+
+  it('never takes another host, plain http, credentials, a port, or the other environment', () => {
+    for (const claimed of [
+      'https://evil.example/',
+      'https://zoom.timer-dev.toastmusters.com.evil.example/',
+      'http://zoom.timer-dev.toastmusters.com/',
+      'https://user:pw@zoom.timer-dev.toastmusters.com/',
+      'https://zoom.timer-dev.toastmusters.com:8443/',
+      'https://zoom.timer.toastmusters.com/',
+    ]) {
+      expect(inClientRedirectUri(DEV_REQ, DEV, claimed)).toBe('https://zoom.timer-dev.toastmusters.com');
+    }
+    expect(inClientRedirectUri(PROD_REQ, PROD, 'https://zoom.timer-dev.toastmusters.com/')).toBe('https://zoom.timer.simple-tech.app');
+  });
+});
+
+describe('exchangeZoomCode', () => {
+  // On 2026-12-10 the log said only "400": Zoom's reason is what tells a
+  // wrong redirect URI from a wrong verifier.
+  it('logs Zoom\'s error and reason when the code is refused, and nothing else from the body', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response(
+      JSON.stringify({ error: 'invalid_request', reason: 'Invalid redirect URL.', secret: 'not-for-logs' }),
+      { status: 400 },
+    ));
+    const result = await exchangeZoomCode({ ZOOM_CLIENT_ID: 'id', ZOOM_CLIENT_SECRET: 's' }, 'code', 'https://zoom.example.test', { fetchImpl });
+    expect(result).toEqual({ ok: false, accessToken: null, status: 400 });
+    expect(logged).toHaveBeenCalledWith('Zoom token exchange failed:', 400, 'invalid_request: Invalid redirect URL.');
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('not-for-logs');
+    logged.mockRestore();
+  });
+
+  it('still answers when the refusal has no JSON body', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502 }));
+    const result = await exchangeZoomCode({ ZOOM_CLIENT_ID: 'id', ZOOM_CLIENT_SECRET: 's' }, 'code', 'https://zoom.example.test', { fetchImpl });
+    expect(result.ok).toBe(false);
+    expect(logged).toHaveBeenCalledWith('Zoom token exchange failed:', 502, 'not JSON');
+    logged.mockRestore();
   });
 });

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { readSession, exchangeZoomCode } from './auth.js';
+import { readSession, exchangeZoomCode, zoomAppHomeUrl } from './auth.js';
 import { json, methodNotAllowed, notConfigured, notFound, unauthorized } from './http.js';
 import { flagEnabled } from './flags.js';
 import { isShareToken } from './club-share.js';
@@ -168,7 +168,7 @@ export async function handleZoomPollCreate(request, env, ctx) {
 
   let tokens;
   try {
-    tokens = await exchangeZoomCode(env, code, env.ZOOM_APP_HOME_URL, { codeVerifier, returnRefreshToken: true });
+    tokens = await exchangeZoomCode(env, code, zoomAppHomeUrl(request, env), { codeVerifier, returnRefreshToken: true });
   } catch (error) {
     console.error('Zoom poll exchange failed:', error?.message || error);
     return json({ error: 'exchange' }, 502);

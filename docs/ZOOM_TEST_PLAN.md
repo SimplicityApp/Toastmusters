@@ -2,22 +2,29 @@
 
 **App:** Toastmaster Timer (Development)
 **Dev Client ID:** `kgpoX2A6TY2BvdctzK9iw`
-**Webhook Endpoint:** `https://www.timer-dev.simple-tech.app/api/zoom/webhook`
+**Webhook Endpoint:** `https://www.timer-dev.toastmusters.com/api/zoom/webhook`
 
 | | Dev | Production |
 |---|---|---|
-| Zoom app (sidebar) | `https://zoom.timer-dev.simple-tech.app` | `https://zoom.timer.simple-tech.app` |
-| Web app & marketing site | `https://www.timer-dev.simple-tech.app` | `https://www.timer.simple-tech.app` |
+| Zoom app (sidebar) | `https://zoom.timer-dev.toastmusters.com` | `https://zoom.timer.toastmusters.com` (new in this version) |
+| Web app & marketing site | `https://www.timer-dev.toastmusters.com` | `https://www.toastmusters.com` (new in this version) |
+
+The app and its website move from `timer.simple-tech.app` to `toastmusters.com`
+in this version. The old hosts (`zoom.timer(-dev).simple-tech.app`,
+`www.timer(-dev).simple-tech.app`) stay served, so existing installs, links and
+redirects keep working.
 
 The two are one Cloudflare Worker routed by host. A path such as `/club/admin`
 belongs to the **web** host — the `zoom.` host routes every path back to the
 sidebar app, which is why the app opens its console in the system browser rather
 than in place.
 
-Steps 1–6 cover the free timer, which is unchanged. **Step 1d (saving the
-Zoom email and name) and the data-deletion check in Step 5 are new in this
-submission**, and so are **Steps P1–P7, which cover the Pro plan, clubs and web
-sign-in**; run those after Step 3b.
+Steps 1–6 cover the free timer, which is unchanged apart from the new domain.
+**New in this submission:** Step 1d (saving the Zoom email and name, through
+`authorize` and `user:read:user`), the data-deletion check in Step 5, and
+**Steps P1–P7, which cover the Pro plan, clubs, web sign-in and meeting polls**
+(`sendMessageToChat`, `sendAppInvitationToAllParticipants`); run those after
+Step 3b.
 
 ---
 
@@ -29,7 +36,11 @@ sign-in**; run those after Step 3b.
 - Camera/webcam connected (required for virtual background feature)
 - **For Steps P1–P7:** a browser, and a Stripe test card (`4242 4242 4242 4242`,
   any future expiry and CVC). The dev app runs Stripe in test mode; no real
-  money moves.
+  money moves. During this review every Pro feature is switched on for every
+  account on the dev app, so a new account starts on the free plan with Pro
+  on offer, exactly as a production user will.
+- For Step P4 and the poll in Step P5: a second Zoom account on a second
+  computer, in the same meeting.
 
 ---
 
@@ -37,13 +48,13 @@ sign-in**; run those after Step 3b.
 
 1. Open the following OAuth authorization URL in a browser:
    ```
-   https://zoom.us/oauth/authorize?response_type=code&client_id=kgpoX2A6TY2BvdctzK9iw&redirect_uri=https://www.timer-dev.simple-tech.app/oauth/redirect
+   https://zoom.us/oauth/authorize?response_type=code&client_id=kgpoX2A6TY2BvdctzK9iw&redirect_uri=https://www.timer-dev.toastmusters.com/oauth/redirect
    ```
 2. Log in to Zoom if prompted
 3. Review the permissions and click **Allow**
 4. You should be redirected to
-   `https://www.timer-dev.simple-tech.app/oauth/redirect`, which moves on at once
-   to `https://www.timer-dev.simple-tech.app/oauth/redirect?welcome=new`. Zoom's
+   `https://www.timer-dev.toastmusters.com/oauth/redirect`, which moves on at once
+   to `https://www.timer-dev.toastmusters.com/oauth/redirect?welcome=new`. Zoom's
    one-time `code` is gone from the address bar. (A browser that has added the
    app before lands on `?welcome=back` instead; see Step 6.)
 5. Verify the page loads with the success message "Zoom app installed
@@ -139,7 +150,7 @@ Zoom App SDK → Add APIs) and the `contact_capture` flag on. Dev has
 
 **Browser door.**
 
-1. After Step 1 (or a re-add from `https://www.timer-dev.simple-tech.app/add-to-zoom`),
+1. After Step 1 (or a re-add from `https://www.timer-dev.toastmusters.com/add-to-zoom`),
    read the key. Expected: the record exists with your Zoom email and name.
    The success page's URL no longer carries the code, so reloading it sends
    nothing to Zoom and changes nothing.
@@ -218,8 +229,8 @@ reload, and that the modal waits until the speech is over.
 2. Click **Apps** in the left sidebar (or bottom toolbar)
 3. Find **Toastmaster Timer** in your installed apps list
 4. Click the app to open it in the sidebar — it should load the Zoom app host
-   (`https://zoom.timer.simple-tech.app` in production,
-   `https://zoom.timer-dev.simple-tech.app` on dev). The `www.` host is the
+   (`https://zoom.timer.toastmusters.com` in production,
+   `https://zoom.timer-dev.toastmusters.com` on dev). The `www.` host is the
    website, not the sidebar app.
 
 ---
@@ -283,7 +294,7 @@ approved the app; that is Step P4.
 
 ## Step P1: Sign in with Zoom on the website
 
-1. In a browser, open `https://www.timer-dev.simple-tech.app/timer/app`.
+1. In a browser, open `https://www.timer-dev.toastmusters.com/timer/app`.
 2. Top bar → **Sign in with Zoom** → **Allow**.
    - Expected: you land back on `/timer/app`, the top bar now reads **Account** (or
      **Pro**), and `GET /api/me` returns `200` with your Zoom user id.
@@ -292,7 +303,7 @@ approved the app; that is Step P4.
      `contact:zoom:<uid>` (Step 1d) before the session is set. Signing in again
      with the same details writes nothing (`updatedAt` does not change), and a
      storage failure never costs the sign-in.
-3. Repeat starting from `https://timer-dev.simple-tech.app/timer/app` (no `www.`).
+3. Repeat starting from `https://timer-dev.toastmusters.com/timer/app` (no `www.`).
    - Expected: identical result. Sign-in begun on any host this app serves is
      handed to the canonical host first, so it completes wherever it started.
 4. Decline the Zoom consent screen instead of allowing it.
@@ -312,7 +323,7 @@ does not document. Run it on **dev only**, and restore the scope afterwards.
 1. In the Marketplace, open the dev app → **Scopes** and remove
    `user:read:user`. Save.
 2. Run `npx wrangler tail --env dev` in a terminal.
-3. In a browser, open `https://www.timer-dev.simple-tech.app/` and **Sign in
+3. In a browser, open `https://www.timer-dev.toastmusters.com/` and **Sign in
    with Zoom** → **Allow**. (If you land signed in with no failure, Zoom reused
    the old grant: remove the dev app under **Manage → Added Apps**, re-run the
    Step 1 authorize URL, and try again.)
@@ -359,22 +370,27 @@ Stripe is in test mode on the dev app. Use card `4242 4242 4242 4242`.
    - Expected: Stripe Checkout opens in the **system browser**. Zoom's webview
      does not run payment forms, so checkout never happens inside the sidebar.
 4. Complete the payment, then return to Zoom.
-   - Expected: within about a minute the modal flips to *"You're on Pro"* on its
-     own. **I have paid, refresh** forces the check if you do not want to wait.
+   - Expected: within about a minute the modal flips to *"You're on Pro. Thank
+     you!"* on its own. **I have paid, refresh** forces the check if you do not
+     want to wait.
+   - Expected: the purchase has already created the club, named as typed in
+     step 3 (or "Club" and the code's last four characters). The same screen
+     shows its **code**, its **invite link** and *"0 of 3 places used"*.
 
 ## Step P3: Set up the club, and get the code to share
 
 The club itself is created by the purchase, with the buyer as its owner. This
 step shows you the code.
 
-1. Still in the Upgrade modal after Step P2, find the **Set up my club** card
-   and tap the button. (A name field is offered; it is optional.)
-   - Expected: the card becomes the club **code** (`DTSP-7K2QM9` shape) and an
-     **invite link** (`/pro/<code>`), each with a **Copy** button, *"0 of 3
-     places used"*, plus **Manage your club**.
-   - The same button is what a subscriber who bought Pro *before* this version
-     presses — for them it mints the club as well. Either way it is safe to
-     press twice: you get the same club back, never a second one.
+1. Tap **Pro** in the footer after Step P2.
+   - Expected: *"You're on Pro"*, the list *"What's in your Pro"* (your club
+     first, then Sounds, Your own cards, Agenda read by AI, Meeting polls, and
+     settings that follow you), and the club card: the **code**
+     (`DTSP-7K2QM9` shape) and the **invite link** (`/pro/<code>`), each with a
+     **Copy** button, *"0 of 3 places used"*, plus **Manage your club**.
+   - If creating the club at checkout failed, the card offers **Set up my
+     club** instead. It is safe to press twice: you get the same club back,
+     never a second one.
 2. Tap **Manage your club**.
    - Expected: the officer's console opens in the **system browser** on the
      `www.` host, showing the roster, roles and brand kit. It is a web page by
@@ -428,9 +444,27 @@ Signed in as a club member, in a meeting with the camera on:
    everyone first shows Zoom's own prompt asking to allow the invitation.
    SDK APIs this uses: `sendMessageToChat` and
    `sendAppInvitationToAllParticipants`. No OAuth scope.
-6. Confirm on a **free** device that none of the above appears, and that the
-   timer is otherwise identical. A free participant can still vote in a poll
-   someone else opened.
+6. **Sounds** — in the timer, open **Sounds**. Expected: a chime or a voice at
+   each card change and music during breaks, with a volume control. Sounds
+   play on this computer; to let the room hear them, share the computer's
+   sound in Zoom.
+7. **Agenda read by AI** — **AGENDA** → **Import Text** → **Upload a photo or
+   file**, and pick a photo or PDF of an agenda. Expected: the speakers and
+   their roles are listed for you to check before they are added.
+8. **Your own cards** — the card images button beside **Preview** → **Add your
+   own**: upload an image for a colour, **Add set**, select it. Expected: the
+   timing card on your video uses your image. Your own background between
+   speeches (**My background**) is free on every plan.
+9. Confirm on a **free** device (another account, before Step P4) that each
+   Pro feature is visible but **locked**: the **POLL** tab is greyed with a
+   small lock, the Sounds button carries a lock, **Upload a photo or file**
+   shows a lock and a PRO tag, and custom card sets are locked with an
+   **Upgrade to Pro** link. Opening any of them leads to the upgrade, and the
+   timer itself is identical to the paid one. A free participant can still vote
+   in a poll someone else opened.
+10. If Zoom has not granted `sendMessageToChat` or
+    `sendAppInvitationToAllParticipants`, the POLL tab offers **Copy link** and
+    Zoom's own Share button instead, and nothing else changes.
 
 ## Step P6: Manage or cancel billing
 
@@ -441,9 +475,10 @@ Signed in as a club member, in a meeting with the camera on:
    cancellation ends the club's Pro at the end of the paid period rather than
    immediately, and a failed payment keeps it for seven days behind a warning
    banner.
-   - **Not observable on dev as shipped** (`ENTITLEMENT_ENFORCE: "0"` keeps
-     everything entitled). Verified by automated tests and by the internal
-     manual plan, which flips the flag.
+   - Cancelling in the portal ends Pro at the end of the paid period, not at
+     once: the Pro sheet then says *"Your plan ends on <date>"*. Payment
+     failures and the end itself happen on Stripe's schedule and are covered by
+     automated tests.
 
 ## Step P7: The week of warning before Pro ends
 
@@ -482,7 +517,7 @@ tail`. Steps P1–P7 above are the reviewer-facing subset.
 These events are logged server-side (PostHog analytics). To confirm they fire:
 
 1. With the app installed, **start a Zoom meeting**
-   - Expected: `meeting.started` webhook fires to `https://www.timer-dev.simple-tech.app/api/zoom/webhook`
+   - Expected: `meeting.started` webhook fires to `https://www.timer-dev.toastmusters.com/api/zoom/webhook`
 2. **End the Zoom meeting**
    - Expected: `meeting.ended` webhook fires to the same endpoint
 3. **Verification:** The developer can confirm receipt in PostHog at `https://us.i.posthog.com` (no visible UI change for the reviewer — these are analytics-only events)
@@ -506,7 +541,7 @@ These events are logged server-side (PostHog analytics). To confirm they fire:
 
 Use the same OAuth URL from Step 1, in the same browser, to reinstall the dev app and confirm the full cycle works end-to-end.
 
-- Expected: the page lands on `https://www.timer-dev.simple-tech.app/oauth/redirect?welcome=back` and says **You're reconnected**, with an **Open in Zoom** button that opens the app in the Zoom client. The browser remembers that it added the app in Step 1. A different browser, or one with cleared cookies, sees "Zoom app installed successfully" as in Step 1.
+- Expected: the page lands on `https://www.timer-dev.toastmusters.com/oauth/redirect?welcome=back` and says **You're reconnected**, with an **Open in Zoom** button that opens the app in the Zoom client. The browser remembers that it added the app in Step 1. A different browser, or one with cleared cookies, sees "Zoom app installed successfully" as in Step 1.
 
 ---
 
@@ -514,8 +549,8 @@ Use the same OAuth URL from Step 1, in the same browser, to reinstall the dev ap
 
 | Event | Endpoint |
 |---|---|
-| `meeting.started` | `POST https://www.timer-dev.simple-tech.app/api/zoom/webhook` |
-| `meeting.ended` | `POST https://www.timer-dev.simple-tech.app/api/zoom/webhook` |
-| `app_deauthorized` | `POST https://www.timer-dev.simple-tech.app/api/zoom/webhook` |
+| `meeting.started` | `POST https://www.timer-dev.toastmusters.com/api/zoom/webhook` |
+| `meeting.ended` | `POST https://www.timer-dev.toastmusters.com/api/zoom/webhook` |
+| `app_deauthorized` | `POST https://www.timer-dev.toastmusters.com/api/zoom/webhook` |
 
 All events share the same endpoint and are differentiated by the `event` field in the JSON body. Signature verification uses HMAC-SHA256 with the app's webhook secret.
