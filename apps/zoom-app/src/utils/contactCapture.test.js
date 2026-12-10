@@ -111,6 +111,20 @@ describe('attempt', () => {
     ]);
   });
 
+  it('passes on the redirect URI Zoom issued the code for, for the Worker\'s exchange', async () => {
+    requestZoomAuthorizeCode.mockResolvedValue({
+      status: 'code', code: 'the-code', codeVerifier: 'the-verifier', redirectUri: 'https://zoom.timer-dev.toastmusters.com/',
+    });
+    const fetchMock = respondWith(200);
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await attempt('auto', session(), { now })).toBe('saved');
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      code: 'the-code', codeVerifier: 'the-verifier', redirectUri: 'https://zoom.timer-dev.toastmusters.com/',
+    });
+  });
+
   // The user said no to Zoom's screen: never show it to them unprompted again.
   it('moves a skip to card mode, due at the next idle moment', async () => {
     requestZoomAuthorizeCode.mockResolvedValue({ status: 'skipped' });
