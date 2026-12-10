@@ -499,8 +499,10 @@ async function routeAssets(request, env, url) {
 
   // --- SPA fallback: two separate apps share this Worker ---
   // The Zoom app is noindex and Zoom deep-links into it, so its fallback stays
-  // permissive.
-  if (pathname.startsWith('/zoom')) {
+  // permissive. Except for a bundle: a chunk a deploy removed is a 404, not
+  // the shell. A 200 there would be HTML under a script's name, and
+  // withSecurityHeaders marks every 200 under /zoom/assets/ immutable.
+  if (pathname.startsWith('/zoom') && !isHashedBundlePath(pathname)) {
     return fetchZoomShell(env, url, request);
   }
 
@@ -517,6 +519,11 @@ async function routeAssets(request, env, url) {
     statusText: 'Not Found',
     headers: notFound.headers,
   });
+}
+
+/** Is this path in one of Vite's content-hashed output directories? */
+function isHashedBundlePath(pathname) {
+  return HASHED_BUNDLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
 /** Does the root SPA (apps/web) own this path? */
@@ -622,9 +629,9 @@ function withSecurityHeaders(response, request, url) {
   // Immutable caching for Vite's content-hashed bundles. The asset store sends
   // "max-age=0, must-revalidate", so a browser asked again for every chunk on
   // every load (about 50 for the Zoom app). Only for a real answer: a missing
-  // chunk's 404 must stay uncached.
-  const isHashedBundle = HASHED_BUNDLE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
-  if (isHashedBundle && (response.status === 200 || response.status === 304)) {
+  // chunk's 404 must stay uncached, and routeAssets never answers a missing
+  // chunk with a page.
+  if (isHashedBundlePath(url.pathname) && (response.status === 200 || response.status === 304)) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
 

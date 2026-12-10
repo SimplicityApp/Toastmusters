@@ -42,7 +42,7 @@ fetches every chunk again on each open.
 Do: `curl -s -D - https://zoom.timer-dev.simple-tech.app/ -o shell.html`, then read `shell.html`.
 Expect: `200`, `cache-control: no-store`, no `location`; the body has
 `<meta name="zoom-launch" content="browser">` and `<link rel="icon" href="data:," />`, and no
-`vite.svg`.
+`href` to `/vite.svg` (the comment above the icon names it; that is fine).
 Evidence: the headers and the grep, in the run log.
 
 ### ZL-02 · auto · Hashed chunks are immutable, a missing one is not

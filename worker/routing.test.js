@@ -723,10 +723,16 @@ describe('asset requests', () => {
 
   // A tab still running an old build asks for chunks a deploy removed. Its 404
   // must not be kept for a year.
+  // /zoom/... misses go to the Zoom shell (deep links), so a missing chunk
+  // there must be kept out of that fallback: a 200 shell under a chunk's name
+  // would be cached as that chunk for a year (found in the real Zoom run,
+  // zoom-app-load ZL-02).
   it.each([
     'https://www.toastmusters.com/assets/index-gone.js',
     'https://zoom.timer.simple-tech.app/assets/index-gone.js',
-  ])('leaves a missing chunk uncached: %s', async (url) => {
+    'https://zoom.timer.simple-tech.app/zoom/assets/index-gone.js',
+    'https://www.toastmusters.com/zoom/assets/index-gone.js',
+  ])('answers a missing chunk with an uncached 404: %s', async (url) => {
     const env = makeEnv(['/404.html', '/zoom/index.html']);
     const res = await worker.fetch(get(url), env, ctx);
 
