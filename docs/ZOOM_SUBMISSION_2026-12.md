@@ -19,6 +19,39 @@ scope is asked for) and [ZOOM_TEST_PLAN.md](ZOOM_TEST_PLAN.md) (what the reviewe
     first release.
 - The 7 resolved notes date from the first review (January) and need nothing.
 
+## State on 2026-12-10
+
+Done in the Marketplace (both modes share Scopes, the SDK list, the domain allow
+list and In-client OAuth; production edits go live on approval):
+
+- Both review notes acknowledged.
+- Scopes: `meeting:write:poll` and `meeting:read:list_poll_results` removed;
+  `meeting:read:meeting` stays (Zoom ties it to the event subscription); new
+  scope description.
+- Zoom App SDK: 22 APIs + 8 events, exactly `USED_SDK_APIS` minus
+  `getMeetingContext`.
+- **In-client OAuth turned on.** It was off, so `authorize` never completed:
+  on 2026-12-10 the dev app sent `contact_capture_prompted` and nothing
+  followed. Without it the reviewer cannot see the in-client approval this
+  release adds.
+- Domain reasons rewritten; `www.timer-dev.simple-tech.app` added (Allowed).
+- Event subscription URLs: production `https://www.toastmusters.com/api/zoom/webhook`
+  (validated), development `https://www.timer-dev.toastmusters.com/api/zoom/webhook`
+  (a meeting.started arrived there, 200).
+- Technical Design: technology stack, architecture PDF, webhook signature Yes,
+  at-rest text. App listing: short and long description, direct landing URL,
+  Privacy / Terms / Support / Documentation on `www.toastmusters.com`.
+
+Still to do before **Send Updates**:
+
+- **Verify domains: toastmusters.com.** The submit form now asks for it. TXT
+  record on the apex: `zoom-domain-verification=ZOOM_verify_9fbe1293c4d34d3bb468630e9abb0420`
+  (Cloudflare DNS, `@`, TXT), then tick "I have added the TXT record" and Verify.
+- Merge `dev` into `master`, so the test plan link shows this release's plan.
+- Release notes for the reviewer: the text in section 3.
+- Not yet proven in real Zoom: the in-client code exchange (PR #223) saving a
+  contact. Run contact-capture CC-02 again now that In-client OAuth is on.
+
 ## 1. Before submitting: the dev environment the reviewer uses
 
 The reviewer installs the **development** app, so dev must show this release.
