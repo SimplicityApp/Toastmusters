@@ -1,7 +1,7 @@
 ---
 id: zoom-app-load
 title: The Zoom app loads from the zoom host, and its bundles come from the webview's cache
-status: draft
+status: current
 covers:
   - apps/zoom-app/index.html
   - wrangler.jsonc
@@ -12,15 +12,16 @@ needs:
   - the test device signed in and the dev app approved (the usual state)
   - Workers Observability for `toastmaster-timer-dev` in the user's Chrome (ZL-04's evidence;
     `tail.sh` drops a cold open's requests)
-verified_at: never
-verified_on: never
+verified_at: 17fcae8
+verified_on: 2026-12-10
 ---
 
 # The Zoom app loads from the zoom host, and its bundles come from the webview's cache
 
 How the Zoom client gets the app: the `zoom.<domain>` host answers every path with the Zoom
 SPA shell, stamped with the launch marker (`worker/index.js`, `routeAssets` and
-`fetchZoomShell`), and the shell pulls about 50 content-hashed chunks from `/zoom/assets/`.
+`fetchZoomShell`), and the shell pulls content-hashed chunks from `/zoom/assets/` (16 on a cold
+open of the LIVE tab, of about 50 in the build).
 Since `fix/asset-cache-hits` the Worker fetches the shell by its clean URL (`/zoom/`, not
 `/zoom/index.html`, which the asset store answers with a redirect) and sends the hashed chunks
 as `public, max-age=31536000, immutable`; the shell's icon is an empty `data:` URL, so the
@@ -44,6 +45,8 @@ Expect: `200`, `cache-control: no-store`, no `location`; the body has
 `<meta name="zoom-launch" content="browser">` and `<link rel="icon" href="data:," />`, and no
 `href` to `/vite.svg` (the comment above the icon names it; that is fine).
 Evidence: the headers and the grep, in the run log.
+2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. `200`, `no-store`, no `location`; the launch marker and the
+`data:` icon; no `href` to `/vite.svg`. Log: test-runs/2026-12-10-asset-cache-hits/run.md.
 
 ### ZL-02 · auto · Hashed chunks are immutable, a missing one is not
 Do: take one `/zoom/assets/index-*.js` path from `shell.html`; `curl -s -o /dev/null -D -` it on
@@ -52,6 +55,11 @@ the zoom host, the same file as `/assets/index-*.js` on the zoom host, and a mad
 Expect: the two real paths: `200` and `cache-control: public, max-age=31536000, immutable`. The
 made-up one: `404`, and no `immutable`.
 Evidence: curl headers.
+2026-12-10: failed on 8925aa7 (dev 76825a08): the made-up chunk got the Zoom shell, `200` and `immutable`,
+because the Zoom fallback answered every missing `/zoom/...` path with the shell. Fixed in 17fcae8 (a
+missing `/zoom/assets/` chunk is a 404); passes on 17fcae8 (dev 7bf75fb8): the real chunk `200` and
+`immutable` on both paths, the made-up one `404` with `max-age=0, must-revalidate` on the zoom and www
+hosts, and a deep link still gets the shell.
 
 ### ZL-03 · auto · The app opens in the meeting and drives the video
 Do: in the test meeting, open Toastmasters Timer from Apps (a cold open: close it first if it is
@@ -60,14 +68,24 @@ Expect: the panel renders within 5 s with no connection notice; the virtual back
 timer card; Reset clears it.
 Evidence: snap of the panel and the video; the Worker's Observability for the zoom host in that
 minute: `GET /` 200 and the `/zoom/assets/*` chunks 200, no `/vite.svg`, no `/favicon.ico`.
+2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. Cold open: the panel in 6 s, no notice, the club's custom
+set and badge on the video; GREEN at 00:34; Reset back to the idle card. Observability: `GET /`, the
+main JS and CSS and 14 lazy chunks, then the session, profile and club calls; no `/vite.svg`, no
+`/favicon.ico`.
 
 ### ZL-04 · auto · A second open takes the chunks from the webview's cache
 Do: note the time, then ⋯ → Refresh app (or Close current app and open it again). Wait for the
 panel.
 Expect: the panel renders again. Observability for the zoom host in that minute shows `GET /`
-(the shell is `no-store`) and few or no `/zoom/assets/*` requests, against about 50 in ZL-03.
-Before this change each chunk came back as a `304` revalidation on every open.
+(the shell is `no-store`) and none of the `/zoom/assets/*` chunks ZL-03 fetched; only chunks of a
+part not opened before may appear. Before this change the chunks were sent `max-age=0,
+must-revalidate`, which asks the webview to revalidate each one on every open.
 Evidence: Observability: `$workers.event.request.url` grouped, zoom host, each minute's window.
+2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. After ⋯ → Refresh app: `GET /` and six chunks, all of
+the REPORT tab and never loaded before on this build (a stray click opened REPORT); none of the 16
+cold-open chunks was asked for again, so none was revalidated. With REPORT open right after the
+reload the video showed the Classic idle card until LIVE was opened, which is the LIVE tab's doing,
+not this spec's.
 
 ## Not covered
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.

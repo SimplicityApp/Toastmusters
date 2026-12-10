@@ -628,9 +628,8 @@ function withSecurityHeaders(response, request, url) {
 
   // Immutable caching for Vite's content-hashed bundles. The asset store sends
   // "max-age=0, must-revalidate", so a browser asked again for every chunk on
-  // every load (about 50 for the Zoom app). Only for a real answer: a missing
-  // chunk's 404 must stay uncached, and routeAssets never answers a missing
-  // chunk with a page.
+  // every load. Only for a real answer: a missing chunk's 404 must stay
+  // uncached, and routeAssets never answers a missing chunk with a page.
   if (isHashedBundlePath(url.pathname) && (response.status === 200 || response.status === 304)) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
