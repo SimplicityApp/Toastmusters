@@ -52,7 +52,10 @@ Do: open the dev app in a meeting, Live tab, open the Debug Panel, read **SDK St
 Expect: `authorize` and `onAuthorized` are not in the "Missing" list (27/30 with the three
 missing, as on 2026-10-13, means the Marketplace app lacks them: add them under Features →
 Zoom App SDK → Add APIs, then re-add the app). If they are missing, stop: CC-02 to CC-08 cannot
-fire, because `eligible()` needs `isApiAvailable('authorize')`.
+fire, because `eligible()` needs `isApiAvailable('authorize')`. Also check the Marketplace:
+Features → Surface → **In-client OAuth** is on (it was off until 2026-12-10). The Debug Panel
+exists only in builds with `DEBUG_PANEL_ENABLED`; without it, `contact_capture_prompted` in
+PostHog shows that `authorize` was called.
 Evidence: screenshot of the SDK Status block; the debug log's `Zoom SDK configured` line.
 
 ### CC-01 · auto · Browser door saves the contact
@@ -69,8 +72,15 @@ Do: delete the KV key and the webview `localStorage` key `tt_contact_capture:<ui
 app in a meeting and leave the timer idle.
 Expect: about 2.5 s later the app calls `authorize`. Nothing is shown if the scopes were
 already approved; otherwise Zoom's consent screen opens. With a speech running, nothing happens
-until it stops.
-Evidence: debug log shows the `authorize` call; `reqs.sh` shows `POST /api/zoom/contact`.
+until it stops. `POST /api/zoom/contact` answers 200 and its body carries `redirectUri` (Zoom's
+`onAuthorized` echo, else the page address), which the Worker sends back to Zoom. A refusal
+logs `Zoom token exchange failed: <status> <error>: <reason>` and
+`Zoom contact exchange refused; redirect_uri was …`, and the app backs off a week
+(`tt_contact_capture:<uid>` = `{"mode":"auto","nextAt":<now + 7 days>}`, no PostHog event).
+Evidence: debug log shows the `authorize` call; `reqs.sh` shows `POST /api/zoom/contact`. A cold
+open's requests can miss `wrangler tail`: the dashboard's Workers Logs (Observability, search
+`contact`) keep them. On a Mac with Zoom quit, the backoff key is in the dev origin's
+`localstorage.sqlite3` under `~/Library/WebKit/us.zoom.xos/WebsiteData/LocalStorage/<uid>-<dev client id>-Shared/`.
 
 ### CC-03 · human · Approve Zoom's consent screen
 Do: approve the consent screen from CC-02.
@@ -127,6 +137,15 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the
+  Worker's exchange with the bare origin (`https://zoom.timer-dev.toastmusters.com`) got 400
+  twice (Workers Logs 10:13:18 and 11:19:55 EST), with In-client OAuth off and then on. The app
+  now posts the redirect URI Zoom issued the code for (`onAuthorized`'s `redirectUri`, else
+  `window.location.href`, as Zoom's sample does); `inClientRedirectUri` in `worker/auth.js` uses
+  it verbatim for the app's own zoom hosts only, and the Worker logs Zoom's error reason. CC-02
+  steps updated above. `worker/auth.test.js` (inClientRedirectUri, exchangeZoomCode),
+  `worker/contact.test.js` and `apps/zoom-app/src/utils/zoomSdk.test.js` cover the logic; the
+  real proof is CC-02 in Zoom, run in `test-runs/2026-12-10-dev-review-ready`.
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `zoomSdk.js` gains `repaintClubBadge`, which waits for any push in flight and repaints only a stale badge (the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background); `useLiveTimer.js` calls it when the `pro` flag, the club or its logo changes the badge. None of the contact-capture calls change, so no step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed against step A1 (`feat/zoom-home-url-both`, 2026-12-09): `worker/contact.js` now exchanges the in-client authorize code with the Home URL the app was loaded from (`zoomAppHomeUrl` in `worker/auth.js`: one of the app's zoom hosts, old or new domain, never across dev and production; else `ZOOM_APP_HOME_URL`), so the Marketplace move to `zoom.timer(-dev).toastmusters.com` needs no deploy at the same instant. The authorize step's redirect is now `https://zoom.timer-dev.toastmusters.com` on dev (the dev Home URL since 2026-12-09). Not run in Zoom: the step needs the owner's consent click (human-only) and the dev app does not grant promptAuthorize. `worker/auth.test.js` (zoomAppHomeUrl) and `worker/contact.test.js` (the moved-host exchange) stand in.
 - Meeting polls (#80) added three optional APIs to `zoomSdk.js` and reuse

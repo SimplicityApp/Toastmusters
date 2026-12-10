@@ -1573,7 +1573,8 @@ describe('asking Zoom for an authorization code (in-client OAuth)', () => {
 
     const result = await requestZoomAuthorizeCode();
 
-    expect(result).toEqual({ status: 'code', code: 'the-code', codeVerifier: expect.any(String) });
+    // Zoom's own echo of the redirect URI travels with the code, for the Worker's exchange.
+    expect(result).toEqual({ status: 'code', code: 'the-code', codeVerifier: expect.any(String), redirectUri: 'https://zoom.example.test' });
     expect(result.codeVerifier).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
     const [{ codeChallenge, state }] = sdkMock.authorize.mock.calls[0];
     expect(typeof state).toBe('string');
@@ -1647,10 +1648,23 @@ describe('asking Zoom for an authorization code (in-client OAuth)', () => {
     expect(result).toEqual({ status: 'skipped' });
 
     answerLate();
-    expect(onLateCode).toHaveBeenCalledWith({ code: 'late-code', codeVerifier: expect.stringMatching(/^[A-Za-z0-9\-._~]{43,128}$/) });
+    expect(onLateCode).toHaveBeenCalledWith({
+      code: 'late-code',
+      codeVerifier: expect.stringMatching(/^[A-Za-z0-9\-._~]{43,128}$/),
+      redirectUri: window.location.href,
+    });
     // Delivered once: the request is spent.
     answerLate();
     expect(onLateCode).toHaveBeenCalledTimes(1);
+  });
+
+  // On 2026-12-10 the dev client refused the bare origin. Zoom's sample sends
+  // the page address, so that is what goes when Zoom sends no echo.
+  it('sends this page\'s address as the redirect URI when Zoom\'s event carries none', async () => {
+    grantingClient((handler, state) => handler({ code: 'c', state, result: true }));
+    const { requestZoomAuthorizeCode } = await loadModule();
+
+    await expect(requestZoomAuthorizeCode()).resolves.toMatchObject({ status: 'code', redirectUri: window.location.href });
   });
 
   it('subscribes to onAuthorized once, however many times it asks', async () => {

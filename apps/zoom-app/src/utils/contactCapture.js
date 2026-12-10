@@ -97,15 +97,19 @@ export function eligible(session, flagOn, now = Date.now()) {
  * caller backs off from.
  *
  * @param {string} token - the session token from /api/zoom/session
- * @param {{code: string, codeVerifier: string}} codes
+ * @param {{code: string, codeVerifier: string, redirectUri?: string}} codes -
+ *   redirectUri: the one Zoom issued the code for, which the Worker must send
+ *   back to Zoom (requestZoomAuthorizeCode)
  * @returns {Promise<boolean>}
  */
-export async function postContactCode(token, { code, codeVerifier }) {
+export async function postContactCode(token, { code, codeVerifier, redirectUri }) {
   try {
+    const body = { code, codeVerifier };
+    if (typeof redirectUri === 'string' && redirectUri) body.redirectUri = redirectUri;
     const response = await fetch(CONTACT_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ code, codeVerifier }),
+      body: JSON.stringify(body),
       cache: 'no-store',
     });
     return response.status === 200;

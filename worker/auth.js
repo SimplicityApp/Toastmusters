@@ -413,6 +413,73 @@ export function zoomAppHomeUrl(request, env) {
   return url.origin;
 }
 
+const MAX_REDIRECT_URI_LENGTH = 512;
+
+/**
+ * The redirect_uri to exchange an in-client authorize code with.
+ *
+ * Zoom's token endpoint wants back the exact string the code was issued for,
+ * and for zoomSdk.authorize() its docs do not say which one that is. On
+ * 2026-12-10 the dev client answered 400 to the bare origin
+ * (zoomAppHomeUrl). Zoom's own Zoom Apps sample exchanges with the page's
+ * window.location.href, and onAuthorized carries Zoom's own echo in
+ * `redirectUri`. So the app sends that echo (or its address) along with the
+ * code, and this uses it verbatim when it is https on one of the app's Zoom
+ * hosts and of the same dev/production kind as this Worker; anything else
+ * falls back to zoomAppHomeUrl. It is only compared by Zoom, never redirected
+ * to.
+ *
+ * @param {Request} request
+ * @param {{ZOOM_APP_HOME_URL?: string}} env
+ * @param {unknown} claimed - the redirectUri the app sent, if any
+ * @returns {string|undefined}
+ */
+export function inClientRedirectUri(request, env, claimed) {
+  const fallback = zoomAppHomeUrl(request, env);
+  if (typeof claimed !== 'string' || !claimed || claimed.length > MAX_REDIRECT_URI_LENGTH) return fallback;
+  let url;
+  try {
+    url = new URL(claimed);
+  } catch {
+    return fallback;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return fallback;
+  const match = ZOOM_APP_HOST.exec(url.hostname);
+  if (!match) return fallback;
+  let fallbackMatch = null;
+  try {
+    fallbackMatch = ZOOM_APP_HOST.exec(new URL(fallback).hostname);
+  } catch {
+    fallbackMatch = null;
+  }
+  if (fallbackMatch && Boolean(fallbackMatch[1]) !== Boolean(match[1])) return fallback;
+  return claimed;
+}
+
+/**
+ * Zoom's own words for a refused token request, for the log: its `error` and
+ * `reason` fields ("invalid_request: Invalid redirect"), never anything else
+ * from the body. Never throws.
+ *
+ * @param {Response} response
+ * @returns {Promise<string>}
+ */
+async function zoomTokenErrorReason(response) {
+  let text;
+  try {
+    text = await response.text();
+  } catch {
+    return 'no body';
+  }
+  try {
+    const body = JSON.parse(String(text).slice(0, 2000));
+    const parts = [body?.error, body?.reason].filter((part) => typeof part === 'string' && part);
+    return parts.length ? parts.join(': ').slice(0, 200) : 'no reason given';
+  } catch {
+    return 'not JSON';
+  }
+}
+
 /**
  * Spend a Zoom authorization code at the token endpoint.
  *
@@ -453,7 +520,7 @@ export async function exchangeZoomCode(env, code, redirectUri, { codeVerifier, r
     body: form.toString(),
   });
   if (!tokenRes.ok) {
-    console.error('Zoom token exchange failed:', tokenRes.status);
+    console.error('Zoom token exchange failed:', tokenRes.status, await zoomTokenErrorReason(tokenRes));
     return { ok: false, accessToken: null, status: tokenRes.status };
   }
   const tokens = await tokenRes.json();

@@ -2069,14 +2069,31 @@ export function handleAuthorized(event) {
     return;
   }
   pendingAuthorizations.delete(state);
-  // Logged so the dev-client check can compare it with ZOOM_APP_HOME_URL, the
-  // redirect_uri the Worker exchanges the code with.
   if (event.redirectUri) log(`onAuthorized redirectUri: ${event.redirectUri}`, 'info');
   const code = event.result !== false && typeof event.code === 'string' && event.code ? event.code : null;
   try {
-    pending.deliver(code);
+    pending.deliver(code, authorizedRedirectUri(event));
   } catch (error) {
     log(`Handling the authorization code failed: ${error.message || error.name}`, 'warn');
+  }
+}
+
+/**
+ * The redirect URI Zoom issued an in-client code for, for the Worker to
+ * exchange it with: Zoom's own echo in onAuthorized when it sends one, else
+ * this page's address, which is what Zoom's Zoom Apps sample exchanges with.
+ * The Worker accepts it only for the app's own Zoom hosts
+ * (worker/auth.js inClientRedirectUri).
+ *
+ * @param {{redirectUri?: unknown}} event
+ * @returns {string|undefined}
+ */
+function authorizedRedirectUri(event) {
+  if (typeof event?.redirectUri === 'string' && event.redirectUri) return event.redirectUri;
+  try {
+    return typeof window !== 'undefined' && window.location?.href ? window.location.href : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -2105,15 +2122,15 @@ function ensureAuthorizedListener() {
  *                   is not Zoom. Nothing was shown.
  *   'skipped'     — authorize() rejected, the user declined, or no code came
  *                   within the timeout.
- *   'code'        — { code, codeVerifier } for POST /api/zoom/contact.
+ *   'code'        — { code, codeVerifier, redirectUri } for POST /api/zoom/contact.
  *
  * A code that arrives after the timeout is still handed to `onLateCode`, so a
  * user who approved slowly is not lost.
  *
  * Never throws.
  *
- * @param {{timeoutMs?: number, onLateCode?: (r: {code: string, codeVerifier: string}) => void}} [options]
- * @returns {Promise<{status: 'code'|'skipped'|'unavailable', code?: string, codeVerifier?: string}>}
+ * @param {{timeoutMs?: number, onLateCode?: (r: {code: string, codeVerifier: string, redirectUri?: string}) => void}} [options]
+ * @returns {Promise<{status: 'code'|'skipped'|'unavailable', code?: string, codeVerifier?: string, redirectUri?: string}>}
  */
 export async function requestZoomAuthorizeCode({ timeoutMs = AUTHORIZE_CODE_TIMEOUT_MS, onLateCode } = {}) {
   await initializeZoomSdk();
@@ -2152,9 +2169,10 @@ export async function requestZoomAuthorizeCode({ timeoutMs = AUTHORIZE_CODE_TIME
       return true;
     };
     pendingAuthorizations.set(state, {
-      deliver(code) {
-        if (finish(code ? { status: 'code', code, codeVerifier } : { status: 'skipped' })) return;
-        if (code && onLateCode) onLateCode({ code, codeVerifier });
+      deliver(code, redirectUri) {
+        const codes = code ? { code, codeVerifier, ...(redirectUri ? { redirectUri } : {}) } : null;
+        if (finish(codes ? { status: 'code', ...codes } : { status: 'skipped' })) return;
+        if (codes && onLateCode) onLateCode(codes);
       },
     });
   });
