@@ -27,11 +27,14 @@ at checkout.
 
 ## Description paragraph to add
 
+Superseded for the December 2026 submission by the full long description in
+[ZOOM_SUBMISSION_2026-12.md](ZOOM_SUBMISSION_2026-12.md#app-listing--long-description-2000-characters).
+
 > **Pro (optional):** One Pro account for your whole club. Share a short club
 > code with up to 3 other Zoom accounts: your club's timing presets and branding
 > follow each of them to every computer they sign in on, and every meeting is
 > saved to your club's archive and shareable in one tap. Your own setup also follows you between
-> computers, in Zoom and at timer.simple-tech.app. The timer itself stays free.
+> computers, in Zoom and at www.toastmusters.com. The timer itself stays free.
 
 ## Scopes / capabilities to declare and justify
 
