@@ -317,6 +317,9 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against `fix/in-client-code-exchange` (2026-12-10): the `zoomSdk.js` change is the
+  in-client authorize code only (`authorizedRedirectUri`, `deliver(code, redirectUri)`); nothing in
+  the timer, the card push or FINISH/RESET. No step changes; not rerun.
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
   sets lock or unlock with the plan (`customCardSetsLocked`), which re-pushes the card exactly
   as a pick does; no timing, colour or sound step moves. The locked card on real video is
