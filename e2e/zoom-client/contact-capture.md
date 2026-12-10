@@ -127,6 +127,7 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against step A1 (`feat/zoom-home-url-both`, 2026-12-09): `worker/contact.js` now exchanges the in-client authorize code with the Home URL the app was loaded from (`zoomAppHomeUrl` in `worker/auth.js`: one of the app's zoom hosts, old or new domain, never across dev and production; else `ZOOM_APP_HOME_URL`), so the Marketplace move to `zoom.timer(-dev).toastmusters.com` needs no deploy at the same instant. The authorize step's redirect is now `https://zoom.timer-dev.toastmusters.com` on dev (the dev Home URL since 2026-12-09). Not run in Zoom: the step needs the owner's consent click (human-only) and the dev app does not grant promptAuthorize. `worker/auth.test.js` (zoomAppHomeUrl) and `worker/contact.test.js` (the moved-host exchange) stand in.
 - Meeting polls (#80) added three optional APIs to `zoomSdk.js` and reuse
   `requestZoomAuthorizeCode` for the native Zoom poll. Reviewed 2026-11-15: contact capture is
   unchanged; see [meeting-polls](meeting-polls.md) MP-13, MP-14.

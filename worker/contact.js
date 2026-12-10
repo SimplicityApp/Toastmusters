@@ -1,4 +1,4 @@
-import { readSession, exchangeZoomCode, fetchZoomMe } from './auth.js';
+import { readSession, exchangeZoomCode, fetchZoomMe, zoomAppHomeUrl } from './auth.js';
 import { json, methodNotAllowed, notConfigured, unauthorized } from './http.js';
 import { isEmailish, normalizeEmail } from './email.js';
 
@@ -140,7 +140,7 @@ async function readCodeBody(request) {
  *
  * The uid comes from the signed session, never from the body. The code is
  * exchanged with the app's Home URL as the redirect URI (Zoom's rule for an
- * in-client authorize), and the users/me answer must belong to that same uid:
+ * in-client authorize): the one the app was loaded from (zoomAppHomeUrl), and the users/me answer must belong to that same uid:
  * a code for another Zoom account never lands on this user's record.
  *
  * Any non-200 tells the app to back off for a week, so every failure here is
@@ -168,7 +168,7 @@ export async function handleZoomContact(request, env, { fetchImpl = fetch, now =
 
   let accessToken;
   try {
-    const tokens = await exchangeZoomCode(env, body.code, env.ZOOM_APP_HOME_URL, {
+    const tokens = await exchangeZoomCode(env, body.code, zoomAppHomeUrl(request, env), {
       codeVerifier: body.codeVerifier,
       fetchImpl,
     });

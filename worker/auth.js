@@ -370,6 +370,49 @@ export async function handleAuthStart(request, url, env, { now = Date.now(), ctx
 // Zoom OAuth round trips (shared by sign-in and the contact capture doors)
 // ---------------------------------------------------------------------------
 
+// The Zoom app's own hosts, old and new domain, prod and dev:
+// zoom.timer.simple-tech.app, zoom.timer.toastmusters.com and their -dev twins.
+const ZOOM_APP_HOST = /^zoom\.timer(-dev)?\.(simple-tech\.app|toastmusters\.com)$/;
+
+/**
+ * The redirect URI for exchanging an in-client authorize code: the Home URL
+ * the app was loaded from.
+ *
+ * Zoom binds a code from zoomSdk.authorize() to the app's Home URL, and the app
+ * calls the Worker on that same origin (POST /api/zoom/contact,
+ * POST /api/polls/zoom). So the request's host is the Home URL the code was
+ * issued for. That is what lets a Home URL change in the Marketplace (the move
+ * to toastmusters.com, live the moment Zoom approves it) go through without a
+ * deploy at the same instant: both the old and the new host exchange their own
+ * codes. Only this app's zoom hosts count, over https and never across dev and
+ * production; anything else (tests, local dev, another host) gets
+ * ZOOM_APP_HOME_URL as before.
+ *
+ * @param {Request} request
+ * @param {{ZOOM_APP_HOME_URL?: string}} env
+ * @returns {string|undefined}
+ */
+export function zoomAppHomeUrl(request, env) {
+  const configured = env.ZOOM_APP_HOME_URL;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return configured;
+  }
+  const match = url.protocol === 'https:' ? ZOOM_APP_HOST.exec(url.hostname) : null;
+  if (!match) return configured;
+  let configuredMatch = null;
+  try {
+    configuredMatch = ZOOM_APP_HOST.exec(new URL(configured).hostname);
+  } catch {
+    configuredMatch = null;
+  }
+  // A dev Worker answers only for dev hosts, and production for its own.
+  if (configuredMatch && Boolean(configuredMatch[1]) !== Boolean(match[1])) return configured;
+  return url.origin;
+}
+
 /**
  * Spend a Zoom authorization code at the token endpoint.
  *
