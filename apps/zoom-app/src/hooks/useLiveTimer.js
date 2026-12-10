@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners } from '@toastmaster-timer/shared';
 import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
@@ -113,20 +113,27 @@ export function useLiveTimer() {
     setCardImagesGeneration((generation) => generation + 1);
   }), []);
 
-  // Custom card sets lock and unlock with the plan (customCardSetsLocked): the
-  // answer arriving at load, a purchase, a club joined or left. When that moves,
-  // the card on show changes between the organizer's set and Classic, so tell
-  // the card subscribers (the one above re-pushes) exactly as a pick would.
+  // Custom card sets lock and unlock with the plan (customCardSetsLocked), and
+  // at load a custom card is held back as Classic until that is known
+  // (customCardSetsPending). Either moving — the answer arriving at load, the
+  // hold running out offline, a purchase, a club joined or left — changes the
+  // card on show between the organizer's set and Classic, so tell the card
+  // subscribers (the one above re-pushes) exactly as a pick would.
   useEffect(() => {
-    let locked = customCardSetsLocked();
+    const heldBack = () => customCardSetsLocked() || customCardSetsPending();
+    let held = heldBack();
     const recheck = () => {
-      const now = customCardSetsLocked();
-      if (now === locked) return;
-      locked = now;
+      const now = heldBack();
+      if (now === held) return;
+      held = now;
       notifyCardImages();
     };
     const stops = [subscribeEntitlement(recheck), subscribeFlags(recheck), subscribeClub(recheck)];
-    return () => stops.forEach((stop) => stop());
+    const holdEnd = setTimeout(recheck, CUSTOM_CARD_HOLD_MS + 50);
+    return () => {
+      clearTimeout(holdEnd);
+      stops.forEach((stop) => stop());
+    };
   }, []);
 
   const [videoState, setVideoStateLocal] = useState(null); // null = unknown, true = on, false = off

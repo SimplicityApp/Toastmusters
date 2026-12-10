@@ -123,10 +123,13 @@ guest on machine B, or A after leaving the club), with a custom set "Custom 1" c
 until green. Then give the device Pro (rejoin the club) and reopen the app.
 Expect: without Pro, Custom 1 is listed greyed with a lock and Classic is selected; under "Add
 your own": "Your own cards are a Pro feature. Your saved sets are kept, and come back when you
-upgrade. Upgrade to Pro". Choosing Custom 1 opens the upgrade and switches nothing. The virtual
-background at green is the **Classic** green card, not the custom image. My background (the
+upgrade. Upgrade to Pro". Choosing Custom 1 opens the upgrade and switches nothing. The first card
+the app puts on the video at load is the **Classic** blue card (a custom card waits for the plan,
+`customCardSetsPending`), and the virtual background at green is the **Classic** green card, not
+the custom image. My background (the
 own background between speeches) still uploads and shows: it is not a card set. With Pro again,
-Custom 1 is selected without picking it, and its green image reaches the video.
+Custom 1 is selected without picking it (after about a second of Classic at load), and its green
+image reaches the video.
 Evidence: screenshots of the panel and of the video at green, both times; while locked,
 `toastmaster_custom_card_images` still reads `selectedSetId: "custom-1"`.
 
@@ -136,6 +139,8 @@ choice kept) and Classic GREEN on B's video at green passed. Finding: the first 
 the plan is known, was CUSTOM BLUE; Classic followed on the next push (on a guest the follow-up push was lost
 behind Zoom's permission prompt). The Pro-again half and the My background upload were not run (B cannot hold
 Pro as a guest). Log: test-runs/2026-12-09-cc10-pro-card-sets/run.md.
+Rerun 2026-12-09 after the hold (c9adb3c): the first card B's video got at load was the Classic blue card, and
+the stored choice stayed custom-1; the finding above is fixed. Log: test-runs/2026-12-09-cc10-first-card-hold/run.md.
 
 Run 2026-11-24 (factory/167 9d094d6, dev fd826c9b with FLAGS_FORCE "1,new_look=0", then c5175c33 with "1" for
 CC-09 in the new look's Cards sheet, which has the same Share rows): CC-01, CC-02, CC-05 (on A's device) and
