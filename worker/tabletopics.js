@@ -50,7 +50,9 @@ export function legacyTableTopicsTarget(url, rootOrigin) {
 export async function serveTableTopics(request, env, url) {
   let response = await env.ASSETS.fetch(request);
   if (response.status === 404) {
-    const notFound = await env.ASSETS.fetch(new Request(new URL(`${BASE_PATH}/404.html`, url.origin), { method: 'GET' }));
+    // The clean URL: html_handling answers "404.html" with a redirect, an
+    // extra asset request that Cloudflare counts as a cache miss.
+    const notFound = await env.ASSETS.fetch(new Request(new URL(`${BASE_PATH}/404`, url.origin), { method: 'GET' }));
     response = new Response(notFound.body, { status: 404, statusText: 'Not Found', headers: notFound.headers });
   }
   return withTableTopicsHeaders(response, url);
