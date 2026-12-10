@@ -2,8 +2,18 @@ import { render, renderHook, act } from '@testing-library/react';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
 import { useLiveTimer } from './useLiveTimer';
-import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay } from '../utils/zoomSdk';
-import { BREAK_ROLE, DEFAULT_ROLE_RULES } from '@toastmaster-timer/shared';
+import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay, repaintClubBadge } from '../utils/zoomSdk';
+import {
+  BREAK_ROLE,
+  DEFAULT_ROLE_RULES,
+  forgetClub,
+  resetClubForTests,
+  resetCustomCardHoldForTests,
+  resetEntitlementForTests,
+  resetFlagsForTests,
+  setFlags,
+  warmClubLogo,
+} from '@toastmaster-timer/shared';
 
 // Same stub as LiveTab.test.jsx: the real module pulls in @zoom/appssdk, which
 // hangs vitest under jsdom.
@@ -41,6 +51,9 @@ vi.mock('../utils/zoomSdk', () => ({
   OVERLAY_MODE_CARD: 'card',
   OVERLAY_MODE_CAMERA: 'camera',
   OVERLAY_MODE_STAGE: 'stage',
+  notifyCardImagesChanged: vi.fn(),
+  preloadBackgroundImages: vi.fn(),
+  repaintClubBadge: vi.fn(),
 }));
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
 
@@ -110,6 +123,96 @@ describe('useLiveTimer', () => {
     ]) {
       expect(typeof result.current[handler], handler).toBe('function');
     }
+  });
+});
+
+/**
+ * 2026-12-10, real Zoom on dev: after ⋯ → Refresh app the card came back on
+ * the video without the club badge, and stayed that way, while the preview tile
+ * showed it. The load-time push goes out before the `pro` flag and the club are
+ * known, and the logo decodes later still; nothing repainted for the badge alone.
+ */
+describe('useLiveTimer: the club badge reaches the video when it arrives after the card', () => {
+  const CLUB = {
+    uid: 'u-1',
+    ver: 2,
+    club: { id: 'club-1', name: 'Claude Test Club' },
+    kit: { name: 'Claude Test Club', logoUrl: '/api/club/logo/club-1', primaryColor: '#2e7d5b', showOnCards: true, showOnReports: true },
+    badge: { x: 0.8, y: 0.12, scale: 0.12 },
+    entitled: true,
+    plan: 'pro',
+    lastRefreshAt: Date.now(),
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    // Timer Only with the card up between speeches, as on the device that saw it.
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'false');
+    // A cold load: the club is cached; the flags and the plan have not arrived.
+    localStorage.setItem('toastmaster_club', JSON.stringify(CLUB));
+    resetClubForTests();
+    resetFlagsForTests();
+    resetEntitlementForTests();
+    resetCustomCardHoldForTests();
+  });
+
+  // The club and flag caches are module state, so leave none behind.
+  afterEach(() => {
+    localStorage.clear();
+    resetClubForTests();
+    resetFlagsForTests();
+    resetEntitlementForTests();
+  });
+
+  it('repaints once the pro flag makes the club known, and again when the logo decodes', async () => {
+    renderHook(() => useLiveTimer(), { wrapper });
+    // The card went up at load, before anything said there was a badge.
+    expect(applyOverlay).toHaveBeenCalledWith('/backgrounds/blue.png');
+    expect(repaintClubBadge).not.toHaveBeenCalled();
+
+    act(() => setFlags({ pro: true }));
+    expect(repaintClubBadge).toHaveBeenCalledTimes(1);
+
+    // The same answer again changes nothing about the badge.
+    act(() => setFlags({ pro: true }));
+    expect(repaintClubBadge).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await warmClubLogo({ loadImage: async () => ({ width: 64, height: 64 }) });
+    });
+    expect(repaintClubBadge).toHaveBeenCalledTimes(2);
+
+    // And off again when the club goes.
+    act(() => {
+      forgetClub();
+    });
+    expect(repaintClubBadge).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks for the badge after the card the same flags released, in one render', () => {
+    renderHook(() => useLiveTimer(), { wrapper });
+    applyOverlay.mockClear();
+
+    // The flags land: the load-time hold lets go of the card (customCardSetsPending)
+    // and the badge becomes known, both in this one call.
+    act(() => setFlags({ pro: true }));
+
+    expect(applyOverlay).toHaveBeenCalledTimes(1);
+    expect(repaintClubBadge).toHaveBeenCalledTimes(1);
+    // The card is queued first, so the repaint waits behind it and finds the
+    // badge already on: one push, not the old card with the badge and then the new.
+    expect(applyOverlay.mock.invocationCallOrder[0]).toBeLessThan(repaintClubBadge.mock.invocationCallOrder[0]);
+  });
+
+  it('does not repaint for a club whose badge is off the cards', () => {
+    localStorage.setItem('toastmaster_club', JSON.stringify({ ...CLUB, kit: { ...CLUB.kit, showOnCards: false } }));
+    resetClubForTests();
+    renderHook(() => useLiveTimer(), { wrapper });
+
+    act(() => setFlags({ pro: true }));
+
+    expect(repaintClubBadge).not.toHaveBeenCalled();
   });
 });
 
