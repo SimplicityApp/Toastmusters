@@ -557,6 +557,7 @@ Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
 ## Not covered
+- Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.test.jsx` gains the badge-repaint tests; design B reads the same hook, so NL-10's badge on the video now also comes back after ⋯ → Refresh app. No step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `b/TopBar.jsx` greys the Poll tab with a small lock while polls are
   locked (as today's POLL tab and the Sounds button); `b/RulesSheet.jsx` shows a free plan with no
   club a locked "Share these timings with your club" with See Pro; `b/ReportTabB.jsx`'s archive

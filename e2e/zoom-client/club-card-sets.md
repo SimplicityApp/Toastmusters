@@ -149,6 +149,7 @@ Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
 ## Not covered
+- Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. A card set change still re-pushes the card as before, and that push carries the badge; no step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Custom card sets made Pro (`feat/pro-list-club`, 2026-12-09) (owner: "make it a pro feature"; the own background
   stays free; a free device keeps its sets, locked). `customCardSetsLocked()` in `cardImages.js`
   locks them once `pro` is known and on and the plan is known, not Pro and not a club's;
