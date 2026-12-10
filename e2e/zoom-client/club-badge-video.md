@@ -1,7 +1,7 @@
 ---
 id: club-badge-video
 title: Club badge on the video, including after a reload
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/utils/zoomSdk.js
@@ -19,8 +19,8 @@ needs:
     the card stays on the video while the timer is idle
   - the device's card set chosen in Card Images (one of its own custom sets is the case that
     failed; the club's set and Classic are checked by BV-04)
-verified_at: never
-verified_on: never
+verified_at: e10cd95
+verified_on: 2026-12-10 (Zoom on macOS, account A in Claude Test Club; e10cd95 merged locally with fix/in-client-code-exchange 43a5543, dev 40bb195d, FLAGS_FORCE "1,new_look=0,polls_zoom=0")
 ---
 
 # Club badge on the video, including after a reload
@@ -72,15 +72,22 @@ Classic, the same. Put back the set BV-01 started with.
 Expect: each time the chosen set with the badge and logo from 3 s on.
 Evidence: screenshots.
 
+Run 2026-12-10 (e10cd95, dev 40bb195d; test-runs/2026-12-10-badge-after-reload/run.md): BV-01 to
+BV-04 pass. After ⋯ → Refresh app with Custom 2 (PRO TEST BLUE), a capture every ~100 ms showed
+the frame from before the reload, Classic with no badge from 0.6 to 1.1 s (the load-time hold),
+the card with a name-only badge for ~0.3 s, then badge and logo from 1.5 s on, still there at 25 s.
+Timer + Camera had the same shape, about 0.5 s sooner. The club's set showed the name-only badge
+at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt the same day was
+blocked before any click (the Mac was in use).
+
 ## Not covered
-- Not run yet. 2026-12-10: the run on `fix/badge-after-reload` e10cd95 (dev 40bb195d) was blocked before
-  the first click because the Mac was in use (test-runs/2026-12-10-badge-after-reload/run.md), so
-  `status: stale`. Until it runs, the unit tests under `automated:` are the only proof.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
 - Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
   (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").
 - No badge at all while `pro` is off, and its return when `pro` is turned on:
   [club-pro-gate](club-pro-gate.md) GP-01 and GP-03.
+- The ~0.3 s name-only badge before the logo: the logo's warm-up waits for the club refresh (#167),
+  so it decodes after the badge first goes up. Seen in BV-02, not a failure.
 - A frame skipped or doubled when the badge arrives in the same moment as a card change (the
   flags landing as the load-time hold lets go) is sub-second and cannot be told apart in
   screenshots. `useLiveTimer.test.jsx` ("asks for the badge after the card the same flags
