@@ -2,27 +2,16 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import worker from './index.js';
 import { FLAG_FALLBACKS } from './flags.js';
+import { assetsStub } from './test-helpers.js';
 
-// Minimal ASSETS stub. Returns 200 for paths we declare as present, 404
-// otherwise, and echoes the resolved asset path back in a header so tests can
-// assert which file the Worker decided to serve.
+// The asset store, with the files we declare (worker/test-helpers.js: it
+// answers like html_handling "auto-trailing-slash", .html names included).
 function makeEnv(presentPaths = []) {
-  const present = new Set(presentPaths);
-  return {
-    ASSETS: {
-      fetch: vi.fn((request) => {
-        const { pathname } = new URL(request.url);
-        const found = present.has(pathname);
-        return Promise.resolve(
-          new Response(found ? `content of ${pathname}` : 'not found', {
-            status: found ? 200 : 404,
-            headers: { 'x-asset-path': pathname },
-          })
-        );
-      }),
-    },
-  };
+  return { ASSETS: assetsStub(vi.fn, presentPaths) };
 }
+
+// The paths the Worker asked the asset store for, in order.
+const assetPathsFetched = (env) => env.ASSETS.fetch.mock.calls.map(([request]) => new URL(request.url).pathname);
 
 const ctx = { waitUntil: () => {} };
 
@@ -311,7 +300,9 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     ['/pro/ABC', 200, null],
     ['/r/ABCDEFGHJKMNPQRS', 404, null], // no KV bound here; it still reached the handler
     ['/zoom/', 200, null],
-    ['/zoom/privacy.html', 200, null],
+    ['/zoom/privacy', 200, null],
+    // The asset store's own clean-URL redirect, on this host.
+    ['/zoom/privacy.html', 307, '/zoom/privacy'],
     ['/add-to-zoom', 302, 'https://marketplace.zoom.us/apps/sWHvcm4YShyr6SXQQI8DFw'],
     ['/app', 301, 'https://www.timer.simple-tech.app/timer/app'],
     ['/web', 302, 'https://www.timer.simple-tech.app/timer/app'],
@@ -678,6 +669,83 @@ describe('404 handling', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get('x-asset-path')).toBe('/zoom/index.html');
+  });
+});
+
+// Cloudflare's "Asset cache hit rate" counts as a miss every asset request that
+// never reads the cache: a lookup that 404s, and html_handling's 307 from a
+// .html name to its clean URL. Each page the Worker serves should cost the one
+// request that reads the file, and the browser should not ask again for a
+// bundle whose name already says it cannot change.
+describe('asset requests', () => {
+  const files = ['/index.html', '/404.html', '/zoom/index.html', '/zoom/privacy.html', '/assets/index-abc123.js'];
+
+  it.each([
+    ['the Zoom shell on the zoom host', 'https://zoom.timer.simple-tech.app/', ['/zoom/'], 200, '/zoom/index.html'],
+    ['the Zoom shell by path', 'https://www.toastmusters.com/zoom/', ['/zoom/'], 200, '/zoom/index.html'],
+    ['a root page that lives under /zoom', 'https://www.toastmusters.com/privacy', ['/zoom/privacy'], 200, '/zoom/privacy.html'],
+    ['a web app route', 'https://www.toastmusters.com/timer/app', ['/'], 200, '/index.html'],
+    ['a club activation link', 'https://www.toastmusters.com/pro/DTSP-7K2QM9', ['/'], 200, '/index.html'],
+    ['an unknown path', 'https://www.toastmusters.com/.env', ['/.env', '/404'], 404, '/404.html'],
+  ])('fetches %s by clean URL, with no lookup bound to miss', async (_, url, paths, status, file) => {
+    const env = makeEnv(files);
+    const res = await worker.fetch(get(url), env, ctx);
+
+    expect(res.status).toBe(status);
+    expect(res.headers.get('x-asset-path')).toBe(file);
+    expect(assetPathsFetched(env)).toEqual(paths);
+  });
+
+  // "/" is index.html itself. Passing the browser's own request lets the asset
+  // store answer its If-None-Match with a 304.
+  it('hands the homepage request itself to the asset store', async () => {
+    const env = makeEnv(files);
+    const request = get('https://www.toastmusters.com/');
+    const res = await worker.fetch(request, env, ctx);
+
+    expect(res.headers.get('x-asset-path')).toBe('/index.html');
+    expect(env.ASSETS.fetch).toHaveBeenCalledTimes(1);
+    expect(env.ASSETS.fetch).toHaveBeenCalledWith(request);
+  });
+
+  it.each([
+    'https://www.toastmusters.com/assets/index-abc123.js',
+    'https://www.toastmusters.com/zoom/assets/index-def456.js',
+    'https://zoom.timer.simple-tech.app/assets/index-def456.js',
+    'https://zoom.timer.simple-tech.app/zoom/assets/index-def456.js',
+  ])('caches the hashed bundle %s for a year, immutable', async (url) => {
+    const env = makeEnv(['/assets/index-abc123.js', '/zoom/assets/index-def456.js']);
+    const res = await worker.fetch(get(url), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  // A tab still running an old build asks for chunks a deploy removed. Its 404
+  // must not be kept for a year.
+  // /zoom/... misses go to the Zoom shell (deep links), so a missing chunk
+  // there must be kept out of that fallback: a 200 shell under a chunk's name
+  // would be cached as that chunk for a year (found in the real Zoom run,
+  // zoom-app-load ZL-02).
+  it.each([
+    'https://www.toastmusters.com/assets/index-gone.js',
+    'https://zoom.timer.simple-tech.app/assets/index-gone.js',
+    'https://zoom.timer.simple-tech.app/zoom/assets/index-gone.js',
+    'https://www.toastmusters.com/zoom/assets/index-gone.js',
+  ])('answers a missing chunk with an uncached 404: %s', async (url) => {
+    const env = makeEnv(['/404.html', '/zoom/index.html']);
+    const res = await worker.fetch(get(url), env, ctx);
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control') ?? '').not.toContain('immutable');
+  });
+
+  it('leaves pages to revalidate', async () => {
+    const env = makeEnv(files);
+    for (const url of ['https://www.toastmusters.com/', 'https://www.toastmusters.com/timer/app']) {
+      const res = await worker.fetch(get(url), env, ctx);
+      expect(res.headers.get('cache-control') ?? '', url).not.toContain('immutable');
+    }
   });
 });
 

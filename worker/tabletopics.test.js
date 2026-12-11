@@ -1,24 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import worker from './index.js';
 import { basePathFor, legacyTableTopicsTarget } from './tabletopics.js';
+import { assetsStub } from './test-helpers.js';
 
 function makeEnv(presentPaths = [], vars = {}) {
-  const present = new Set(presentPaths);
-  return {
-    ...vars,
-    ASSETS: {
-      fetch: vi.fn((request) => {
-        const { pathname } = new URL(request.url);
-        const found = present.has(pathname);
-        return Promise.resolve(
-          new Response(found ? `content of ${pathname}` : 'not found', {
-            status: found ? 200 : 404,
-            headers: { 'x-asset-path': pathname, 'content-type': 'text/html' },
-          })
-        );
-      }),
-    },
-  };
+  return { ...vars, ASSETS: assetsStub(vi.fn, presentPaths, { 'content-type': 'text/html' }) };
 }
 const ctx = { waitUntil: () => {} };
 const get = (url) => new Request(url, { headers: { host: new URL(url).host } });
