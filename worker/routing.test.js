@@ -749,6 +749,85 @@ describe('asset requests', () => {
   });
 });
 
+// The asset store ignores Range: Chromium cannot seek a video that comes back
+// whole, so the Worker answers the range itself (worker/byte-range.js).
+describe('video byte ranges', () => {
+  const VIDEO = Uint8Array.from({ length: 1000 }, (_, i) => i % 256);
+
+  // The asset store as production answers a video: 200, the whole file, and
+  // no Cache-Control when the request carries a Range (asset-worker isCacheable).
+  // In workerd its Content-Length never reaches the Worker's headers.
+  function videoEnv({ etag = '"v1"', withLength = true } = {}) {
+    return {
+      ASSETS: {
+        fetch: vi.fn(async (request) => {
+          const headers = { 'content-type': 'video/mp4', etag };
+          if (withLength) headers['content-length'] = String(VIDEO.length);
+          if (!request.headers.has('range')) headers['cache-control'] = 'public, max-age=0, must-revalidate';
+          return new Response(VIDEO.slice(), { status: 200, headers });
+        }),
+      },
+    };
+  }
+
+  const range = (url, value) => new Request(url, { headers: { host: new URL(url).host, range: value } });
+
+  it.each([
+    'https://www.toastmusters.com/video/tutorials/first-speech.mp4',
+    'https://www.toastmusters.com/zoom/use-app-demo.mp4',
+  ])('answers a range of %s with a 206, security headers kept', async (url) => {
+    const env = videoEnv();
+    const res = await worker.fetch(range(url, 'bytes=100-199'), env, ctx);
+
+    expect(res.status).toBe(206);
+    expect(res.headers.get('content-range')).toBe('bytes 100-199/1000');
+    expect(res.headers.get('accept-ranges')).toBe('bytes');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(VIDEO.slice(100, 200));
+    expect(res.headers.get('content-security-policy')).toBeTruthy();
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('asks the asset store without the Range, so its answer keeps Cache-Control', async () => {
+    const env = videoEnv();
+    const res = await worker.fetch(range('https://www.toastmusters.com/video/hero-loop.mp4', 'bytes=0-1'), env, ctx);
+
+    const [asked] = env.ASSETS.fetch.mock.calls[0];
+    expect(asked.headers.has('range')).toBe(false);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+  });
+
+  it('counts a video the asset store gives no length for, then asks for it again to send the range', async () => {
+    const env = videoEnv({ etag: '"routing-unmeasured"', withLength: false });
+    const url = 'https://www.toastmusters.com/video/tutorials/agenda.mp4';
+
+    const first = await worker.fetch(range(url, 'bytes=900-'), env, ctx);
+    expect(first.status).toBe(206);
+    expect(first.headers.get('content-range')).toBe('bytes 900-999/1000');
+    expect(new Uint8Array(await first.arrayBuffer())).toEqual(VIDEO.slice(900));
+    expect(env.ASSETS.fetch).toHaveBeenCalledTimes(2);
+
+    const second = await worker.fetch(range(url, 'bytes=0-1'), env, ctx);
+    expect(second.headers.get('content-range')).toBe('bytes 0-1/1000');
+    expect(env.ASSETS.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers ranges on the whole video', async () => {
+    const res = await worker.fetch(get('https://www.toastmusters.com/video/hero-loop.mp4'), videoEnv(), ctx);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('accept-ranges')).toBe('bytes');
+  });
+
+  it('answers a page asked with a Range in full, as before', async () => {
+    const env = makeEnv(['/index.html']);
+    const res = await worker.fetch(range('https://www.toastmusters.com/', 'bytes=0-1'), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-asset-path')).toBe('/index.html');
+    expect(res.headers.has('content-range')).toBe(false);
+  });
+});
+
 describe('robots.txt', () => {
   it('serves a plain-text disallow on the zoom subdomain', async () => {
     const res = await worker.fetch(

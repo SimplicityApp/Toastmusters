@@ -13,6 +13,7 @@ import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, se
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
 import { oldWebHostTarget } from './old-web-host.js';
+import { withByteRange, withoutRange } from './byte-range.js';
 import { publicUrl } from './edge-http.js';
 import { handleBilling } from './billing.js';
 import { handleClub } from './club.js';
@@ -492,9 +493,12 @@ async function routeAssets(request, env, url) {
   }
 
   // --- Direct asset (also resolves clean URLs like /privacy -> /privacy.html) ---
-  const assetResponse = await env.ASSETS.fetch(request);
+  // The asset store ignores Range, so the Worker answers a video's range
+  // itself, from the whole file (worker/byte-range.js): Chromium cannot seek
+  // a video that comes back whole.
+  const assetResponse = await env.ASSETS.fetch(withoutRange(request));
   if (assetResponse.status !== 404) {
-    return assetResponse;
+    return withByteRange(request, assetResponse, () => env.ASSETS.fetch(withoutRange(request)));
   }
 
   // --- SPA fallback: two separate apps share this Worker ---
