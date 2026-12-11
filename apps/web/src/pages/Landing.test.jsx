@@ -175,7 +175,7 @@ describe('Landing demo placement', () => {
     expect(clip).toHaveAttribute('autoplay');
     expect(clip).toHaveAttribute('playsinline');
     expect(clip).toHaveAttribute('poster', '/video/hero-loop-poster.jpg');
-    const clubs = screen.getByRole('region', { name: /clubs using toastmasters timer/i });
+    const clubs = screen.getByRole('region', { name: /clubs using toastmusters timer/i });
     expect(clip.compareDocumentPosition(clubs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

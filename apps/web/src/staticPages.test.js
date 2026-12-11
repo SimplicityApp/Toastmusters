@@ -25,4 +25,18 @@ describe('static pages', () => {
   it.each(pages.filter((f) => f !== '404.html'))('%s offers Add to Zoom, tracked', (file) => {
     expect(read(file)).toMatch(/<a [^>]*href="\/add-to-zoom"[^>]*data-cta="add_to_zoom"/);
   });
+
+  // The domain is one letter from the organization's name, so every page
+  // leads to the page that says who makes the app.
+  it.each(pages)('%s links to About in its footer', (file) => {
+    const footer = read(file).split('<footer')[1] || '';
+    expect(footer).toContain('<a href="/about">About</a>');
+  });
+
+  it('about.html says the app is independent of Toastmasters International, and how to reach us', () => {
+    const about = read('about.html');
+    expect(about).toContain('not affiliated with, endorsed by, or sponsored by Toastmasters International');
+    expect(about).toMatch(/<a href="mailto:[^"]+">/);
+    expect(about).toContain('<link rel="canonical" href="https://www.toastmusters.com/about" />');
+  });
 });
