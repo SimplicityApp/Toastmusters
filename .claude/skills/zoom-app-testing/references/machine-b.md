@@ -162,6 +162,11 @@ and `b.sh ping` there.
   each. Proven: `b.sh js` read B's dev Timer at `https://zoom.timer-dev.simple-tech.app/`
   (localStorage, the Approve modal). The ports listen on the PC's 127.0.0.1 only. Zoom
   started any other way (at sign-in, by the user) has none: `b.sh quit`, then `b.sh join`.
+  Port 0 alone turns `navigator.webdriver` on, so the agent also passes
+  `--disable-blink-features=AutomationControlled` (2026-12-11): B's pages look like a real
+  user's to scripts that check it, posthog-js among them.
+- B's production Timer window cannot be pointed at another host over DevTools: Zoom answers
+  the navigation with `403 Blocked` (tried with both dev hosts, 2026-12-11).
 - The agent's screenshots and clicks need someone signed in at the PC: the install prints the
   agent's session (5 on the test PC; 0 would mean no screen).
 - Sound (TS-07) is not captured yet.
@@ -211,8 +216,13 @@ Run on 2026-12-06 (`test-runs/2026-12-06-machine-b-guest-steps/run.md`):
   Until it is answered, another click fails with the app's own warning.
 - Every Timer change on B that touches the video (opening the app, switching to LIVE or Timer)
   asks 想要更新你的虚拟背景: answer 不允许 (two clicks).
-- B's Timer sent no PostHog events at all (no `$pageview` from Windows), so B's PostHog evidence
-  can't be checked: prove B's steps with `b.sh js` and the Worker log instead.
+- B's Timer sent no PostHog events at all (no `$pageview` from Windows). Two causes, found
+  2026-12-11 (#195). Zoom for Windows answers a page request to any host that is not on the
+  app's Domain Allow List with its own `403 Blocked`, and the analytics host was not on it:
+  fixed by sending analytics through the app's own host (`/api/relay`). And the agent's
+  `--remote-debugging-port=0` made `navigator.webdriver` true, at which posthog-js drops every
+  event: the agent now adds `--disable-blink-features=AutomationControlled`. Before trusting
+  PostHog silence from B, read `navigator.webdriver` with `b.sh js`: it must be `false`.
 
 A meeting with two people on B's free plan ends at 40 minutes; when B is host and its Zoom
 is quit, A becomes host and the meeting goes on. `zoom-up.sh` does not recognise the pre-join

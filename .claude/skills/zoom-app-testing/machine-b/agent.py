@@ -442,7 +442,11 @@ class Win(Base):
         if not p:
             raise Refused(404, "Zoom is not installed on the PC")
         env = dict(os.environ)
-        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=0"
+        # Chromium reports navigator.webdriver = true under --remote-debugging-port=0, and
+        # posthog-js then takes the page for a bot and drops every event (#195: B's Timer looked
+        # silent in PostHog for a reason no real user has). The second switch turns that off.
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+            "--remote-debugging-port=0 --disable-blink-features=AutomationControlled")
         subprocess.Popen([p] + ([f"--url={url}"] if url else []), env=env, close_fds=True,
                          creationflags=0x00000008 | 0x00000200)  # DETACHED, NEW_PROCESS_GROUP
 
