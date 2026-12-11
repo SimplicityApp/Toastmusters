@@ -297,10 +297,14 @@
       // dev runs as the reviewer must see it: every Pro feature on, the new look
       // opt-in as in production, and no native Zoom poll (its scopes are not
       // submitted). Back to "0" once the review is approved.
+      // ENTITLEMENT_ENFORCE "0" (the dev default) treats every account as
+      // entitled, as the reviewer test plan says (docs/ZOOM_TEST_PLAN.md, "Pro,
+      // clubs and web sign-in"); Upgrade to Pro and Checkout are still offered.
+      // Flip it to "1" only for a spec's `needs`, and put it back.
       "vars": {
         "WEB_ORIGIN": "https://www.timer-dev.simple-tech.app",
         "ROOT_ORIGIN": "https://www.timer-dev.toastmusters.com",
-        "ENTITLEMENT_ENFORCE": "1",
+        "ENTITLEMENT_ENFORCE": "0",
         "STRIPE_AUTOMATIC_TAX": "0",
         "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
         "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
