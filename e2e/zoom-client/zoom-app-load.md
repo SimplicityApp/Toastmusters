@@ -91,6 +91,12 @@ not this spec's.
 - Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
   `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
   app loads is untouched (host, routing, headers, assets); no step moves.
+- Reviewed against `fix/video-byte-ranges` (2026-12-11): `routeAssets` asks the asset store
+  without `Range` and answers a range itself, for `video/*` files only (`worker/byte-range.js`).
+  The shell and the hashed chunks are not videos and come back as before
+  (`worker/routing.test.js`, "asset requests" and "video byte ranges"); the Zoom app shows no
+  video (`/zoom/use-app-demo.mp4` plays on the web OAuth landing page). No step moves; Chromium
+  seeking stands in `e2e/web.video-seek.spec.js`.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
