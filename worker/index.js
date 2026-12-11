@@ -40,13 +40,27 @@ const ZOOM_CSP =
 
 // Clean URLs served at the root that map to files living under /zoom/.
 // html_handling can't cross directories (it only appends ".html" at the same
-// path), so these mirror the explicit rewrites from vercel.json.
+// path), so these mirror the explicit rewrites from vercel.json. Each target is
+// the file's clean URL: html_handling resolves /zoom/privacy to
+// /zoom/privacy.html itself, and answers the .html name with a redirect
+// (see fetchAsset).
 const ROOT_TO_ZOOM_REWRITES = {
-  '/privacy': '/zoom/privacy.html',
-  '/support': '/zoom/support.html',
-  '/terms-of-use': '/zoom/terms-of-use.html',
-  '/documentation': '/zoom/documentation.html',
+  '/privacy': '/zoom/privacy',
+  '/support': '/zoom/support',
+  '/terms-of-use': '/zoom/terms-of-use',
+  '/documentation': '/zoom/documentation',
 };
+
+// The pages the Worker fetches by name, as clean URLs (see fetchAsset):
+// index.html, zoom/index.html and 404.html.
+const SPA_SHELL_PATH = '/';
+const ZOOM_SHELL_ASSET_PATH = '/zoom/';
+const NOT_FOUND_PAGE_PATH = '/404';
+
+// Vite's output directories. Every file in them carries a content hash in its
+// name, so a cached copy can never be stale. On the zoom.<domain> host the
+// Zoom app's /zoom/assets/ is also reachable as /assets/.
+const HASHED_BUNDLE_PREFIXES = ['/assets/', '/zoom/assets/'];
 
 // Apex hosts that must 301 to their www counterpart. Serving identical content
 // on two hosts splits link equity and leaves the canonical tag as the only
@@ -467,6 +481,16 @@ async function routeAssets(request, env, url) {
     return fetchZoomShell(env, url, request);
   }
 
+  // --- Root SPA routes: none of them is a file, so the shell answers directly ---
+  // Trying them in the asset store first only bought a 404 that Cloudflare
+  // counts as an asset cache miss, and a round trip. "/" is the exception: it
+  // is index.html itself, and the direct lookup below can answer a browser's
+  // revalidation with a 304.
+  const spaPath = pathname.replace(/\/$/, '') || '/';
+  if (spaPath !== '/' && isSpaRoute(spaPath, pathname)) {
+    return fetchAsset(env, url, SPA_SHELL_PATH);
+  }
+
   // --- Direct asset (also resolves clean URLs like /privacy -> /privacy.html) ---
   const assetResponse = await env.ASSETS.fetch(request);
   if (assetResponse.status !== 404) {
@@ -475,20 +499,21 @@ async function routeAssets(request, env, url) {
 
   // --- SPA fallback: two separate apps share this Worker ---
   // The Zoom app is noindex and Zoom deep-links into it, so its fallback stays
-  // permissive.
-  if (pathname.startsWith('/zoom')) {
+  // permissive. Except for a bundle: a chunk a deploy removed is a 404, not
+  // the shell. A 200 there would be HTML under a script's name, and
+  // withSecurityHeaders marks every 200 under /zoom/assets/ immutable.
+  if (pathname.startsWith('/zoom') && !isHashedBundlePath(pathname)) {
     return fetchZoomShell(env, url, request);
   }
 
   // The root SPA only owns the routes declared in App.jsx. Serve the shell for
   // those; everything else is a real 404 so crawlers stop treating unknown
   // URLs as valid pages.
-  const spaPath = pathname.replace(/\/$/, '') || '/';
-  if (SPA_ROUTES.has(spaPath) || SPA_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return fetchAsset(env, url, '/index.html');
+  if (isSpaRoute(spaPath, pathname)) {
+    return fetchAsset(env, url, SPA_SHELL_PATH);
   }
 
-  const notFound = await fetchAsset(env, url, '/404.html');
+  const notFound = await fetchAsset(env, url, NOT_FOUND_PAGE_PATH);
   return new Response(notFound.body, {
     status: 404,
     statusText: 'Not Found',
@@ -496,7 +521,24 @@ async function routeAssets(request, env, url) {
   });
 }
 
-/** Fetch a specific asset path from the ASSETS binding. */
+/** Is this path in one of Vite's content-hashed output directories? */
+function isHashedBundlePath(pathname) {
+  return HASHED_BUNDLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+/** Does the root SPA (apps/web) own this path? */
+function isSpaRoute(spaPath, pathname) {
+  return SPA_ROUTES.has(spaPath) || SPA_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+/**
+ * Fetch a specific asset path from the ASSETS binding.
+ *
+ * Ask for the clean URL ("/", "/zoom/", "/404"), never the ".html" file name:
+ * html_handling answers "/index.html" with a 307 to "/", which this fetch then
+ * follows. That hop is a second asset request, and Cloudflare counts it as an
+ * asset cache miss because a redirect never reads the cache.
+ */
 function fetchAsset(env, url, assetPath) {
   return env.ASSETS.fetch(new Request(new URL(assetPath, url.origin), { method: 'GET' }));
 }
@@ -516,7 +558,7 @@ function fetchAsset(env, url, assetPath) {
  * nothing worth keeping.
  */
 async function fetchZoomShell(env, url, request) {
-  const response = await fetchAsset(env, url, '/zoom/index.html');
+  const response = await fetchAsset(env, url, ZOOM_SHELL_ASSET_PATH);
   if (!response.ok) return response;
 
   const html = await response.text();
@@ -581,6 +623,14 @@ function withSecurityHeaders(response, request, url) {
     url.pathname.startsWith('/zoom/backgrounds/') ||
     (host.startsWith('zoom.') && url.pathname.startsWith('/backgrounds/'));
   if (isBackground) {
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+
+  // Immutable caching for Vite's content-hashed bundles. The asset store sends
+  // "max-age=0, must-revalidate", so a browser asked again for every chunk on
+  // every load. Only for a real answer: a missing chunk's 404 must stay
+  // uncached, and routeAssets never answers a missing chunk with a page.
+  if (isHashedBundlePath(url.pathname) && (response.status === 200 || response.status === 304)) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
