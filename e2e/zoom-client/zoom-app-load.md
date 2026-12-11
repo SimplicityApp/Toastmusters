@@ -88,6 +88,9 @@ reload the video showed the Classic idle card until LIVE was opened, which is th
 not this spec's.
 
 ## Not covered
+- Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
+  `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
+  app loads is untouched (host, routing, headers, assets); no step moves.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

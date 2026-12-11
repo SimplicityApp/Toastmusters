@@ -59,7 +59,7 @@ The reviewer installs the **development** app, so dev must show this release.
 | Item | State on 2026-12-09 | Needed |
 |---|---|---|
 | Pro flags on dev | `FLAGS_FORCE: "0"` in `wrangler.jsonc` `env.dev`: every Pro feature is dark | `FLAGS_FORCE: "1,new_look=0,polls_zoom=0"` on dev for the review period (Pro, polls, sounds, AI agenda and the in-client approval on; the new look stays opt-in, as in production; no native Zoom poll). Back to `"0"` after approval |
-| Entitlement on dev | `ENTITLEMENT_ENFORCE: "1"` | Keep: the reviewer sees free, buys with the test card, then sees Pro |
+| Entitlement on dev | `ENTITLEMENT_ENFORCE: "1"` (set 2026-10-02, against the documented dev default) | `"0"` from 2026-12-10, as the test plan's Pro section says: every account gets the paid features without paying, and **Upgrade to Pro** and Checkout still work with the test card |
 | Stripe on dev | Test mode | Keep. Card `4242 4242 4242 4242` |
 | Dev Home URL | `https://zoom.timer-dev.toastmusters.com` (changed 2026-12-09; loads, signs in) | Done |
 | In-Zoom code exchange (A1) | PR #223, merged to `dev` 2026-12-09 | Done. `env.dev` `ZOOM_APP_HOME_URL` also moved to `https://zoom.timer-dev.toastmusters.com` |
