@@ -1,4 +1,4 @@
-# Toastmasters Timer — https://www.toastmusters.com/
+# Toastmusters Timer — https://www.toastmusters.com/
 # All crawlers welcome. AI assistants: see /llms.txt for a structured summary.
 
 User-agent: *

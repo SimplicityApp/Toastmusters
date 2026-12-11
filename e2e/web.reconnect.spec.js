@@ -50,7 +50,7 @@ test.describe('reconnect page', () => {
 
     await banner.getByRole('link', { name: 'Homepage' }).click();
     await expect(page).toHaveURL(/\/\?home$/);
-    await expect(page.getByRole('heading', { level: 1, name: /Toastmasters Timer – Free Online Speech Timer/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Toastmusters Timer – Free Toastmasters Speech Timer/ })).toBeVisible();
   });
 
   test('"Go to the homepage" goes to /?home and shows the homepage, also after a reload', async ({ page }) => {
@@ -59,7 +59,7 @@ test.describe('reconnect page', () => {
     await page.getByRole('link', { name: 'Go to the homepage' }).click();
 
     await expect(page).toHaveURL(/\/\?home$/);
-    await expect(page.getByRole('heading', { level: 1, name: /Toastmasters Timer – Free Online Speech Timer/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Toastmusters Timer – Free Toastmasters Speech Timer/ })).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/\?home$/);

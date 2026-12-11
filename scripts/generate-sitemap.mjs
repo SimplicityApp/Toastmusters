@@ -50,6 +50,7 @@ const PAGES = [
   { path: '/toastmasters-timer-zoom-demo', file: 'apps/web/public/toastmasters-timer-zoom-demo.html', priority: '0.6', changefreq: 'monthly' },
 
   // Legal / support (served from the zoom app's public dir at the root path)
+  { path: '/about', file: 'apps/web/public/about.html', priority: '0.4', changefreq: 'yearly' },
   { path: '/documentation', file: 'apps/zoom-app/public/documentation.html', priority: '0.5', changefreq: 'monthly' },
   { path: '/support', file: 'apps/zoom-app/public/support.html', priority: '0.3', changefreq: 'yearly' },
   { path: '/privacy', file: 'apps/zoom-app/public/privacy.html', priority: '0.3', changefreq: 'yearly' },
