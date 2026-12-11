@@ -45,8 +45,9 @@ reaches the Zoom-only surface. That is more than a call to the Zoom Apps SDK:
   or a change in what a call is given or when it runs: the card image, a badge, the colours and
   thresholds that reach the video, the tick that pushes them, FINISH and RESET.
 - **Zoom's embedded browser**, where it differs from Chrome: the clipboard, a pasted file or
-  picture, the file dialog, drag and drop, opening a link (Zoom's Domain Allow List), `confirm`
-  and `alert`, sound, the camera.
+  picture, the file dialog, drag and drop, opening a link (Zoom's Domain Allow List), a request
+  from the page to another host (Zoom for Windows blocks any host that is not on that list,
+  #195), `confirm` and `alert`, sound, the camera.
 - **How the app loads and signs in inside Zoom**: the Worker's `zoom.` host, its routing and
   headers, the app context and session token, OAuth and app authorization, the app's
   capabilities, the `/zoom` build and its base path.

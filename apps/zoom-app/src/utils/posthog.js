@@ -1,4 +1,5 @@
 import posthog from 'posthog-js';
+import { ANALYTICS_RELAY_PATH } from '@toastmaster-timer/shared';
 
 /**
  * Initialize PostHog analytics
@@ -6,7 +7,12 @@ import posthog from 'posthog-js';
  */
 export function initPostHog() {
   const posthogKey = import.meta.env.VITE_PUBLIC_POSTHOG_KEY;
-  const posthogHost = import.meta.env.VITE_PUBLIC_POSTHOG_HOST;
+  // A built app talks to PostHog through its own origin (#195): Zoom for
+  // Windows blocks page requests to any host that is not on the app's Domain
+  // Allow List, which silenced every Windows user while the Mac client, which
+  // does not check, kept reporting. The Vite dev server has no Worker behind
+  // it, so there the app still talks to the host named in .env.
+  const posthogHost = import.meta.env.DEV ? import.meta.env.VITE_PUBLIC_POSTHOG_HOST : ANALYTICS_RELAY_PATH;
 
   // Only initialize if both key and host are provided
   if (!posthogKey || !posthogHost) {
@@ -16,8 +22,9 @@ export function initPostHog() {
   try {
     posthog.init(posthogKey, {
       api_host: posthogHost,
-      // posthogHost is our managed reverse proxy (e.simple-tech.app), so links
-      // back to PostHog (toolbar, survey editor) need the real app host.
+      // Neither host is PostHog's own (the relay, or the managed reverse proxy
+      // in .env), so links back to PostHog (toolbar, survey editor) need the
+      // real app host.
       ui_host: 'https://us.posthog.com',
       person_profiles: 'always',
       // Enable autocapture for pageviews and clicks
