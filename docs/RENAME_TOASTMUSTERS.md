@@ -38,13 +38,25 @@ with the listing, so they change only when the Marketplace submission changes:
 Note the legal pages now have a renamed `<title>` but original body copy — resolve
 both together when the Marketplace change lands.
 
-## Deferred: SEO body copy
+## Stage 2 — SEO body copy (done, 2026-12-11)
 
-~200 occurrences of "Toastmasters Timer" remain in body copy across the landing page
-and the 13 SEO article pages (H1s, meta descriptions, JSON-LD `name`/`description`,
-FAQ answers). The product name is also the site's primary ranking keyword, so
-renaming these will cost rankings for "toastmasters timer". Decide as an SEO call,
-not a consistency one.
+Decided as an SEO call: Google indexes almost nothing on www.toastmusters.com
+(algorithmic, domain-wide; no manual action), and a domain one letter from
+"Toastmasters" whose pages call the product "Toastmasters Timer" reads as a lookalike.
+So every place the string names *our product* now says "Toastmusters Timer": titles,
+H1s, meta descriptions, the visible and JSON-LD breadcrumbs, "the … app" in body copy,
+and the comparison table's "(this site)" row. Guide publishers in JSON-LD are now
+"Simple Tech", the home page's `#organization`; `alternateName: "Toastmasters Timer"`
+is gone from the home page's `WebApplication`.
+
+Kept on purpose, because they name the *role* or the topic and carry the keyword:
+"Toastmasters Timer Role Guide", "Toastmasters Timer Script", "Best Toastmasters Timer
+Apps", "Every Toastmasters Timer needs …". Titles that lost the word got it back as a
+description ("Free Toastmasters Speech Timer"). Video transcripts and the YouTube title
+"Best Toastmasters Timer Tool in Zoom" stay as recorded.
+
+The home page now says "An independent app, not affiliated with Toastmasters
+International" under the hero text, linking to `/about`, which every footer lists.
 
 ## Deferred: identifiers (each is a breaking change)
 

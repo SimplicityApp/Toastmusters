@@ -82,7 +82,7 @@ Evidence: screenshots.
 
 ### PH-06 · auto · The page on the web
 Do: open https://www.timer-dev.simple-tech.app/pro in a browser.
-Expect: "Toastmasters Timer Pro" with its seven parts, each with its screenshot from
+Expect: "Toastmusters Timer Pro" with its seven parts, each with its screenshot from
 /zoom/pro/. The page head has `<meta name="robots" content="noindex">` until Pro launches. The
 footer is the site's. /pro/<CODE> still opens the club join page.
 Evidence: screenshot; the page source's robots meta.
@@ -102,5 +102,9 @@ Evidence: screenshot; the page source's robots meta.
   row narrows to timing rules, settings and card pictures. PH-01 and PH-02 open it again. Panel UI
   only: `e2e/zoom.pro-help.spec.js` ("design B: the Pro sheet says what is in Pro…", "today's
   panel: Open goes to the LIVE tab's dialogs…") and `UpgradeModal.pro.test.jsx` stand in.
+- Reviewed (`seo/toastmusters-trust`, 2026-12-11): `pro.html` names the product "Toastmusters
+  Timer Pro" in its title, H1 and descriptions, and its footer gains an About link. Website copy
+  only, not the Zoom-only surface: PH-06's expected heading is updated; `staticPages.test.js`
+  ("links to About in its footer") stands in for the footer.
 - Checkout's "Thank you" with Take the Pro tour (a real purchase) is not stepped. The Pro tour
   waits while any sheet or dialog is open, which is unit-tested.
