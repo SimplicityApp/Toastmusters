@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Vote } from 'lucide-react';
 import { categoryTitle, loadPollDraft } from '@toastmaster-timer/shared';
 import { readAppContext } from '../utils/zoomSdk';
@@ -244,25 +244,41 @@ export default function PollVote() {
   const [phase, setPhase] = useState('voting'); // voting | sending | done
   const [error, setError] = useState(null);
   const [outcome, setOutcome] = useState(null);
+  // What the check below needs to see without restarting its timer.
+  const shown = useRef({ id: null, phase: 'voting' });
+  shown.current = { id: poll?.id ?? null, phase };
 
+  // The meeting's open poll, on mount and every 15 seconds after, as the
+  // banner checks off this tab (#196): a voter who stays here after one poll
+  // closes gets the next ballot. The poll on show stays as it is, ballot,
+  // "voted" or winners, until another one opens; a vote being sent finishes first.
   useEffect(() => {
     let live = true;
-    findCurrentPoll().then(async (found) => {
+    const check = async () => {
+      const found = await findCurrentPoll();
       if (!live) return;
       if (found) {
+        if (found.id === shown.current.id || shown.current.phase === 'sending') return;
         setPoll(found);
-        if (voted.has(found.id)) setPhase('done');
+        setChoices({});
+        setError(null);
+        setOutcome(null);
+        setPhase(voted.has(found.id) ? 'done' : 'voting');
         return;
       }
+      if (shown.current.id) return;
       // No poll open: the last one may have closed with its winners shared.
       const results = await unseenResults();
-      if (!live || !results) return;
+      if (!live || !results || shown.current.id) return;
       setPoll(results);
       setOutcome(results.outcome);
       setPhase('done');
-    });
+    };
+    check();
+    const timer = setInterval(check, BANNER_INTERVAL_MS);
     return () => {
       live = false;
+      clearInterval(timer);
     };
   }, []);
 
