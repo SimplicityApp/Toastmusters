@@ -485,7 +485,7 @@ function TrustedBy() {
   )
 
   return (
-    <section aria-label="Clubs using Toastmasters Timer" className="py-14">
+    <section aria-label="Clubs using Toastmusters Timer" className="py-14">
       <h2 className="text-center font-display text-2xl sm:text-3xl font-extrabold tracking-tight mb-8">
         Trusted by Toastmasters clubs worldwide
       </h2>
@@ -679,11 +679,17 @@ export default function Landing() {
                 can't go stale. */}
             <HeroStats />
             <h1 className="mt-7 font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.1] max-w-4xl mx-auto">
-              Toastmasters Timer – Free Online Speech Timer for the Timer Role
+              Toastmusters Timer – Free Toastmasters Speech Timer for the Timer Role
             </h1>
             <p className="mt-6 text-lg sm:text-xl text-stone-600 max-w-2xl mx-auto leading-relaxed">
-              Toastmasters Timer helps you run the Timer role in Toastmasters meetings.
+              Toastmusters Timer helps you run the Timer role in Toastmasters meetings.
               Add it to Zoom for automatic virtual backgrounds, or use it in your browser.
+            </p>
+            {/* Near the top, not only in the footer: the name is one letter
+                from the organization's, so say plainly whose app this is. */}
+            <p className="mt-3 text-sm text-stone-500">
+              An independent app, not affiliated with Toastmasters International.{' '}
+              <a href="/about" className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">About us</a>
             </p>
             <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
               <a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'hero')} className={BTN_PRIMARY}>
@@ -928,7 +934,7 @@ export default function Landing() {
             </li>
           </ul>
           <p className="text-sm text-stone-500 mt-4">
-            Toastmasters Timer is pre-loaded with these rules so you can start timing immediately — no manual setup required.
+            Toastmusters Timer is pre-loaded with these rules so you can start timing immediately — no manual setup required.
           </p>
         </section>
 
@@ -1004,6 +1010,7 @@ export default function Landing() {
           <div>
             <h4 className="text-sm font-semibold mb-3">Legal</h4>
             <ul className="space-y-2">
+              <li><a href="/about" className="text-sm text-stone-500 hover:text-ink transition-colors">About</a></li>
               <li><a href="/privacy" className="text-sm text-stone-500 hover:text-ink transition-colors">Privacy Policy</a></li>
               <li><a href="/terms-of-use" className="text-sm text-stone-500 hover:text-ink transition-colors">Terms of Use</a></li>
               <li><a href="/support" className="text-sm text-stone-500 hover:text-ink transition-colors">Support</a></li>

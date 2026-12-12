@@ -37,7 +37,7 @@ Toastmasters International.
 
 ## Pages
 
-- [Toastmasters Timer (home)](https://www.toastmusters.com/): What the tool
+- [Toastmusters Timer (home)](https://www.toastmusters.com/): What the tool
   does, the three display modes, and the standard timing rules.
 - [Open the timer](https://www.toastmusters.com/timer/app): The timer itself.
 - [Timer Role Guide](https://www.toastmusters.com/toastmasters-timer-role-guide):
@@ -66,6 +66,8 @@ Toastmasters International.
 - [Video Tutorials](https://www.toastmusters.com/tutorials):
   Five short videos with transcripts: time your first speech, the three display
   modes, load an agenda, run Table Topics, and share the timing report.
+- [About](https://www.toastmusters.com/about): Who makes the timer, that it is
+  independent of Toastmasters International, and how to get in touch.
 
 ## Optional
 

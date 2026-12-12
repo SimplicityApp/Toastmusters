@@ -77,6 +77,10 @@ Evidence: `appLinks.test.js`; curl 302.
 
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `appLinks.js` gains `PRO_URL` (www.toastmusters.com/pro, opened on the apex like the other site links). No deep link changes; no step moves.
+- Reviewed (`seo/toastmusters-trust`, 2026-12-11): `Landing.jsx` renames the H1 and hero copy to
+  "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters
+  International" linking to /about, and an About link in the footer. Plain web links; no deeplink
+  changes and no step moves. `Landing.test.jsx` and `e2e/web.reconnect.spec.js` stand in.
 - The hero demo video, the "Watch the demo" dialog's playback and the `#tutorials` videos;
   they are website-only and covered by `DemoDialog.test.jsx` and `Landing.test.jsx`.
 - The "Open in Zoom" / "Open Zoom app" buttons on `/oauth/redirect` and `/billing/success` (they need a real
