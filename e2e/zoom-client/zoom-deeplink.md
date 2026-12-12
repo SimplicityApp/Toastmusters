@@ -76,6 +76,12 @@ Evidence: `appLinks.test.js`; curl 302.
 `marketplace.zoom.us/zoomapp/DsFHK5sNQs2_VFyeQky2sg/…/deeplink`; `appLinks.test.js` green.
 
 ## Not covered
+- Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
+  `ZOOM_OAUTH_REDIRECT_URL` becomes `https://www.toastmusters.com/oauth/redirect`, so
+  `ZOOM_INSTALL_URL` installs through the new host, and the two support help links move to
+  `www.toastmusters.com/support`. `zoomAppDeeplink()` reads only the client id, so every deeplink,
+  DL-03's production link included, is unchanged. No step moves; `appLinks.test.js` and
+  `worker/production-hosts.test.js` stand in.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `appLinks.js` gains `PRO_URL` (www.toastmusters.com/pro, opened on the apex like the other site links). No deep link changes; no step moves.
 - Reviewed (`seo/toastmusters-trust`, 2026-12-11): `Landing.jsx` renames the H1 and hero copy to
   "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters

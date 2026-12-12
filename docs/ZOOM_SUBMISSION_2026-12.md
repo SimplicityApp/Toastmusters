@@ -261,11 +261,31 @@ Still to do:
 
 ## 4. After approval (same day)
 
-- Production `WEB_ORIGIN` → `https://www.toastmusters.com` and
-  `ZOOM_APP_HOME_URL` → `https://zoom.timer.toastmusters.com` (step 2b), with
-  PR #223 already in production so both Home URLs exchange their codes.
+Nothing breaks at the moment of approval: production already serves
+`zoom.timer.toastmusters.com`, PRs #223 and #226 exchange each in-Zoom code
+with the host it was issued for, and the old host keeps serving `/oauth/*` and
+`/api/*`. Zoom users' browser storage does start empty on the new Home URL
+origin (agenda, own rules and roles, unsaved reports); Pro and club settings
+come back from the server.
+
+- Merge the cutover PR (branch `chore/zoom-home-url-cutover`) and release it
+  to `master`: production `WEB_ORIGIN` → `https://www.toastmusters.com` and
+  `ZOOM_APP_HOME_URL` → `https://zoom.timer.toastmusters.com` (step 2b), plus
+  the install and help links that named the old host.
+- If the production Workers Builds build sets `VITE_ZOOM_OAUTH_REDIRECT`,
+  change its `redirect_uri` to `https://www.toastmusters.com/oauth/redirect`.
+  The old value keeps working (it stays on the allow list), but it lands
+  installs on the old host.
 - Check in a real meeting: the app loads from the new host, web sign-in, a
   Stripe return, the invite link and Manage club open with no warning, and an
-  uninstall reaches the Worker (`zoom_app_uninstalled` in PostHog).
+  uninstall reaches the Worker (`zoom_app_uninstalled` in PostHog). Then run
+  the Zoom-client specs the cutover PR marked stale against production.
 - Turn Pro on in production only now: the listing that discloses Pro's pricing
   is approved.
+- Dev back to `FLAGS_FORCE: "0"` (section 1).
+
+Later: redirect the old web host's app routes (step 2b in
+[TOASTMUSTERS_PATHS.md](TOASTMUSTERS_PATHS.md)); optionally move the Stripe
+webhook to `www.toastmusters.com`; about 90 days on, 301
+`zoom.timer.simple-tech.app` to the new Home URL and drop the old host from
+the allow lists in a regular release.
