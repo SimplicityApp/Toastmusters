@@ -666,6 +666,115 @@ describe('voting in a poll opened in this meeting (AC-14)', () => {
   });
 });
 
+// #196: the tab checks the meeting's open poll every 15 seconds, as the banner
+// does off the tab, so a voter who stays here gets the next poll. Only
+// setInterval is faked; the rest of the clock runs, so findBy and waitFor work.
+describe('a voter who stays on the POLL tab (#196)', () => {
+  const FIRST = 'VWXYZ23456789ABC';
+  const NEXT = 'QRSTVWXYZ2345678';
+  const BALLOTS = {
+    [FIRST]: { categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'] }] },
+    [NEXT]: { categories: [{ role: 'Table Topics Evaluation', label: 'Best Evaluator', candidates: ['Carol', 'Dan'] }] },
+  };
+  let current;
+  const currentCalls = () => callsTo('POST', '/api/polls/current').length;
+  const nextCheck = () => vi.advanceTimersByTimeAsync(15_000);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    setEntitlement(FREE);
+    zoomSdk.readAppContext.mockResolvedValue('ctx-voter');
+    current = null;
+    routes['POST /api/polls/current'] = () => (current ? json({ id: current, ballot: BALLOTS[current] }) : json({ error: 'not_found' }, 404));
+    routes[`POST /api/polls/${FIRST}/votes`] = () => json({ ok: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the next poll\'s ballot in place of the last one\'s winners (AC-1)', async () => {
+    // This device voted in FIRST, which has closed with its winners shared.
+    localStorage.setItem('toastmaster_poll_voted', JSON.stringify([FIRST]));
+    localStorage.setItem('toastmaster_poll_last', JSON.stringify({ id: FIRST, ballot: BALLOTS[FIRST], context: 'ctx-voter' }));
+    routes[`GET /api/polls/${FIRST}/outcome`] = () =>
+      json({ id: FIRST, status: 'closed', visibility: 'after_close', categories: [{ ...BALLOTS[FIRST].categories[0], winners: ['Bob'] }] });
+    renderTab();
+    await waitFor(() => expect(screen.getByTestId('poll-outcome')).toHaveTextContent(/Winners.*Bob/));
+
+    current = NEXT;
+    await nextCheck();
+
+    expect(await screen.findByRole('radio', { name: 'Dan' })).toBeInTheDocument();
+    expect(screen.getAllByText('Best Evaluator').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('poll-outcome')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /submit vote/i })).toBeDisabled();
+  });
+
+  it('shows a poll opened after the tab, with nothing on show before (AC-2)', async () => {
+    renderTab();
+    await waitFor(() => expect(currentCalls()).toBe(1));
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
+    current = FIRST;
+    await nextCheck();
+
+    expect(await screen.findByRole('radio', { name: 'Bob' })).toBeInTheDocument();
+  });
+
+  it('leaves the "voted" view and its live counts as they are while the same poll is open (AC-3)', async () => {
+    current = FIRST;
+    routes[`GET /api/polls/${FIRST}/outcome`] = () =>
+      json({ id: FIRST, status: 'open', visibility: 'live', categories: [{ ...BALLOTS[FIRST].categories[0], counts: [2, 3] }] });
+    const user = renderTab();
+    await user.click(await screen.findByRole('radio', { name: 'Bob' }));
+    await user.click(screen.getByRole('button', { name: /submit vote/i }));
+    await waitFor(() => expect(screen.getByTestId('poll-outcome')).toHaveTextContent(/Live results.*Alice: 2.*Bob: 3/));
+
+    const before = currentCalls();
+    await nextCheck();
+    await waitFor(() => expect(currentCalls()).toBeGreaterThan(before));
+
+    expect(screen.getByText(/thanks, your vote is in/i)).toBeInTheDocument();
+    expect(screen.getByTestId('poll-outcome')).toHaveTextContent(/Alice: 2.*Bob: 3/);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(callsTo('POST', `/api/polls/${FIRST}/votes`)).toHaveLength(1);
+  });
+
+  it('keeps a half-filled ballot\'s choices while the same poll is open', async () => {
+    current = FIRST;
+    const user = renderTab();
+    await user.click(await screen.findByRole('radio', { name: 'Bob' }));
+
+    const before = currentCalls();
+    await nextCheck();
+    await waitFor(() => expect(currentCalls()).toBeGreaterThan(before));
+
+    expect(screen.getByRole('radio', { name: 'Bob' })).toBeChecked();
+    expect(screen.getByRole('button', { name: /submit vote/i })).toBeEnabled();
+  });
+
+  it('lets a vote that is being sent finish before it shows the next poll', async () => {
+    current = FIRST;
+    let answerVote;
+    routes[`POST /api/polls/${FIRST}/votes`] = () => new Promise((resolve) => { answerVote = () => resolve(json({ ok: true })); });
+    const user = renderTab();
+    await user.click(await screen.findByRole('radio', { name: 'Bob' }));
+    await user.click(screen.getByRole('button', { name: /submit vote/i }));
+    await waitFor(() => expect(answerVote).toBeTypeOf('function'));
+
+    current = NEXT;
+    const before = currentCalls();
+    await nextCheck();
+    await waitFor(() => expect(currentCalls()).toBeGreaterThan(before));
+    expect(screen.queryByRole('radio', { name: 'Dan' })).not.toBeInTheDocument();
+
+    answerVote();
+    expect(await screen.findByText(/thanks, your vote is in/i)).toBeInTheDocument();
+    await nextCheck();
+    expect(await screen.findByRole('radio', { name: 'Dan' })).toBeInTheDocument();
+  });
+});
+
 // The Worker says whose poll it is, from the session: the owner's device may
 // have lost its own copy (another device, a cleared report, a refused storage
 // write) and must neither be asked to vote nor lose the Close button.
