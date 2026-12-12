@@ -107,7 +107,9 @@ Workers Builds forces every `wrangler deploy` in a build to that name, so never 
 `/tabletopics`.
 
 ## Environments
-Dev web `https://www.timer-dev.simple-tech.app`, Zoom host `zoom.timer-dev.simple-tech.app`.
+Dev web `https://www.timer-dev.simple-tech.app`, Zoom host `zoom.timer-dev.toastmusters.com` (the dev
+app's Home URL since 2026-12-09; `zoom.timer-dev.simple-tech.app` still serves it). Production: web
+`https://www.toastmusters.com`, Zoom host `zoom.timer.toastmusters.com`.
 `www.` is the website; the `zoom.` host routes every path to the sidebar app. On dev,
 `ENTITLEMENT_ENFORCE` is `0` and `FLAGS_FORCE` is `"1"` by default. Facts and ids for test
 runs live in `.claude/skills/zoom-app-testing/references/toastmusters.md`.

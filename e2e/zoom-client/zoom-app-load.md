@@ -1,7 +1,7 @@
 ---
 id: zoom-app-load
 title: The Zoom app loads from the zoom host, and its bundles come from the webview's cache
-status: current
+status: stale
 covers:
   - apps/zoom-app/index.html
   - wrangler.jsonc
@@ -88,6 +88,15 @@ reload the video showed the Classic idle card until LIVE was opened, which is th
 not this spec's.
 
 ## Not covered
+- Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
+  production `WEB_ORIGIN` becomes `https://www.toastmusters.com` and `ZOOM_APP_HOME_URL`
+  `https://zoom.timer.toastmusters.com`, the values Zoom's approval makes live. Dev's vars do not
+  change, so ZL-01 to ZL-04 on dev read as before. What moves is production: the app loads from
+  `zoom.timer.toastmusters.com`, and the shell's install link names
+  `https://www.toastmusters.com/oauth/redirect`. That cannot run before Zoom approves the Home URL,
+  so the spec is `stale` until ZL-01 (on `https://zoom.timer.toastmusters.com/`, plus the
+  `zoom-install-url` meta) and ZL-03 run against production on the day the cutover is released.
+  `worker/production-hosts.test.js` stands in for the values until then.
 - Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
   `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
   app loads is untouched (host, routing, headers, assets); no step moves.

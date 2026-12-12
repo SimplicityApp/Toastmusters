@@ -15,8 +15,15 @@
 
   // Non-secret configuration. `vars` are NOT inherited by environments, so the
   // dev block below repeats them with its own values.
-  //  - WEB_ORIGIN: where Stripe sends people back to (Checkout success/cancel,
-  //    Billing Portal return). Never derived from the request Host.
+  //  - WEB_ORIGIN: the web app's host. Web sign-in finishes at
+  //    <WEB_ORIGIN>/oauth/redirect (it must be a redirect URL in the
+  //    Marketplace), the Zoom shell's install link names it, Stripe sends people
+  //    back to it (Checkout success/cancel, Billing Portal return), and club and
+  //    poll links are built on it. Never derived from the request Host.
+  //    Production moved from www.timer.simple-tech.app to www.toastmusters.com
+  //    when Zoom approved the toastmusters.com Home URL (#81). The old host
+  //    still serves /api/* and /oauth/*, so links and webhooks that name it
+  //    keep working.
   //  - ENTITLEMENT_ENFORCE: "0" lets everyone use the paid features (dev, until
   //    launch); anything else enforces. The UI still offers the upgrade to
   //    free-plan users either way, so Checkout can be tested on dev.
@@ -44,13 +51,13 @@
   //    Marketplace value exactly; if the in-client exchange answers 400, check
   //    this first.
   "vars": {
-    "WEB_ORIGIN": "https://www.timer.simple-tech.app",
+    "WEB_ORIGIN": "https://www.toastmusters.com",
     "ROOT_ORIGIN": "https://www.toastmusters.com",
     "ENTITLEMENT_ENFORCE": "1",
     "STRIPE_AUTOMATIC_TAX": "0",
     "MAGIC_LINK_FROM": "no-reply@toastmusters.com",
     "FLAGS_FORCE": "",
-    "ZOOM_APP_HOME_URL": "https://zoom.timer.simple-tech.app"
+    "ZOOM_APP_HOME_URL": "https://zoom.timer.toastmusters.com"
   },
 
   // The club admin link, mailed to the club's billing address. A binding rather
@@ -203,11 +210,12 @@
     { "pattern": "zoom.timer.simple-tech.app", "custom_domain": true },
     // New domain (docs/DOMAIN_MIGRATION.md). toastmusters.com hosts a suite of
     // tools, one subdomain each; the timer keeps its old host shape under it.
-    // Served side by side with the old hosts until the Zoom home URL has
-    // moved. The old simple-tech.app hosts' public pages 301 to
-    // www.toastmusters.com (step 2, public pages; the list is in
-    // worker/old-web-host.js). Their app routes and WEB_ORIGIN have not moved
-    // yet (step 2, app routes, still open).
+    // zoom.timer.toastmusters.com is the Zoom app's Home URL since Zoom
+    // approved it; zoom.timer.simple-tech.app keeps serving the app for
+    // clients that still load the old one. The old simple-tech.app hosts'
+    // public pages 301 to www.toastmusters.com (step 2, public pages; the list
+    // is in worker/old-web-host.js). WEB_ORIGIN has moved; their app routes
+    // are still served where they are (step 2b, still open).
     { "pattern": "timer.toastmusters.com", "custom_domain": true },
     { "pattern": "www.timer.toastmusters.com", "custom_domain": true },
     { "pattern": "zoom.timer.toastmusters.com", "custom_domain": true },
@@ -325,7 +333,9 @@
   //     `openssl rand -base64 32`. Deliberately NOT ZOOM_CLIENT_SECRET — that one is
   //     a Zoom credential and the two should rotate independently.)
   //   STRIPE_SECRET_KEY (sk_test_… on dev, sk_live_… on prod)
-  //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at <WEB_ORIGIN>/api/stripe/webhook)
+  //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at /api/stripe/webhook. Any
+  //     host this Worker serves answers it: production's endpoint may still name the old
+  //     www.timer.simple-tech.app, which keeps serving /api/*.)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
   //     falls back to its offline quick match. The models can be changed with an
