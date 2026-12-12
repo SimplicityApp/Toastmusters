@@ -44,6 +44,13 @@ Each of these cost time in the 2026-09-28 Club Pro run. Grouped by where they bi
   new build. Prove a missing upload three ways: no POST in `reqs.sh`, the speech absent from
   `GET /api/club/meetings/<id>`, and the device strip or `toastmaster_club_outbox` still
   holding it. The tail alone is not proof.
+- **The meeting toolbar hides and mouse moves don't bring it back** (2026-12-11): after B
+  joined, `cliclick m:` hovers and a click on the black margin left the toolbar (and More →
+  Apps) hidden. Window → **Always Show Meeting Controls** (⌃\) keeps it up: an AppleScript
+  `click menu item "Always Show Meeting Controls" of menu "Window"` turned it on. Turn it off
+  again before quitting (it was off): later AppleScript clicks did not toggle it, a real
+  `click.sh` on the Window menu and then the item did. Check with
+  `value of attribute "AXMenuItemMarkChar"` (`✓` on, `missing value` off).
 - The first click into the sidebar often **only focuses** it (you'll see a hover tooltip);
   click again. Worse while a Zoom dialog is pending. `click.sh --activate` does both.
 - **Dropdowns / toggles**: single click only — a double click opens and closes them.
