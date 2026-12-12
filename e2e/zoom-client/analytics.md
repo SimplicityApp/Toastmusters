@@ -1,7 +1,7 @@
 ---
 id: analytics
 title: The Zoom app's analytics reach PostHog from Zoom for Windows and Zoom for Mac
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/utils/posthog.js
   - worker/analytics-relay.js
@@ -15,8 +15,8 @@ needs:
     `VITE_PUBLIC_POSTHOG_KEY` is passed; check `grep -l phc_ dist/zoom/assets/*.js`)
   - machine B (Zoom for Windows), its Zoom started by the agent (`b.sh zoom-start`), which
     keeps `navigator.webdriver` false
-verified_at: never
-verified_on: never
+verified_at: b89f4a9
+verified_on: 2026-12-11
 ---
 
 # The Zoom app's analytics reach PostHog from Zoom for Windows and Zoom for Mac
@@ -46,13 +46,18 @@ agent.
 
 ### AN-02 · auto · A `$pageview` from Zoom for Windows reaches PostHog
 Do: nothing more: AN-01's open sent it.
-Expect: within a minute PostHog has a `$pageview` with `$os` Windows, `ZoomApps` in
-`$raw_user_agent` and `$host` the dev Zoom host.
-Evidence: PostHog, events of the last 15 minutes with `$os = 'Windows'` on that host.
+Expect: within five minutes PostHog has a `$pageview` with `$os` Windows, `ZoomApps` in
+`$raw_user_agent` and `$host` the dev Zoom host. Events can show up out of order: on
+2026-12-11 the `$pageview` came in after the `$set` sent with it, and a `timer_stopped` took
+four minutes.
+Evidence: PostHog, events of the last 30 minutes with `$os = 'Windows'` on that host, or with
+the `distinct_id` from B's `localStorage` key `ph_<key>_posthog`.
 
 ### AN-03 · auto · Starting and stopping a speaker in Zoom for Windows is recorded
 Do: on B, type a speaker name, START, wait 5 s, STOP. Answer each of Zoom's virtual background
-dialogs with 不允许 (two clicks, the first only focuses the dialog).
+dialogs with 不允许 (two clicks, the first only focuses the dialog). Snap again after typing:
+the panel adds a "Save … to the agenda" row, which moves START down, and a click at the old
+spot lands on a Preview colour.
 Expect: `timer_started` and `timer_stopped` from the person who sent AN-02's `$pageview`, with
 `$os` Windows.
 Evidence: PostHog.
@@ -71,10 +76,12 @@ Evidence: PostHog; `reqs.sh` shows `POST /api/relay/e/` 200.
 - Production: the same steps on B's own production app (B has added it) after a release.
 - Zoom's mobile clients, the website and Table Topics, which still post to `e.simple-tech.app`.
 
-## Not verified (2026-12-11)
-No step has run in the real client: the Mac was locked, and B gets the dev app only from A's
-Share. Zoom also refused to load the dev hosts in B's production Timer window (`403 Blocked`),
-so there was no stand-in. What did run on dev 58e3df30, in
-test-runs/2026-12-11-windows-analytics-195: the relay by curl, the fixed build in a plain
-browser with its events in PostHog, and, in Zoom for Windows on the production app, a
-same-origin request to `/api/relay/` reaching the network.
+## Last run (2026-12-11, b89f4a9)
+All four steps passed (test-runs/2026-12-11-analytics-zoom-195): dev 95dae3bc, built from
+b89f4a9 (this branch with `origin/dev` merged); B on Zoom for Windows 7.2.5 (WebView2 133) as a
+guest of the dev app, A on Zoom for Mac 7.2.5 (90525). B's page sent every PostHog request to
+`/api/relay/` on `zoom.timer-dev.toastmusters.com` and got 200 in 68 to 270 ms; PostHog has
+B's `$pageview`, `timer_started` and `timer_stopped` with `$os` Windows, and the same three
+from A with `$os` Mac OS X. The page's other off-origin request, Cloudflare's Web Analytics
+beacon (`static.cloudflareinsights.com`), is refused by the app's own CSP on every platform,
+so it says nothing about Zoom.
