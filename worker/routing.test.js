@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import worker from './index.js';
 import { FLAG_FALLBACKS } from './flags.js';
@@ -970,6 +970,53 @@ describe('the Zoom identity endpoint is reachable from every host', () => {
     );
 
     expect(res.headers.get('cache-control')).toBe('private, no-store');
+  });
+});
+
+describe('the analytics relay is reachable from every host', () => {
+  // PostHog, stubbed: the route calls the network's fetch.
+  function stubPostHog() {
+    const posthog = vi.fn(async () => new Response('{"status":1}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', posthog);
+    return posthog;
+  }
+
+  const event = (url) => new Request(url, { method: 'POST', headers: { host: new URL(url).host }, body: 'batch' });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // #195. On zoom.<domain> every unmatched path is the SPA shell: an event
+  // answered with HTML is an event lost, and a script answered with HTML is a
+  // syntax error in the page.
+  it('passes an event from the zoom host on to PostHog instead of answering with the shell', async () => {
+    const posthog = stubPostHog();
+    const env = makeEnv(['/zoom/index.html']);
+
+    const res = await worker.fetch(event('https://zoom.timer.simple-tech.app/api/relay/e/?ip=0'), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 1 });
+    expect(posthog.mock.calls[0][0]).toBe('https://us.i.posthog.com/e/?ip=0');
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  // A 301 drops the POST body, and the batch with it.
+  it('is not redirected away from the bare apex host', async () => {
+    stubPostHog();
+
+    const res = await worker.fetch(event('https://timer.simple-tech.app/api/relay/e/'), makeEnv(), ctx);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("serves the SDK's remote config on the zoom host from PostHog's asset host", async () => {
+    const posthog = stubPostHog();
+
+    await worker.fetch(get('https://zoom.timer.simple-tech.app/api/relay/array/phc_test/config.js'), makeEnv(), ctx);
+
+    expect(posthog.mock.calls[0][0]).toBe('https://us-assets.i.posthog.com/array/phc_test/config.js');
   });
 });
 

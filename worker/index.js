@@ -21,6 +21,7 @@ import { handleClubAsset } from './club-assets.js';
 import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
+import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
 export { PollRoom } from './poll-room.js';
@@ -230,6 +231,14 @@ export default {
     // and ahead of host routing so the Zoom app reaches it from zoom.<domain>.
     if (pathname === AGENDA_IMPORT_PATH) {
       return handleAgendaImport(request, env, ctx);
+    }
+
+    // The Zoom app's analytics, passed on to PostHog (#195). On the app's own
+    // origin because Zoom for Windows blocks page requests to any other host
+    // that is not on the app's Domain Allow List. Ahead of the www redirect
+    // like every POST, and ahead of host routing for the zoom.<domain> host.
+    if (isAnalyticsRelayPath(pathname)) {
+      return handleAnalyticsRelay(request, url, ctx);
     }
 
     // Identity + entitlement re-check (polled after a purchase). The web app's
