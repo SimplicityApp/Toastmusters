@@ -54,8 +54,8 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 
 ## The flags
 
-The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom` and
-`agenda_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom`,
+`agenda_ai` and `roles_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -84,6 +84,18 @@ paste box that reads a pasted agenda by itself is not flagged. The
 route needs the `AI` binding (Workers AI) and falls back to `OPENROUTER_API_KEY`'s
 free models; with neither it answers 503. To try it on dev, deploy
 `FLAGS_FORCE "1,new_look=0"`.
+
+`roles_ai` gates reading roles with AI in **Bulk edit roles** (Pro, #241):
+**Read with AI** for a text not in the simple format (`Name: green / yellow /
+red`), **Upload a photo or file**, and `POST /api/roles/import` behind them
+(after the session check, so no session is still 401; then Pro, so a free
+account gets 402). The controls show only while `roles_ai` and `pro` are both
+on: locked with an upgrade link on a free plan, usable on Pro. Bulk edit roles
+itself, and the simple format it reads on the device, are not flagged. The
+route uses the agenda import's models, `AGENDA_AI_*` vars and budget
+(`worker/ai-read.js`): a role read and an agenda read count against the same
+6 a minute and about 50 a day per account. It is its own flag so the two can
+ship apart. To try it on dev, deploy `FLAGS_FORCE "1,new_look=0"`.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

@@ -50,6 +50,8 @@ automated:
   - apps/zoom-app/src/components/PeriodicPrompts.test.jsx
   - apps/zoom-app/src/App.guide.test.jsx
   - apps/zoom-app/src/components/OldLookNote.test.jsx
+  - apps/zoom-app/src/b/RulesSheet.test.jsx
+  - e2e/zoom.roles-bulk-edit.spec.js
 needs:
   - dev deployed
   - camera on, in a meeting
@@ -556,7 +558,48 @@ switch back asks nothing.
 Evidence: screenshot; PostHog `new_look_reverted` with `revert_count` 1, 2, 3,
 `periodic_prompt_shown` (`prompt: "new_look_revert"`) once, `new_look_revert_reason_sent`.
 
+### NL-31 · auto · Roles & timing rules: Bulk edit roles opens as a sheet of its own and keeps the rules' draft (#241)
+Do: with FLAGS_FORCE "1,pro=0" and the device on design B, ⋯ → Roles & timing rules. Open the
+first role and set its Green 5 seconds later, without saving (note the role and both times).
+Press "Bulk edit roles", beside "Add role". Press Escape. Press "Bulk edit roles" again; click in
+the box, press ⌘↓ and paste `Ah Counter: 1–2 min` (`LC_ALL=en_US.UTF-8 pbcopy`, ⌘V). Press
+"Review changes", then "Apply 1 change". Then close the rules sheet with its Close button,
+without Save, and open ⋯ → Roles & timing rules again.
+Expect: the button sits in one row with "Add role", in the same dashed style. It opens a sheet
+titled "Bulk edit roles" in place of "Roles & timing rules": one sheet at a time, no sideways
+scroll at the panel's width. Its first line ends "Edit it or paste over it. Nothing changes
+until you review and save.", and with `pro` off there is no "Read it with AI" and no "Upload a
+photo or file". Cancel sits left of "Review changes". The box holds one line per role the rules
+sheet lists, in its order, the first role at its new Green (the draft, not the stored times),
+and the line under it reads "N roles in the format." Escape brings the rules sheet back with the
+edit still there. After the paste, "N+1 roles in the format."; the review reads "1 added · N
+unchanged", with "Ah Counter" and "1:00 / 1:30 / 2:00 · grace 0:30" under Added. Apply closes
+the bulk sheet, and the rules sheet comes back with a closed row "Ah Counter 1:00 · 1:30 · 2:00"
+at the end and the first role's edit kept. After closing without Save and reopening: no Ah
+Counter row, and the first role at its stored times.
+Evidence: screenshots of both sheets. PostHog `roles_bulk_edit_opened` (`surface: "zoom"`,
+`look: "b"`, `roles: N`) twice, `roles_bulk_edit_read` (`via: "format"`, `input: "text"`), and
+`roles_bulk_edit_applied` (`added: 1`, `changed: 0`, `removed: 0`); no `role_added`. Request
+log: no `POST /api/roles/import`. Page script: `toastmaster_role_rules` the same before and
+after. If the device has a role named Ah Counter, paste `Joke Master: 0:30 / 0:45 / 1:00`
+instead, and expect that row. The classic dialog, the AI read and the upload are
+[roles-bulk-edit](roles-bulk-edit.md); its RB-12 opens this sheet with `pro` on.
+
 ## Not covered
+- Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): `b/RulesSheet.jsx`
+  gains "Bulk edit roles" beside "Add role", which opens `packages/ui/RolesBulkEdit.jsx` as a
+  sheet of its own in place of the rules sheet, and the Upgrade dialog in place of both when a
+  free plan presses a locked AI control (NL-31 added, not run). `hooks/useRulesEditor.js` keeps
+  the bulk edit in the draft: roles a bulk edit takes out wait in `removedRoles` and are removed
+  only by Save (a built-in hidden, as Remove does), `bulkRules` / `bulkOrder` give the box the
+  list on screen, and Reset all brings back a built-in a bulk edit took out. Add role now opens
+  the row it made by its id, so a role a bulk edit adds stays closed, and deleting the newest
+  new row no longer opens the one before it. NL-16's Do and Expect hold. Panel UI only: no SDK
+  call is new or moved, so not run in Zoom; `e2e/zoom.roles-bulk-edit.spec.js` ("design B" ›
+  "Bulk edit roles opens in place of the rules sheet, and Apply brings the rules sheet back
+  with the change (AC-1, AC-14)", Chromium and WebKit) and `b/RulesSheet.test.jsx` stand in.
+  What only the real client shows (the macOS file dialog, the AI read from the `zoom.` host) is
+  in [roles-bulk-edit](roles-bulk-edit.md).
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.test.jsx` gains the badge-repaint tests; design B reads the same hook, so NL-10's badge on the video now also comes back after ⋯ → Refresh app. No step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `b/TopBar.jsx` greys the Poll tab with a small lock while polls are
   locked (as today's POLL tab and the Sounds button); `b/RulesSheet.jsx` shows a free plan with no
