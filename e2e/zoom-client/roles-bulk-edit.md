@@ -69,14 +69,15 @@ fits the panel with no sideways scroll. Its first line reads "One role per line:
 green / yellow / red. Add + and a time for grace after red. Edit, paste over it, or upload a
 file. Nothing changes until you review and save." The box holds one line per row of the editor,
 in the same order, each `Name: green / yellow / red` with that row's times as m:ss, and
-` + m:ss` at the end only where the row's Grace is not the role's default (0:15 for Short Roles
-and Table Topics Evaluation, 0:30 for every other role). No line for Take a Break. Under the
+` + m:ss` at the end only where the row's Grace is not the role's default: a built-in's own as
+shipped (0:15 for Short Roles, Table Topics Evaluation and Custom, 0:30 for the other
+built-ins), and 0:30 for a role the user added. No line for Take a Break. Under the
 box: "N roles in the format." (N the number of rows) and "Not what you expected? Read it with
 AI"; then "Review changes" and Cancel; under them "Upload a photo or file" with a PRO tag, and
 the line "A PDF, Word or Excel file, a text file, or a photo of your timing card or meeting
 guide, up to 5 MB. AI lists the roles for you to check."
 On a device with the shipped list (nothing edited, nothing hidden) the box is exactly these
-eight lines; Custom's grace is written because it keeps 0:15 against a default of 0:30:
+eight lines, none with a grace, since each built-in keeps its own:
 ```
 Short Roles: 0:30 / 0:45 / 1:00
 Table Topics Speech: 1:00 / 1:30 / 2:00
@@ -85,7 +86,7 @@ Standard Speech: 5:00 / 6:00 / 7:00
 Ice Breaker: 4:00 / 5:00 / 6:00
 Speech Evaluation: 2:00 / 2:30 / 3:00
 General Evaluation: 3:00 / 4:00 / 5:00
-Custom: 0:30 / 0:45 / 1:00 + 0:15
+Custom: 0:30 / 0:45 / 1:00
 ```
 Evidence: screenshots of the rows and of the box, compared line by line in the run log.
 PostHog `roles_bulk_edit_opened` with `surface: "zoom"`, `look: "today"`, `roles: N`. With the
@@ -150,8 +151,10 @@ Do: Edit timing rules → Bulk edit roles. ⌘↓ in the box and paste:
 Grammarian: 2:00 / 1:30 / 3:00
 Ah Counter: 1:00 / 1:30 / 2:00
 ```
-Look at the dialog. Then paste one more line at the end: `Table Topics Master 15 min`. Do not
-press the main button. Cancel the dialog, then Cancel Edit Timing Rules.
+Look at the dialog. Then press ⌘↓, and Return if the caret is not on an empty line (a paste
+that ends without a newline leaves it at the end of the Ah Counter line, and the next paste
+would join that line), and paste one more line: `Table Topics Master 15 min`. Do not press the
+main button. Cancel the dialog, then Cancel Edit Timing Rules.
 Expect: after the first paste, "Fix the highlighted lines to go on.", "Review changes" greyed
 out, and a red list under the box (named "Lines to fix") with two entries: "Line L: Grammarian:
 2:00 / 1:30 / 3:00" with "Yellow must be after green.", and "Line L+1: Ah Counter: 1:00 / 1:30 /
@@ -314,13 +317,22 @@ controls, and a row's unsaved edit kept across the swap.
 ## Not covered
 - The reader's rules: every time shape it takes (`1-2m`, `1 to 2 minutes`, `90s-2min`, `5 / 6 /
   7 min`, `,` and `|` between times, h:mm:ss), the range rule for every built-in, `#` comments,
-  a colon inside a name, grace, each error and its message, more than 60 roles, and a line for
-  Take a Break. Unit tests in `roleListText.test.js`; RB-03 to RB-05 and RB-07 prove a few of
-  them with text pasted into, or uploaded through, the real webview.
+  a colon inside a name, grace, each error and its message, a line for Take a Break, and the
+  limits, which hold only for what the text adds: a new role's name over 60 characters and more
+  than 60 roles are refused ("At most N roles.", N the larger of 60 and the user's own count),
+  while a role the user has keeps its long name, a user with more than 60 roles can list them
+  all, and a role named "# Speeches" reads back while a commented-out "# Ah Counter" line stays
+  a comment. Unit tests in `roleListText.test.js`; RB-03 to RB-05 and RB-07 prove a few of them
+  with text pasted into, or uploaded through, the real webview.
 - The diff and how it lands in the editor: changed and removed in the editor's order, added in
-  the text's, an AI read keeping a role's own grace, an untimed AI row on a role the user has,
+  the text's, a built-in's own grace as its default (so the pre-fill reads back as "No
+  changes"), an AI read keeping a role's own grace, an untimed AI row on a role the user has,
   a role removed and added back in one edit, and a new row with a typed name in the box.
   `roleListText.test.js`, `RolesBulkEdit.test.jsx` and `EditRulesModal.test.jsx`.
+- A row made with Add role and given the name of a role a bulk edit took out: Save brings that
+  role back with the row's times, with no "already exists", and a built-in stays a built-in
+  (not hidden, no `role_added`). `EditRulesModal.test.jsx` "brings back a role it took out when
+  Add role gives a new row its name, as the same role", in both apps.
 - A bulk edit of the club's list (AC-14, AC-15): Save asks "Make your own copy?", Cancel there
   writes nothing, and a confirm edits the device's copy, never the club's list.
   `EditRulesModal.test.jsx` "asks "Make your own copy?" on Save while the club's list is live,
@@ -328,7 +340,8 @@ controls, and a row's unsaved edit kept across the swap.
   ([new-look](new-look.md) NL-16's club half). No step here, so this spec never touches the
   club's list.
 - Reset All to Defaults after a bulk edit took a built-in out: the built-in comes back
-  (`useRulesEditor.js`). No unit test or step yet.
+  (`useRulesEditor.js`). `apps/zoom-app/src/components/EditRulesModal.test.jsx` "brings back a
+  built-in it took out on Reset All to Defaults, and Save then leaves it shown".
 - What the Worker does with a read: the session, the `roles_ai` flag (404 when off), Pro (402
   for an account without it, whatever the client says), the minute limit and the day count
   shared with agenda reads (6 a minute and about 50 a day together, AC-18), the file types and

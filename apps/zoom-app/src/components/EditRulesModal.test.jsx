@@ -10,6 +10,7 @@ import {
   CLUB_PRESETS_STORAGE_KEY,
   PRESET_SOURCE_STORAGE_KEY,
   loadHiddenBuiltinRoles,
+  loadRoleOrder,
   loadRoleRules,
   loadClubPresets,
   resetClubForTests,
@@ -289,8 +290,8 @@ describe('the club sharing offer', () => {
 // Bulk edit roles (#241): the roles as text, applied to the editor's draft.
 
 // Every role the editor lists, in its order, grace only where it is not the
-// role's default (AC-2). Custom starts with 0:15, where a role named Custom
-// would default to 0:30, so its grace is written.
+// role's default (AC-2). Custom's 0:15 is its own default as a built-in, so
+// no grace is written for it.
 const PREFILL = [
   'Short Roles: 0:30 / 0:45 / 1:00',
   'Table Topics Speech: 1:00 / 1:30 / 2:00',
@@ -299,7 +300,7 @@ const PREFILL = [
   'Ice Breaker: 4:00 / 5:00 / 6:00',
   'Speech Evaluation: 2:00 / 2:30 / 3:00',
   'General Evaluation: 3:00 / 4:00 / 5:00',
-  'Custom: 0:30 / 0:45 / 1:00 + 0:15',
+  'Custom: 0:30 / 0:45 / 1:00',
   '',
 ].join('\n');
 
@@ -315,6 +316,17 @@ async function openBulk(user) {
 const setText = (text) => fireEvent.change(box(), { target: { value: text } });
 
 const roleEvents = (name) => trackEvent.mock.calls.filter(([event]) => event === name);
+const importRequests = () => global.fetch.mock.calls.filter(([url]) => String(url).includes('/api/roles/import'));
+
+/** Take Ice Breaker out with a bulk edit: ticked and applied, so it waits in the draft for Save. */
+async function takeOutIceBreaker(user) {
+  await openBulk(user);
+  setText(PREFILL.replace('Ice Breaker: 4:00 / 5:00 / 6:00\n', ''));
+  await user.click(within(bulkDialog()).getByRole('button', { name: 'Review changes' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Remove Ice Breaker' }));
+  await user.click(within(bulkDialog()).getByRole('button', { name: 'Apply 1 change' }));
+  expect(screen.queryByRole('heading', { name: 'Ice Breaker' })).toBeNull();
+}
 
 describe('Bulk edit roles', () => {
   it('sits next to Add role and opens on every role the editor lists, in its order', async () => {
@@ -467,6 +479,47 @@ describe('Bulk edit roles', () => {
     expect(screen.queryByDisplayValue('Ah Counter')).toBeNull();
   });
 
+  // Nothing is removed before Save, so the role a new row is named after is
+  // still stored: the row brings it back rather than clashing with it.
+  it('brings back a role it took out when Add role gives a new row its name, as the same role', async () => {
+    const user = userEvent.setup();
+    const { onClose, reopen } = renderModal();
+
+    await takeOutIceBreaker(user);
+    await user.click(screen.getByRole('button', { name: 'Add role' }));
+    fireEvent.change(screen.getByPlaceholderText('Role name'), { target: { value: 'Ice Breaker' } });
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByText(/already exists/)).toBeNull();
+
+    // Kept with the row's times: never hidden, and not added again as a role of the user's own.
+    expect(loadHiddenBuiltinRoles()).not.toContain('Ice Breaker');
+    expect(loadRoleRules()['Ice Breaker']).toEqual({ green: 30, yellow: 45, red: 60, graceAfterRed: 15 });
+    expect(loadRoleOrder()).not.toContain('Ice Breaker');
+    expect(roleEvents('role_added')).toHaveLength(0);
+    expect(trackEvent).toHaveBeenCalledWith('rules_edited', expect.objectContaining({ role: 'Ice Breaker' }));
+
+    reopen();
+    expect(screen.getByRole('heading', { name: 'Ice Breaker' })).toBeInTheDocument();
+  });
+
+  it('brings back a built-in it took out on Reset All to Defaults, and Save then leaves it shown', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderModal();
+
+    await takeOutIceBreaker(user);
+    await user.click(screen.getByRole('button', { name: 'Reset All to Defaults' }));
+    await user.click(await screen.findByRole('button', { name: 'Reset All' }));
+    expect(await screen.findByRole('heading', { name: 'Ice Breaker' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // The reset took it out of the pending removals, so Save hides nothing.
+    expect(loadHiddenBuiltinRoles()).not.toContain('Ice Breaker');
+    expect(loadRoleRules()['Ice Breaker']).toMatchObject({ green: 240, yellow: 300, red: 360 });
+  });
+
   it('asks "Make your own copy?" on Save while the club\'s list is live, then edits the copy', async () => {
     const user = userEvent.setup();
     joinClub();
@@ -549,6 +602,29 @@ describe('Bulk edit roles', () => {
         outcome: 'ok',
         rows: 2,
       });
+    });
+
+    // AC-4 where it matters: with the AI read on offer, a text in the format
+    // still never leaves the device unless the user asks for the AI.
+    it('reads a text in the format on the device with no request, though the AI read is offered (AC-4)', async () => {
+      const user = userEvent.setup();
+      pro();
+      const { onClose } = renderModal();
+
+      await openBulk(user);
+      expect(within(bulkDialog()).getByRole('button', { name: 'Read it with AI' })).toBeVisible();
+
+      setText(PREFILL.replace('Standard Speech: 5:00 / 6:00 / 7:00', 'Standard Speech: 5:00 / 6:00 / 8:00'));
+      expect(within(bulkDialog()).getByRole('button', { name: 'Read it with AI' })).toBeVisible();
+      await user.click(within(bulkDialog()).getByRole('button', { name: 'Review changes' }));
+      expect(screen.getByTestId('roles-bulk-summary')).toHaveTextContent('1 changed · 7 unchanged');
+      await user.click(within(bulkDialog()).getByRole('button', { name: 'Apply 1 change' }));
+
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(loadRoleRules()['Standard Speech']).toMatchObject({ green: 300, yellow: 360, red: 480 });
+      expect(trackEvent).toHaveBeenCalledWith('roles_bulk_edit_read', expect.objectContaining({ via: 'format', provider: null }));
+      expect(importRequests()).toEqual([]);
     });
 
     it('keeps the text and says why when the read fails (AC-13)', async () => {

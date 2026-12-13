@@ -14,8 +14,8 @@ test.beforeEach(async ({ page }) => {
 // a real model) is e2e/zoom-client/roles-bulk-edit.md.
 
 // What the box opens with on a device with no roles of its own (AC-2): every
-// role the editor lists, in its order. Custom's grace (15 s) is not the default
-// a role of that name would get (30 s), so its line writes it.
+// role the editor lists, in its order. No line writes a grace: a built-in's
+// default grace is its own (0:15 for Custom), and none has been changed.
 const DEFAULT_PREFILL = [
   'Short Roles: 0:30 / 0:45 / 1:00',
   'Table Topics Speech: 1:00 / 1:30 / 2:00',
@@ -24,7 +24,7 @@ const DEFAULT_PREFILL = [
   'Ice Breaker: 4:00 / 5:00 / 6:00',
   'Speech Evaluation: 2:00 / 2:30 / 3:00',
   'General Evaluation: 3:00 / 4:00 / 5:00',
-  'Custom: 0:30 / 0:45 / 1:00 + 0:15',
+  'Custom: 0:30 / 0:45 / 1:00',
   '',
 ].join('\n');
 
@@ -135,19 +135,23 @@ test('the pre-filled text applied unchanged says "No changes" and stores nothing
   expect(calls).toHaveLength(0);
 });
 
-test('a simple-format edit is read on the device, reviewed, applied as unsaved rows and stored only by Save (AC-4, AC-14)', async ({ page }) => {
-  const calls = await stubApi(page);
+// On Pro with roles_ai on, so the AI read is one click away and a request to
+// the Worker could be made: the format is still read on the device (AC-4). With
+// no AI on offer, "no request" would prove nothing.
+test('Pro, AI released: a simple-format edit is still read on the device, reviewed, applied as unsaved rows and stored only by Save (AC-4, AC-14)', async ({ page }) => {
+  const calls = await stubApi(page, { entitlement: PRO });
   await openRules(page);
   const dialog = await openBulkEdit(page);
+  await expect(dialog.getByRole('button', { name: 'Read it with AI' })).toBeVisible();
 
   // One time changed, one role added with a range.
   await box(dialog).fill(
     `${DEFAULT_PREFILL.replace('Standard Speech: 5:00', 'Standard Speech: 4:30')}Ah Counter: 1–2 min\n`
   );
   await expect(dialog.getByRole('status')).toHaveText('9 roles in the format.');
-  // No AI on this device: neither AI control shows (AC-17).
-  await expect(dialog.getByRole('button', { name: /Upload a photo or file/ })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: /Read with AI|Read it with AI/ })).toHaveCount(0);
+  // The AI stays offered for a text in the format; it is the user's to ask for.
+  await expect(dialog.getByRole('button', { name: 'Read it with AI' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Upload a photo or file' })).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Review changes' }).click();
   const found = review(dialog);
@@ -178,7 +182,7 @@ test('a simple-format edit is read on the device, reviewed, applied as unsaved r
   expect(rules['Ah Counter']).toMatchObject({ green: 60, yellow: 90, red: 120 });
   expect(rules['Standard Speech']).toMatchObject({ green: 270, yellow: 360, red: 420 });
   expect(await stored(page, 'toastmaster_role_order')).toContain('Ah Counter');
-  // Read on the device: not one request to the Worker.
+  // Read on the device: not one request to the Worker, with the AI read on offer throughout.
   expect(calls).toHaveLength(0);
 
   // Opened again, the box holds the saved list, the new role at the end.

@@ -12,7 +12,8 @@ import { AGENDA_ROLES_MAX, AGENDA_ROLE_TEXT_MAX } from './agendaImport.js';
  *   Standard Speech: 5:00 / 6:00 / 7:00 + 0:30
  *
  * A range stands for the three times (rangeToRules), and "+ time" at the end
- * sets the grace after red. Blank lines and "# comments" are skipped.
+ * sets the grace after red. Blank lines and "# comments" are skipped, except a
+ * line for a role of the user's whose own name starts with "#" (readRoleList).
  *
  * Text in this format is read here, on the device and for free. Any other
  * text goes to the AI reader (rolesImport.js, Pro), and only when the user
@@ -53,7 +54,8 @@ const UNIT_AT_END = new RegExp(`^\\d+(?:\\.\\d+)?\\s*(${HOURS}|${MINUTES}|${SECO
 // The marks between two ends of a range. No unit word has "to" in it, so it can only be the range's.
 const RANGE_MARK = /\s*(?:[-–—]|to)\s*/i;
 const LIST_MARK = /[/,|]/;
-// "# Speeches", "##" and "#" are comments; "#1 Speech: ..." is a role.
+// "# Speeches", "##" and "#" are comments; "#1 Speech: ..." is a role. A role
+// the user named "# Speeches" is the one exception (see readRoleList).
 const COMMENT = /^#(?:\s|#|$)/;
 
 const FORMAT_MESSAGE = `Not in the format. Write it like: ${ROLE_LIST_EXAMPLE}`;
@@ -69,6 +71,22 @@ const isBreakName = (name) => roleKey(name) === BREAK_KEY;
 const cleanName = (name) => (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '');
 const isTime = (value) => typeof value === 'number' && Number.isFinite(value);
 const isTempId = (id) => typeof id === 'string' && id.startsWith('__new_');
+
+/**
+ * The grace after red a role has when none is written: a built-in's own
+ * (Custom's is 15 s), else the default for a role of that name
+ * (getDefaultGraceAfterRed). Custom is why it is not getDefaultGraceAfterRed
+ * alone: that says 30 s for it, so the pre-fill would write "+ 0:15" on the
+ * default list. formatRoleList and diffRoleList both go by this, so the
+ * pre-fill always reads back as no change.
+ *
+ * @param {string} name - the role's name as the editor spells it
+ * @returns {number} seconds
+ */
+export function defaultGraceFor(name) {
+  const builtIn = typeof name === 'string' && Object.hasOwn(DEFAULT_ROLE_RULES, name) ? DEFAULT_ROLE_RULES[name].graceAfterRed : null;
+  return isTime(builtIn) ? builtIn : getDefaultGraceAfterRed(name);
+}
 
 /**
  * Seconds as the format writes them: 30 -> "0:30", 420 -> "7:00",
@@ -218,11 +236,21 @@ function finderOf(names) {
 /**
  * Read a text in the format, every line of it.
  *
- * Blank lines and comments ("# Speeches") are skipped. Every other line is
- * content, and each content line in the format becomes a row, even one with
- * an error, so the dialog can point at it. A line carries at most one error,
- * the first that applies of: not in the format, a name too long, the break,
- * its times, a role already on an earlier line (by roleKey), past the 60th role.
+ * Blank lines and comments ("# Speeches") are skipped. A comment that reads as
+ * a line for one of `roleNames` whose own name starts with "#" is that role's
+ * line instead: the pre-fill writes such a role as "# Speeches: ...", and it
+ * has to read back. "# Ah Counter: ..." stays a comment, a line put out of use,
+ * since the user's "Ah Counter" has no "#".
+ *
+ * Every other line is content, and each content line in the format becomes a
+ * row, even one with an error, so the dialog can point at it. A line carries
+ * at most one error, the first that applies of: not in the format, a new
+ * role's name too long, the break, its times, a role already on an earlier
+ * line (by roleKey), past the last role allowed.
+ *
+ * The limits are for what the text adds. A role the user already has keeps
+ * its name however long it is, and a user with more than 60 roles may list
+ * them all: the editor allowed both, and the pre-fill must read back (AC-3).
  *
  * `recognised` says the whole text is in the format: then the dialog reviews
  * it here, with no request to the Worker. Errors still stop the review.
@@ -238,7 +266,11 @@ function finderOf(names) {
  * }}
  */
 export function readRoleList(text, roleNames = []) {
-  const existingOf = finderOf(Array.isArray(roleNames) ? roleNames : []);
+  const names = Array.isArray(roleNames) ? roleNames : [];
+  const existingOf = finderOf(names);
+  // The user's roles named with a leading "#", whose lines look like comments.
+  const hashKeys = new Set(names.map(cleanName).filter((name) => name.startsWith('#')).map((name) => nameKey(name)));
+  const maxRoles = Math.max(AGENDA_ROLES_MAX, names.length);
   const rows = [];
   const errors = [];
   const firstLineOf = new Map();
@@ -249,28 +281,31 @@ export function readRoleList(text, roleNames = []) {
     .forEach((raw, index) => {
       const line = index + 1;
       const written = raw.trim();
-      if (!written || COMMENT.test(written)) return;
+      if (!written) return;
+      const read = parseRoleLine(written);
+      // A comment, unless it is the line of one of those roles.
+      if (COMMENT.test(written) && !(read?.name.startsWith('#') && hashKeys.has(nameKey(read.name)))) return;
       contentLines += 1;
       const fail = (code, message) => errors.push({ line, text: written, code, message });
 
-      const read = parseRoleLine(written);
       if (!read) {
         fail('format', FORMAT_MESSAGE);
         return;
       }
       const { name, times } = read;
-      rows.push({ line, name, existing: existingOf(name), ...times });
+      const existing = existingOf(name);
+      rows.push({ line, name, existing, ...times });
 
       const key = nameKey(name);
       const earlier = firstLineOf.get(key);
       if (earlier === undefined) firstLineOf.set(key, line);
 
       const badTimes = timesProblem(times);
-      if (name.length > AGENDA_ROLE_TEXT_MAX) fail('name', `A role name can be at most ${AGENDA_ROLE_TEXT_MAX} characters.`);
+      if (existing === null && name.length > AGENDA_ROLE_TEXT_MAX) fail('name', `A role name can be at most ${AGENDA_ROLE_TEXT_MAX} characters.`);
       else if (isBreakName(name)) fail('break', 'Break is set by its length on the Live tab, not here.');
       else if (badTimes) fail('times', badTimes);
       else if (earlier !== undefined) fail('duplicate', `${name} is already on line ${earlier}.`);
-      else if (rows.length > AGENDA_ROLES_MAX) fail('too_many', `At most ${AGENDA_ROLES_MAX} roles.`);
+      else if (rows.length > maxRoles) fail('too_many', `At most ${maxRoles} roles.`);
     });
 
   return {
@@ -320,7 +355,7 @@ function effectiveRules(rule, name) {
     green: rule.green,
     yellow: rule.yellow,
     red: rule.red,
-    graceAfterRed: isTime(rule.graceAfterRed) ? rule.graceAfterRed : getDefaultGraceAfterRed(name),
+    graceAfterRed: isTime(rule.graceAfterRed) ? rule.graceAfterRed : defaultGraceFor(name),
   };
 }
 
@@ -331,7 +366,8 @@ const sameRules = (a, b) => a.green === b.green && a.yellow === b.yellow && a.re
  *
  * One line per name in `order` that has rules, in that order; the break and
  * empty names are left out. Grace is written only where it differs from the
- * role's default, so reading the text back unchanged changes nothing (AC-3).
+ * role's default (defaultGraceFor), so reading the text back unchanged changes
+ * nothing (AC-3).
  *
  * @param {Object<string, {green: number, yellow: number, red: number, graceAfterRed?: number}>} rules - by role name
  * @param {string[]} order - the names in the editor's order
@@ -340,7 +376,7 @@ const sameRules = (a, b) => a.green === b.green && a.yellow === b.yellow && a.re
 export function formatRoleList(rules, order) {
   const lines = editorRoles(rules, order).map(({ name, rule }) => {
     const grace =
-      isTime(rule.graceAfterRed) && rule.graceAfterRed !== getDefaultGraceAfterRed(name) ? ` + ${formatRoleTime(rule.graceAfterRed)}` : '';
+      isTime(rule.graceAfterRed) && rule.graceAfterRed !== defaultGraceFor(name) ? ` + ${formatRoleTime(rule.graceAfterRed)}` : '';
     return `${cleanName(name)}: ${formatRoleTime(rule.green)} / ${formatRoleTime(rule.yellow)} / ${formatRoleTime(rule.red)}${grace}`;
   });
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
@@ -353,10 +389,10 @@ export function formatRoleList(rules, order) {
  * A row edits the role it names by roleKey, keeping the editor's spelling,
  * or adds one. With `source: 'format'` (the default) the text is the whole
  * list: a role it leaves out is removed, and a row with no grace means the
- * role's default grace. With `source: 'ai'` the text only adds and changes:
- * nothing is removed, a row with no grace keeps the role's own, and a row
- * with no times leaves a role the user has as it is, or adds a new one with
- * the Custom defaults for the user to check (`checkTimes`).
+ * role's default grace (defaultGraceFor). With `source: 'ai'` the text only
+ * adds and changes: nothing is removed, a row with no grace keeps the role's
+ * own, and a row with no times leaves a role the user has as it is, or adds
+ * a new one with the Custom defaults for the user to check (`checkTimes`).
  *
  * A row naming the break, or a role an earlier row already named, is passed over.
  *
@@ -399,7 +435,7 @@ export function diffRoleList(rules, order, rows, options = {}) {
         green: row.green,
         yellow: row.yellow,
         red: row.red,
-        graceAfterRed: grace ?? (fromAi ? from.graceAfterRed : getDefaultGraceAfterRed(existing)),
+        graceAfterRed: grace ?? (fromAi ? from.graceAfterRed : defaultGraceFor(existing)),
       };
       if (!sameRules(from, to)) changes.set(existing, { name: existing, from, to });
       continue;
@@ -410,7 +446,7 @@ export function diffRoleList(rules, order, rows, options = {}) {
     addedKeys.add(key);
     added.push(
       timed
-        ? { name, rules: { green: row.green, yellow: row.yellow, red: row.red, graceAfterRed: grace ?? getDefaultGraceAfterRed(name) }, checkTimes: false }
+        ? { name, rules: { green: row.green, yellow: row.yellow, red: row.red, graceAfterRed: grace ?? defaultGraceFor(name) }, checkTimes: false }
         : { name, rules: { ...DEFAULT_CUSTOM_RULES, ...(grace !== null && { graceAfterRed: grace }) }, checkTimes: true }
     );
   }

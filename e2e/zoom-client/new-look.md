@@ -600,6 +600,15 @@ instead, and expect that row. The classic dialog, the AI read and the upload are
   with the change (AC-1, AC-14)", Chromium and WebKit) and `b/RulesSheet.test.jsx` stand in.
   What only the real client shows (the macOS file dialog, the AI read from the `zoom.` host) is
   in [roles-bulk-edit](roles-bulk-edit.md).
+  Reviewed again against #241's review fixes (2026-12-12): `UpgradeModal.jsx`'s free pitch, the
+  Upgrade sheet in design B, gains one line, "AI turns a meeting guide or timing card into your
+  roles", after the agenda's, while `roles_ai` is on; NL-17 does not list the sheet's lines, so
+  it holds (`UpgradeModal.test.jsx` "lists the roles read alone while only roles_ai is on" and
+  the three cases beside it stand in). In `hooks/useRulesEditor.js`, a row made with Add role
+  and named after a role a bulk edit took out now brings that role back on Save, where it said
+  "already exists" (`EditRulesModal.test.jsx` "brings back a role it took out when Add role
+  gives a new row its name, as the same role"). The box no longer writes "+ 0:15" on Custom (a
+  built-in's default grace is its own); NL-31 quotes no line of the box. Still no step moves.
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.test.jsx` gains the badge-repaint tests; design B reads the same hook, so NL-10's badge on the video now also comes back after ⋯ → Refresh app. No step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `b/TopBar.jsx` greys the Poll tab with a small lock while polls are
   locked (as today's POLL tab and the Sounds button); `b/RulesSheet.jsx` shows a free plan with no
