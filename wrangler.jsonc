@@ -69,9 +69,11 @@
   // Workers AI, for the Pro agenda import (worker/agenda-import.js, #111): its
   // toMarkdown converter turns an uploaded PDF, Word or Excel file into text
   // (no charge), and a Gemma 4 model reads an agenda no format matches, or a
-  // photo of one. 10,000 neurons a day are free; past that a read fails on the
-  // Workers Free plan and falls back to OpenRouter's free models. Nothing to
-  // create before deploying. Not inherited by environments: env.dev repeats it.
+  // photo of one. Bulk edit roles (worker/roles-import.js, #241) reads roles
+  // with the same model and converter (worker/ai-read.js). 10,000 neurons a
+  // day are free; past that a read fails on the Workers Free plan and falls
+  // back to OpenRouter's free models. Nothing to create before deploying. Not
+  // inherited by environments: env.dev repeats it.
   // `wrangler dev` calls the real service for it, against the same allocation.
   "ai": { "binding": "AI" },
 
@@ -136,7 +138,8 @@
         "namespace_id": "1002",
         "simple": { "limit": 120, "period": 60 }
       },
-      // AI agenda reads (worker/agenda-import.js), per account. Each one costs
+      // AI agenda and roles reads (worker/agenda-import.js, worker/roles-import.js),
+      // per account, one budget for both (worker/ai-read.js). Each one costs
       // Workers AI neurons or one of OpenRouter's free requests, so a few a
       // minute is plenty for someone setting up a meeting. This is the limit
       // that holds: the daily count behind it lives in KV, which a burst of
@@ -335,7 +338,8 @@
   //     optional vars: AGENDA_AI_MODEL (a Workers AI model id),
   //     AGENDA_AI_FALLBACK_MODELS and AGENDA_AI_FALLBACK_VISION_MODELS
   //     (comma-separated ":free" OpenRouter ids), AGENDA_AI_DAILY_MAX (model
-  //     reads per account per day, default 50).)
+  //     reads per account per day, default 50). Bulk edit roles' AI reads
+  //     (worker/roles-import.js) use the same key, vars and daily count.)
   // Entitlement records live in the PROFILES namespace under entitlement:/grant:/stripe:
   // prefixes. Bind a namespace as ENTITLEMENTS to move them without a code change.
   //   prod: `wrangler secret put NAME`     dev: `wrangler secret put NAME --env dev`

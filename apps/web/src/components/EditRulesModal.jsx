@@ -1,8 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { X, Plus, Trash2, FileText } from 'lucide-react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, loadTimeInputMode, saveTimeInputMode } from '@toastmaster-timer/shared';
+import {
+  AGENDA_FILE_ACCEPT,
+  agendaReadRoles,
+  applyRoleListDiff,
+  diffRoleList,
+  formatRoleList,
+  mostlyRoleList,
+  readRoleList,
+  readRolesForImport,
+} from '@toastmaster-timer/shared';
+import RolesBulkEditPanel, { useRolesBulkEdit } from '@toastmaster-timer/ui/RolesBulkEdit';
 import {
   activeClubName,
   canPublishPresets,
@@ -23,6 +34,7 @@ import ConfirmModal from './ConfirmModal';
 import ClubPresetBanner from './ClubPresetBanner';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { trackEvent } from '../utils/posthog';
+import { useRolesAiAccess } from '../hooks/useRolesAi';
 
 const isBuiltInRole = (role) => role in DEFAULT_ROLE_RULES;
 
@@ -31,6 +43,11 @@ export default function EditRulesModal({ isOpen, onClose }) {
   const { showToast } = useToast();
   const [editedRules, setEditedRules] = useState({});
   const [newRoleNames, setNewRoleNames] = useState({});
+  // Saved roles Bulk edit roles took out of the list. They stay stored until
+  // Save, which removes them behind the same guard as every other edit, so
+  // closing without saving changes nothing (AC-14).
+  const [removedRoles, setRemovedRoles] = useState([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [showResetAllConfirm, setShowResetAllConfirm] = useState(false);
   const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
   const prevOpenRef = useRef(false);
@@ -57,6 +74,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
     if (isOpen && !prevOpenRef.current) {
       setEditedRules({ ...roleRules });
       setNewRoleNames({});
+      setRemovedRoles([]);
       setSource(presetSource());
     }
     prevOpenRef.current = isOpen;
@@ -67,6 +85,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
     reloadRoleRules();
     setEditedRules(resolveActiveRules());
     setNewRoleNames({});
+    setRemovedRoles([]);
     setSource(presetSource());
   };
 
@@ -125,7 +144,88 @@ export default function EditRulesModal({ isOpen, onClose }) {
     removeRoleRules(role);
   };
 
-  const rolesToShow = [...(roleOptions ?? []), ...Object.keys(editedRules).filter((k) => k.startsWith('__new_'))];
+  // Memoized so the Bulk edit view below, and its reader, stay the same while
+  // the user types in the Bulk edit box: the reader runs on every keystroke.
+  const rolesToShow = useMemo(
+    () => [
+      ...(roleOptions ?? []).filter((role) => !removedRoles.includes(role)),
+      ...Object.keys(editedRules).filter((k) => k.startsWith('__new_')),
+    ],
+    [roleOptions, removedRoles, editedRules]
+  );
+
+  /**
+   * The list on screen as Bulk edit roles (#241) sees it: rules by role name
+   * and the names in the editor's order. A new row goes by the name typed in
+   * it and is left out while it has none; the break, timed by its length,
+   * is not one to edit. What the dialog opens with, what it compares a text against,
+   * and the names the AI is asked to reuse all come from this, so the box
+   * holds exactly what the editor shows (AC-2).
+   */
+  const bulkView = useMemo(() => {
+    const rules = {};
+    const order = [];
+    for (const id of rolesToShow) {
+      const name = id.startsWith('__new_') ? (newRoleNames[id] || '').trim() : id;
+      if (!name || name === BREAK_ROLE || Object.hasOwn(rules, name)) continue;
+      // The same fallback the row below draws with.
+      rules[name] = editedRules[id] ?? DEFAULT_ROLE_RULES[id] ?? { ...DEFAULT_CUSTOM_RULES };
+      order.push(name);
+    }
+    return { rules, order };
+  }, [rolesToShow, editedRules, newRoleNames]);
+
+  /**
+   * Put a confirmed bulk edit into the draft, as if each change were made by
+   * hand: new unsaved rows, new times in their rows, removed roles out of the
+   * list. Nothing is stored here; Save does that.
+   */
+  const handleBulkApply = (diff) => {
+    const next = applyRoleListDiff(
+      { ids: rolesToShow, editedRules, newRoleNames, removedRoles },
+      diff,
+      (index) => `__new_${Date.now()}_${index}`
+    );
+    setEditedRules(next.editedRules);
+    setNewRoleNames(next.newRoleNames);
+    setRemovedRoles(next.removedRoles);
+  };
+
+  // Bulk edit roles: the simple format is read here on the device, free and
+  // with no request; any other text, and an upload, go to the AI for Pro. The
+  // web session is a cookie, so the read needs no token.
+  const rolesAi = useRolesAiAccess();
+  const readBulkText = useCallback((text) => readRoleList(text, bulkView.order), [bulkView]);
+  const diffBulkRows = useCallback((rows, options) => diffRoleList(bulkView.rules, bulkView.order, rows, options), [bulkView]);
+  const readBulkWithAi = useCallback(
+    (input) => readRolesForImport({ ...input, roles: agendaReadRoles(bulkView.order) }),
+    [bulkView]
+  );
+  const bulkFlow = useRolesBulkEdit({
+    read: readBulkText,
+    mostly: mostlyRoleList,
+    diff: diffBulkRows,
+    readWithAi: readBulkWithAi,
+    ai: rolesAi,
+    onApply: handleBulkApply,
+    // In a new tab: the account page is another route, and going there in this
+    // one would unmount the timer and the unsaved edit with it.
+    onUpgrade: () => {
+      trackEvent('roles_ai_upgrade_opened', { surface: 'web' });
+      window.open('/account', '_blank', 'noopener');
+    },
+    onDone: () => setBulkOpen(false),
+    track: (event, props) => trackEvent(event, { surface: 'web', ...props }),
+  });
+  const openBulkEdit = () => {
+    bulkFlow.start(formatRoleList(bulkView.rules, bulkView.order));
+    setBulkOpen(true);
+    trackEvent('roles_bulk_edit_opened', { surface: 'web', roles: bulkView.order.length });
+  };
+  const closeBulkEdit = () => {
+    bulkFlow.reset();
+    setBulkOpen(false);
+  };
 
   /**
    * What "Share with my club" would send: the timings on screen right now.
@@ -206,6 +306,10 @@ export default function EditRulesModal({ isOpen, onClose }) {
     // Nothing is written until the club's list has been forked, so cancelling
     // the confirmation leaves the modal open with the edit still on screen.
     if (!(await guardEdit())) return;
+    // Roles a bulk edit took out go now, after the guard: a built-in is
+    // hidden, as Remove does.
+    for (const role of removedRoles) removeRoleRules(role);
+    setRemovedRoles([]);
     for (const role of rolesToShow) {
       const rules = editedRules[role];
       if (role.startsWith('__new_')) {
@@ -238,6 +342,8 @@ export default function EditRulesModal({ isOpen, onClose }) {
     if (!(await guardEdit())) return;
     resetAllRoleRulesToDefaults();
     setEditedRules(prev => ({ ...DEFAULT_ROLE_RULES, ...Object.fromEntries(Object.entries(prev).filter(([k]) => !(k in DEFAULT_ROLE_RULES))) }));
+    // Every built-in comes back, one a bulk edit took out included.
+    setRemovedRoles(prev => prev.filter((role) => !isBuiltInRole(role)));
   };
 
   if (!isOpen) return null;
@@ -309,7 +415,10 @@ export default function EditRulesModal({ isOpen, onClose }) {
             );
           })}
         </div>
-        <button type="button" onClick={handleAddRole} className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"><Plus className="h-4 w-4" /> Add role</button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" onClick={handleAddRole} className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"><Plus className="h-4 w-4" /> Add role</button>
+          <button type="button" onClick={openBulkEdit} className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"><FileText className="h-4 w-4" /> Bulk edit roles</button>
+        </div>
         {mayPublish && (
           <div className="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
             <div className="flex items-center justify-between gap-3">
@@ -341,6 +450,19 @@ export default function EditRulesModal({ isOpen, onClose }) {
           <button onClick={handleSave} className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white font-semibold rounded-lg text-sm">Save Changes</button>
         </div>
       </div>
+      {bulkOpen && (
+        // Over the editor rather than in place of it: the draft underneath,
+        // with whatever the bulk edit puts in it, is what Save writes.
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div role="dialog" aria-label="Bulk edit roles" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">Bulk edit roles</h3>
+              <button onClick={closeBulkEdit} aria-label="Close bulk edit" className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+            </div>
+            <RolesBulkEditPanel flow={bulkFlow} variant="modal" accept={AGENDA_FILE_ACCEPT} onCancel={closeBulkEdit} />
+          </div>
+        </div>
+      )}
       <ConfirmModal
         isOpen={showForkConfirm}
         title="Make your own copy?"

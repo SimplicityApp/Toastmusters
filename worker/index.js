@@ -12,6 +12,7 @@ import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/app
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
+import { ROLES_IMPORT_PATH, handleRolesImport } from './roles-import.js';
 import { oldWebHostTarget } from './old-web-host.js';
 import { withByteRange, withoutRange } from './byte-range.js';
 import { publicUrl } from './edge-http.js';
@@ -231,6 +232,13 @@ export default {
     // and ahead of host routing so the Zoom app reaches it from zoom.<domain>.
     if (pathname === AGENDA_IMPORT_PATH) {
       return handleAgendaImport(request, env, ctx);
+    }
+
+    // Bulk edit roles read by AI (Pro, #241): a text the user asked the AI to
+    // read, or an uploaded photo or document. Placed as the agenda import is,
+    // for the same reasons.
+    if (pathname === ROLES_IMPORT_PATH) {
+      return handleRolesImport(request, env, ctx);
     }
 
     // The Zoom app's analytics, passed on to PostHog (#195). On the app's own

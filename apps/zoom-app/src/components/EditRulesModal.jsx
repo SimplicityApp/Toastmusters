@@ -1,14 +1,21 @@
-import { X, Plus, Trash2 } from 'lucide-react';
+import { lazy, Suspense } from 'react';
+import { X, Plus, Trash2, FileText } from 'lucide-react';
 import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
+import RolesBulkEditPanel from '@toastmaster-timer/ui/RolesBulkEdit';
 import ConfirmModal from './ConfirmModal';
 import ClubPresetBanner from './ClubPresetBanner';
 import ProLockedNote from './ProLockedNote';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useRulesEditor } from '../hooks/useRulesEditor';
+import { useRolesBulkEditDialog } from '../hooks/useRolesBulkEditDialog';
+
+const UpgradeModal = lazy(() => import('./UpgradeModal'));
 
 const isBuiltInRole = (role) => role in DEFAULT_ROLE_RULES;
 
 export default function EditRulesModal({ isOpen, onClose }) {
+  const editor = useRulesEditor({ isOpen, onClose });
+  const bulk = useRolesBulkEditDialog(editor, { look: 'today', editorOpen: isOpen });
   const {
     editedRules,
     newRoleNames,
@@ -39,7 +46,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
     handleReset,
     handleResetAll,
     handleConfirmResetAll,
-  } = useRulesEditor({ isOpen, onClose });
+  } = editor;
 
   if (!isOpen) return null;
 
@@ -147,14 +154,25 @@ export default function EditRulesModal({ isOpen, onClose }) {
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={handleAddRole}
-          className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"
-        >
-          <Plus className="h-4 w-4" />
-          Add role
-        </button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleAddRole}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"
+          >
+            <Plus className="h-4 w-4" />
+            Add role
+          </button>
+          {/* Every role as text, to edit, paste over or read from a file (#241). */}
+          <button
+            type="button"
+            onClick={bulk.openBulkEdit}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-dashed border-gray-300"
+          >
+            <FileText className="h-4 w-4" />
+            Bulk edit roles
+          </button>
+        </div>
 
         {/* Sharing timings with a club is Pro: a free user with no club sees
             it, locked, where a club's admin shares. */}
@@ -212,6 +230,34 @@ export default function EditRulesModal({ isOpen, onClose }) {
           </button>
         </div>
       </div>
+
+      {/* Over the rules, which stay open underneath: Apply puts the changes
+          into the rows here, and Save stores them as it always has. Not drawn
+          while the upgrade is over it, which would otherwise stack a third
+          dialog; the text is kept by the dialog's hook meanwhile. */}
+      {bulk.open && !bulk.showUpgrade && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div role="dialog" aria-label="Bulk edit roles" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">Bulk edit roles</h3>
+              <button
+                onClick={bulk.closeBulkEdit}
+                aria-label="Close bulk edit"
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <RolesBulkEditPanel flow={bulk.flow} variant="modal" accept={bulk.accept} onCancel={bulk.closeBulkEdit} />
+          </div>
+        </div>
+      )}
+
+      {bulk.showUpgrade && (
+        <Suspense fallback={null}>
+          <UpgradeModal isOpen onClose={bulk.closeUpgrade} source="roles_ai" />
+        </Suspense>
+      )}
 
       <ConfirmModal
         isOpen={showForkConfirm}

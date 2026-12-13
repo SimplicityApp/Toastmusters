@@ -13,6 +13,7 @@
     "./ClubGraceBanner": "./ClubGraceBanner.jsx",
     "./ClubSetupCard": "./ClubSetupCard.jsx",
     "./ReportHistoryList": "./ReportHistoryList.jsx",
+    "./RolesBulkEdit": "./RolesBulkEdit.jsx",
     "./ShareStep": "./ShareStep.jsx",
     "./SpeakerEntry": "./SpeakerEntry.jsx",
     "./content-pages.css": "./content-pages.css"

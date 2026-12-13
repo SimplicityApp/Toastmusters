@@ -12,6 +12,7 @@ covers:
   - apps/zoom-app/src/hooks/useAgendaEditor.js
   - apps/zoom-app/src/hooks/useAgendaAi.js
   - worker/agenda-import.js
+  - worker/ai-read.js
 automated:
   - packages/shared/__tests__/roleNames.test.js
   - packages/shared/__tests__/agendaReader.test.js
@@ -464,6 +465,18 @@ for IM-09's note; "a format it does not know adds nothing…" for IM-08; "free p
 released…" for IM-12), in Chromium and WebKit, and `AgendaImport.test.jsx`.
 
 ## Not covered
+- Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
+  parts of `worker/agenda-import.js` (reading the JSON or form input, telling a file's type, the
+  document converter and its Markdown clean-up, the Workers AI and OpenRouter calls, the minute
+  limiter, the day counter and the analytics event) moved to `worker/ai-read.js`, which the new
+  role reader (`worker/roles-import.js`) shares; `worker/ai-read.js` is added to `covers`.
+  `agenda-import.js` keeps every export, prompt, answer, log tag and KV key, and takes its 24 h
+  time limit from `packages/shared/roleListText.js` (the same 86,400 s). No behaviour changes:
+  `worker/agenda-import.test.js` passes unchanged and stands in. One thing an agenda read now
+  shares: a role read in Bulk edit roles counts on the same limiter key `agenda-ai:<uid>` and day
+  counter `agenda-ai:<uid>:<date>` (#241 AC-18), so the 6 a minute and about 50 a day are for
+  both readers together; `worker/roles-import.test.js` proves the shared count. No step's Do or
+  Expect moves; not rerun. Bulk edit roles itself is [roles-bulk-edit](roles-bulk-edit.md).
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
   `TimerContext.jsx`'s FINISH also counts the speech towards the new look's question when design B
   is on screen (a local counter in `toastmaster_prompts`). What FINISH sends to Zoom, and when, is
