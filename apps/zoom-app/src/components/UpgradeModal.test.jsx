@@ -180,6 +180,26 @@ describe('the club-framed pitch', () => {
     else expect(line).not.toBeInTheDocument();
   });
 
+  // Each AI read is sold only once its own flag is on: the roles read (#241)
+  // can ship before or after the agenda's.
+  it.each([
+    ['lists both AI reads while agenda_ai and roles_ai are on', { agenda_ai: true, roles_ai: true }],
+    ['lists the roles read alone while only roles_ai is on', { agenda_ai: false, roles_ai: true }],
+    ['lists the agenda read alone while only agenda_ai is on', { agenda_ai: true, roles_ai: false }],
+    ['lists neither AI read while both flags are off', { agenda_ai: false, roles_ai: false }],
+  ])('%s', async (_label, flags) => {
+    setFlags({ pro: true, ...flags });
+    renderModal();
+
+    expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
+    const agendaLine = screen.queryByText('AI reads any agenda: paste it, or upload a photo or a file');
+    const rolesLine = screen.queryByText('AI turns a meeting guide or timing card into your roles');
+    if (flags.agenda_ai) expect(agendaLine).toBeInTheDocument();
+    else expect(agendaLine).not.toBeInTheDocument();
+    if (flags.roles_ai) expect(rolesLine).toBeInTheDocument();
+    else expect(rolesLine).not.toBeInTheDocument();
+  });
+
   // A buyer stopped at a required field is a sale lost; the club is minted with
   // a placeholder instead.
   it('checks out with the field left empty and sends no key at all', async () => {

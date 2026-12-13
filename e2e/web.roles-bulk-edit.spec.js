@@ -6,8 +6,8 @@ import { test, expect } from '@playwright/test';
 // the web app's wiring: its editor and Save, its own session (a cookie, no
 // bearer) and its own way to the upgrade (the account page, in a new tab).
 
-// What the box opens with when nothing is saved (AC-2). Custom's grace (15 s)
-// is not the default a role of that name would get (30 s), so its line writes it.
+// What the box opens with when nothing is saved (AC-2). No line writes a grace:
+// a built-in's default grace is its own (0:15 for Custom), and none has been changed.
 const DEFAULT_PREFILL = [
   'Short Roles: 0:30 / 0:45 / 1:00',
   'Table Topics Speech: 1:00 / 1:30 / 2:00',
@@ -16,7 +16,7 @@ const DEFAULT_PREFILL = [
   'Ice Breaker: 4:00 / 5:00 / 6:00',
   'Speech Evaluation: 2:00 / 2:30 / 3:00',
   'General Evaluation: 3:00 / 4:00 / 5:00',
-  'Custom: 0:30 / 0:45 / 1:00 + 0:15',
+  'Custom: 0:30 / 0:45 / 1:00',
   '',
 ].join('\n');
 

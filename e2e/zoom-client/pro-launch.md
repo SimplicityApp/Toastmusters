@@ -142,6 +142,14 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
   file", after the sounds line. Reviewed: PL-02 checks the "New: Pro for your club" window's
   own lines and only how the Upgrade dialog's list starts, so nothing a step looks at moves.
   Under FLAGS_FORCE "1" the line is there; see [agenda-import](agenda-import.md) IM-12.
+- Reviewed against #241 (2026-12-12, `UpgradeModal.jsx`): while `roles_ai` is on, the Upgrade
+  dialog's benefit list has one more line, "AI turns a meeting guide or timing card into your
+  roles", after the agenda's. PL-02 checks the "New: Pro for your club" window's own lines and
+  only how the Upgrade dialog's list starts ("Your club's brand kit on every timer card and
+  report"), which still holds, so no PL step moves. Under FLAGS_FORCE "1" the line is there.
+  `UpgradeModal.test.jsx` ("lists the roles read alone while only roles_ai is on" and the three
+  cases beside it) stands in; [roles-bulk-edit](roles-bulk-edit.md) RB-10 opens the dialog from
+  Bulk edit roles on a free plan.
 - Copy in Zoom (`fix/zoom-copy-native`): the Upgrade dialog's checkout-link Copy button now copies
   the way Ctrl+C does (`copyText`), because Zoom refuses `navigator.clipboard`; so does the club
   code's (see [club-membership](club-membership.md)). No step copies them; nothing a step looks at

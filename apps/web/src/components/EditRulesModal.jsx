@@ -294,7 +294,10 @@ export default function EditRulesModal({ isOpen, onClose }) {
       if (role.startsWith('__new_')) {
         const name = (newRoleNames[role] || '').trim();
         if (!name) { showToast('Please enter a name for the new role.', 'error'); return false; }
-        if (seenNames.has(name) || roleOptions.includes(name)) { showToast(`A role named "${name}" already exists.`, 'error'); return false; }
+        // A role a bulk edit took out is off the list already, so a new row
+        // of its name brings it back (Save keeps it) rather than doubling it.
+        const taken = roleOptions.includes(name) && !removedRoles.includes(name);
+        if (seenNames.has(name) || taken) { showToast(`A role named "${name}" already exists.`, 'error'); return false; }
         seenNames.add(name);
       }
     }
@@ -306,26 +309,43 @@ export default function EditRulesModal({ isOpen, onClose }) {
     // Nothing is written until the club's list has been forked, so cancelling
     // the confirmation leaves the modal open with the edit still on screen.
     if (!(await guardEdit())) return;
+    // A new row named after a role a bulk edit took out brings that role back.
+    // It is kept and given the row's times, never removed and added again: a
+    // built-in removed would stay hidden, and come back as a role of its own.
+    const revived = new Set(
+      rolesToShow
+        .filter((role) => role.startsWith('__new_'))
+        .map((role) => (newRoleNames[role] || '').trim())
+        .filter((name) => removedRoles.includes(name))
+    );
     // Roles a bulk edit took out go now, after the guard: a built-in is
     // hidden, as Remove does.
-    for (const role of removedRoles) removeRoleRules(role);
+    for (const role of removedRoles) {
+      if (!revived.has(role)) removeRoleRules(role);
+    }
     setRemovedRoles([]);
+    /** Store a saved role's times, if they differ from what is stored. */
+    const saveChanged = (role, rules) => {
+      const oldRules = roleRules[role];
+      const graceOld = oldRules?.graceAfterRed ?? getDefaultGraceAfterRed(role);
+      const graceNew = rules.graceAfterRed ?? getDefaultGraceAfterRed(role);
+      if (oldRules && (oldRules.green !== rules.green || oldRules.yellow !== rules.yellow || oldRules.red !== rules.red || graceOld !== graceNew)) {
+        updateRoleRules(role, rules);
+        trackEvent('rules_edited', { role, rules });
+      }
+    };
     for (const role of rolesToShow) {
       const rules = editedRules[role];
       if (role.startsWith('__new_')) {
         const name = (newRoleNames[role] || '').trim();
-        if (name) {
+        if (revived.has(name)) {
+          saveChanged(name, rules);
+        } else if (name) {
           addRoleRules(name, rules);
           trackEvent('role_added', { role: name, rules });
         }
       } else {
-        const oldRules = roleRules[role];
-        const graceOld = oldRules?.graceAfterRed ?? getDefaultGraceAfterRed(role);
-        const graceNew = rules.graceAfterRed ?? getDefaultGraceAfterRed(role);
-        if (oldRules && (oldRules.green !== rules.green || oldRules.yellow !== rules.yellow || oldRules.red !== rules.red || graceOld !== graceNew)) {
-          updateRoleRules(role, rules);
-          trackEvent('rules_edited', { role, rules });
-        }
+        saveChanged(role, rules);
       }
     }
     onClose();

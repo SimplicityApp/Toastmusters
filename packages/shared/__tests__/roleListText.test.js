@@ -9,10 +9,11 @@ import {
   formatRoleList,
   diffRoleList,
   applyRoleListDiff,
+  defaultGraceFor,
   ROLE_TIME_MAX_SECONDS,
   ROLE_LIST_EXAMPLE,
 } from '../roleListText.js';
-import { BREAK_ROLE, DEFAULT_CUSTOM_RULES, DEFAULT_ROLE_RULES, ROLE_OPTIONS } from '../timingRules.js';
+import { BREAK_ROLE, DEFAULT_CUSTOM_RULES, DEFAULT_ROLE_RULES, ROLE_OPTIONS, getDefaultGraceAfterRed } from '../timingRules.js';
 
 const FORMAT_MESSAGE = 'Not in the format. Write it like: Ah Counter: 1:00 / 1:30 / 2:00';
 
@@ -304,6 +305,21 @@ describe('readRoleList', () => {
     ]);
   });
 
+  it('reads a line for a role of the user\'s named with a leading "#", and keeps other such lines comments', () => {
+    const order = ['# Speeches', 'Ah Counter'];
+    const text = ['# Speeches: 5:00 / 6:00 / 7:00', '# Ah Counter: 1:00 / 1:30 / 2:00', 'Ah Counter: 1-2 min', '# Grammarian: 2-3 min', '# Speeches'].join('\n');
+    const read = readRoleList(text, order);
+
+    expect(read).toMatchObject({ recognised: true, contentLines: 2, formatLines: 2, errors: [] });
+    // The commented-out "Ah Counter" and a role the user does not have stay comments.
+    expect(read.rows.map((row) => [row.line, row.name, row.existing])).toEqual([
+      [1, '# Speeches', '# Speeches'],
+      [3, 'Ah Counter', 'Ah Counter'],
+    ]);
+    // Without such a role, the same line is a comment.
+    expect(readRoleList(text, ['Ah Counter']).rows.map((row) => row.name)).toEqual(['Ah Counter']);
+  });
+
   it('takes Windows and old Mac line endings', () => {
     const read = readRoleList('A: 1-2 min\r\nB: 2-3 min\rC: 3-4 min');
     expect(read.rows.map((row) => [row.line, row.name])).toEqual([
@@ -321,11 +337,18 @@ describe('readRoleList', () => {
     expect(FORMAT_MESSAGE).toContain(ROLE_LIST_EXAMPLE);
   });
 
-  it('refuses a name over 60 characters', () => {
+  it('refuses a new role\'s name over 60 characters', () => {
     const read = readRoleList(`${'x'.repeat(60)}: 1-2 min\n${'y'.repeat(61)}: 1-2 min`);
     expect(read.errors).toEqual([
       { line: 2, text: `${'y'.repeat(61)}: 1-2 min`, code: 'name', message: 'A role name can be at most 60 characters.' },
     ]);
+  });
+
+  it('lets a role the user already has keep a name over 60 characters', () => {
+    const long = 'y'.repeat(61);
+    const read = readRoleList(`${long}: 1-2 min\n${'z'.repeat(61)}: 1-2 min`, [long]);
+    expect(read.rows.map((row) => row.existing)).toEqual([long, null]);
+    expect(read.errors.map((error) => [error.line, error.code])).toEqual([[2, 'name']]);
   });
 
   it('refuses the break, however it is written', () => {
@@ -383,6 +406,19 @@ describe('readRoleList', () => {
     ]);
   });
 
+  it('lets a user with more than 60 roles list them all, and no more', () => {
+    const order = Array.from({ length: 62 }, (_, i) => `Role ${i + 1}`);
+    const lines = [...order, 'Role 63', 'Role 64'].map((name) => `${name}: 1-2 min`);
+    const read = readRoleList(lines.join('\n'), order);
+    expect(read.rows).toHaveLength(64);
+    expect(read.errors).toEqual([
+      { line: 63, text: 'Role 63: 1-2 min', code: 'too_many', message: 'At most 62 roles.' },
+      { line: 64, text: 'Role 64: 1-2 min', code: 'too_many', message: 'At most 62 roles.' },
+    ]);
+    // A short list of the user's still has room for 60.
+    expect(readRoleList(lines.slice(0, 61).join('\n'), ['Role 1']).errors.map((error) => [error.line, error.message])).toEqual([[61, 'At most 60 roles.']]);
+  });
+
   it('gives a line one error, the first that applies', () => {
     const long = 'z'.repeat(61);
     const lines = [
@@ -429,6 +465,22 @@ describe('mostlyRoleList', () => {
   });
 });
 
+describe('defaultGraceFor', () => {
+  it('gives a built-in its own grace', () => {
+    for (const name of ROLE_OPTIONS) expect(defaultGraceFor(name)).toBe(DEFAULT_ROLE_RULES[name].graceAfterRed);
+    // Custom is the one whose own grace is not the default for its name.
+    expect(defaultGraceFor('Custom')).toBe(15);
+    expect(getDefaultGraceAfterRed('Custom')).toBe(30);
+  });
+
+  it('gives any other name the default for a role of that name', () => {
+    expect(defaultGraceFor('Ah Counter')).toBe(30);
+    expect(defaultGraceFor('custom')).toBe(getDefaultGraceAfterRed('custom'));
+    expect(defaultGraceFor('toString')).toBe(30);
+    expect(defaultGraceFor(undefined)).toBe(30);
+  });
+});
+
 describe('formatRoleList and the round trip (AC-2, AC-3)', () => {
   it('writes the built-ins in the editor\'s order, with grace only where it is not the default', () => {
     expect(formatRoleList(DEFAULT_ROLE_RULES, ROLE_OPTIONS)).toBe(
@@ -440,8 +492,8 @@ describe('formatRoleList and the round trip (AC-2, AC-3)', () => {
         'Ice Breaker: 4:00 / 5:00 / 6:00',
         'Speech Evaluation: 2:00 / 2:30 / 3:00',
         'General Evaluation: 3:00 / 4:00 / 5:00',
-        // Custom's own grace is 15 s; the default for a role of that name is 30 s.
-        'Custom: 0:30 / 0:45 / 1:00 + 0:15',
+        // Custom's grace is its own 15 s, so none is written (the issue's example).
+        'Custom: 0:30 / 0:45 / 1:00',
         '',
       ].join('\n')
     );
@@ -455,10 +507,71 @@ describe('formatRoleList and the round trip (AC-2, AC-3)', () => {
     expect(read.rows.map(({ name, existing, green, yellow, red, graceAfterRed }) => ({ name, existing, green, yellow, red, graceAfterRed }))).toEqual(
       ROLE_OPTIONS.map((name) => {
         const { green, yellow, red, graceAfterRed } = DEFAULT_ROLE_RULES[name];
-        return { name, existing: name, green, yellow, red, graceAfterRed: name === 'Custom' ? graceAfterRed : null };
+        return { name, existing: name, green, yellow, red, graceAfterRed: null };
       })
     );
     expect(diffRoleList(DEFAULT_ROLE_RULES, ROLE_OPTIONS, read.rows)).toEqual({ added: [], changed: [], removed: [], unchanged: ROLE_OPTIONS.length });
+  });
+
+  it('writes a grace that differs from a built-in\'s own, and reads Custom with none as its own 15 s', () => {
+    const rules = { ...DEFAULT_ROLE_RULES, Custom: { ...DEFAULT_ROLE_RULES.Custom, graceAfterRed: 30 } };
+    const text = formatRoleList(rules, ROLE_OPTIONS);
+    expect(text).toContain('Custom: 0:30 / 0:45 / 1:00 + 0:30\n');
+    expect(diffRoleList(rules, ROLE_OPTIONS, readRoleList(text, ROLE_OPTIONS).rows).changed).toEqual([]);
+
+    // Taking the grace off sets Custom back to its own, not to 30 s.
+    const back = diffRoleList(rules, ROLE_OPTIONS, readRoleList(text.replace(' + 0:30', ''), ROLE_OPTIONS).rows);
+    expect(back.changed).toEqual([
+      { name: 'Custom', from: { green: 30, yellow: 45, red: 60, graceAfterRed: 30 }, to: { green: 30, yellow: 45, red: 60, graceAfterRed: 15 } },
+    ]);
+  });
+
+  it('writes the grace of a role the user made that matches Custom\'s, since its default is 30 s', () => {
+    const rules = { 'New role': { green: 30, yellow: 45, red: 60, graceAfterRed: 15 } };
+    const text = formatRoleList(rules, ['New role']);
+    expect(text).toBe('New role: 0:30 / 0:45 / 1:00 + 0:15\n');
+    const read = readRoleList(text, ['New role']);
+    expect(read.rows[0].graceAfterRed).toBe(15);
+    expect(diffRoleList(rules, ['New role'], read.rows)).toEqual({ added: [], changed: [], removed: [], unchanged: 1 });
+  });
+
+  it('round-trips a role whose name is over 60 characters', () => {
+    const long = `Pathways Level 5 Project: ${'x'.repeat(40)}`;
+    const rules = { [long]: { green: 300, yellow: 360, red: 420, graceAfterRed: 30 }, 'Ah Counter': { green: 60, yellow: 90, red: 120, graceAfterRed: 30 } };
+    const order = Object.keys(rules);
+    expect(long.length).toBeGreaterThan(60);
+
+    const read = readRoleList(formatRoleList(rules, order), order);
+    expect(read.errors).toEqual([]);
+    expect(diffRoleList(rules, order, read.rows)).toEqual({ added: [], changed: [], removed: [], unchanged: 2 });
+  });
+
+  it('round-trips more than 60 roles', () => {
+    const order = Array.from({ length: 62 }, (_, i) => `Role ${i + 1}`);
+    const rules = Object.fromEntries(order.map((name, i) => [name, { green: 60 + i, yellow: 120 + i, red: 180 + i, graceAfterRed: 30 }]));
+
+    const read = readRoleList(formatRoleList(rules, order), order);
+    expect(read).toMatchObject({ recognised: true, formatLines: 62, errors: [] });
+    expect(diffRoleList(rules, order, read.rows)).toEqual({ added: [], changed: [], removed: [], unchanged: 62 });
+  });
+
+  it('round-trips a role named with a leading "#", past a commented-out line of another', () => {
+    const rules = {
+      '# Speeches': { green: 300, yellow: 360, red: 420, graceAfterRed: 30 },
+      'Ah Counter': { green: 60, yellow: 90, red: 120, graceAfterRed: 30 },
+    };
+    const order = Object.keys(rules);
+    const text = formatRoleList(rules, order);
+    expect(text).toBe('# Speeches: 5:00 / 6:00 / 7:00\nAh Counter: 1:00 / 1:30 / 2:00\n');
+
+    const read = readRoleList(text, order);
+    expect(read.rows.map((row) => row.existing)).toEqual(order);
+    expect(diffRoleList(rules, order, read.rows)).toEqual({ added: [], changed: [], removed: [], unchanged: 2 });
+
+    // The user comments out Ah Counter: that line is skipped, so Ah Counter is removed.
+    const commented = readRoleList(text.replace('Ah Counter:', '# Ah Counter:'), order);
+    expect(commented).toMatchObject({ recognised: true, contentLines: 1, errors: [] });
+    expect(diffRoleList(rules, order, commented.rows).removed.map((role) => role.name)).toEqual(['Ah Counter']);
   });
 
   it('round-trips roles the user made, with grace that is not the default, long times and no grace at all', () => {
@@ -569,10 +682,14 @@ describe('diffRoleList', () => {
     });
 
     it('fills in the default grace of a new role by its name', () => {
-      const { added } = diffRoleList(RULES, ORDER, rowsOf('Table Topics Evaluation: 0:30 / 0:45 / 1:00\nMy Role: 1-2 min + 0:20'));
+      const text = ['Table Topics Evaluation: 0:30 / 0:45 / 1:00', 'My Role: 1-2 min + 0:20', 'Custom: 0:30 / 0:45 / 1:00', 'My Other Role: 1-2 min'].join('\n');
+      const { added } = diffRoleList(RULES, ORDER, rowsOf(text));
       expect(added.map(({ name, rules }) => [name, rules.graceAfterRed])).toEqual([
         ['Table Topics Evaluation', 15],
         ['My Role', 20],
+        // A built-in's own grace, as the pre-fill leaves it out.
+        ['Custom', 15],
+        ['My Other Role', 30],
       ]);
     });
 

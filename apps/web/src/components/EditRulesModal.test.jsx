@@ -8,6 +8,7 @@ import {
   getDefaultGraceAfterRed,
   loadClubPresets,
   loadHiddenBuiltinRoles,
+  loadRoleOrder,
   loadRoleRules,
   resetClubForTests,
   resetEntitlementForTests,
@@ -28,7 +29,7 @@ import { trackEvent } from '../utils/posthog';
  */
 
 // The editor's roles with nothing saved: the built-ins in their order. Custom's
-// own grace (0:15) is not the default for its name, so it is written.
+// grace (0:15) is its own default as a built-in, so it is not written.
 const PREFILL = [
   'Short Roles: 0:30 / 0:45 / 1:00',
   'Table Topics Speech: 1:00 / 1:30 / 2:00',
@@ -37,7 +38,7 @@ const PREFILL = [
   'Ice Breaker: 4:00 / 5:00 / 6:00',
   'Speech Evaluation: 2:00 / 2:30 / 3:00',
   'General Evaluation: 3:00 / 4:00 / 5:00',
-  'Custom: 0:30 / 0:45 / 1:00 + 0:15',
+  'Custom: 0:30 / 0:45 / 1:00',
   '',
 ].join('\n');
 
@@ -236,6 +237,36 @@ describe('Bulk edit roles (#241)', () => {
     expect(loadHiddenBuiltinRoles()).toEqual([]);
   });
 
+  // Nothing is removed before Save, so the role a new row is named after is
+  // still stored: the row brings it back rather than clashing with it.
+  it('brings back a role it took out when Add role gives a new row its name, as the same role', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderEditor();
+    await openBulk(user);
+
+    setText(PREFILL.replace('Ice Breaker: 4:00 / 5:00 / 6:00\n', ''));
+    await user.click(inBulk('Review changes'));
+    await user.click(within(bulkDialog()).getByRole('checkbox', { name: 'Remove Ice Breaker' }));
+    await user.click(inBulk('Apply 1 change'));
+    expect(screen.queryByRole('heading', { name: 'Ice Breaker' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add role' }));
+    fireEvent.change(screen.getByDisplayValue('New role'), { target: { value: 'Ice Breaker' } });
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByText(/already exists/)).not.toBeInTheDocument();
+    // Kept with the row's times: never hidden, and not added again as a role of the user's own.
+    expect(loadHiddenBuiltinRoles()).toEqual([]);
+    expect(loadRoleRules()['Ice Breaker']).toEqual({ green: 30, yellow: 45, red: 60, graceAfterRed: 15 });
+    expect(loadRoleOrder()).not.toContain('Ice Breaker');
+    expect(tracked('role_added')).toEqual([]);
+    expect(tracked('rules_edited')).toEqual([{ role: 'Ice Breaker', rules: { green: 30, yellow: 45, red: 60, graceAfterRed: 15 } }]);
+
+    await user.click(screen.getByRole('button', { name: 'Open rules' }));
+    expect(screen.getByRole('heading', { name: 'Ice Breaker' })).toBeInTheDocument();
+  });
+
   it('applies nothing when the dialog is closed before Apply', async () => {
     const user = userEvent.setup();
     renderEditor();
@@ -362,6 +393,29 @@ describe('Bulk edit roles (#241)', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalled());
       expect(loadRoleRules()['Ah Counter']).toMatchObject({ green: 60, yellow: 90, red: 120 });
       expect(tracked('roles_bulk_edit_read')).toEqual([{ surface: 'web', via: 'ai', input: 'text', provider: 'workers-ai', outcome: 'ok', rows: 2 }]);
+    });
+
+    // AC-4 where it matters: with the AI read on offer, a text in the simple
+    // format still never leaves the device unless the user asks for the AI.
+    it('reads a text in the simple format on the device with no request, though the AI read is offered', async () => {
+      setFlags({ pro: true, roles_ai: true });
+      setEntitlement({ plan: 'pro', entitled: true, source: 'subscription' });
+      const user = userEvent.setup();
+      const { onClose } = renderEditor();
+      await openBulk(user);
+      expect(inBulk('Read it with AI')).toBeVisible();
+
+      setText(PREFILL.replace('Standard Speech: 5:00 / 6:00 / 7:00', 'Standard Speech: 4:00 / 5:00 / 6:00'));
+      expect(inBulk('Read it with AI')).toBeVisible();
+      await user.click(inBulk('Review changes'));
+      expect(summary()).toBe('1 changed · 7 unchanged');
+      await user.click(inBulk('Apply 1 change'));
+
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(loadRoleRules()['Standard Speech']).toEqual({ green: 240, yellow: 300, red: 360, graceAfterRed: 30 });
+      expect(tracked('roles_bulk_edit_read')).toEqual([{ surface: 'web', via: 'format', input: 'text', provider: null, outcome: 'ok', rows: 8 }]);
+      expect(roleRequests()).toEqual([]);
     });
 
     it('keeps the text and says why when the read fails', async () => {
