@@ -1,7 +1,7 @@
 ---
 id: roles-bulk-edit
 title: Bulk edit roles in the Zoom client, the simple format read on the device and, for Pro, an AI read and an upload
-status: draft
+status: stale
 covers:
   - packages/shared/roleListText.js
   - packages/shared/rolesImport.js
