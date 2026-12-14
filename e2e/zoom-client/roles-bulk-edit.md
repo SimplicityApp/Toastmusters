@@ -1,7 +1,7 @@
 ---
 id: roles-bulk-edit
 title: Bulk edit roles in the Zoom client, the simple format read on the device and, for Pro, an AI read and an upload
-status: stale
+status: current
 covers:
   - packages/shared/roleListText.js
   - packages/shared/rolesImport.js
@@ -32,8 +32,8 @@ needs:
   - before RB-06, the account's day counter `agenda-ai:<uid>:<UTC date>` in KV (`kv key list --prefix agenda-ai:`; absent means 0)
   - the files in `e2e/zoom-client/fixtures/roles-import/`, names in them invented; `roles.txt` (the simple format, a `#` line first), `meeting-guide.txt` (prose; seven roles with a time range, two with none), `roles-guide.docx` (`meeting-guide.txt` through `textutil -convert docx`), `timing-card.png` (a screenshot of `timing-card.html`, wider than tall)
   - text goes on the clipboard with a UTF-8 locale (`LC_ALL=en_US.UTF-8 pbcopy`), as the lines below and `roles.txt` hold en dashes; save the user's clipboard first and put it back at the end
-verified_at: never
-verified_on: never
+verified_at: 0756da6
+verified_on: 2026-12-14
 ---
 
 # Bulk edit roles in the Zoom client: the simple format read on the device, and for Pro an AI read and an upload
