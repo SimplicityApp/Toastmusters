@@ -52,7 +52,8 @@ describe('Landing', () => {
     );
 
     const link = screen.getByRole('link', { name: 'Reconnect it' });
-    expect(link).toHaveAttribute('href', '/reconnect');
+    // The source tells the reconnect page's analytics which door this was (#246).
+    expect(link).toHaveAttribute('href', '/reconnect?source=homepage_link');
     expect(link).not.toHaveAttribute('target');
     expect(screen.queryByRole('link', { name: 'Open in Zoom' })).not.toBeInTheDocument();
 
@@ -60,6 +61,19 @@ describe('Landing', () => {
 
     expect(trackEvent).toHaveBeenCalledWith('cta_clicked', { cta: 'reconnect', location: 'hero', page: '/' });
     expect(screen.getByText('reconnect page')).toBeInTheDocument();
+  });
+
+  // The banner waits for the day Zoom approves the scope update
+  // (packages/shared/reconnectCampaign.js); ReconnectBanner.test.jsx shows it on.
+  it('shows no reconnect banner while no scope-update campaign runs', () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Approve in Zoom' })).not.toBeInTheDocument();
   });
 
   it('shows the clubs in the "Trusted by" strip, with the loop copy hidden from screen readers', () => {

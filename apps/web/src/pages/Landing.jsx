@@ -11,8 +11,9 @@ import {
   Play,
 } from 'lucide-react'
 import { trackEvent } from '../utils/posthog'
-import { PATRON_URL, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
+import { PATRON_URL, RECONNECT_SOURCE, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
 import DemoDialog from '../components/DemoDialog'
+import ReconnectBanner from '../components/ReconnectBanner'
 import AccountMenu from '../components/AccountMenu'
 
 /**
@@ -674,6 +675,9 @@ export default function Landing() {
             }}
           />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 text-center">
+            {/* Only while a Zoom scope update's campaign runs (#246): first
+                thing on the page for whoever Zoom sent here to approve it. */}
+            <ReconnectBanner />
             {/* Live adoption where a static tagline used to be: real numbers
                 are the stronger opener, and unlike a pricing promise they
                 can't go stale. */}
@@ -716,7 +720,7 @@ export default function Landing() {
               {' · '}Already use the Zoom app?{' '}
               {/* To the reconnect page, which still has "Open in Zoom" for a
                   healthy app, and explains "Approve in Zoom" for a lapsed one. */}
-              <Link to="/reconnect" onClick={trackCta('reconnect', 'hero')} className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">Reconnect it</Link>
+              <Link to={`/reconnect?source=${RECONNECT_SOURCE.HOMEPAGE_LINK}`} onClick={trackCta('reconnect', 'hero')} className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">Reconnect it</Link>
             </p>
 
             <HeroDemo onOpen={() => openDemo('hero_video')} />
