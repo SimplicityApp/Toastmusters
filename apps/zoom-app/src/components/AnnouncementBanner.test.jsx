@@ -48,6 +48,22 @@ describe('AnnouncementBanner with the shipped announcements', () => {
     expect(banner()).toBeNull();
   });
 
+  // The move to the new address (utils/settingsMove.js) puts its notice ahead
+  // of the shipped ones, without waiting for flags.
+  it('says first, on the new address, that the settings could not come along', () => {
+    document.head.innerHTML = '<meta name="tt-settings-move" content="restore">';
+    localStorage.setItem('toastmaster_settings_move', JSON.stringify({ state: 'failed' }));
+    try {
+      render(<AnnouncementBanner />);
+      expect(banner()).toHaveAttribute('data-announcement-id', 'settings-move-failed-2026-12');
+      expect(banner()).toHaveTextContent(
+        "New address: your settings couldn't come along. Please set up your timing rules and roles again.",
+      );
+    } finally {
+      document.head.innerHTML = '';
+    }
+  });
+
   it('stays closed on this device', () => {
     setFlags({ pro: false });
     const first = render(<AnnouncementBanner />);

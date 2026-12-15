@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AnnouncementBanner as Banner } from '@toastmaster-timer/ui';
 import {
+  ANNOUNCEMENTS,
   areFlagsKnown,
   dismissAnnouncement,
   getFlags,
@@ -9,6 +10,7 @@ import {
 } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { openExternalUrl } from '../utils/zoomSdk';
+import { settingsMoveNotices } from '../utils/settingsMove';
 
 /**
  * Whichever announcement applies now, above the tabs. What to announce lives
@@ -17,6 +19,9 @@ import { openExternalUrl } from '../utils/zoomSdk';
  * since Zoom's webview does not leave the app.
  *
  * Renders nothing when no announcement applies, so the app is unchanged.
+ *
+ * The move to the new address adds its own notices ahead of the shipped list
+ * (utils/settingsMove.js): they depend on this device, not on a flag.
  *
  * @param {{announcements?: ReadonlyArray<Object>}} props - a list for tests;
  *   the app uses the shipped one
@@ -28,10 +33,12 @@ export default function AnnouncementBanner({ announcements } = {}) {
   // in localStorage.
   const [dismissals, setDismissals] = useState(0);
   const [closedHere, setClosedHere] = useState(null);
+  // The move's state is settled before the app renders, so once is enough.
+  const shipped = useMemo(() => announcements ?? [...settingsMoveNotices(), ...ANNOUNCEMENTS], [announcements]);
 
   const announcement = useMemo(
-    () => pickAnnouncement({ surface: 'zoom', flags, flagsKnown, announcements }),
-    [flags, flagsKnown, announcements, dismissals],
+    () => pickAnnouncement({ surface: 'zoom', flags, flagsKnown, announcements: shipped }),
+    [flags, flagsKnown, shipped, dismissals],
   );
   const id = announcement?.id ?? null;
 
