@@ -4,6 +4,7 @@ export * from './roleNames.js';
 export * from './agendaReader.js';
 export * from './agendaImport.js';
 export * from './roleListText.js';
+export * from './agendaRoles.js';
 export * from './rolesImport.js';
 export * from './storage.js';
 export * from './cardImages.js';

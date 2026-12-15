@@ -1,4 +1,5 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import CreateRolesPanel, { CreateRolesOffer, useCreateRoles } from './CreateRolesPanel.jsx';
 
 /**
  * The body of the import dialog (#111): one text box, read by one reader
@@ -15,6 +16,12 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react';
  *
  * `useAgendaImport` holds the steps; `AgendaImportPanel` draws them.
  *
+ * Create these roles (#241): when rows name a role the user does not have,
+ * the edit step (for a paste the reader read) and the review (for the AI's
+ * read) offer to create those roles first (CreateRolesPanel.jsx). Created
+ * roles are matched to their rows before anything is added; the agenda itself
+ * is still added only by the import button.
+ *
  * Stock Tailwind and inline SVG only, see README.md.
  */
 
@@ -24,12 +31,13 @@ const NOTHING_FOUND = { recognised: false, count: 0, needsRole: 0, leftOut: 0, u
 
 /**
  * @typedef {Object} AgendaImportOptions
- * @property {(text: string) => {recognised: boolean, count: number, needsRole: number, leftOut: number, unused?: number}} match -
+ * @property {(text: string, options?: {aliases: Object<string, string>}) => {recognised: boolean, count: number, needsRole: number, leftOut: number, unused?: number, unmatched?: Array<{roleText: string, slotLength?: Object}>}} match -
  *   whether the reader can tell the rows of a text, how many speakers it holds, how many of them
- *   need a role, how many rows it leaves out (roles the timer does not time), and how many lines
- *   it took nothing from
- * @property {(text: string) => {count: number, needsRole: number}} importText - add a text `match` recognised
- * @property {(text: string) => {count: number, needsRole: number}} importLines - add every line as a speaker
+ *   need a role, how many rows it leaves out (roles the timer does not time), how many lines
+ *   it took nothing from, and the rows that need a role (for Create these roles). `aliases` is
+ *   passed once a role was created under another name than the agenda's (see readAgendaText)
+ * @property {(text: string, options?: {aliases: Object<string, string>}) => {count: number, needsRole: number}} importText - add a text `match` recognised
+ * @property {(text: string, options?: {aliases: Object<string, string>}) => {count: number, needsRole: number}} importLines - add every line as a speaker
  * @property {(items: Object[], meta: Object) => {count: number, needsRole: number}} importItems - add rows the Worker read
  * @property {(input: {text?: string, file?: Blob}) => Promise<Object>} read - ask the Worker; resolves
  *   `{ok: true, items, via, provider}` or `{ok: false, reason, message}`, never rejects
@@ -38,6 +46,11 @@ const NOTHING_FOUND = { recognised: false, count: 0, needsRole: 0, leftOut: 0, u
  * @property {(message: string, tone: string) => void} notify - the app's toast
  * @property {() => void} [onUpgrade]
  * @property {() => void} onDone - close the dialog
+ * @property {(rows: Object[]) => Object[]} [planRoles] - rolesToCreate, bound to the user's roles;
+ *   without it (and the two below) nothing offers to create roles
+ * @property {(rows: Object[]) => Object} [checkRoles] - checkRolesToCreate, bound to the user's roles
+ * @property {(roles: Object[], meta: Object) => Promise<string[]|null>} [createRoles] - add the roles;
+ *   the names created, or null when the user cancelled
  */
 
 /**
@@ -56,8 +69,14 @@ export function useAgendaImport({
   notify,
   onUpgrade,
   onDone,
+  planRoles,
+  checkRoles,
+  createRoles,
 }) {
   const [text, setText] = useState('');
+  // The agenda's wording of a role created under another name, so the reader
+  // reads it as that role: {written: name}. Only for a name with another roleKey.
+  const [aliases, setAliases] = useState({});
   const [phase, setPhase] = useState('edit'); // 'edit' | 'reading' | 'review'
   const [error, setError] = useState(null);
   const [review, setReview] = useState(null);
@@ -68,11 +87,48 @@ export function useAgendaImport({
   // The file last read, so its review can ask for the AI's reading instead.
   const lastFile = useRef(null);
 
-  const found = useMemo(() => (text.trim() ? match(text) : NOTHING_FOUND), [text, match]);
+  // Passed only once there is an alias, so a reader that knows of none is asked as before.
+  const aliasArgs = useMemo(() => (Object.keys(aliases).length ? [{ aliases }] : []), [aliases]);
+  const found = useMemo(() => (text.trim() ? match(text, ...aliasArgs) : NOTHING_FOUND), [text, match, aliasArgs]);
   // A reading with nobody in it is no better than none: the same ways out are
   // offered (the AI read, each line as a speaker), never a greyed-out end.
   const recognised = Boolean(found.recognised) && found.count > 0;
   const unrecognised = Boolean(text.trim()) && !recognised;
+
+  // --- Create these roles -------------------------------------------------
+  const offersRoles = Boolean(planRoles && checkRoles && createRoles);
+  // The roles the rows name that the user does not have: the paste's rows on
+  // the edit step, the read's rows on the review. A review row's index is its
+  // place in the list, so a created role can be put on its rows.
+  const toCreate = useMemo(() => {
+    if (!offersRoles) return [];
+    if (phase === 'review' && review) {
+      return planRoles(review.items.map((item) => (item.needsRole ? { roleText: item.roleText, slotLength: item.slotLength } : {})));
+    }
+    return phase === 'edit' && recognised ? planRoles(found.unmatched ?? []) : [];
+  }, [offersRoles, phase, review, recognised, found, planRoles]);
+
+  const create = useCreateRoles({
+    checkRoles: checkRoles ?? (() => ({ errors: [], roles: [], ticked: 0, ready: false })),
+    createRoles: (roles, meta) => createRoles(roles, { ...meta, step: phase === 'review' ? 'review' : 'paste' }),
+    notify,
+    onCreated: (roles) => {
+      const renamed = roles.filter((role) => role.name !== role.written);
+      if (renamed.length) setAliases((current) => ({ ...current, ...Object.fromEntries(renamed.map((role) => [role.written, role.name])) }));
+      // The review's rows that named a created role take it, and stop asking for one.
+      setReview((current) => {
+        if (!current) return current;
+        const roleOfRow = new Map(roles.flatMap((role) => role.rows.map((row) => [row, role.name])));
+        return {
+          ...current,
+          items: current.items.map((item, index) => (roleOfRow.has(index) ? { ...item, role: roleOfRow.get(index), needsRole: false } : item)),
+        };
+      });
+    },
+  });
+  const openCreate = () => {
+    if (toCreate.length > 0 && phase !== 'reading') create.start(toCreate);
+  };
 
   const reset = useCallback(() => {
     ticket.current += 1;
@@ -82,6 +138,10 @@ export function useAgendaImport({
     setError(null);
     setReview(null);
     setReadingLabel('');
+    setAliases({});
+    create.close();
+    // create.close is stable (useCallback with no deps).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const finish = (result) => {
@@ -154,13 +214,13 @@ export function useAgendaImport({
   /** The main button: add what the reader found, or ask the AI when it found nothing. */
   const submit = () => {
     if (!text.trim() || phase !== 'edit') return;
-    if (recognised) finish(importText(text));
+    if (recognised) finish(importText(text, ...aliasArgs));
     else readText();
   };
 
   const addLines = () => {
     if (!text.trim() || phase !== 'edit') return;
-    finish(importLines(text));
+    finish(importLines(text, ...aliasArgs));
   };
 
   const confirmReview = () => {
@@ -201,6 +261,9 @@ export function useAgendaImport({
     dropReviewItem,
     backToEdit,
     upgrade: () => onUpgrade?.(),
+    toCreate,
+    create,
+    openCreate,
   };
 }
 
@@ -346,6 +409,10 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
     flow.readFile(file);
   };
 
+  if (flow.create?.isOpen) return <CreateRolesPanel create={flow.create} variant={variant} />;
+
+  const offer = flow.toCreate?.length > 0 && <CreateRolesOffer roles={flow.toCreate} onOpen={flow.openCreate} className="mt-2" />;
+
   if (flow.phase === 'review' && flow.review) {
     const { items, via, fileName, source } = flow.review;
     return (
@@ -388,6 +455,7 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
             </li>
           ))}
         </ol>
+        {offer}
         {via !== 'ai' && source === 'file' && flow.ai === 'usable' && (
           // The reader, not the model, read this file: it gives a row a role only by the role's own name.
           <p className={`${look.status} m-0`}>
@@ -452,6 +520,8 @@ export default function AgendaImportPanel({ flow, variant = 'modal', accept, onC
         {reading && <Spinner />}
         <span>{status}</span>
       </p>
+
+      {flow.recognised && !reading && offer}
 
       {flow.error && !reading && (
         <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-red-800">
