@@ -152,11 +152,60 @@ iframe dependency, and a mechanism unproven inside the Zoom webview is not
 worth sparing ~5 people one re-edit of their timing rules. Ship without it.
 
 Instead:
-- [ ] A dismissible one-time notice on the new zoom origin for ~90 days:
-      settings live per address, please re-enter custom rules once. A few lines,
-      no CSP change, no iframe.
+- [x] ~~A dismissible one-time notice on the new zoom origin for ~90 days.~~
+      Replaced on 2026-12-15 by the server copy below, with notices only for
+      what it misses.
 - [ ] Re-check `rules_edited` / `role_added` before the flip. If custom card-set
       usage has become material by then, revisit this decision.
+
+### 2b. Server copy of settings (2026-12-15)
+
+Revisited before activating the December release, because a reset reads to
+users as "the app lost my setup". A page-to-page hand-off is still out: an
+iframe of the old origin gets its own partitioned storage in today's Chromium
+and WebKit, and a top-level trip to the old host fails in Zoom for Windows,
+which answers a host off the Domain Allow List with `403 Blocked`
+(`zoom.timer.simple-tech.app` is not on it; it loads today only as the Home
+URL, #237). Both addresses can reach their own host, so the copy goes through
+the Worker:
+
+- **Old address** (`tt-settings-move` = `save`): for a user Zoom identifies,
+  the app keeps `move:zoom:<uid>` in PROFILES current: once when the session
+  answers, then on every change to a moved setting, and when the panel is
+  hidden (`PUT /api/zoom/settings-move`). The keys are
+  `SETTINGS_MOVE_KEYS` in `packages/shared/settingsMove.js`: rules, roles,
+  agenda, display options, poll template, the look chosen, and notes already
+  closed. Not reports: the privacy policy says a free device's reports are
+  never sent to us. Not card artwork or sounds: they point at IndexedDB data,
+  and Pro sync brings them back. Each copy expires 120 days after its last
+  write; uninstall deletes it (`worker/user-data.js`).
+- **New address** (`restore`): on a device's first open (nothing stored), the
+  app shows "Bringing your settings over…", reads the copy once
+  (`GET /api/zoom/settings-move`), writes it and reloads. Never again on that
+  device (`toastmaster_settings_move` records the outcome).
+- **Notices** for what it cannot carry (`settingsMoveNotices` in
+  `apps/zoom-app/src/utils/settingsMove.js`): on the old address, "past
+  reports won't come along" for anyone holding reports; on the new address,
+  "couldn't come along" when the read failed, and "may be missing" for an
+  account the Worker knows (`seen:zoom:<uid>`) that has no copy.
+- **Switch:** `ZOOM_SETTINGS_MOVE: "0"` in a Worker's vars turns both halves
+  off (no shell marker, endpoint 404). Unset means on.
+- **Privacy:** section 4 of the policy already says an identified user's
+  preferences are kept against their Zoom user ID. The Marketplace data-at-rest
+  answer says that copy is Pro only: correct it in the next submission.
+- **Who it misses:** users Zoom does not identify, and anyone who does not
+  open the app on the old address between this release and activation.
+
+Activation checklist:
+- [ ] Release this to production, then wait about a week before activating,
+      so clubs that meet weekly open the app once on the old address.
+- [ ] Before activating: open the production app once on this Mac and check
+      `move:zoom:<your uid>` exists in production PROFILES; count
+      `settings_move_saved` in PostHog for coverage.
+- [ ] After activating: your first open on `zoom.timer.toastmusters.com` shows
+      "Bringing your settings over…" and comes back with your rules and agenda
+      (Zoom-client spec `settings-move`, SM-02 to SM-04). Watch
+      `settings_move_restore` by `outcome` for the first days.
 
 The durable fix is the **server-side store keyed on the Zoom `uid`** already
 decrypted from the app context. Treat it as a product feature — settings follow
@@ -229,7 +278,9 @@ quarter at the time of writing, so the downside is small.
 
 ## Phase 5 — Cleanup (~90 days after Phase 4)
 
-- [ ] Remove the one-time re-enter-settings notice.
+- [ ] Remove the settings move (`packages/shared/settingsMove.js`,
+      `worker/settings-move.js`, `apps/zoom-app/src/utils/settingsMove.js`, the
+      hold screen and its notices). The copies expire on their own.
 - [ ] 301 `zoom.timer.simple-tech.app/*` → `https://zoom.timer.toastmusters.com/*`
       and remove the old `zoom.` allow-list entry and old OAuth redirect URL in
       the next regular Marketplace release.

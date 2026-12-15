@@ -1608,6 +1608,36 @@ describe('zoom launch marker', () => {
     );
   });
 
+  // The move to the new address (worker/settings-move.js): the old Zoom host
+  // saves the user's settings, the new one restores them.
+  it('stamps the settings-move role on the old and new Zoom hosts', async () => {
+    const oldShell = await (await worker.fetch(zoomRequest(), htmlEnv(), ctx)).text();
+    expect(oldShell).toContain('<meta name="tt-settings-move" content="save">');
+
+    const newShell = await (
+      await worker.fetch(
+        new Request('https://zoom.timer.toastmusters.com/', { headers: { host: 'zoom.timer.toastmusters.com' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(newShell).toContain('<meta name="tt-settings-move" content="restore">');
+  });
+
+  it('leaves the settings-move role out on the /zoom path shell and when the move is off', async () => {
+    const pathShell = await (
+      await worker.fetch(
+        new Request('https://www.timer.simple-tech.app/zoom/', { headers: { host: 'www.timer.simple-tech.app' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(pathShell).not.toContain('tt-settings-move');
+
+    const off = await (await worker.fetch(zoomRequest(), { ...htmlEnv(), ZOOM_SETTINGS_MOVE: '0' }, ctx)).text();
+    expect(off).not.toContain('tt-settings-move');
+  });
+
   // No link is better than a wrong one: the app falls back to its build-time
   // value, which is what it always used.
   it('leaves the install link out when the Worker has no OAuth configuration', async () => {

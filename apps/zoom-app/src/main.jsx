@@ -10,6 +10,15 @@ import { initCardImages, initProfileSync, syncCardAssets, setEntitlement, subscr
 import { initPostHog, identifyUser, setUserProperties, registerSessionProperties, trackEvent } from './utils/posthog'
 import { resolveZoomIdentity, getSessionToken } from './utils/zoomIdentity'
 import { joinWithPendingCode } from './utils/pendingClubCode'
+import { isFreshDevice } from './utils/firstOpen'
+import {
+  readSettingsMoveRole,
+  reportSettingsMove,
+  restoreMovedSettings,
+  shouldHoldForRestore,
+  startSettingsMoveSave,
+} from './utils/settingsMove'
+import SettingsMoveScreen from './components/SettingsMoveScreen'
 import posthog from 'posthog-js'
 import { PostHogProvider } from '@posthog/react'
 
@@ -18,14 +27,25 @@ import { PostHogProvider } from '@posthog/react'
 // session has answered. Until then the entitlement store stays unknown, so the
 // Footer shows neither "Upgrade" nor Pro rather than guessing.
 
-// Render immediately — don't block on SDK init
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <PostHogProvider client={posthog}>
-      <App />
-    </PostHogProvider>
-  </React.StrictMode>,
-)
+const root = ReactDOM.createRoot(document.getElementById('root'))
+const renderApp = () =>
+  root.render(
+    <React.StrictMode>
+      <PostHogProvider client={posthog}>
+        <App />
+      </PostHogProvider>
+    </React.StrictMode>,
+  )
+
+// The move to the new address (utils/settingsMove.js). On a device's first
+// open there, the app waits for the user's settings to come over from the old
+// address instead of starting on the defaults: it reloads once they are
+// written, or starts as usual when there is nothing to bring. Every other load
+// renders immediately — don't block on SDK init.
+const settingsMoveRole = readSettingsMoveRole()
+const holdForRestore = shouldHoldForRestore({ role: settingsMoveRole, fresh: isFreshDevice() })
+if (holdForRestore) root.render(<SettingsMoveScreen />)
+else renderApp()
 
 // Initialize SDK and defer non-critical work in background. Custom card
 // images load in parallel with the SDK handshake; pre-decode waits for both
@@ -43,6 +63,9 @@ try {
   console.warn('Failed to initialize PostHog:', error);
 }
 
+// What the move's restore did, sent once, on the load after it ran.
+reportSettingsMove(trackEvent);
+
 // An upload that does not go out is invisible from here — the device keeps its
 // own copy and the timer sees nothing wrong — so it has to report itself.
 setArchiveReporter(trackEvent);
@@ -54,7 +77,20 @@ setOverlayTimingReporter(trackEvent);
 // Tie this session to the Zoom user, so a returning organizer is the same
 // person to us next week instead of a brand-new anonymous ID. Deliberately not
 // awaited: rendering and the SDK handshake must not wait on analytics.
-resolveZoomIdentity()
+const identityReady = resolveZoomIdentity()
+
+if (holdForRestore) {
+  restoreMovedSettings({ identity: identityReady, getToken: getSessionToken }).then((outcome) => {
+    if (outcome === 'restored') {
+      window.location.reload()
+      return
+    }
+    reportSettingsMove(trackEvent)
+    renderApp()
+  }).catch(() => renderApp())
+}
+
+identityReady
   .then((identity) => {
     const { identified, isGuest, uid, authStatus, role, contextType, meetingId, entitlement, flags } = identity;
     // Every answer from the session carries flags, a guest's and an anonymous
@@ -142,6 +178,14 @@ resolveZoomIdentity()
     // Only meaningful once we know who they are; a guest keeps working entirely
     // from this device's own storage.
     if (!identified) return null;
+
+    // On the old address, keep the copy the new address will restore from.
+    if (settingsMoveRole === 'save') {
+      startSettingsMoveSave({
+        getToken: getSessionToken,
+        onFirstSave: (count) => trackEvent('settings_move_saved', { settings_count: count }),
+      });
+    }
 
     // A 402 from either endpoint is the server saying "free plan": record it so
     // the upgrade path appears, and stop pushing until the plan changes.
