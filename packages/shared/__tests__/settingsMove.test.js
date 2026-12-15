@@ -18,6 +18,11 @@ describe('SETTINGS_MOVE_KEYS', () => {
     }
   });
 
+  it('carries a club member\'s choice of the club\'s rules and cards or their own', () => {
+    expect(SETTINGS_MOVE_KEYS).toContain('toastmaster_preset_source');
+    expect(SETTINGS_MOVE_KEYS).toContain('toastmaster_card_source');
+  });
+
   it('never carries reports, the session token or the move\'s own bookkeeping', () => {
     for (const key of [
       'toastmaster_reports',

@@ -174,7 +174,8 @@ the Worker:
   answers, then on every change to a moved setting, and when the panel is
   hidden (`PUT /api/zoom/settings-move`). The keys are
   `SETTINGS_MOVE_KEYS` in `packages/shared/settingsMove.js`: rules, roles,
-  agenda, display options, poll template, the look chosen, and notes already
+  agenda, display options, poll template, the look chosen, a club member's
+  choice of club or own rules and cards, and notes already
   closed. Not reports: the privacy policy says a free device's reports are
   never sent to us. Not card artwork or sounds: they point at IndexedDB data,
   and Pro sync brings them back. Each copy expires 120 days after its last
