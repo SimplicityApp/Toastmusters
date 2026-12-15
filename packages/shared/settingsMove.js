@@ -49,6 +49,11 @@ export const SETTINGS_MOVE_KEYS = Object.freeze([
   'toastmaster_poll_template',
   // Which look the user picked, so someone who tried the new look keeps it.
   'toastmaster_new_look_choice',
+  // A club member's choice between the club's timing rules and cards and their
+  // own ('club' | 'personal', 'club' | 'own'). Unset means the club's, so
+  // without these a member who runs their own rules would find the club's.
+  'toastmaster_preset_source',
+  'toastmaster_card_source',
   // Notes and tours already closed, so the new address does not show them
   // all again to someone who has used the timer for months.
   'toastmaster_announcements_dismissed',
