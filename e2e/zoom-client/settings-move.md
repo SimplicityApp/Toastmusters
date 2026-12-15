@@ -62,8 +62,7 @@ PostHog `settings_move_saved` once for the device; request log.
 ### SM-02 · auto · A first open at the new address waits, brings the settings over and reloads
 Do: with the fixture copy written (including `"toastmaster_preset_source":"personal"`) and
 nothing stored on the new address, open the Timer.
-Expect: "Bringing your settings over…" with "Toastmusters Timer has a new address." for about
-a second, then the timer. On an account without Pro sync, the role picker offers "Move Check"
+Expect: "One moment…" for about a second, then the timer. On an account without Pro sync, the role picker offers "Move Check"
 and AGENDA shows "Ada Lovelace". On an account with Pro sync (the test device, through
 Claude Test Club), the synced keys come back from its profile after the reload, so check a
 key that is not synced instead: Edit timing rules shows "Mine" active, not the club's list.
@@ -101,6 +100,7 @@ skipped (`{"state":"skipped","reason":"not_identified"}`), a later JS reload kee
 Background raise Zoom's background prompts). A restore with a copy still needs production.
 
 ## Not covered
+- Reviewed after the runs (2026-12-15): the hold screen now says only "One moment…" (it was "Bringing your settings over…" over "Toastmusters Timer has a new address."), because every first open sees it, a new user or a guest too. Wording only; `e2e/zoom.settings-move.spec.js` ("a first open waits…") stands in. Not rerun.
 - 2026-12-15 on d7d4385 (dev f70b1ed6, Zoom for Mac): SM-02 to SM-04 pass (test-runs/2026-12-15-settings-move/run.md). SM-01 and SM-05 run only in production.
 - A lapsed Pro user whose stale profile beats the fresher copy (see SM-02's note).
 - The notices (old address: "past reports won't come along"; new address: "couldn't come

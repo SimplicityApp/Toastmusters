@@ -50,7 +50,7 @@ test.describe('on the new address', () => {
     });
 
     await page.goto('/zoom/');
-    await expect(page.getByTestId('settings-move-screen')).toContainText('Bringing your settings over…');
+    await expect(page.getByTestId('settings-move-screen')).toHaveText('One moment…');
     await expect(start(page)).toHaveCount(0);
 
     answer();
