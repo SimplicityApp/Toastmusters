@@ -181,7 +181,7 @@ the Worker:
   and Pro sync brings them back. Each copy expires 120 days after its last
   write; uninstall deletes it (`worker/user-data.js`).
 - **New address** (`restore`): on a device's first open (nothing stored), the
-  app shows "Bringing your settings over…", reads the copy once
+  app shows "One moment…", reads the copy once
   (`GET /api/zoom/settings-move`), writes it and reloads. Never again on that
   device (`toastmaster_settings_move` records the outcome).
 - **Notices** for what it cannot carry (`settingsMoveNotices` in
@@ -204,7 +204,7 @@ Activation checklist:
       `move:zoom:<your uid>` exists in production PROFILES; count
       `settings_move_saved` in PostHog for coverage.
 - [ ] After activating: your first open on `zoom.timer.toastmusters.com` shows
-      "Bringing your settings over…" and comes back with your rules and agenda
+      "One moment…" and comes back with your rules and agenda
       (Zoom-client spec `settings-move`, SM-02 to SM-04). Watch
       `settings_move_restore` by `outcome` for the first days.
 
