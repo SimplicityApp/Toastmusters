@@ -1,7 +1,7 @@
 ---
 id: settings-move
 title: Settings come along when the Zoom app moves to its new address
-status: draft
+status: stale
 covers:
   - apps/zoom-app/src/utils/settingsMove.js
   - apps/zoom-app/src/components/SettingsMoveScreen.jsx
@@ -87,6 +87,7 @@ Expect: as on the Mac.
 Evidence: `b.sh js` reads `toastmaster_settings_move`; request log.
 
 ## Not covered
+- Run blocked 2026-12-15: the Mac's screen was locked (preflight), so SM-02 to SM-04 have not run on dev yet. Before the run, the owner's yes is needed for the two setup changes above (the dev KV fixture and moving the dev app's storage folder for the new address aside).
 - The notices (old address: "past reports won't come along"; new address: "couldn't come
   along", "may be missing") and the skip for an account Zoom does not identify: panel UI and
   logic, proven by `e2e/zoom.settings-move.spec.js` in Chromium and WebKit and by the unit
