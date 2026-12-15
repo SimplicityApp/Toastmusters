@@ -1,4 +1,5 @@
 import { parseCookies, hostOnlyCookie } from './auth.js';
+import { RECONNECT_SOURCE } from '../packages/shared/reconnectCampaign.js';
 
 /**
  * The "approved before" mark, and the two redirects that write and read it
@@ -95,8 +96,11 @@ export function installLandingRedirect(request, url) {
 /**
  * A bare / from a browser that carries the mark — send it to the reconnect page.
  *
- *   302 Location: <origin>/reconnect
+ *   302 Location: <origin>/reconnect?source=marked_root
  *       Cache-Control: no-store
+ *
+ * The source tells analytics this visitor came with the mark, which the page
+ * cannot read for itself: the cookie is HttpOnly (#246).
  *
  * This is where Zoom drops a user whose grant lapsed: the root of WEB_ORIGIN,
  * the same host the install landing marks. A browser that approved the app
@@ -125,9 +129,11 @@ export function reconnectRedirect(request, url) {
   if (url.pathname !== '/' || url.search) return null;
   if (!approvedBefore(request) || reconnectDismissed(request)) return null;
 
+  const target = new URL('/reconnect', url.origin);
+  target.searchParams.set('source', RECONNECT_SOURCE.MARKED_ROOT);
   return new Response(null, {
     status: 302,
-    headers: { Location: new URL('/reconnect', url.origin).toString(), 'Cache-Control': 'no-store' },
+    headers: { Location: target.toString(), 'Cache-Control': 'no-store' },
   });
 }
 

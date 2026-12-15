@@ -29,3 +29,4 @@ export * from './musicLibrary.js';
 export * from './announcements.js';
 export * from './speakerEntry.js';
 export * from './polls.js';
+export * from './reconnectCampaign.js';

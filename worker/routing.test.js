@@ -1340,7 +1340,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer-dev.simple-tech.app/', { cookie: MARK }), env, ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect?source=marked_root');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
@@ -1354,7 +1354,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie }), makeEnv(['/index.html']), ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // The apex canonicalizes first, in one hop; www then asks about the mark.
@@ -1428,7 +1428,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
 
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), makeEnv(['/index.html']), ctx);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // Marketing links carry ?utm_…: any other query string reaches the homepage.
@@ -1450,7 +1450,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
       const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), env(), ctx);
 
       expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
     });
 
     it('301s an unmarked / to the main site, uncached', async () => {
