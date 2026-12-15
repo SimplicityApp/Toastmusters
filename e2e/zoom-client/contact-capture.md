@@ -157,3 +157,4 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `purgeUserData` (`worker/user-data.js`) also deletes `move:zoom:<uid>`, the copy of the user's settings kept for the move to the new address, and reports it as `moveDeleted`. The contact delete and its order are unchanged; the uninstall step gains one more key to check gone where it reads KV. `worker/user-data.test.js` stands in. Not rerun.

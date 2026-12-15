@@ -268,3 +268,4 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   `copyText`, which copies the way Ctrl+C does because Zoom refuses `navigator.clipboard`. No step
   copies them; the helper runs in the real client in [new-look](new-look.md) NL-14 and is
   unit-tested in `packages/shared/__tests__/copyText.test.js`. No step moves.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `main.jsx` renders through a shared `root`, holds the first paint only on a device's first open at the new Zoom address (until the settings copy is read, then reloads), and starts the copy's saving on the old address once the session answers. The club sync, the pending code and the outbox run as before, from the same identity promise; no CM step moves. [settings-move](settings-move.md) covers the new parts. Not rerun.
