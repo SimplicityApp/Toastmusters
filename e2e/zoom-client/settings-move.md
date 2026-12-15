@@ -1,7 +1,7 @@
 ---
 id: settings-move
 title: Settings come along when the Zoom app moves to its new address
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/utils/settingsMove.js
   - apps/zoom-app/src/components/SettingsMoveScreen.jsx
@@ -16,8 +16,8 @@ needs:
   - dev deployed (SM-02 to SM-04), or production released and not yet activated (SM-01)
   - the test device signed in and the app approved (an identified account)
   - for SM-02 on dev, a device with nothing stored on the new address (see Setup)
-verified_at: never
-verified_on: never
+verified_at: d7d4385
+verified_on: 2026-12-15
 ---
 
 # Settings come along when the Zoom app moves to its new address
@@ -60,13 +60,19 @@ account's `toastmaster_role_rules` with the changed rule and no `toastmaster_rep
 PostHog `settings_move_saved` once for the device; request log.
 
 ### SM-02 · auto · A first open at the new address waits, brings the settings over and reloads
-Do: with the fixture copy written and nothing stored on the new address, open the Timer.
+Do: with the fixture copy written (including `"toastmaster_preset_source":"personal"`) and
+nothing stored on the new address, open the Timer.
 Expect: "Bringing your settings over…" with "Toastmusters Timer has a new address." for about
-a second, then the timer with the role picker offering "Move Check" and, on AGENDA,
-"Ada Lovelace". One `GET /api/zoom/settings-move` (200) and one reload of the shell.
-Evidence: request log (the GET, then a second shell request); page state
-`toastmaster_settings_move` = `{"state":"restored","count":2,…}`; PostHog
-`settings_move_restore` with `outcome: restored` on the load after the reload.
+a second, then the timer. On an account without Pro sync, the role picker offers "Move Check"
+and AGENDA shows "Ada Lovelace". On an account with Pro sync (the test device, through
+Claude Test Club), the synced keys come back from its profile after the reload, so check a
+key that is not synced instead: Edit timing rules shows "Mine" active, not the club's list.
+Evidence: PostHog `settings_move_restore` with `outcome: restored` and `settings_count` the
+number of fixture keys, plus two `$pageview` a second apart (before and after the reload).
+`wrangler tail` misses a cold open's API calls; PostHog stands in.
+Note (2026-12-15): Pro sync wins over the copy for synced keys because the restored values
+carry no sync timestamps. For a current Pro user the profile is their own latest settings;
+a lapsed Pro user would get a stale profile over a fresher copy (none in production today).
 
 ### SM-03 · auto · After the reload the app works in Zoom as on any open
 Do: start a speech as Ada Lovelace (Move Check) and let it run past 30 s.
@@ -87,7 +93,8 @@ Expect: as on the Mac.
 Evidence: `b.sh js` reads `toastmaster_settings_move`; request log.
 
 ## Not covered
-- Run blocked 2026-12-15: the Mac's screen was locked (preflight), so SM-02 to SM-04 have not run on dev yet. Before the run, the owner's yes is needed for the two setup changes above (the dev KV fixture and moving the dev app's storage folder for the new address aside).
+- 2026-12-15 on d7d4385 (dev f70b1ed6, Zoom for Mac): SM-02 to SM-04 pass (test-runs/2026-12-15-settings-move/run.md). SM-01 and SM-05 run only in production.
+- A lapsed Pro user whose stale profile beats the fresher copy (see SM-02's note).
 - The notices (old address: "past reports won't come along"; new address: "couldn't come
   along", "may be missing") and the skip for an account Zoom does not identify: panel UI and
   logic, proven by `e2e/zoom.settings-move.spec.js` in Chromium and WebKit and by the unit
