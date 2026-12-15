@@ -91,6 +91,14 @@ Do: SM-02 to SM-04 on machine B, in production after activation (B is a guest of
 so it has no account to look a copy up by on dev).
 Expect: as on the Mac.
 Evidence: `b.sh js` reads `toastmaster_settings_move`; request log.
+Note (2026-12-15, dev, B as a guest; test-runs/2026-12-15-settings-move-windows): the parts dev
+allows pass on Zoom for Windows. To fake a first open, clear B's storage for the new address
+over DevTools with writes blocked on the closing page
+(`Storage.prototype.setItem = function () {}; localStorage.clear(); location.reload()`): without
+the block the closing page writes its keys back. Then the hold screen shows, the guest is
+skipped (`{"state":"skipped","reason":"not_identified"}`), a later JS reload keeps
+`zoom-launch` = `client` and the guest notice, and the SDK still reaches Zoom (Preview and Clear
+Background raise Zoom's background prompts). A restore with a copy still needs production.
 
 ## Not covered
 - 2026-12-15 on d7d4385 (dev f70b1ed6, Zoom for Mac): SM-02 to SM-04 pass (test-runs/2026-12-15-settings-move/run.md). SM-01 and SM-05 run only in production.
