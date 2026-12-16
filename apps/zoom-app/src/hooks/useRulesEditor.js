@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, useClubPresets, usePersonalPresets } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, applyRoleListDiff, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, useClubPresets, usePersonalPresets } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { getSessionToken } from '../utils/zoomIdentity';
 
@@ -14,6 +14,12 @@ import { getSessionToken } from '../utils/zoomIdentity';
  * Lifted out of EditRulesModal unchanged so design B's rules sheet (plan 13)
  * edits the same rules without a second copy of the logic.
  *
+ * Bulk edit roles (#241) works on the same draft: `bulkRules` / `bulkOrder`
+ * are the list on screen for the text dialog, and `handleBulkApply` puts a
+ * confirmed review into the draft as if each change were made by hand. Roles
+ * it takes out wait in `removedRoles` until Save, so closing without saving
+ * changes nothing.
+ *
  * @param {{isOpen: boolean, onClose: () => void}} options
  * @returns {Object} state and handlers for a rules view
  */
@@ -22,6 +28,9 @@ export function useRulesEditor({ isOpen, onClose }) {
   const { showToast } = useToast();
   const [editedRules, setEditedRules] = useState({});
   const [newRoleNames, setNewRoleNames] = useState({});
+  // Saved roles a bulk edit took out of the list (#241). Removed for real only
+  // on Save, unlike the Remove button, so Cancel leaves every role where it was.
+  const [removedRoles, setRemovedRoles] = useState([]);
   const [showResetAllConfirm, setShowResetAllConfirm] = useState(false);
   const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
   const prevOpenRef = useRef(false);
@@ -50,6 +59,7 @@ export function useRulesEditor({ isOpen, onClose }) {
     delete merged[BREAK_ROLE];
     setEditedRules(merged);
     setNewRoleNames({});
+    setRemovedRoles([]);
     setSource(presetSource());
   };
 
@@ -107,6 +117,7 @@ export function useRulesEditor({ isOpen, onClose }) {
     if (isOpen && !prevOpenRef.current) {
       setEditedRules({ ...roleRules });
       setNewRoleNames({});
+      setRemovedRoles([]);
       setSource(presetSource());
     }
     prevOpenRef.current = isOpen;
@@ -122,6 +133,7 @@ export function useRulesEditor({ isOpen, onClose }) {
     }));
   };
 
+  /** Add an unsaved row; returns its temp id, so a view can open that row for its name. */
   const handleAddRole = () => {
     const tempId = `__new_${Date.now()}`;
     setEditedRules(prev => ({
@@ -129,6 +141,7 @@ export function useRulesEditor({ isOpen, onClose }) {
       [tempId]: { ...DEFAULT_CUSTOM_RULES }
     }));
     setNewRoleNames(prev => ({ ...prev, [tempId]: 'New role' }));
+    return tempId;
   };
 
   const handleNewRoleNameChange = (tempId, name) => {
@@ -160,11 +173,49 @@ export function useRulesEditor({ isOpen, onClose }) {
 
   // Break is not editable here: its thresholds are derived from the length
   // picked on the Live tab, so a hand-edited copy would be overwritten by the
-  // next pick and mislead in the meantime.
-  const rolesToShow = [
-    ...(roleOptions ?? []).filter((role) => role !== BREAK_ROLE),
+  // next pick and mislead in the meantime. A role a bulk edit took out is gone
+  // from the list already, though it is only removed on Save.
+  const rolesToShow = useMemo(() => [
+    ...(roleOptions ?? []).filter((role) => role !== BREAK_ROLE && !removedRoles.includes(role)),
     ...Object.keys(editedRules).filter((k) => k.startsWith('__new_'))
-  ];
+  ], [roleOptions, editedRules, removedRoles]);
+
+  /**
+   * The list on screen by name, for Bulk edit roles (#241): `bulkRules` maps
+   * each name to the times its row shows, `bulkOrder` is the names in the
+   * editor's order. A new row goes by its typed name and is left out while it
+   * has none; a second row with a name already listed is left out too, as the
+   * text can only hold one line per role. Built from the draft rather than
+   * from storage, so the box opens on exactly what the editor is showing.
+   */
+  const { bulkRules, bulkOrder } = useMemo(() => {
+    const rules = {};
+    const order = [];
+    for (const id of rolesToShow) {
+      const isNew = id.startsWith('__new_');
+      const name = isNew ? (newRoleNames[id] || '').trim() : id;
+      if (!name || Object.hasOwn(rules, name)) continue;
+      rules[name] = editedRules[id] ?? (isNew ? { ...DEFAULT_CUSTOM_RULES } : DEFAULT_ROLE_RULES[id] ?? { ...DEFAULT_CUSTOM_RULES });
+      order.push(name);
+    }
+    return { bulkRules: rules, bulkOrder: order };
+  }, [rolesToShow, editedRules, newRoleNames]);
+
+  /**
+   * Put a confirmed bulk edit (the ticked rows of diffRoleList) into the
+   * draft: new rows, changed times, roles taken out. Nothing is stored here;
+   * Save does that, with the same checks as a change made by hand (AC-14).
+   */
+  const handleBulkApply = (diff) => {
+    const next = applyRoleListDiff(
+      { ids: rolesToShow, editedRules, newRoleNames, removedRoles },
+      diff,
+      (i) => `__new_${Date.now()}_${i}`
+    );
+    setEditedRules(next.editedRules);
+    setNewRoleNames(next.newRoleNames);
+    setRemovedRoles(next.removedRoles);
+  };
 
   /**
    * What "Share with my club" would send: the timings on screen right now.
@@ -242,7 +293,9 @@ export function useRulesEditor({ isOpen, onClose }) {
           showToast('Please enter a name for the new role.', 'error');
           return false;
         }
-        if (seenNames.has(name) || roleOptions.includes(name)) {
+        // A role a bulk edit took out is off the list already, so a new row
+        // of its name brings it back (Save keeps it) rather than doubling it.
+        if (seenNames.has(name) || (roleOptions.includes(name) && !removedRoles.includes(name))) {
           showToast(`A role named "${name}" already exists.`, 'error');
           return false;
         }
@@ -258,31 +311,55 @@ export function useRulesEditor({ isOpen, onClose }) {
     // the confirmation leaves the modal open with the edit still on screen.
     if (!(await guardEdit())) return;
 
+    // A new row named after a role a bulk edit took out brings that role back.
+    // It is kept and given the row's times, never removed and added again: a
+    // built-in removed would stay hidden, and come back as a role of its own.
+    const revived = new Set(
+      rolesToShow
+        .filter((role) => role.startsWith('__new_'))
+        .map((role) => (newRoleNames[role] || '').trim())
+        .filter((name) => removedRoles.includes(name))
+    );
+
+    // Roles a bulk edit took out go now, as Remove takes them (a built-in is
+    // hidden, a role of the user's own deleted).
+    for (const role of removedRoles) {
+      if (!revived.has(role)) removeRoleRules(role);
+    }
+    setRemovedRoles([]);
+
+    /** Store a saved role's times, if they differ from what is stored. */
+    const saveChanged = (role, rules) => {
+      const oldRules = roleRules[role];
+      const graceOld = oldRules?.graceAfterRed ?? getDefaultGraceAfterRed(role);
+      const graceNew = rules.graceAfterRed ?? getDefaultGraceAfterRed(role);
+      if (oldRules && (
+        oldRules.green !== rules.green ||
+        oldRules.yellow !== rules.yellow ||
+        oldRules.red !== rules.red ||
+        graceOld !== graceNew
+      )) {
+        updateRoleRules(role, rules);
+        trackEvent('rules_edited', {
+          role,
+          new_rules: rules,
+          previous_rules: oldRules
+        });
+      }
+    };
+
     for (const role of rolesToShow) {
       const rules = editedRules[role];
       if (role.startsWith('__new_')) {
         const name = (newRoleNames[role] || '').trim();
-        if (name) {
+        if (revived.has(name)) {
+          saveChanged(name, rules);
+        } else if (name) {
           addRoleRules(name, rules);
           trackEvent('role_added', { role: name, rules });
         }
       } else {
-        const oldRules = roleRules[role];
-        const graceOld = oldRules?.graceAfterRed ?? getDefaultGraceAfterRed(role);
-        const graceNew = rules.graceAfterRed ?? getDefaultGraceAfterRed(role);
-        if (oldRules && (
-          oldRules.green !== rules.green ||
-          oldRules.yellow !== rules.yellow ||
-          oldRules.red !== rules.red ||
-          graceOld !== graceNew
-        )) {
-          updateRoleRules(role, rules);
-          trackEvent('rules_edited', {
-            role,
-            new_rules: rules,
-            previous_rules: oldRules
-          });
-        }
+        saveChanged(role, rules);
       }
     }
 
@@ -310,6 +387,8 @@ export function useRulesEditor({ isOpen, onClose }) {
       ...DEFAULT_ROLE_RULES,
       ...Object.fromEntries(Object.entries(prev).filter(([k]) => !(k in DEFAULT_ROLE_RULES)))
     }));
+    // Every built-in comes back with a reset, including one a bulk edit took out.
+    setRemovedRoles(prev => prev.filter((role) => !(role in DEFAULT_ROLE_RULES)));
   };
 
   return {
@@ -337,6 +416,10 @@ export function useRulesEditor({ isOpen, onClose }) {
     handleRemoveNewRole,
     handleRemoveRole,
     rolesToShow,
+    removedRoles,
+    bulkRules,
+    bulkOrder,
+    handleBulkApply,
     handlePublish,
     handleSave,
     handleReset,

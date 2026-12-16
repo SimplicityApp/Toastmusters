@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { skipProTour } from './support/proTour.js';
+import { chooseNewLook } from './support/newLook.js';
 import * as workerModule from '../worker/index.js';
 import { makeDurableObjectNamespace, makeKv, makeCtx, makeEmptyAssets } from '../worker/durable-object-fake.js';
 import { mintSessionToken } from '../worker/session-token.js';
@@ -232,6 +233,60 @@ test('a participant on the free plan finds the open poll, votes, and is thanked'
   await expect(page.getByText(/thanks, your vote is in/i).first()).toBeVisible();
   expect(voteBody.choices).toEqual({ 0: 1 });
 });
+
+// #196: meetings run polls back to back (Best Table Topics Speaker, then Best
+// Speaker). A voter who stays on the POLL tab after one closes gets the next
+// ballot there, within one 15-second check, in both looks (MP-21, MP-22).
+for (const look of ['today', 'new']) {
+  test(`${look === 'new' ? 'new look: ' : ''}a voter left on the POLL tab gets the next poll without leaving it`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const FIRST = 'VWXYZ23456789ABC';
+    const NEXT = 'QRSTVWXYZ2345678';
+    const ballots = {
+      [FIRST]: { categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'] }] },
+      [NEXT]: { categories: [{ role: 'Table Topics Evaluation', label: 'Best Evaluator', candidates: ['Carol', 'Dan'] }] },
+    };
+    let current = FIRST;
+    let firstClosed = false;
+    if (look === 'new') await chooseNewLook(page);
+    await session(page, { plan: 'free', flags: { pro: true, polls: true, new_look: look === 'new' } });
+    await page.route('**/api/polls/current', (route) =>
+      current
+        ? route.fulfill({ json: { id: current, ballot: ballots[current] } })
+        : route.fulfill({ status: 404, json: { error: 'not_found' } })
+    );
+    await page.route(`**/api/polls/${FIRST}/votes`, (route) => route.fulfill({ json: { ok: true } }));
+    await page.route(`**/api/polls/${FIRST}/outcome`, (route) =>
+      route.fulfill({
+        json: firstClosed
+          ? { id: FIRST, status: 'closed', visibility: 'after_close', categories: [{ ...ballots[FIRST].categories[0], winners: ['Bob'] }] }
+          : { id: FIRST, status: 'open', visibility: 'after_close' },
+      })
+    );
+
+    await page.goto('/zoom/');
+    if (look === 'new') {
+      await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /^poll$/i }).click();
+    } else {
+      await openPollTab(page);
+    }
+    await page.getByRole('radio', { name: 'Bob' }).check();
+    await page.getByRole('button', { name: /submit vote/i }).click();
+    await expect(page.getByText(/thanks, your vote is in/i)).toBeVisible();
+
+    // The owner closes the first poll: its winners show where the ballot was.
+    current = null;
+    firstClosed = true;
+    await expect(page.getByTestId('poll-outcome')).toContainText('Bob', { timeout: 10_000 });
+
+    // The owner opens the next one; the voter has not touched the tabs.
+    current = NEXT;
+    await expect(page.getByRole('radio', { name: 'Dan' })).toBeVisible({ timeout: 17_000 });
+    await expect(page.getByText('Best Evaluator')).toBeVisible();
+    await expect(page.getByTestId('poll-outcome')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /submit vote/i })).toBeVisible();
+  });
+}
 
 // MP-15's "A's own app shows no Vote now", and the owner keeps Close. The
 // Worker says whose poll it is from the session (mine: true), so this holds on

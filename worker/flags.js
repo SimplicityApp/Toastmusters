@@ -62,6 +62,12 @@ export const FLAG_FALLBACKS = Object.freeze({
   // paste box itself is not flagged.
   // removeBy: 2027-06-30
   agenda_ai: false,
+  // AI roles reading (Pro, #241): "Read with AI" in Bulk edit roles for a text
+  // not in the simple format, uploading a photo or a document there, and
+  // POST /api/roles/import behind them (worker/roles-import.js). Bulk edit
+  // roles itself and its simple format are not flagged.
+  // removeBy: 2027-06-30
+  roles_ai: false,
 });
 
 // The ingestion host, called directly rather than through the browser's

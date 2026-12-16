@@ -5,6 +5,8 @@ import { handleZoomContact, captureInstallContact } from './contact.js';
 import { handleFirstOpen } from './seen.js';
 import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
+import { handleSettingsMove, settingsMoveMarker } from './settings-move.js';
+import { SETTINGS_MOVE_ENDPOINT } from '../packages/shared/settingsMove.js';
 import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
@@ -12,6 +14,7 @@ import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/app
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
+import { ROLES_IMPORT_PATH, handleRolesImport } from './roles-import.js';
 import { oldWebHostTarget } from './old-web-host.js';
 import { withByteRange, withoutRange } from './byte-range.js';
 import { publicUrl } from './edge-http.js';
@@ -198,6 +201,13 @@ export default {
       return handleProfile(request, env);
     }
 
+    // The copy of a user's settings that moves with the Zoom app from its old
+    // address to its new one (worker/settings-move.js). Placed with the
+    // profile for the same two reasons.
+    if (pathname === SETTINGS_MOVE_ENDPOINT) {
+      return handleSettingsMove(request, env, url);
+    }
+
     // Custom card artwork. Same placement rationale as the two above.
     if (pathname.startsWith('/api/assets/')) {
       return handleAsset(request, url, env);
@@ -231,6 +241,13 @@ export default {
     // and ahead of host routing so the Zoom app reaches it from zoom.<domain>.
     if (pathname === AGENDA_IMPORT_PATH) {
       return handleAgendaImport(request, env, ctx);
+    }
+
+    // Bulk edit roles read by AI (Pro, #241): a text the user asked the AI to
+    // read, or an uploaded photo or document. Placed as the agenda import is,
+    // for the same reasons.
+    if (pathname === ROLES_IMPORT_PATH) {
+      return handleRolesImport(request, env, ctx);
     }
 
     // The Zoom app's analytics, passed on to PostHog (#195). On the app's own
@@ -578,7 +595,10 @@ async function fetchZoomShell(env, url, request) {
   const installUrl = zoomAuthorizeUrl(env);
   const marker =
     `<meta name="zoom-launch" content="${zoomLaunchContext(request)}">` +
-    (installUrl ? `<meta name="zoom-install-url" content="${escapeAttribute(installUrl.toString())}">` : '');
+    (installUrl ? `<meta name="zoom-install-url" content="${escapeAttribute(installUrl.toString())}">` : '') +
+    // Whether this address saves the user's settings for the move to the new
+    // one, or restores them (worker/settings-move.js).
+    settingsMoveMarker(url, env);
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'no-store');
   // Both describe the asset as stored, and the injected marker has just made

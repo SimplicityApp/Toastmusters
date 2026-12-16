@@ -1340,7 +1340,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer-dev.simple-tech.app/', { cookie: MARK }), env, ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect?source=marked_root');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
@@ -1354,7 +1354,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie }), makeEnv(['/index.html']), ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // The apex canonicalizes first, in one hop; www then asks about the mark.
@@ -1428,7 +1428,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
 
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), makeEnv(['/index.html']), ctx);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // Marketing links carry ?utm_…: any other query string reaches the homepage.
@@ -1450,7 +1450,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
       const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), env(), ctx);
 
       expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
     });
 
     it('301s an unmarked / to the main site, uncached', async () => {
@@ -1606,6 +1606,36 @@ describe('zoom launch marker', () => {
     expect(await res.text()).toContain(
       '<meta name="zoom-install-url" content="https://zoom.us/oauth/authorize?response_type=code&amp;client_id=dev-client&amp;redirect_uri=https%3A%2F%2Fwww.timer-dev.simple-tech.app%2Foauth%2Fredirect">'
     );
+  });
+
+  // The move to the new address (worker/settings-move.js): the old Zoom host
+  // saves the user's settings, the new one restores them.
+  it('stamps the settings-move role on the old and new Zoom hosts', async () => {
+    const oldShell = await (await worker.fetch(zoomRequest(), htmlEnv(), ctx)).text();
+    expect(oldShell).toContain('<meta name="tt-settings-move" content="save">');
+
+    const newShell = await (
+      await worker.fetch(
+        new Request('https://zoom.timer.toastmusters.com/', { headers: { host: 'zoom.timer.toastmusters.com' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(newShell).toContain('<meta name="tt-settings-move" content="restore">');
+  });
+
+  it('leaves the settings-move role out on the /zoom path shell and when the move is off', async () => {
+    const pathShell = await (
+      await worker.fetch(
+        new Request('https://www.timer.simple-tech.app/zoom/', { headers: { host: 'www.timer.simple-tech.app' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(pathShell).not.toContain('tt-settings-move');
+
+    const off = await (await worker.fetch(zoomRequest(), { ...htmlEnv(), ZOOM_SETTINGS_MOVE: '0' }, ctx)).text();
+    expect(off).not.toContain('tt-settings-move');
   });
 
   // No link is better than a wrong one: the app falls back to its build-time

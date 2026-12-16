@@ -104,17 +104,17 @@ describe('reconnectRedirect', () => {
     expect(reconnectRedirect(...landing('https://www.timer.simple-tech.app/', { cookie: 'tt_approved=1; tt_reconnect_dismissed=1' }))).toBeNull();
   });
 
-  it('sends a marked browser opening a bare / to the reconnect page', () => {
+  it('sends a marked browser opening a bare / to the reconnect page, naming the mark as its source', () => {
     const res = reconnectRedirect(...landing('https://www.timer-dev.simple-tech.app/', { cookie: MARK }));
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect?source=marked_root');
   });
 
   it('finds the mark among other cookies', () => {
     const res = reconnectRedirect(...landing('https://www.timer.simple-tech.app/', { cookie: 'tt_session=x.y; tt_approved=1; ph_x=1' }));
 
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // The answer depends on the request's cookie, so no cache may keep it.
@@ -128,7 +128,7 @@ describe('reconnectRedirect', () => {
   it('stays on the host it was asked on', () => {
     const res = reconnectRedirect(...landing('http://localhost:8787/', { cookie: MARK }));
 
-    expect(res.headers.get('location')).toBe('http://localhost:8787/reconnect');
+    expect(res.headers.get('location')).toBe('http://localhost:8787/reconnect?source=marked_root');
   });
 
   // Marketing links carry ?utm_…, and the reconnect page's own "Go to the

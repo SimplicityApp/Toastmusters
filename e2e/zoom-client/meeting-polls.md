@@ -171,7 +171,7 @@ Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<toke
 
 ### MP-20 · auto · Design B has the same POLL tab and vote banner
 Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B and press "Try the new look" on each (today's panel is the default until January 30); open a poll as A.
-Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
+Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it. When A closes that poll and opens another, B, left on Poll, gets the new ballot there within about 15 s.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
 Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only): the top row read Agenda,
 Timer, Report, Poll on one line with no Pro chip, and A's Poll tab showed the setup above the three-column
@@ -187,8 +187,8 @@ Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom a
 Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): B, on POLL, showed the winners about 4 s after each Close; the `/vote/<id>` page of the second poll read "This poll is closed — Winners". Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
 ### MP-22 · human · Live and private visibility
-Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both.
-Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll.
+Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both. B stays on the POLL tab from the first ballot to the last.
+Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll. Each new poll's ballot replaces the last one's view on B's POLL tab within about 15 s of A opening it, without B leaving the tab (#196).
 Evidence: `GET /api/polls/<id>/outcome` bodies: `counts` for live, neither `counts` nor `winners` for private.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): passes, live counts on B followed a link vote without a reload. Each new poll was found only after B left the POLL tab: a voter who stays on POLL after a close is not told about the next poll (the 15 s check runs only on other tabs). Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
@@ -203,6 +203,16 @@ Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
 ## Not covered
+- The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
+  after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
+  once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks
+  on mount and every 15 s while the tab is open. A different poll replaces the view (ballot,
+  "voted" or winners); the same poll leaves it as it is, choices included; a vote being sent
+  finishes first. MP-20 and MP-22 say so. Panel logic only: the request and its `getAppContext`
+  read are the ones the banner already makes every 15 s off the tab, so not run in Zoom. Stood in
+  for by `e2e/zoom.meeting-polls.spec.js` "a voter left on the POLL tab gets the next poll without
+  leaving it" (both looks, Chromium and WebKit) and five `PollTab.test.jsx` tests ("a voter who
+  stays on the POLL tab (#196)").
 - Reviewed against `fix/in-client-code-exchange` (2026-12-10): `requestZoomAuthorizeCode` now also
   returns `redirectUri` (Zoom's `onAuthorized` echo, else the page address) and contact capture
   posts it. The native Zoom poll (MP-13, MP-14) ignores the extra field and is retired and dark

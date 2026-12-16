@@ -256,8 +256,16 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   the code field, the join, Leave and the places line are untouched, and no step here reads
   the list. A club member's Pro unlocks the AI read like every other Pro feature (the Worker
   asks `memberClub`); that is [agenda-import](agenda-import.md) IM-09 on a club device.
+- Reviewed against #241 (2026-12-12, `UpgradeModal.jsx`): the Upgrade dialog's benefit list
+  gains "AI turns a meeting guide or timing card into your roles", after the agenda's line,
+  while `roles_ai` is on. The code field, the join, Leave and the places line are untouched,
+  and no step here reads the list; no CM step moves. `UpgradeModal.test.jsx` ("lists the roles
+  read alone while only roles_ai is on" and the three cases beside it) stands in. A club
+  member's Pro unlocks the roles read too (`worker/roles-import.js` asks `memberClub`); that is
+  [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09 on the club device.
 - Copy in Zoom (`fix/zoom-copy-native`): the Club code and Invite link Copy buttons
   (`ClubSetupCard.jsx`) take their copy function from the app, and the Zoom app passes
   `copyText`, which copies the way Ctrl+C does because Zoom refuses `navigator.clipboard`. No step
   copies them; the helper runs in the real client in [new-look](new-look.md) NL-14 and is
   unit-tested in `packages/shared/__tests__/copyText.test.js`. No step moves.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `main.jsx` renders through a shared `root`, holds the first paint only on a device's first open at the new Zoom address (until the settings copy is read, then reloads), and starts the copy's saving on the old address once the session answers. The club sync, the pending code and the outbox run as before, from the same identity promise; no CM step moves. [settings-move](settings-move.md) covers the new parts. Not rerun.

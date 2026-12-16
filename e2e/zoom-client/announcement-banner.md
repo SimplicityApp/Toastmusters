@@ -133,3 +133,4 @@ would give one). Log: test-runs/2026-11-19-design-b-stack-final/run.md.
   banner keeps its place above the tabs. Reviewed: no step moves. See
   [meeting-polls](meeting-polls.md).
 - Meeting polls review fixes (#80): `App.jsx` only gained a comment. No step moves.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): the Zoom app's banner now puts the move's own notices ahead of `ANNOUNCEMENTS` (`settingsMoveNotices` in `utils/settingsMove.js`), shown only on the old or new Zoom host and decided by device state, not flags. On every other host, and with no move notice due, the list and the pick are as before, so no step moves. The move's notices are steps of [settings-move](settings-move.md); `AnnouncementBanner.test.jsx` ("says first, on the new address…") and `e2e/zoom.settings-move.spec.js` stand in for them here. Not rerun.
