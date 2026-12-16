@@ -73,7 +73,48 @@ npx wrangler secret put STRIPE_WEBHOOK_SECRET
 ```
 
 Vars are in `wrangler.jsonc` per environment: `WEB_ORIGIN`,
-`ENTITLEMENT_ENFORCE`, `STRIPE_AUTOMATIC_TAX`. Local: `.dev.vars`.
+`ENTITLEMENT_ENFORCE`, `STRIPE_AUTOMATIC_TAX`, `CHECKOUT_PROMOTION_CODE`.
+Local: `.dev.vars`.
+
+## A launch promotion
+
+Two halves, both dark until set: what the apps say, and what Checkout charges.
+Set both, or the apps promise a price Stripe does not charge.
+
+**What Checkout charges.** In Stripe (test mode for dev, live for prod), make a
+coupon (for example "first year at CA$X": `amount_off` or `percent_off`,
+`duration: once` on a yearly price or `repeating` for N months), then a
+**promotion code** on it with its own expiry and, if wanted, a redemption limit.
+Copy the promotion code's **id** (`promo_…`, not the code a buyer types) into
+`CHECKOUT_PROMOTION_CODE` in `wrangler.jsonc` for that environment and deploy.
+Checkout then applies it for the buyer (`discounts`) instead of offering the
+typed-code field (`allow_promotion_codes`); Stripe refuses both together. If the
+var is empty, the code is inactive, expired or used up, or the lookup fails,
+Checkout falls back to the typed-code field, and if Stripe refuses the code for a
+buyer (a first-time-only code and a returning customer, say) the session opens
+without it. Checkout never fails because of the promotion
+(`worker/billing.js`, `billing.test.js`).
+
+**What the apps say.** `PROMOTION` in `packages/shared/promotion.js`: `starts`,
+`ends` and the copy (`lead`, `text`, `checkoutLine`, `terms`). Every field shows
+an `[OWNER: …]` placeholder until written; nothing shows anywhere while any is
+left or while a date is missing. Once set, inside those dates and wherever the
+`pro` flag is on, the offer appears as:
+
+- the announcement above the tabs in the Zoom app, and on the website's landing
+  page, account page and web timer panel (dismissible, remembered per device);
+- one line beside Monthly / Yearly in the Zoom app's Upgrade dialog and on the
+  website's account page;
+- an offer box in "How to get Pro" on `/pro`, served by `GET /api/promotion`.
+
+Copy: an introductory or launch price that renews at the regular price, with that
+price named. No "was/now" and no "% off": Pro has never sold at another price, so
+there is no ordinary price to compare against (Competition Act). To try copy
+before setting the terms, run the dev server and, in the browser console,
+`localStorage.setItem('toastmaster_promotion_preview', JSON.stringify({...}))`
+with every field and dates around today, then reload. Production builds ignore it.
+
+A later offer gets a new `id`: the id is what a dismissed banner remembers.
 
 ## Comping a user (owner, testers)
 

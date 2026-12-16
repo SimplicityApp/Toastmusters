@@ -27,6 +27,7 @@ export * from './copyText.js';
 export * from './timerSounds.js';
 export * from './musicLibrary.js';
 export * from './announcements.js';
+export * from './promotion.js';
 export * from './settingsMove.js';
 export * from './speakerEntry.js';
 export * from './polls.js';

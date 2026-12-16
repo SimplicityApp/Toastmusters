@@ -9,6 +9,7 @@ import { handleSettingsMove, settingsMoveMarker } from './settings-move.js';
 import { SETTINGS_MOVE_ENDPOINT } from '../packages/shared/settingsMove.js';
 import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
+import { handlePromotion } from './promotion.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
 import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
@@ -262,6 +263,11 @@ export default {
     // identity call adds ?flags=1 for the release flags; the polls do not.
     if (pathname === '/api/me') {
       return handleMe(request, env, ctx);
+    }
+
+    // The launch offer and how to buy, for the static Pro page (pro.html).
+    if (pathname === '/api/promotion') {
+      return handlePromotion(request, env, ctx);
     }
 
     // Stripe Checkout / Billing Portal. Ahead of the redirect like every POST.

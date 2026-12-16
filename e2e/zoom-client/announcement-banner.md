@@ -11,6 +11,8 @@ automated:
   - packages/shared/__tests__/announcements.test.js
   - apps/zoom-app/src/components/AnnouncementBanner.test.jsx
   - e2e/zoom.announcement-banner.spec.js
+  - e2e/zoom.promotion.spec.js
+  - packages/shared/__tests__/promotion.test.js
 needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (`pro` on) for AB-01; "0" (`pro` off) for AB-02 to AB-04
@@ -26,8 +28,11 @@ verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
 A one-line notice above the tabs, picked from `ANNOUNCEMENTS` in
 `packages/shared/announcements.js`: the first entry that applies to the Zoom app, has not
 been closed on this device, is inside its dates and passes its flag condition. Today the
-list holds one entry, `pre-launch-2026-11`: "Coming soon: a fresh new look for the timer,
-and Pro features for your club.", shown only while `pro` is off.
+list holds two entries. First the Pro launch offer, built from `PROMOTION` in
+`packages/shared/promotion.js` (id `pro-launch-2027-01`): dark until the owner sets its dates
+and copy, then shown inside those dates while `pro` is on (AB-06). Then `pre-launch-2026-11`:
+"Coming soon: a fresh new look for the timer, and Pro features for your club.", shown only
+while `pro` is off.
 
 Adding or changing an entry changes `announcements.js`, which this spec covers. Rerun
 AB-02 to AB-04 with the new entry's text and id, so its wording is seen at the panel's
@@ -44,7 +49,8 @@ still up after its condition has ended.
 Do: with FLAGS_FORCE "1" on dev, open the app from Apps. Run this before AB-04, whose close
 also hides the notice.
 Expect: no announcement banner. The tabs sit directly under Zoom's header (or under the club
-renewal banner, on a club device whose Pro is ending).
+renewal banner, on a club device whose Pro is ending). Once the launch offer's terms are set
+and dev is inside its dates, its banner shows here instead: that is AB-06, not a failure.
 Evidence: screenshot; the footer shows the Pro chip, which proves `pro` reached the app.
 
 ### AB-02 · auto · The current announcement shows above the tabs
@@ -77,7 +83,35 @@ tour, new-look NL-27) sits above the tabs instead; on a device that tried design
 NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
+### AB-06 · auto · The launch offer, once its terms are set
+Do: only after the owner has set `PROMOTION`'s `starts`, `ends` and copy in
+`packages/shared/promotion.js` (no `[OWNER:` placeholder left) and dev is deployed inside those
+dates. With FLAGS_FORCE "1,new_look=0" on dev, open the app from Apps on a device where
+`toastmaster_announcements_dismissed` does not hold `PROMOTION.id`. Press "See the offer".
+Then set FLAGS_FORCE "0" and reopen.
+Expect: a light-blue line between Zoom's header and the tabs: the bold `lead`, the `text`,
+then "See the offer" and an ×. Two lines at most at the panel's default width (the copy is the
+owner's; if it wraps to three, say so in the run). "See the offer" opens the system browser at
+toastmusters.com/pro#offer, which the site sends on to www.toastmusters.com/pro, where "How to
+get Pro" shows the same offer. With "0" (`pro` off) no offer shows, and the pre-launch notice
+does (AB-02).
+Evidence: screenshot of the panel and of the browser tab; PostHog `announcement_shown` and
+`announcement_link_opened` with `announcement_id` = `PROMOTION.id`.
+
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
+  `announcements.js` gains a first entry built from `PROMOTION` (`packages/shared/promotion.js`),
+  for the `zoom` and `web` surfaces, gated on `pro` and on the owner's terms being set. It ships
+  dark: no dates, placeholder copy. AB-01 gains a sentence for when it is live, and AB-06 is new
+  (not run: it can only run once the terms are set, and a dev deploy is a production build, so
+  the dev-server preview that drives the Playwright tests is not there). Its link goes through
+  the same `openExternalUrl` and apex rewrite to the same host and path as [pro-help](pro-help.md)
+  PH-04; only `#offer` is new. Panel UI otherwise, not the Zoom-only surface:
+  `e2e/zoom.promotion.spec.js` ("the offer is announced above the tabs while pro is on", "no line
+  and no announcement for the shipped offer until its terms are set", Chromium and WebKit) and
+  `packages/shared/__tests__/promotion.test.js` / `announcements.test.js` ("the shipped launch
+  offer") stand in. AB-02 to AB-05 do not move. Run AB-06 in the release check after the terms
+  are set.
 - Reviewed against the POLL tab for everyone (`feat/polls-locked`, 2026-12-08): `App.jsx` always
   renders the POLL tab, locked until `polls` and Pro are the user's. The tab row gains POLL for
   everyone, and the announcement banner above it does not move; no step moves.
@@ -107,10 +141,11 @@ Evidence: screenshot; no `announcement_shown` in PostHog for this open.
   surface changed: `packages/shared/__tests__/announcements.test.js` ("leaves design B to its own
   banner…"), `e2e/zoom.new-look.spec.js` ("the top banner says the new look is in; no
   announcement strip says it too") and `e2e/zoom.announcement-banner.spec.js` stand in.
-- The web app (`apps/web`). The shared banner and the list support `surfaces: ['web']`, but
-  only the Zoom app renders it so far.
-- An announcement's `link`, `starts` / `ends` and `tone`. The list has no entry using them
-  yet; unit and e2e tests cover them. Run AB-02 against the first entry that does.
+- The website (`apps/web`): since `feat/pro-launch-promotion` it renders the `web` surface
+  (`components/SiteAnnouncement.jsx`) on the landing page, the account page and the web timer's
+  panel. A browser, not the Zoom client: `e2e/web.promotion.spec.js` covers it.
+- An announcement's `link`, `starts` / `ends`: the launch offer is the first entry with them,
+  and AB-06 runs it once its terms are set; until then unit and e2e tests cover them.
 - What replaces the pre-launch notice at launch: the one-time Pro announcement, on its own
   branch (`feat/pro-launch-announcement`) with its own spec.
 - Design B's panel (`new_look` on, plan 13): AB-05 covers its note. AB-01 to AB-04 describe

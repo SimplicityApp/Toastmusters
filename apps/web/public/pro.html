@@ -37,6 +37,11 @@
     .pro-where { font-size: 0.9375rem; padding: 0.625rem 0.875rem; border-radius: 0.625rem; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); }
     .pro-tag { display: inline-block; margin-left: 0.375rem; padding: 0.0625rem 0.4375rem; border-radius: 0.375rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em; vertical-align: middle; background: #fef3c7; color: #92400e; }
     .pro-toc { columns: 2; column-gap: 2rem; }
+    .pro-buy { margin-top: 1.5rem; padding: 1rem 1.125rem; border-radius: 0.75rem; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.6); }
+    .pro-buy h2 { margin-top: 0; }
+    .pro-offer { margin: 0 0 1rem; padding: 0.75rem 0.875rem; border-radius: 0.625rem; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .pro-offer p { margin: 0; }
+    .pro-offer .pro-offer-terms { margin-top: 0.375rem; font-size: 0.8125rem; color: var(--muted, #6b6b6b); }
     @media (min-width: 760px) {
       .pro-feature { grid-template-columns: 1fr 320px; }
       .pro-feature.pro-flip { grid-template-columns: 320px 1fr; }
@@ -54,6 +59,10 @@
 }
   </script>
   <script src="/site-analytics.js" defer></script>
+  <!-- Shows "How to get Pro" once pro is released, and the launch offer while
+       it runs (GET /api/promotion). After site-analytics.js, whose tracker it
+       uses. -->
+  <script src="/pro-offer.js" defer></script>
 </head>
 <body>
   <div class="static-landing">
@@ -78,6 +87,23 @@
       <section class="static-card static-content">
         <h1>Toastmusters Timer Pro</h1>
         <p>The timer stays free, always: green, yellow and red on your video, the agenda and the report. Pro adds what a club that meets every week keeps asking for, and one plan covers your club. Here is each part, and where to find it in the Zoom app.</p>
+
+        <!-- Hidden until pro-offer.js hears from the Worker that Pro is on sale
+             for this visitor; the offer inside also needs a live launch
+             promotion, whose words come from packages/shared/promotion.js. -->
+        <div class="pro-buy" id="get-pro" data-pro-buy hidden>
+          <h2>How to get Pro</h2>
+          <div class="pro-offer" id="offer" data-pro-offer hidden>
+            <p><strong data-pro-offer-lead></strong> <span data-pro-offer-text></span></p>
+            <p class="pro-offer-terms" data-pro-offer-terms></p>
+          </div>
+          <p>Pro is paid monthly or yearly, and one plan covers your club. There are two ways to buy it:</p>
+          <ul>
+            <li><strong>In Zoom:</strong> open Toastmusters Timer from Apps, then choose <strong>Upgrade to Pro</strong> at the bottom of the timer. Pick Monthly or Yearly, and Stripe's secure page opens in your browser.</li>
+            <li><strong>On the website:</strong> <a href="/account" data-cta="pro_account" data-cta-location="get_pro">open your account</a>, sign in with Zoom, then pick Monthly or Yearly.</li>
+          </ul>
+          <p>Stripe's page shows the price before you pay. Cancel any time: Pro runs to the end of the period you paid for.</p>
+        </div>
 
         <ul class="pro-toc">
           <li><a href="#your-pro">Your Pro, in the app</a></li>

@@ -14,6 +14,7 @@ automated:
   - apps/zoom-app/src/components/Footer.test.jsx
   - e2e/zoom.new-look.spec.js
   - packages/shared/__tests__/promptScheduler.test.js
+  - e2e/zoom.promotion.spec.js
 needs:
   - dev deployed with `VITE_ENABLE_DEBUG_PANEL=true` (PL-02, PL-03 use the debug panel's prompt controls)
   - FLAGS_FORCE "1" on dev (the announcement is behind `pro`)
@@ -109,6 +110,16 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 `source: "footer"`; `toastmaster_prompts` before and after.
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
+  `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
+  is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
+  checkout…", the owner's `checkoutLine`). It ships dark, and no SDK call is new or moved: panel
+  text only. PL-02 checks the "New: Pro for your club" window's own lines and how the
+  Upgrade dialog's list starts, which still hold, so no PL step moves. `e2e/zoom.promotion.spec.js`
+  ("the Upgrade dialog says the launch price is applied at checkout, beside the prices", Chromium
+  and WebKit) and `UpgradeModal.test.jsx` ("the launch offer beside the prices") stand in. The
+  discount itself is applied by the Worker at checkout (`CHECKOUT_PROMOTION_CODE`,
+  `worker/billing.test.js`); a real purchase is not stepped here.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `UpgradeModal.jsx`'s body for someone already on Pro is rewritten as "What's in your Pro" ([pro-help](pro-help.md)). The free pitch, the prices, the code field below them and the one-time announcement that leads there are unchanged, and `Footer.jsx` only gains a `data-tour` mark. No PL step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): only the sheet for someone already on Pro changes (the club's tick list moves into "What's in your Pro"). The free pitch, the prices and the code field are unchanged. No PL step moves.
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):
