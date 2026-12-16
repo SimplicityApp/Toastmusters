@@ -1,0 +1,26 @@
+{
+  "id": "2027-01-pro-launch",
+  "draft": true,
+  "draftNotes": [
+    "A live send refuses this file until \"draft\" is removed. Dry runs work as it is.",
+    "Send only once the pro flag is on in production (first week of January 2027) and the December Marketplace version, whose listing discloses Pro pricing, is active.",
+    "Check the copy against what Pro does on the day. The listing says 'Prices at checkout'; add the price here if you want it in the email.",
+    "\"from\" must be an address on a domain verified in Resend (docs/EMAIL_ANNOUNCEMENTS.md, one-time setup)."
+  ],
+  "from": "Toastmusters Timer <hello@updates.toastmusters.com>",
+  "replyTo": "shuhao@starwatchlabs.com",
+  "subject": "Toastmusters Timer Pro: one plan for your whole club",
+  "preheader": "The timer stays free. Pro adds club presets, club branding and a meeting archive.",
+  "paragraphs": [
+    "Toastmusters Timer now has a Pro plan for clubs. The timer itself stays free, with everything it does today.",
+    "Pro is one account for your whole club. Share a short club code with up to 3 other Zoom accounts, and your club's timing presets, name, logo and colour follow each of them to every computer they use. Every meeting is saved to your club's archive and can be shared as a branded image or link.",
+    "To try it, open Toastmusters Timer in your next Zoom meeting and choose Upgrade to Pro. Prices are shown at checkout, and you can cancel any time.",
+    "Questions or ideas? Just reply to this email."
+  ],
+  "cta": { "label": "See what Pro includes", "url": "https://www.toastmusters.com/pro" },
+  "signoff": ["Thanks for timing with us,", "Shuhao, who makes Toastmusters Timer"],
+  "sender": {
+    "name": "Toastmusters Timer",
+    "contactEmail": "shuhao@starwatchlabs.com"
+  }
+}

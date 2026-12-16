@@ -1,0 +1,233 @@
+# Announcement email
+
+One email, sent by hand, to every stored Zoom contact who has not opted out. The first
+use is the Pro launch in early January 2027, once the `pro` flag is on in production and
+the December Marketplace version (whose listing discloses Pro pricing) is active.
+
+- Send command: `scripts/announce.mjs` (logic in `scripts/lib/announce.mjs`, Resend in
+  `scripts/lib/resend.mjs`, KV through wrangler in `scripts/lib/wrangler-kv.mjs`).
+- Unsubscribe link and page: `worker/unsubscribe.js`, routed at `/unsubscribe`.
+- The draft campaign: `scripts/announcements/2027-01-pro-launch.json`.
+
+## Sending path: Resend, not the Worker's Cloudflare binding
+
+The Worker already sends the club magic link through Cloudflare Email Service (the
+`send_email` binding `EMAIL`, from `no-reply@toastmusters.com`). It is not used here:
+
+- **Recipients.** Email Sending reaches *any* address only on the Workers Paid plan with an
+  onboarded sending domain. On Workers Free it sends only to verified destination
+  addresses in the account (Cloudflare docs, Email Service → Platform → Limits, "Verified
+  destination addresses", and Pricing). So it *could* reach the contacts on a Paid account.
+- **What it may carry.** Cloudflare's own FAQ answers "Can I use Email Service for marketing
+  emails?" with "No. Email Service supports transactional email only." An email announcing a
+  paid plan is a commercial message, not a transaction the recipient started. Sending it
+  through the binding would put at risk the one sender that club admins depend on to get
+  back into their club.
+
+Resend allows it: "You may send an email that is marketing in nature through Resend's
+Transactional API", provided it complies with email marketing law (Resend docs, "Do you need
+to add an unsubscribe link"). Its Acceptable Use Policy asks every bulk send for a company
+name and address, a reason the recipient is being contacted, and an opt-out honoured within
+7 days. The message footer carries all three.
+
+Why the Transactional batch API rather than Resend Broadcasts: Broadcasts keep the contact
+list and the opt-outs in Resend. Here the list and the opt-outs stay in our KV, are deleted on
+uninstall with everything else, and Resend only sees each address at the moment it sends.
+
+| Resend | Free | Pro (US$20/month) |
+|---|---|---|
+| Emails | 3,000 a month, **100 a day** (UTC day) | 50,000 a month, no daily cap |
+| Batch call | up to 100 messages, all or nothing | same |
+| Rate | 10 requests a second per team | same |
+
+About 170 contacts (production, 2026-12-16) is two UTC days on Free (`--limit 100`, then the
+same command the next day), or one run on Pro for a month.
+
+Sending from a subdomain (`updates.toastmusters.com` in the draft) keeps the reputation of
+this mail apart from `no-reply@toastmusters.com`, which carries the magic links through
+Cloudflare. Switching provider later means replacing `scripts/lib/resend.mjs`, which
+implements one call: `sendBatch(messages, { idempotencyKey })`.
+
+## Where things live
+
+All in the `PROFILES` KV namespace, per Zoom user id:
+
+| Key | Value | Written by | Deleted |
+|---|---|---|---|
+| `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
+| `optout:zoom:<uid>` | `{ optedOutAt }` | `/unsubscribe` only | on uninstall |
+| `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
+
+`maillog` is the log of who was sent what: when, to which address, and Resend's message id.
+It never holds a message body. It is also what makes a rerun skip everyone already sent to.
+Opt-outs and the log are separate keys so that a send, which read the log at its start, can
+never write an opt-out away.
+
+A send honours an opt-out under any uid that shares the address, sends one message per
+address, and reads the opt-outs again before every batch. KV takes up to about a minute to
+show a new key everywhere, so an opt-out made in the minute before a batch may miss that
+batch; CASL allows 10 business days. A contact whose uid no link can be signed for is left
+out and counted in the dry run.
+
+Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all three
+keys (`worker/user-data.js`). A user who later adds the app again is a new contact with no
+opt-out on record and will be emailed again. That follows from deleting everything on
+uninstall, as Zoom requires; it is a deliberate trade-off, not an oversight.
+
+Count or inspect them (production; add `--env dev` for dev):
+
+```bash
+npx wrangler kv key list --binding PROFILES --remote --prefix 'optout:zoom:'
+```
+
+```bash
+npx wrangler kv key get --binding PROFILES --remote 'maillog:zoom:<uid>'
+```
+
+### Opting someone out by hand
+
+The privacy policy also promises an opt-out by writing to us. Find the uid whose contact
+has their address, then:
+
+```bash
+npx wrangler kv key put --binding PROFILES --remote "optout:zoom:<uid>" "{\"optedOutAt\":$(date +%s000)}"
+```
+
+## The link
+
+Every message links to `<ROOT_ORIGIN>/unsubscribe?u=<uid>&s=<signature>`, in the footer
+and in the `List-Unsubscribe` header with `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
+(RFC 8058), so Gmail and others show their own unsubscribe button.
+
+- The signature is an HMAC-SHA256 of `unsubscribe:v1:<uid>` under the Worker secret
+  `UNSUBSCRIBE_SIGNING_KEY`. It does not expire: CASL wants the link to work for at least 60
+  days after a send. Rotating the key breaks every link already sent, so don't rotate it
+  within 60 days of a send.
+- Opening the link (GET) shows a page with one button and records nothing, because mail
+  scanners open every link in a message. The button, or a mail client's one-click POST,
+  records the opt-out. A wrong or cut-short link gets a 400 page that points to the other
+  ways out.
+- The route sits ahead of every redirect in `worker/index.js`, so a POST is never redirected.
+- If the WAF rule "Block scanner probes" ever answers `/unsubscribe` with a 403 at the edge,
+  the rule is the place to look, not the Worker.
+
+## One-time setup
+
+1. **Resend account and domain.** Create the account, add `updates.toastmusters.com` (or
+   another subdomain; then change `from` in the campaign), and add the DNS records Resend
+   lists to the `toastmusters.com` zone in Cloudflare. Leave open and click tracking **off**
+   for the domain: the privacy policy does not mention tracking, and click tracking would
+   rewrite the unsubscribe link.
+2. **API key.** Create a key with sending access only, limited to that domain. Keep it in
+   your password manager.
+3. **Unsubscribe key.** One per environment, each different:
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   ```bash
+   npx wrangler secret put UNSUBSCRIBE_SIGNING_KEY
+   ```
+
+   ```bash
+   npx wrangler secret put UNSUBSCRIBE_SIGNING_KEY --env dev
+   ```
+
+   Keep the production value in your password manager: the send command needs it too.
+4. **Deploy** the Worker with `/unsubscribe` to production through the usual `dev` → `master`
+   release. The send command checks the deployed link before it sends (below).
+
+## Sending
+
+The command reads three values from the environment, for that one command. Don't put them in
+a file in the repository.
+
+| Variable | What |
+|---|---|
+| `RESEND_API_KEY` | the sending key (live send only) |
+| `UNSUBSCRIBE_SIGNING_KEY` | the Worker secret of the same name, for that environment |
+| `ANNOUNCE_POSTAL_ADDRESS` | the mailing address CASL requires in every message (live send only) |
+
+1. **Write the campaign.** Copy `scripts/announcements/2027-01-pro-launch.json`. The `id`
+   names the send in the log: a new `id` is a new send to everyone, the same `id` resumes.
+   `sender.name` is the name you trade under, `sender.contactEmail` an address that answers.
+   Remove `"draft": true` when the copy is final: a live send refuses a draft.
+2. **Dry run.** Nothing is sent or written:
+
+   ```bash
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json
+   ```
+
+   It prints the number of contacts, how many have no address, have opted out, were already
+   sent this campaign or share an address, the recipients and the batches, then one message
+   rendered for a made-up recipient (headers and text, and the path of its HTML part). With
+   `UNSUBSCRIBE_SIGNING_KEY` set it also opens a sample unsubscribe link on the deployed
+   Worker, which proves the key matches the secret. It ends with anything a live send would
+   refuse.
+3. **Send it to yourself first,** by your uid or address. It goes through the whole path,
+   unsubscribe link and log included:
+
+   ```bash
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --only <your uid or address>
+   ```
+
+   That logs you as sent, so the full send skips you.
+4. **Send.** It asks you to type the recipient count before the first batch:
+
+   ```bash
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --limit 100
+   ```
+
+   On Resend Free, run the same command again after midnight UTC for the rest (a test send
+   that day used one of the 100; the run just stops at the quota). Drop `--limit` on a paid
+   plan.
+5. **Afterwards,** check bounces and complaints in the Resend dashboard. Resend suppresses
+   hard bounces itself; anyone who complains, opt out by hand (above).
+
+### When a run stops
+
+| Message | Meaning | Do |
+|---|---|---|
+| `daily_quota_exceeded` / `monthly_quota_exceeded` | out of sends on the plan | rerun after the reset; the log skips everyone sent to |
+| `log_write_failed` | a batch went out but its log write failed 3 times | rerun **within 24 hours**: the batch's idempotency key stops Resend sending it twice, and the log is written |
+| gave up after 5 tries | Resend kept failing (5xx, network) | rerun within 24 hours for the same protection |
+| `validation_error` (403) | the `from` domain is not verified in Resend | finish step 1 of the setup |
+| `invalid_idempotent_request` | the same batch was sent with different content within 24 hours | don't edit a campaign mid-send; wait 24 hours or change its `id` |
+
+Each batch's idempotency key is the campaign id and exactly who is in it. Recipients are
+sorted by uid, so a rerun cuts the same batches as long as nobody opted out in between.
+
+## What every message carries (CASL, and Resend's AUP)
+
+- Who sends it: `sender.name`, the mailing address, and a contact address, in the footer.
+- Why the recipient is getting it: they added the app to Zoom or signed in on the website,
+  and Zoom shared their account email with us, with a link to the privacy policy.
+- An unsubscribe link in the footer and the one-click headers; it works for at least 60 days
+  and is honoured at once (CASL allows 10 business days, Resend 7).
+- Plain text and HTML parts, no images and no tracking.
+
+## Privacy policy check (apps/zoom-app/public/privacy.html, Last Updated December 7, 2026)
+
+Covered:
+
+- The purpose: "important changes, new features, and occasional requests for feedback". A
+  Pro launch is new features.
+- "Every such email includes a way to stop receiving them", and the opt-out by writing to us.
+- Deleting the email and name when the app is removed.
+
+Missing, to add before the first send:
+
+1. **The mail provider.** Section 6 says "Sign-in emails are sent through Cloudflare." It
+   should also say that announcement emails are sent through Resend, which receives the
+   email address and first name to deliver each one.
+2. **The new records.** Nothing describes the opt-out note or the send log. Suggested: "If
+   you opt out, we keep a note of that against your Zoom user ID so we don't email you again,
+   and we keep a record of which announcements we sent you, when and to which address. Both
+   are deleted with your email and name when you remove the app."
+
+Not a policy question, but for the owner to decide before sending: CASL needs consent for
+a commercial message. The in-app card asks for it in plain words ("so we can email you
+important updates ... You can opt out"), but contacts saved at a browser install or a web
+sign-in saw only Zoom's scope screen and the privacy policy. The contact record does not say
+which door it came through, so the send cannot tell them apart today.

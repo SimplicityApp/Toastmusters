@@ -25,6 +25,7 @@ import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
 import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
+import { UNSUBSCRIBE_PATH, handleUnsubscribe } from './unsubscribe.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
 export { PollRoom } from './poll-room.js';
@@ -272,6 +273,14 @@ export default {
     // Stripe webhook: a 301 would drop the signed body, exactly like Zoom's.
     if (pathname === '/api/stripe/webhook') {
       return handleStripeWebhook(request, env);
+    }
+
+    // The unsubscribe link in announcement email (worker/unsubscribe.js). A
+    // Worker-rendered page, ahead of every redirect like the POSTs above: a
+    // mail client's one-click unsubscribe (RFC 8058) is a POST to this exact
+    // URL, and a redirect would drop it.
+    if (pathname === UNSUBSCRIBE_PATH) {
+      return withSecurityHeaders(await handleUnsubscribe(request, url, env), request, url);
     }
 
     // Sign in with Zoom (web). The callback shares /oauth/redirect with the

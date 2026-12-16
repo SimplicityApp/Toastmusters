@@ -105,6 +105,12 @@ not this spec's.
   routing, headers, the shell and its chunks); no step moves. The new path is
   `worker/roles-import.test.js`'s, and its run from the `zoom.` host is
   [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09.
+- Reviewed against `feat/announcement-email` (2026-12-16): `wrangler.jsonc` changes comments
+  only, naming the new `UNSUBSCRIBE_SIGNING_KEY` secret; no binding, var or route changed.
+  `worker/index.js` gains `/unsubscribe`, a Worker-rendered page placed ahead of the redirects
+  like the API routes, on every host. How the app loads is untouched (host, routing, headers,
+  the shell and its chunks); no step moves. The page is `worker/routing.test.js` ("/unsubscribe"),
+  `worker/unsubscribe.test.js` and `e2e/web.unsubscribe.spec.js`. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

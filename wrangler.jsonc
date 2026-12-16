@@ -329,6 +329,10 @@
   //     a Zoom credential and the two should rotate independently.)
   //   STRIPE_SECRET_KEY (sk_test_… on dev, sk_live_… on prod)
   //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at <WEB_ORIGIN>/api/stripe/webhook)
+  //   UNSUBSCRIBE_SIGNING_KEY (HMAC key for the unsubscribe link in announcement email,
+  //     worker/unsubscribe.js; `openssl rand -base64 32`, a different value per environment.
+  //     The owner keeps a copy to run scripts/announce.mjs. Missing, /unsubscribe answers
+  //     503. Rotating it breaks every link already sent: docs/EMAIL_ANNOUNCEMENTS.md.)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
   //     falls back to its offline quick match. The models can be changed with an
