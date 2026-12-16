@@ -7,7 +7,12 @@ import App from './App.jsx'
 import './index.css'
 import { initPostHog, trackEvent } from './utils/posthog.js'
 import { startWebSession } from './utils/webIdentity.js'
+import { rememberEntrySource } from './utils/entrySource.js'
 import { warmClubLogo, drainOutbox, setArchiveReporter, startClubCardSync } from '@toastmaster-timer/shared'
+
+// Which link brought this visitor (?source=, utm_*), so a later checkout on
+// /account can say so. Before the router can rewrite the URL.
+rememberEntrySource(window.location.search)
 
 // Club Pro belongs to a Zoom account (#167), so nothing club-shaped is applied
 // or fetched before /api/me says whose browser this is: startWebSession does

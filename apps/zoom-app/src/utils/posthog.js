@@ -1,5 +1,5 @@
 import posthog from 'posthog-js';
-import { ANALYTICS_RELAY_PATH } from '@toastmaster-timer/shared';
+import { ANALYTICS_RELAY_PATH, EXCEPTION_AUTOCAPTURE, scrubExceptionEvent } from '@toastmaster-timer/shared';
 
 /**
  * Initialize PostHog analytics
@@ -35,6 +35,13 @@ export function initPostHog() {
       capture_pageleave: true,
       // Disable session recording by default (can be enabled later if needed)
       disable_session_recording: true,
+      // Uncaught errors and unhandled rejections as `$exception`, through the
+      // relay like every other event: the SDK fetches its exception code from
+      // api_host's /static/, so Zoom for Windows sees one host, the app's own.
+      // scrubExceptionEvent takes names, emails and URL query strings out
+      // first (packages/shared/exceptionScrub.js).
+      capture_exceptions: { ...EXCEPTION_AUTOCAPTURE },
+      before_send: scrubExceptionEvent,
       // Keep surveys enabled but we'll control display manually
       // Automatic display is prevented by survey configuration (Feedback Button mode)
       disable_surveys: false,
