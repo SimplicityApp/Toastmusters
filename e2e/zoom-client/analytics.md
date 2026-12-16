@@ -15,7 +15,7 @@ needs:
     `VITE_PUBLIC_POSTHOG_KEY` is passed; check `grep -l phc_ dist/zoom/assets/*.js`)
   - machine B (Zoom for Windows), its Zoom started by the agent (`b.sh zoom-start`), which
     keeps `navigator.webdriver` false
-verified_at: b89f4a9
+verified_at: af3ac4c
 verified_on: 2026-12-11
 ---
 
@@ -73,15 +73,19 @@ Evidence: PostHog; `reqs.sh` shows `POST /api/relay/e/` 200.
   on Windows: the production Timer loaded and ran with no error on screen
   (test-runs/2026-12-11-windows-analytics-195). `worker/analytics-relay.test.js` covers a relay
   that cannot reach PostHog (it answers 502).
-- Production: the same steps on B's own production app (B has added it) after a release.
 - Zoom's mobile clients, the website and Table Topics, which still post to `e.simple-tech.app`.
 
-## Last run (2026-12-11, b89f4a9)
-All four steps passed (test-runs/2026-12-11-analytics-zoom-195): dev 95dae3bc, built from
-b89f4a9 (this branch with `origin/dev` merged); B on Zoom for Windows 7.2.5 (WebView2 133) as a
-guest of the dev app, A on Zoom for Mac 7.2.5 (90525). B's page sent every PostHog request to
-`/api/relay/` on `zoom.timer-dev.toastmusters.com` and got 200 in 68 to 270 ms; PostHog has
-B's `$pageview`, `timer_started` and `timer_stopped` with `$os` Windows, and the same three
-from A with `$os` Mac OS X. The page's other off-origin request, Cloudflare's Web Analytics
-beacon (`static.cloudflareinsights.com`), is refused by the app's own CSP on every platform,
-so it says nothing about Zoom.
+## Last runs
+- **2026-12-11, production (master af3ac4c):** all four steps passed on each machine's own
+  production app at `zoom.timer.simple-tech.app` (test-runs/2026-12-11-analytics-prod-195).
+  PostHog has `$pageview`, `timer_started` and `timer_stopped` from Windows (`$os` Windows)
+  and from the Mac, and the Worker log shows both platforms' `/api/relay/` requests answered
+  200.
+- **2026-12-11, dev (b89f4a9):** all four steps passed (test-runs/2026-12-11-analytics-zoom-195): dev 95dae3bc, built from
+  b89f4a9 (this branch with `origin/dev` merged); B on Zoom for Windows 7.2.5 (WebView2 133) as a
+  guest of the dev app, A on Zoom for Mac 7.2.5 (90525). B's page sent every PostHog request to
+  `/api/relay/` on `zoom.timer-dev.toastmusters.com` and got 200 in 68 to 270 ms; PostHog has
+  B's `$pageview`, `timer_started` and `timer_stopped` with `$os` Windows, and the same three
+  from A with `$os` Mac OS X. The page's other off-origin request, Cloudflare's Web Analytics
+  beacon (`static.cloudflareinsights.com`), is refused by the app's own CSP on every platform,
+  so it says nothing about Zoom.
