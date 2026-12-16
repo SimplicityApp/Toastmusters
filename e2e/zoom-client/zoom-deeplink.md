@@ -33,9 +33,10 @@ the wrong app (production from a dev page, or the reverse).
 
 ### DL-01 · auto · Page carries this build's client id
 Do: open the dev landing page and read every "Add to Zoom" href (page JS), including the one
-inside the "Watch the demo" dialog. Then follow "Reconnect it" to `/reconnect` and read "Approve
-in Zoom" and "Already approved? Open in Zoom". Since #96 the landing page links to `/reconnect`
-instead of carrying the deeplink itself.
+inside the "Watch the demo" dialog, and, while a scope-update campaign runs (#246), the reconnect
+banner's "Approve in Zoom". Then follow "Reconnect it" to `/reconnect?source=homepage_link` and
+read "Approve in Zoom" and "Already approved? Open in Zoom". Since #96 the landing page links to
+`/reconnect` instead of carrying the deeplink itself.
 Expect: all use the dev client id (`kgpoX2A6TY2BvdctzK9iw`); no `DsFHK5sNQs2_VFyeQky2sg`.
 Evidence: the hrefs.
 Reviewed 2026-11-02 against the Timer role section's new in-body guide links: no Zoom link
@@ -76,6 +77,12 @@ Evidence: `appLinks.test.js`; curl 302.
 `marketplace.zoom.us/zoomapp/DsFHK5sNQs2_VFyeQky2sg/…/deeplink`; `appLinks.test.js` green.
 
 ## Not covered
+- Reviewed for #246 (2026-12-15): `Landing.jsx` gains the scope-update reconnect banner, dark
+  until a campaign runs, whose "Approve in Zoom" uses the same build-time install URL as "Add to
+  Zoom" (DL-01 now reads it during a campaign), and "Reconnect it" adds `?source=homepage_link`.
+  `Reconnect.jsx` only adds `source` to its click events; its two links are unchanged. No deeplink
+  changes, so no real run. `ReconnectBanner.test.jsx`, `Landing.test.jsx`, `Reconnect.test.jsx`
+  and `e2e/web.reconnect.spec.js` stand in.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `appLinks.js` gains `PRO_URL` (www.toastmusters.com/pro, opened on the apex like the other site links). No deep link changes; no step moves.
 - Reviewed (`seo/toastmusters-trust`, 2026-12-11): `Landing.jsx` renames the H1 and hero copy to
   "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters

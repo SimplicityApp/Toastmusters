@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, Plus, Trash2, Users } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ChevronDown, FileText, Plus, Trash2, Users } from 'lucide-react';
 import { DEFAULT_CUSTOM_RULES, DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, saveTimeInputMode } from '@toastmaster-timer/shared';
+import RolesBulkEditPanel from '@toastmaster-timer/ui/RolesBulkEdit';
 import { useRulesEditor } from '../hooks/useRulesEditor';
+import { useRolesBulkEditDialog } from '../hooks/useRolesBulkEditDialog';
 import ConfirmModal from '../components/ConfirmModal';
 import ProLockedNote from '../components/ProLockedNote';
 import Sheet from './Sheet';
 import { TimeField, TimeModeSwitch } from './TimerPanels';
 import { thresholdsLine } from './format';
+
+const UpgradeModal = lazy(() => import('../components/UpgradeModal'));
 
 /** The rules a row is showing: as edited, or the defaults it would start from. */
 function rulesFor(role, editedRules) {
@@ -20,17 +24,21 @@ function rulesFor(role, editedRules) {
  * Roles & timing rules (board B-L08): every role as a row showing its times;
  * one opens at a time to edit them. The club's list, sharing with the club,
  * Reset all and Save work as in today's dialog, from useRulesEditor.
+ *
+ * Bulk edit roles (#241) opens as a sheet of its own in place of this one, so
+ * two sheets never stack. The editor stays driven by `open`, not by which
+ * sheet is showing, so its draft (with a bulk edit applied) is all still here
+ * when the rules sheet comes back.
  */
 export default function RulesSheet({ open, onClose }) {
   const e = useRulesEditor({ isOpen: open, onClose });
+  const bulk = useRolesBulkEditDialog(e, { look: 'b', editorOpen: open });
   const [expanded, setExpanded] = useState(null);
   const onClub = e.source === 'club';
 
-  // A role added a moment ago opens, so its name can be typed straight away.
-  const newest = e.rolesToShow.filter((role) => role.startsWith('__new_')).slice(-1)[0] ?? null;
-  useEffect(() => {
-    if (newest) setExpanded(newest);
-  }, [newest]);
+  // A role added with Add role opens, so its name can be typed straight away.
+  // Roles a bulk edit adds come named, so they stay closed.
+  const addRole = () => setExpanded(e.handleAddRole());
   useEffect(() => {
     if (!open) setExpanded(null);
   }, [open]);
@@ -42,7 +50,7 @@ export default function RulesSheet({ open, onClose }) {
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title="Roles & timing rules">
+      <Sheet open={open && !bulk.open && !bulk.showUpgrade} onClose={onClose} title="Roles & timing rules">
         <div className="mb-3 flex items-center gap-2">
           <p className="m-0 flex-1 text-[13px] text-slate-500">The times each role starts with.</p>
           <TimeModeSwitch mode={e.timeInputMode} onModeChange={changeMode} />
@@ -143,14 +151,25 @@ export default function RulesSheet({ open, onClose }) {
               </div>
             );
           })}
-          <button
-            type="button"
-            onClick={e.handleAddRole}
-            className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add role
-          </button>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={addRole}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add role
+            </button>
+            {/* Every role as text, to edit, paste over or read from a file (#241). */}
+            <button
+              type="button"
+              onClick={bulk.openBulkEdit}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Bulk edit roles
+            </button>
+          </div>
 
           {/* Sharing timings with a club is Pro: a free user with no club sees
               it, locked, where a club's admin shares. */}
@@ -195,6 +214,19 @@ export default function RulesSheet({ open, onClose }) {
           </button>
         </div>
       </Sheet>
+
+      {/* Closing it, by Cancel, Close, Escape or Apply, brings the rules sheet
+          back. Not drawn while the upgrade is over it, as on the Agenda tab:
+          Escape there would close this one underneath. */}
+      <Sheet open={open && bulk.open && !bulk.showUpgrade} onClose={bulk.closeBulkEdit} title="Bulk edit roles">
+        <RolesBulkEditPanel flow={bulk.flow} variant="sheet" accept={bulk.accept} onCancel={bulk.closeBulkEdit} />
+      </Sheet>
+
+      {bulk.showUpgrade && (
+        <Suspense fallback={null}>
+          <UpgradeModal isOpen onClose={bulk.closeUpgrade} source="roles_ai" />
+        </Suspense>
+      )}
 
       <ConfirmModal
         isOpen={e.showForkConfirm}

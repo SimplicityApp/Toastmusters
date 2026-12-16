@@ -73,8 +73,26 @@ test.describe('reconnect page', () => {
     await expect(reconnect).toBeVisible();
     await reconnect.click();
 
-    await expect(page).toHaveURL(/\/reconnect$/);
+    // The source names the door for the page's analytics (#246).
+    await expect(page).toHaveURL(/\/reconnect\?source=homepage_link$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Reconnect Toastmusters Timer to Zoom' })).toBeVisible();
+  });
+
+  // The campaign banner waits for the day Zoom approves a scope update
+  // (packages/shared/reconnectCampaign.js); until then the hero opens as before.
+  test('the homepage shows no reconnect banner while no scope-update campaign runs', async ({ page }) => {
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Already use Toastmusters Timer in Zoom?' })).toHaveCount(0);
+  });
+
+  // Where the Worker sends a marked browser's bare / (worker/reconnect.js).
+  test('/reconnect?source=marked_root is the same reconnect page', async ({ page }) => {
+    await page.goto('/reconnect?source=marked_root');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Reconnect Toastmusters Timer to Zoom' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Approve in Zoom' })).toBeVisible();
   });
 });
 

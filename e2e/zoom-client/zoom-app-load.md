@@ -97,6 +97,14 @@ not this spec's.
   (`worker/routing.test.js`, "asset requests" and "video byte ranges"); the Zoom app shows no
   video (`/zoom/use-app-demo.mp4` plays on the web OAuth landing page). No step moves; Chromium
   seeking stands in `e2e/web.video-seek.spec.js`.
+- Reviewed against #241 (2026-12-12): `wrangler.jsonc` changes comments only. The `AI` binding
+  and `AGENDA_AI_LIMITER` now also serve Bulk edit roles' reads (`worker/roles-import.js`,
+  through `worker/ai-read.js`), and the OpenRouter key, vars and daily count are shared; no
+  binding, var, route or limit changed. `worker/index.js` gains one API path,
+  `/api/roles/import`, placed as `/api/agenda/import` is. How the app loads is untouched (host,
+  routing, headers, the shell and its chunks); no step moves. The new path is
+  `worker/roles-import.test.js`'s, and its run from the `zoom.` host is
+  [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

@@ -16,9 +16,9 @@ function WhereAmI() {
   return <p data-testid="location">{`${pathname}${search}`}</p>;
 }
 
-const renderPage = () =>
+const renderPage = (path = '/reconnect') =>
   render(
-    <MemoryRouter initialEntries={['/reconnect']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/reconnect" element={<Reconnect />} />
         <Route path="*" element={<WhereAmI />} />
@@ -141,6 +141,24 @@ describe('Reconnect', () => {
     fireEvent.click(screen.getByRole('link', { name }));
 
     expect(trackEvent).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('cta_clicked', { cta, location, page: '/reconnect' });
+    expect(trackEvent).toHaveBeenCalledWith('cta_clicked', { cta, location, page: '/reconnect', source: 'direct' });
+  });
+
+  // How the visitor got here (#246): the Worker's redirect for a marked
+  // browser, the homepage's link, or its campaign banner. The mark itself is
+  // an HttpOnly cookie, so marked_root is the only way the page knows of it.
+  it.each([
+    ['marked_root', 'marked_root'],
+    ['homepage_link', 'homepage_link'],
+    ['homepage_banner', 'homepage_banner'],
+    ['somewhere_else', 'other'],
+  ])('reports ?source=%s as source %s on every click', (value, source) => {
+    renderPage(`/reconnect?source=${value}`);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Approve in Zoom' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Go to the homepage' }));
+
+    expect(trackEvent).toHaveBeenNthCalledWith(1, 'cta_clicked', { cta: 'approve_in_zoom', location: 'hero', page: '/reconnect', source });
+    expect(trackEvent).toHaveBeenNthCalledWith(2, 'cta_clicked', { cta: 'home', location: 'hero', page: '/reconnect', source });
   });
 });

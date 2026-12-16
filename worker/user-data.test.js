@@ -14,7 +14,7 @@ function makeBucket(keys) {
 }
 
 describe('purgeUserData', () => {
-  it('deletes the profile, the contact and only this user\'s artwork', async () => {
+  it('deletes the profile, the contact, the settings-move copy and only this user\'s artwork', async () => {
     const deleted = [];
     const env = {
       PROFILES: { delete: vi.fn(async (k) => { deleted.push(k); }) },
@@ -23,8 +23,8 @@ describe('purgeUserData', () => {
 
     const result = await purgeUserData(env, 'u1');
 
-    expect(result).toEqual({ profileDeleted: true, assetsDeleted: 2, contactDeleted: true });
-    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1']);
+    expect(result).toEqual({ profileDeleted: true, assetsDeleted: 2, contactDeleted: true, moveDeleted: true });
+    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1', 'move:zoom:u1']);
     expect([...env.CARD_ASSETS.objects]).toEqual(['card/u2/ccc']);
   });
 
@@ -33,8 +33,8 @@ describe('purgeUserData', () => {
       PROFILES: { delete: vi.fn(async () => { throw new Error('kv down'); }) },
       CARD_ASSETS: makeBucket(['card/u1/aaa']),
     };
-    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 1, contactDeleted: false });
-    expect(await purgeUserData(env, '')).toEqual({ profileDeleted: false, assetsDeleted: 0, contactDeleted: false });
+    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 1, contactDeleted: false, moveDeleted: false });
+    expect(await purgeUserData(env, '')).toEqual({ profileDeleted: false, assetsDeleted: 0, contactDeleted: false, moveDeleted: false });
   });
 
   it('still deletes the profile and artwork when the contact delete fails', async () => {
@@ -52,8 +52,8 @@ describe('purgeUserData', () => {
 
     const result = await purgeUserData(env, 'u1');
 
-    expect(result).toEqual({ profileDeleted: true, assetsDeleted: 1, contactDeleted: false });
-    expect(deleted).toEqual(['profile:zoom:u1']);
+    expect(result).toEqual({ profileDeleted: true, assetsDeleted: 1, contactDeleted: false, moveDeleted: true });
+    expect(deleted).toEqual(['profile:zoom:u1', 'move:zoom:u1']);
     expect(error).toHaveBeenCalledWith('Failed to delete contact for', 'u1', 'kv down');
     error.mockRestore();
   });
@@ -70,13 +70,13 @@ describe('purgeUserData', () => {
     };
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 0, contactDeleted: true });
-    expect(deleted).toEqual(['contact:zoom:u1']);
+    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 0, contactDeleted: true, moveDeleted: true });
+    expect(deleted).toEqual(['contact:zoom:u1', 'move:zoom:u1']);
     error.mockRestore();
   });
 
   it('skips the KV steps when PROFILES is not bound', async () => {
     const env = { CARD_ASSETS: makeBucket(['card/u1/aaa']) };
-    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 1, contactDeleted: false });
+    expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 1, contactDeleted: false, moveDeleted: false });
   });
 });
