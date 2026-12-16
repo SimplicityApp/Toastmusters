@@ -105,6 +105,11 @@ not this spec's.
   routing, headers, the shell and its chunks); no step moves. The new path is
   `worker/roles-import.test.js`'s, and its run from the `zoom.` host is
   [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09.
+- Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
+  `wrangler.jsonc` changes one comment only (what `POSTHOG_API_KEY` is used for: the Stripe
+  webhook's subscription events and the `plan` person property). No binding, var, route or
+  header changed; `worker/index.js` passes `ctx` to the Stripe webhook and nothing else. How the
+  app loads is untouched; no step moves. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
