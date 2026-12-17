@@ -15,6 +15,7 @@ import {
   getEntitlement,
   loadPromptState,
   PRO_LAUNCH_PROMPT,
+  PROMOTION,
   PROMOTION_PREVIEW_KEY,
 } from '@toastmaster-timer/shared';
 
@@ -215,8 +216,9 @@ describe('the club-framed pitch', () => {
   });
 });
 
-// The launch offer (packages/shared/promotion.js), through its dev preview:
-// the shipped PROMOTION is dark until the owner sets its terms.
+// The launch offer (packages/shared/promotion.js), through its dev preview,
+// and the shipped PROMOTION at a pinned date: dark before it starts, its own
+// line while it runs.
 describe('the launch offer beside the prices', () => {
   const day = 24 * 60 * 60 * 1000;
   const offer = (over = {}) => ({
@@ -253,12 +255,29 @@ describe('the launch offer beside the prices', () => {
     expect(screen.queryByTestId('promotion-line')).not.toBeInTheDocument();
   });
 
-  it('shows nothing for the shipped offer until its terms are set', async () => {
-    setFlags({ pro: true });
-    renderModal();
+  describe('the shipped offer', () => {
+    afterEach(() => vi.useRealTimers());
+    const at = (ms) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(ms);
+    };
 
-    expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
-    expect(screen.queryByTestId('promotion-line')).not.toBeInTheDocument();
+    it('shows nothing before it starts', async () => {
+      at(PROMOTION.starts ? Date.parse(PROMOTION.starts) - 60_000 : Date.now());
+      setFlags({ pro: true });
+      renderModal();
+
+      expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
+      expect(screen.queryByTestId('promotion-line')).not.toBeInTheDocument();
+    });
+
+    it.runIf(PROMOTION.starts)('shows its own line while it runs', async () => {
+      at(Date.parse(PROMOTION.starts) + day);
+      setFlags({ pro: true });
+      renderModal();
+
+      expect(await screen.findByTestId('promotion-line')).toHaveTextContent(PROMOTION.checkoutLine);
+    });
   });
 });
 

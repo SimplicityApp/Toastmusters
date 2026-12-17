@@ -63,10 +63,16 @@ describe('GET /api/promotion', () => {
   it('keeps placeholder copy in the Worker, so the shipped offer is dark until its terms are set', async () => {
     const { body } = await answer({ FLAGS_FORCE: '1' }, {}, { promotion: { ...OFFER, text: '[OWNER: write me]' }, now: DURING });
     expect(body.promotion).toBeNull();
-    if (!PROMOTION.starts) {
-      const shipped = await answer({ FLAGS_FORCE: '1' }, {}, {});
-      expect(shipped.body).toEqual({ pro: true, promotion: null });
-    }
+  });
+
+  it('serves the shipped offer only inside its own dates', async () => {
+    const starts = PROMOTION.starts ? Date.parse(PROMOTION.starts) : Date.now();
+    const before = await answer({ FLAGS_FORCE: '1' }, {}, { now: starts - 60_000 });
+    expect(before.body).toEqual({ pro: true, promotion: null });
+    if (!PROMOTION.starts) return;
+    const during = await answer({ FLAGS_FORCE: '1' }, {}, { now: starts + 24 * 60 * 60 * 1000 });
+    const { id, lead, text, terms } = PROMOTION;
+    expect(during.body).toEqual({ pro: true, promotion: { id, lead, text, terms } });
   });
 
   it('asks about pro for the signed-in visitor, and for an anonymous one', async () => {

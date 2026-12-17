@@ -72,8 +72,9 @@ describe('isPromotionReady and isPromotionLive', () => {
   });
 
   it('stays dark while any copy is a placeholder, whatever the dates', () => {
-    expect(isPromotionReady({ ...OFFER, text: PROMOTION.text })).toBe(false);
-    expect(isPromotionLive({ ...OFFER, text: PROMOTION.text }, DURING)).toBe(false);
+    const text = `${PROMOTION_PLACEHOLDER} write me]`;
+    expect(isPromotionReady({ ...OFFER, text })).toBe(false);
+    expect(isPromotionLive({ ...OFFER, text }, DURING)).toBe(false);
   });
 
   it('is live from starts until ends', () => {
@@ -118,7 +119,7 @@ describe('promotionAnnouncement', () => {
 
   it('stays dark without dates or with placeholder copy, even with pro on', () => {
     expect(pick({ pro: true }, DURING, [promotionAnnouncement({ ...OFFER, starts: null, ends: null })])).toBeNull();
-    expect(pick({ pro: true }, DURING, [promotionAnnouncement({ ...OFFER, lead: PROMOTION.lead })])).toBeNull();
+    expect(pick({ pro: true }, DURING, [promotionAnnouncement({ ...OFFER, lead: `${PROMOTION_PLACEHOLDER} write me]` })])).toBeNull();
   });
 });
 

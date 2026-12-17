@@ -34,16 +34,20 @@ import { PRO_URL } from './appLinks.js';
  * - `terms`         the fine print under the offer on the Pro page.
  * - `link`          { label, url }: where the announcement points.
  */
+// The owner's terms (2026-12-17): CA$20 off the first invoice with the Stripe
+// promotion code LAUNCH2027 (docs/BILLING.md), so CA$39.99 for the first year
+// on Yearly and the first month free on Monthly. Draft copy, to be fine-tuned;
+// the banner line was measured at two lines in a 360 px Zoom panel, so keep any
+// rewrite about as short. `ends` matches the promotion code's expiry.
 export const PROMOTION = Object.freeze({
-  id: 'pro-launch-2027-01',
-  starts: null,
-  ends: null,
-  lead: '[OWNER: lead, e.g. "Launch price:"]',
-  text:
-    '[OWNER: e.g. "Pro for your whole club at an introductory CA$__ for the first year, then CA$59.99 a year. Until January __."]',
-  checkoutLine: '[OWNER: e.g. "Launch price applied at checkout: CA$__ for your first year, then the regular price."]',
+  id: 'pro-launch-2026-12',
+  starts: '2026-12-23T00:00:00-05:00',
+  ends: '2027-02-28T23:59:00-05:00',
+  lead: 'Launch price:',
+  text: 'CA$39.99 for your first year of Pro, then CA$59.99.',
+  checkoutLine: 'Launch price at checkout: first year CA$39.99 on Yearly, first month free on Monthly.',
   terms:
-    '[OWNER: e.g. "Introductory price for new subscriptions started by January __, 2027. Renews at the regular price (CA$59.99 a year, or CA$__ a month) unless cancelled. Taxes may apply."]',
+    'Introductory price for subscriptions started by February 28, 2027. Yearly: CA$39.99 for the first year, then CA$59.99 a year. Monthly: the first month free, then CA$7.99 a month. Renews at the regular price until cancelled; cancel any time. Prices in Canadian dollars.',
   link: Object.freeze({ label: 'See the offer', url: `${PRO_URL}#offer` }),
 });
 

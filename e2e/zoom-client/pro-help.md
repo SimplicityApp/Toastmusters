@@ -89,8 +89,8 @@ Expect: "Toastmusters Timer Pro" with its seven parts, each with its screenshot 
 footer is the site's. /pro/<CODE> still opens the club join page. With `pro` on for the visitor
 (FLAGS_FORCE "1" on dev), "How to get Pro" shows under the opening paragraph: Upgrade to Pro in
 Zoom, or the account page on the website. While the launch offer in
-`packages/shared/promotion.js` is live, an offer box with its lead, text and terms sits at the
-top of that section; it ships dark, so expect no offer box until the owner sets its terms. With
+`packages/shared/promotion.js` is live (2026-12-23 to 2027-02-28), an offer box with its lead,
+text and terms sits at the top of that section; before 2026-12-23 there is no offer box. With
 `pro` off the section is not there.
 Evidence: screenshot; the page source's robots meta; the `GET /api/promotion` answer in the
 browser's network tab (`{ pro, promotion }`).

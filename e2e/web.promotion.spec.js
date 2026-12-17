@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { PROMOTION } from '../packages/shared/promotion.js';
 
 /**
  * The Pro launch offer on the website: the announcement banner (the `web`
@@ -115,11 +116,19 @@ test.describe('the announcement banner', () => {
     await expect(page.getByTestId('announcement-banner')).toHaveCount(0);
   });
 
-  test('the shipped offer stays dark until its terms are set, even with pro on', async ({ page }) => {
+  test('the shipped offer: nothing before it starts, then its own words, with pro on', async ({ page }) => {
+    const shipped = page.locator(`[data-testid="announcement-banner"][data-announcement-id="${PROMOTION.id}"]`);
+    const starts = PROMOTION.starts ? Date.parse(PROMOTION.starts) : Date.now();
     await me(page);
+    await page.clock.setFixedTime(starts - 60_000);
     await page.goto('/');
     await expect(page.locator('header').first()).toBeVisible();
-    await expect(page.locator('[data-testid="announcement-banner"][data-announcement-id^="pro-launch"]')).toHaveCount(0);
+    await expect(shipped).toHaveCount(0);
+    if (!PROMOTION.starts) return;
+
+    await page.clock.setFixedTime(starts + 24 * 60 * 60 * 1000);
+    await page.reload();
+    await expect(shipped).toHaveText(`${PROMOTION.lead} ${PROMOTION.text} ${PROMOTION.link.label}`);
   });
 });
 
@@ -134,6 +143,8 @@ test.describe('the line beside the prices on Account', () => {
   });
 
   test('is not there without an offer', async ({ page }) => {
+    // Before the shipped offer starts, so nothing runs.
+    await page.clock.setFixedTime((PROMOTION.starts ? Date.parse(PROMOTION.starts) : Date.now()) - 60_000);
     await me(page, { uid: 'e2e-promotion' });
     await page.goto('/account');
     await expect(page.getByRole('button', { name: /Monthly/ })).toBeVisible();

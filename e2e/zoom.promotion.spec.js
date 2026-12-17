@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { PROMOTION } from '../packages/shared/promotion.js';
 
 /**
  * The Pro launch offer in the Zoom app: its line beside the Monthly / Yearly
@@ -6,9 +7,9 @@ import { test, expect } from '@playwright/test';
  * announcement above the tabs (components/AnnouncementBanner.jsx). Plain
  * browser, Zoom SDK absent, the session stubbed.
  *
- * The shipped PROMOTION (packages/shared/promotion.js) is dark until the owner
- * sets its terms, so a live offer comes from the dev server's preview
- * (PROMOTION_PREVIEW_KEY). What the real client shows is the
+ * Most tests drive a live offer through the dev server's preview
+ * (PROMOTION_PREVIEW_KEY); the shipped PROMOTION (packages/shared/promotion.js)
+ * is checked at a pinned date, before it starts and while it runs. What the real client shows is the
  * announcement-banner and pro-launch Zoom-client specs' job.
  */
 
@@ -74,10 +75,22 @@ test('the offer is announced above the tabs while pro is on', async ({ page }) =
   await expect(banner.getByRole('button', { name: 'See the offer' })).toBeVisible();
 });
 
-test('no line and no announcement for the shipped offer until its terms are set', async ({ page }) => {
+test('the shipped offer: no line and no announcement before it starts', async ({ page }) => {
+  await page.clock.setFixedTime((PROMOTION.starts ? Date.parse(PROMOTION.starts) : Date.now()) - 60_000);
   await session(page, { pro: true, sounds: true });
   const dialog = await openUpgrade(page);
   await expect(dialog.getByRole('button', { name: /Monthly/ })).toBeVisible();
   await expect(dialog.getByTestId('promotion-line')).toHaveCount(0);
-  await expect(page.locator('[data-testid="announcement-banner"][data-announcement-id^="pro-launch"]')).toHaveCount(0);
+  await expect(page.locator(`[data-testid="announcement-banner"][data-announcement-id="${PROMOTION.id}"]`)).toHaveCount(0);
+});
+
+test('the shipped offer: its own announcement and line while it runs', async ({ page }) => {
+  test.skip(!PROMOTION.starts, 'the shipped offer has no dates yet');
+  await page.clock.setFixedTime(Date.parse(PROMOTION.starts) + 24 * 60 * 60 * 1000);
+  await session(page, { pro: true, sounds: true });
+  await page.goto('/zoom/');
+  const banner = page.locator(`[data-testid="announcement-banner"][data-announcement-id="${PROMOTION.id}"]`);
+  await expect(banner).toContainText(`${PROMOTION.lead} ${PROMOTION.text}`);
+  const dialog = await openUpgrade(page);
+  await expect(dialog.getByTestId('promotion-line')).toHaveText(PROMOTION.checkoutLine);
 });

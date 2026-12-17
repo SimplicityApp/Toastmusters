@@ -126,7 +126,9 @@ A later offer gets a new `id`: the id is what a dismissed banner remembers.
 the first invoice (`duration: once`), limited to the Pro product, with the
 promotion code `LAUNCH2027` expiring 2027-02-28 23:59 EST. On Yearly that is
 CA$39.99 for the first year; on Monthly, Stripe caps the discount at the invoice,
-so the first month is free. Its copy in `PROMOTION` should say both.
+so the first month is free. `PROMOTION` runs from 2026-12-23 to 2027-02-28 (the
+code's expiry) with draft copy that says both; fine-tune it there, keeping the
+banner line about as short (it was measured at two lines in a 360 px Zoom panel).
 
 | | Coupon | Promotion code (`CHECKOUT_PROMOTION_CODE`) | State |
 |---|---|---|---|
