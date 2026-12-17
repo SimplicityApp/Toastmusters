@@ -1,4 +1,5 @@
 import posthog from 'posthog-js';
+import { EXCEPTION_AUTOCAPTURE, scrubExceptionEvent } from '@toastmaster-timer/shared';
 
 /**
  * Initialize PostHog analytics
@@ -23,6 +24,11 @@ export function initPostHog() {
       capture_pageview: true,
       capture_pageleave: true,
       disable_session_recording: true,
+      // Uncaught errors and unhandled rejections as `$exception`, with names,
+      // emails and URL query strings taken out first
+      // (packages/shared/exceptionScrub.js).
+      capture_exceptions: { ...EXCEPTION_AUTOCAPTURE },
+      before_send: scrubExceptionEvent,
       // Keep surveys enabled but we'll control display manually
       disable_surveys: false,
       loaded: (posthog) => {

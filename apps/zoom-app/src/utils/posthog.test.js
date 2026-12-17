@@ -59,3 +59,42 @@ describe('initPostHog', () => {
     expect(posthog.init).not.toHaveBeenCalled();
   });
 });
+
+describe('exception autocapture', () => {
+  beforeEach(() => {
+    posthog.init.mockClear();
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_PUBLIC_POSTHOG_KEY', 'phc_test');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // The SDK loads its exception code from api_host/static/, so with the relay
+  // as api_host Zoom for Windows sees no new host (#195).
+  it('captures uncaught errors and rejections, not console errors, through the relay', () => {
+    initPostHog();
+    const config = posthog.init.mock.calls[0][1];
+    expect(config.capture_exceptions).toEqual({
+      capture_unhandled_errors: true,
+      capture_unhandled_rejections: true,
+      capture_console_errors: false,
+    });
+    expect(config.api_host).toBe('/api/relay');
+  });
+
+  it('scrubs every exception before it is sent', () => {
+    initPostHog();
+    const { before_send: beforeSend } = posthog.init.mock.calls[0][1];
+    const out = beforeSend({
+      event: '$exception',
+      properties: { $exception_list: [{ type: 'Error', value: 'No agenda for "Jane Doe"' }], $current_url: 'https://zoom.x/?token=t' },
+    });
+    expect(out.properties.$exception_list[0].value).toBe('No agenda for "[redacted]"');
+    expect(out.properties.$current_url).toBe('https://zoom.x/');
+
+    const click = { event: 'timer_started', properties: { speaker: 'x' } };
+    expect(beforeSend(click)).toBe(click);
+  });
+});

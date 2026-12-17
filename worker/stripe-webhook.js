@@ -4,6 +4,8 @@ import { rememberCustomer, lookupUidByCustomer } from './billing.js';
 import { clubByCustomerKey, clubPendingKey } from './club-admin.js';
 import { createClubForSubscriber, syncClubToSubscription } from './club-create.js';
 import { json, methodNotAllowed, notConfigured } from './http.js';
+import { sendBillingAnalytics } from './billing-analytics.js';
+import { syncPlanProperty, syncClubPlanProperties, afterResponse } from './plan-property.js';
 
 /**
  * POST /api/stripe/webhook — Stripe telling us a subscription changed.
@@ -19,6 +21,11 @@ import { json, methodNotAllowed, notConfigured } from './http.js';
  * Idempotency: each event id is remembered for 30 days once it has been fully
  * processed. A redelivery of a processed event is a 200 no-op. A failure
  * returns 500 without remembering, so Stripe retries.
+ *
+ * Analytics come last, once the event is remembered: the PostHog events the
+ * payment means (worker/billing-analytics.js) and the `plan` person property
+ * of everyone whose plan it moved (worker/plan-property.js). Neither can turn
+ * the answer into a failure, and with `ctx` neither holds the response.
  */
 
 const EVENT_TTL_SEC = 30 * 24 * 60 * 60;
@@ -131,13 +138,27 @@ async function applySubscription(env, stripe, subscriptionId, hintUid, now) {
   // without this a club stays entitled long after the subscription paying for
   // it has gone, and every device in it keeps its presets, branding and archive.
   await syncClubToSubscription(env, customerId, projected);
-  return { applied: true, uid };
+  return { applied: true, uid, subscription: fresh, customerId, projected };
+}
+
+/**
+ * The plan of the buyer and of everyone in the club their subscription pays
+ * for, to PostHog. Never rejects.
+ */
+async function syncPlans(env, change, now, fetchImpl) {
+  if (!change?.uid) return;
+  const options = { now, ...(fetchImpl ? { fetchImpl } : {}) };
+  await Promise.all([
+    syncPlanProperty(env, change.uid, options),
+    syncClubPlanProperties(env, change.customerId, change.projected, { ...options, skip: [change.uid] }),
+  ]);
 }
 
 /**
  * @param {Request} request
  * @param {Object} env - STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PROFILES/ENTITLEMENTS
- * @param {{stripe?: Object, now?: number}} [deps]
+ * @param {{stripe?: Object, now?: number, ctx?: {waitUntil: Function}, fetchImpl?: typeof fetch}} [deps]
+ *   `fetchImpl` is PostHog's, for tests
  */
 export async function handleStripeWebhook(request, env, deps = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
@@ -166,10 +187,13 @@ export async function handleStripeWebhook(request, env, deps = {}) {
 
   const stripe = deps.stripe ?? createStripeClient(env);
   const object = event.data?.object ?? {};
+  // What analytics need from the processing below: who, the subscription as
+  // re-fetched, whether a club was just minted, and whose plan moved.
+  const analytics = { uid: null, subscription: null, minted: false };
+  let planChange = null;
+  let outcome = { applied: false, reason: 'ignored' };
 
   try {
-    let outcome = { applied: false, reason: 'ignored' };
-
     if (event.type === 'checkout.session.completed') {
       const uid = object.client_reference_id || object.metadata?.uid || null;
       const customerId = idOf(object.customer);
@@ -187,6 +211,7 @@ export async function handleStripeWebhook(request, env, deps = {}) {
       // pending record is written only when creation could not happen, so
       // `scripts/club-cli.mjs pending` lists real failures instead of every sale.
       if (!minted) await rememberPendingClub(env, store, object, customerId, uid, now);
+      analytics.minted = minted;
     } else if (SUBSCRIPTION_EVENTS.has(event.type)) {
       if (stripe && object.id) {
         outcome = await applySubscription(env, stripe, object.id, null, now);
@@ -195,9 +220,10 @@ export async function handleStripeWebhook(request, env, deps = {}) {
         const customerId = idOf(object.customer);
         const uid = await resolveUid(env, { metadata: object.metadata, customerId });
         if (uid) {
+          const projected = projectSubscription(object, now);
           await rememberCustomer(env, uid, customerId);
-          await writeEntitlement(env, uid, projectSubscription(object, now));
-          outcome = { applied: true, uid };
+          await writeEntitlement(env, uid, projected);
+          outcome = { applied: true, uid, customerId, projected };
         }
       }
     } else if (event.type === 'invoice.payment_failed') {
@@ -207,9 +233,22 @@ export async function handleStripeWebhook(request, env, deps = {}) {
     }
 
     await store.put(KEY_EVENT(event.id), '1', { expirationTtl: EVENT_TTL_SEC });
-    return json({ received: true, ...outcome });
   } catch (error) {
     console.error(`Stripe webhook ${event.type} (${event.id}) failed:`, error?.message || error);
     return json({ error: 'Processing failed' }, 500);
   }
+
+  if (outcome.applied) {
+    analytics.uid = outcome.uid;
+    analytics.subscription = outcome.subscription ?? null;
+    planChange = { uid: outcome.uid, customerId: outcome.customerId ?? null, projected: outcome.projected ?? null };
+  }
+  const followUp = Promise.all([
+    sendBillingAnalytics(env, event, analytics, deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+    syncPlans(env, planChange, now, deps.fetchImpl),
+  ]).catch((error) => console.error('Stripe webhook analytics failed:', error?.message || error));
+  await afterResponse(deps.ctx, followUp);
+
+  const reported = outcome.applied ? { applied: true, uid: outcome.uid } : { applied: false, reason: outcome.reason };
+  return json({ received: true, ...reported });
 }

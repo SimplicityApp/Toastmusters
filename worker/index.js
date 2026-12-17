@@ -277,7 +277,7 @@ export default {
 
     // Stripe webhook: a 301 would drop the signed body, exactly like Zoom's.
     if (pathname === '/api/stripe/webhook') {
-      return handleStripeWebhook(request, env);
+      return handleStripeWebhook(request, env, { ctx });
     }
 
     // Sign in with Zoom (web). The callback shares /oauth/redirect with the

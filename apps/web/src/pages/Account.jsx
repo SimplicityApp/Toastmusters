@@ -9,6 +9,7 @@ import { useClub } from '../hooks/useClub'
 import { signInUrl, signOut } from '../utils/webIdentity'
 import { readSigninFailure } from '../utils/signinFailure'
 import { trackEvent } from '../utils/posthog'
+import { entrySource } from '../utils/entrySource'
 import ClubCodeSection from '../components/ClubCodeSection'
 import SignInFailureActions from '../components/SignInFailureActions'
 
@@ -100,7 +101,7 @@ export default function Account() {
   const signinFailure = readSigninFailure(searchParams)
 
   useEffect(() => {
-    trackEvent('account_page_viewed', { signed_in: Boolean(identity?.identified) })
+    trackEvent('account_page_viewed', { signed_in: Boolean(identity?.identified), entry_source: entrySource() })
   }, [identity?.identified])
 
   // Back from Stripe? Ask again in case the webhook landed while we were away.
@@ -111,7 +112,14 @@ export default function Account() {
   const handleCheckout = async (interval) => {
     setBusy(interval)
     setError(null)
-    trackEvent('checkout_started', { source: 'web_account', interval, named_club: Boolean(clubName.trim()) })
+    // `source` is the door (this page); `entry_source` the link that brought
+    // the buyer to the site, if one named itself (utils/entrySource.js).
+    trackEvent('checkout_started', {
+      source: 'web_account',
+      entry_source: entrySource(),
+      interval,
+      named_club: Boolean(clubName.trim()),
+    })
     // An empty name never blocks the purchase: the club is minted with a
     // generated placeholder and renaming is a one-field edit, whereas a buyer
     // stopped at a required field is a sale lost.
