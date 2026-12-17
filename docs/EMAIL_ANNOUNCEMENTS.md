@@ -4,8 +4,11 @@ One email, sent by hand, to every stored Zoom contact who has not opted out. The
 use is the Pro launch in early January 2027, once the `pro` flag is on in production and
 the December Marketplace version (whose listing discloses Pro pricing) is active.
 
-- Send command: `scripts/announce.mjs` (logic in `scripts/lib/announce.mjs`, Resend in
-  `scripts/lib/resend.mjs`, KV through wrangler in `scripts/lib/wrangler-kv.mjs`).
+- Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
+  `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).
+- Send command: `scripts/announce.mjs` (logic in `scripts/lib/announce.mjs` and
+  `scripts/lib/announce-actions.mjs`, Resend in `scripts/lib/resend.mjs`, KV through wrangler
+  in `scripts/lib/wrangler-kv.mjs`). The page and the command do the same things.
 - Unsubscribe link and page: `worker/unsubscribe.js`, routed at `/unsubscribe`.
 - The draft campaign: `scripts/announcements/2027-01-pro-launch.json`.
 
@@ -22,7 +25,12 @@ through wrangler) and Node 22.
 3. An unsubscribe signing key: generate it, set it as the Worker secret
    `UNSUBSCRIBE_SIGNING_KEY`, keep a copy in your password manager.
 
-**Every send** (details in [Writing a campaign](#writing-a-campaign) and [Sending](#sending)):
+**Every send, with the control page** ([Control page](#control-page)): run `npm run email`,
+then work down the page: write the email, enter the keys and mailing address, count
+recipients, send yourself a test, then send or schedule for everyone.
+
+**Every send, from the command line** (details in [Writing a campaign](#writing-a-campaign)
+and [Sending](#sending)):
 
 1. Write the email: copy `scripts/announcements/2027-01-pro-launch.json`, give it a new `id`,
    edit the text, and remove `"draft": true`.
@@ -38,6 +46,34 @@ through wrangler) and Node 22.
    type the recipient count first. To have it delivered later instead, add `--at` with a
    time, such as `--at 2027-01-05T09:00-05:00` ([Scheduling](#scheduling)).
 5. Check bounces and complaints in the Resend dashboard.
+
+## Control page
+
+```bash
+npm run email
+```
+
+It opens a page in your browser (`npm run email -- --env dev` for dev; `--port` and
+`--no-open` if you need them). It works on any computer with the repository, Node 22 and
+`npx wrangler login`. On it:
+
+1. **The email.** Pick a campaign file, edit it with a live preview (HTML and plain text, as a
+   made-up recipient), and Save. "New copy" starts the next campaign from this one, as a
+   draft. Counting and sending always use the saved file, so save first.
+2. **Keys and mailing address.** Type the Resend key, the unsubscribe signing key and the
+   mailing address, then "Use these". They stay in the running command only: never in a file,
+   never shown again, gone when you stop it. Or set `RESEND_API_KEY`,
+   `UNSUBSCRIBE_SIGNING_KEY` and `ANNOUNCE_POSTAL_ADDRESS` before starting it. "Check
+   unsubscribe link" proves the signing key matches the deployed Worker.
+3. **Send.** "Count recipients" is the dry run. "Send test" sends to one contact, by your
+   address or Zoom user id. "Send to everyone" sends now or at a set time (your computer's
+   time zone; the page shows the UTC time). "Cancel scheduled" calls a scheduled send back.
+   Each asks you to type the number of recipients, and the server checks it again.
+
+Who can use it: it listens on `127.0.0.1` only, so nothing else on the network reaches it.
+The address it prints carries a one-time token that every request needs, and it answers only
+requests addressed to itself, so another website open in the same browser can't drive it.
+Stop it with Ctrl+C.
 
 ## Sending path: Resend, not the Worker's Cloudflare binding
 

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Announcement email</title>
+<style>
+  :root {
+    --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --bg: #f6f7f9; --card: #fff;
+    --brand: #772432; --brand-ink: #fff; --danger: #b91c1c; --ok: #15803d; --warn: #a16207;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; }
+  .badge { font-size: 12px; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--ink); }
+  .badge.production { background: var(--danger); color: #fff; }
+  header .origin { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 20px; }
+  section.card h2 { font-size: 15px; margin: 0 0 4px; }
+  section.card p.hint { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+  label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 4px; }
+  label .opt { color: var(--muted); font-weight: 400; }
+  input[type=text], input[type=email], input[type=password], input[type=number], input[type=datetime-local], textarea, select {
+    width: 100%; font: inherit; padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: var(--ink);
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  textarea#f-paragraphs { min-height: 200px; }
+  .row { display: flex; gap: 10px; align-items: flex-end; }
+  .row > * { flex: 1; }
+  .row > .shrink { flex: 0 0 auto; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-top: 12px; }
+  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { background: #f3f4f6; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  button.primary:hover:not(:disabled) { background: #5e1c27; }
+  button.danger { color: var(--danger); border-color: #fca5a5; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.dirty { color: var(--warn); font-weight: 600; }
+  ul.problems { margin: 10px 0 0; padding-left: 18px; color: var(--danger); font-size: 13px; }
+  ul.problems:empty { display: none; }
+  .notes { background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-top: 12px; }
+  .notes:empty { display: none; }
+  .notes ul { margin: 4px 0 0; padding-left: 18px; }
+  .meta { font-size: 13px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; padding: 8px 12px; background: #fafafa; }
+  .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta b { display: inline-block; width: 70px; color: var(--muted); font-weight: 600; }
+  .tabs { display: flex; gap: 4px; margin: 0 0 8px; }
+  .tabs button { padding: 4px 10px; font-size: 13px; }
+  .tabs button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  iframe#preview { width: 100%; height: 640px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; background: #fff; display: block; }
+  pre#preview-text { margin: 0; white-space: pre-wrap; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; padding: 12px; font-size: 13px; max-height: 640px; overflow: auto; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.on { color: var(--ok); border-color: #86efac; }
+  table.counts { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; }
+  table.counts td { padding: 3px 0; border-bottom: 1px solid #f3f4f6; }
+  table.counts td.n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  table.counts tr.total td { font-weight: 700; border-top: 1px solid var(--line); }
+  .sub { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 4px; }
+  .when { display: flex; gap: 16px; margin-top: 6px; }
+  .when label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+  .utc { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+  #log { background: #111827; color: #e5e7eb; border-radius: 6px; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 10px 0 0; min-height: 60px; }
+  #log .err { color: #fca5a5; }
+  #log .ok { color: #86efac; }
+  dialog { border: 0; border-radius: 10px; padding: 22px 24px; max-width: 460px; box-shadow: 0 20px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(17,24,39,.45); }
+  dialog h3 { margin: 0 0 8px; font-size: 16px; }
+  dialog p { margin: 0 0 12px; color: var(--muted); }
+  #gate { max-width: 560px; margin: 80px auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; display: none; }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h2>Open this page from its own address</h2>
+  <p>Start it with <code>npm run email</code> and open the address it prints, which carries a one-time token.</p>
+</div>
+
+<header id="top" hidden>
+  <h1>Announcement email</h1>
+  <span id="env" class="badge"></span>
+  <span id="origin" class="origin"></span>
+  <span class="spacer"></span>
+  <span class="status">Guide: docs/EMAIL_ANNOUNCEMENTS.md</span>
+</header>
+
+<main id="app" hidden>
+  <div>
+    <section class="card">
+      <h2>1. The email</h2>
+      <p class="hint">Edits are saved to the campaign file in <code>scripts/announcements/</code>. Sending always uses the saved file.</p>
+      <div class="row">
+        <div><label for="campaign-file">Campaign</label><select id="campaign-file"></select></div>
+        <div class="shrink"><button id="new-copy" type="button">New copy…</button></div>
+      </div>
+      <div id="draft-notes" class="notes"></div>
+
+      <div class="row">
+        <div><label for="f-id">Id <span class="opt">(names this send in the log)</span></label><input id="f-id" type="text" autocomplete="off"></div>
+        <div class="shrink"><label class="check"><input id="f-draft" type="checkbox"> Draft <span class="opt">(blocks sending)</span></label></div>
+      </div>
+      <div class="row">
+        <div><label for="f-from">From</label><input id="f-from" type="text" autocomplete="off"></div>
+        <div><label for="f-replyTo">Reply-to <span class="opt">(optional)</span></label><input id="f-replyTo" type="text" autocomplete="off"></div>
+      </div>
+      <label for="f-subject">Subject</label><input id="f-subject" type="text" autocomplete="off">
+      <label for="f-preheader">Preview line <span class="opt">(optional, shown after the subject in inboxes)</span></label><input id="f-preheader" type="text" autocomplete="off">
+      <label for="f-paragraphs">Body <span class="opt">(a blank line between paragraphs; https links become clickable)</span></label><textarea id="f-paragraphs"></textarea>
+      <div class="row">
+        <div><label for="f-ctaLabel">Button text <span class="opt">(optional)</span></label><input id="f-ctaLabel" type="text" autocomplete="off"></div>
+        <div><label for="f-ctaUrl">Button link</label><input id="f-ctaUrl" type="text" autocomplete="off" placeholder="https://"></div>
+      </div>
+      <label for="f-signoff">Sign-off <span class="opt">(one line each)</span></label><textarea id="f-signoff"></textarea>
+      <div class="row">
+        <div><label for="f-senderName">Sender name <span class="opt">(footer)</span></label><input id="f-senderName" type="text" autocomplete="off"></div>
+        <div><label for="f-senderContact">Contact address <span class="opt">(footer)</span></label><input id="f-senderContact" type="text" autocomplete="off"></div>
+      </div>
+      <ul id="problems" class="problems"></ul>
+      <div class="actions">
+        <button id="save" class="primary" type="button">Save</button>
+        <span id="save-status" class="status"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Keys and mailing address</h2>
+      <p class="hint">Kept in the running command only, never saved to a file. Stopping the command forgets them.</p>
+      <label for="s-postal">Mailing address <span class="opt">(CASL: shown in every email's footer)</span></label>
+      <input id="s-postal" type="text" autocomplete="off">
+      <div class="row">
+        <div><label for="s-apiKey">Resend API key</label><input id="s-apiKey" type="password" autocomplete="off" placeholder="re_…"></div>
+        <div><label for="s-signingKey">Unsubscribe signing key</label><input id="s-signingKey" type="password" autocomplete="off"></div>
+      </div>
+      <div class="chips">
+        <span id="chip-postal" class="chip">Mailing address</span>
+        <span id="chip-api" class="chip">Resend key</span>
+        <span id="chip-signing" class="chip">Signing key</span>
+      </div>
+      <div class="actions">
+        <button id="use-settings" type="button">Use these</button>
+        <button id="check-link" type="button">Check unsubscribe link</button>
+        <button id="forget-keys" type="button">Forget keys</button>
+        <span id="link-status" class="status"></span>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>Preview</h2>
+      <p class="hint">As a made-up recipient, Alex, would get it. Updates as you type.</p>
+      <div class="tabs">
+        <button id="tab-html" type="button" aria-pressed="true">HTML</button>
+        <button id="tab-text" type="button" aria-pressed="false">Plain text</button>
+      </div>
+      <div class="meta">
+        <div><b>From</b><span id="m-from"></span></div>
+        <div><b>Subject</b><span id="m-subject"></span></div>
+        <div><b>Unsub.</b><span id="m-unsub"></span></div>
+      </div>
+      <iframe id="preview" title="Email preview" sandbox=""></iframe>
+      <pre id="preview-text" hidden></pre>
+    </section>
+
+    <section class="card">
+      <h2>3. Send</h2>
+      <p class="hint">Every send asks you to type the number of recipients. Nobody gets the same campaign twice: the log skips anyone already sent or scheduled.</p>
+      <div class="actions" style="margin-top:0">
+        <button id="count" type="button">Count recipients</button>
+        <span id="count-status" class="status"></span>
+      </div>
+      <table id="counts" class="counts" hidden></table>
+
+      <div class="sub">
+        <label for="test-to">Send a test to one contact <span class="opt">(your address or Zoom user id)</span></label>
+        <div class="row">
+          <div><input id="test-to" type="text" autocomplete="off"></div>
+          <div class="shrink"><button id="send-test" type="button">Send test</button></div>
+        </div>
+      </div>
+
+      <div class="sub">
+        <label for="limit">Send to everyone <span class="opt">(limit: blank for all, 100 a day on Resend Free)</span></label>
+        <input id="limit" type="number" min="1" step="1" placeholder="All">
+        <div class="when">
+          <label><input type="radio" name="when" value="now" checked> Now</label>
+          <label><input type="radio" name="when" value="at"> At a set time</label>
+        </div>
+        <div id="at-box" hidden>
+          <input id="at" type="datetime-local">
+          <div id="at-utc" class="utc"></div>
+        </div>
+        <div class="actions">
+          <button id="send-all" class="primary" type="button">Send to everyone…</button>
+        </div>
+      </div>
+
+      <div class="sub">
+        <label>Scheduled</label>
+        <div class="actions" style="margin-top:4px">
+          <span id="scheduled-status" class="status">Count recipients to see what is scheduled.</span>
+          <button id="cancel" class="danger" type="button">Cancel scheduled…</button>
+        </div>
+      </div>
+
+      <pre id="log" aria-live="polite"></pre>
+    </section>
+  </div>
+</main>
+
+<dialog id="confirm">
+  <h3 id="confirm-title"></h3>
+  <p id="confirm-body"></p>
+  <label for="confirm-input" id="confirm-label"></label>
+  <input id="confirm-input" type="text" inputmode="numeric" autocomplete="off">
+  <div class="actions">
+    <button id="confirm-go" class="primary" type="button">Confirm</button>
+    <button id="confirm-back" type="button">Back</button>
+  </div>
+</dialog>
+
+<script nonce="__NONCE__">
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  // The token comes in the address's #fragment, which never reaches a server
+  // log; it is kept for this tab so a reload still works.
+  const token = (() => {
+    const fromHash = location.hash.slice(1);
+    if (fromHash) {
+      sessionStorage.setItem('announceToken', fromHash);
+      history.replaceState(null, '', location.pathname);
+    }
+    return sessionStorage.getItem('announceToken') || '';
+  })();
+
+  async function api(method, path, body) {
+    const response = await fetch(path, {
+      method,
+      headers: { 'X-Announce-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({ message: response.statusText }));
+    if (!response.ok) {
+      const error = new Error(data.message || response.statusText);
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  }
+
+  let state = null;
+  const current = { file: null, campaign: null, saved: '' };
+
+  // ---- log ---------------------------------------------------------------
+  function log(text, kind) {
+    const line = document.createElement('div');
+    if (kind) line.className = kind;
+    line.textContent = `${new Date().toLocaleTimeString()}  ${text}`;
+    $('log').append(line);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+  function logError(error) {
+    log(error.message, 'err');
+    for (const item of [...(error.data?.problems ?? []), ...(error.data?.blockers ?? [])]) log(`  - ${item}`, 'err');
+  }
+
+  // ---- the campaign form -------------------------------------------------
+  const fields = ['id', 'from', 'replyTo', 'subject', 'preheader', 'paragraphs', 'ctaLabel', 'ctaUrl', 'signoff', 'senderName', 'senderContact'];
+  const field = (name) => $(`f-${name}`);
+
+  function toForm(c) {
+    field('id').value = c.id ?? '';
+    $('f-draft').checked = Boolean(c.draft);
+    field('from').value = c.from ?? '';
+    field('replyTo').value = c.replyTo ?? '';
+    field('subject').value = c.subject ?? '';
+    field('preheader').value = c.preheader ?? '';
+    field('paragraphs').value = (c.paragraphs ?? []).join('\n\n');
+    field('ctaLabel').value = c.cta?.label ?? '';
+    field('ctaUrl').value = c.cta?.url ?? '';
+    field('signoff').value = (c.signoff ?? []).join('\n');
+    field('senderName').value = c.sender?.name ?? '';
+    field('senderContact').value = c.sender?.contactEmail ?? '';
+    const notes = $('draft-notes');
+    notes.replaceChildren();
+    if (Array.isArray(c.draftNotes) && c.draftNotes.length) {
+      const title = document.createElement('b');
+      title.textContent = 'Notes in this file';
+      const list = document.createElement('ul');
+      for (const note of c.draftNotes) {
+        const item = document.createElement('li');
+        item.textContent = note;
+        list.append(item);
+      }
+      notes.append(title, list);
+    }
+  }
+
+  // Unknown fields (draftNotes, anything added by hand) are kept as they are.
+  function fromForm() {
+    const c = structuredClone(current.campaign ?? {});
+    const text = (name) => field(name).value.trim();
+    const setOptional = (key, value) => {
+      if (value) c[key] = value;
+      else delete c[key];
+    };
+    c.id = text('id');
+    if ($('f-draft').checked) c.draft = true;
+    else delete c.draft;
+    c.from = text('from');
+    setOptional('replyTo', text('replyTo'));
+    c.subject = text('subject');
+    setOptional('preheader', text('preheader'));
+    c.paragraphs = field('paragraphs').value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const cta = { label: text('ctaLabel'), url: text('ctaUrl') };
+    setOptional('cta', cta.label || cta.url ? cta : null);
+    const signoff = field('signoff').value.split('\n').map((l) => l.trim()).filter(Boolean);
+    setOptional('signoff', signoff.length ? signoff : null);
+    c.sender = { ...(c.sender ?? {}), name: text('senderName'), contactEmail: text('senderContact') };
+    return c;
+  }
+
+  const isDirty = () => current.campaign !== null && JSON.stringify(fromForm()) !== current.saved;
+
+  function showProblems(problems) {
+    const list = $('problems');
+    list.replaceChildren(...problems.map((p) => Object.assign(document.createElement('li'), { textContent: p })));
+  }
+
+  function refreshSaveState() {
+    const dirty = isDirty();
+    $('save-status').textContent = dirty ? 'Unsaved changes: sending uses the saved file' : current.file ? `Saved in ${current.file}` : '';
+    $('save-status').className = dirty ? 'status dirty' : 'status';
+    $('save').disabled = !dirty;
+  }
+
+  async function loadCampaign(file) {
+    const data = await api('GET', `/api/campaign?file=${encodeURIComponent(file)}`);
+    current.file = data.file;
+    current.campaign = data.campaign;
+    toForm(data.campaign);
+    current.saved = JSON.stringify(fromForm());
+    showProblems(data.problems);
+    $('campaign-file').value = file;
+    $('counts').hidden = true;
+    $('scheduled-status').textContent = 'Count recipients to see what is scheduled.';
+    refreshSaveState();
+    schedulePreview(0);
+  }
+
+  function fillCampaignList(campaigns) {
+    $('campaign-file').replaceChildren(...campaigns.map((name) => Object.assign(document.createElement('option'), { value: name, textContent: name })));
+  }
+
+  // ---- preview -------------------------------------------------------------
+  let previewTimer = null;
+  function schedulePreview(delay = 300) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, delay);
+  }
+  async function renderPreview() {
+    try {
+      const data = await api('POST', '/api/preview', { campaign: fromForm() });
+      showProblems(data.problems);
+      if (!data.message) return;
+      $('m-from').textContent = data.message.from;
+      $('m-subject').textContent = data.message.subject;
+      $('m-unsub').textContent = data.message.headers['List-Unsubscribe'];
+      $('preview').srcdoc = data.message.html;
+      $('preview-text').textContent = data.message.text;
+    } catch (error) {
+      logError(error);
+    }
+  }
+  function showTab(which) {
+    $('tab-html').setAttribute('aria-pressed', String(which === 'html'));
+    $('tab-text').setAttribute('aria-pressed', String(which === 'text'));
+    $('preview').hidden = which !== 'html';
+    $('preview-text').hidden = which !== 'text';
+  }
+
+  // ---- settings --------------------------------------------------------------
+  function showSettings(settings) {
+    $('s-postal').value = settings.postalAddress ?? '';
+    $('chip-postal').className = settings.postalAddress ? 'chip on' : 'chip';
+    $('chip-postal').textContent = settings.postalAddress ? 'Mailing address set' : 'No mailing address';
+    $('chip-api').className = settings.hasApiKey ? 'chip on' : 'chip';
+    $('chip-api').textContent = settings.hasApiKey ? 'Resend key set' : 'No Resend key';
+    $('chip-signing').className = settings.hasSigningKey ? 'chip on' : 'chip';
+    $('chip-signing').textContent = settings.hasSigningKey ? 'Signing key set' : 'No signing key';
+  }
+
+  // ---- busy --------------------------------------------------------------------
+  const actionButtons = ['count', 'send-test', 'send-all', 'cancel', 'check-link', 'use-settings', 'forget-keys'];
+  async function busyWhile(work) {
+    for (const id of actionButtons) $(id).disabled = true;
+    try {
+      return await work();
+    } catch (error) {
+      logError(error);
+      return null;
+    } finally {
+      for (const id of actionButtons) $(id).disabled = false;
+    }
+  }
+
+  // ---- the confirm dialog ------------------------------------------------------
+  function askToType(count, title, body) {
+    return new Promise((resolve) => {
+      $('confirm-title').textContent = title;
+      $('confirm-body').textContent = body;
+      $('confirm-label').textContent = `Type ${count} to confirm`;
+      $('confirm-input').value = '';
+      const dialog = $('confirm');
+      const done = (value) => {
+        dialog.close();
+        $('confirm-go').onclick = null;
+        $('confirm-back').onclick = null;
+        resolve(value);
+      };
+      $('confirm-go').onclick = () => done($('confirm-input').value.trim());
+      $('confirm-back').onclick = () => done(null);
+      dialog.oncancel = () => done(null);
+      $('confirm-input').onkeydown = (event) => {
+        if (event.key === 'Enter') done($('confirm-input').value.trim());
+      };
+      dialog.showModal();
+      $('confirm-input').focus();
+    });
+  }
+
+  // ---- recipients --------------------------------------------------------------
+  function showCounts(data) {
+    const c = data.counts;
+    const rows = [
+      ['Contacts stored', c.contacts],
+      ['No usable email', c.noEmail],
+      ...(c.badId ? [["Id a link can't be signed for", c.badId]] : []),
+      ['Opted out', c.optedOut],
+      ['Already sent or scheduled this campaign', c.alreadySent],
+      ['Same address as another contact', c.duplicate],
+      ...(c.notSelected ? [['Left out by the test address', c.notSelected]] : []),
+    ];
+    const table = $('counts');
+    table.replaceChildren();
+    for (const [label, n] of rows) table.insertRow().append(cell(label), cell(n, 'n'));
+    const total = table.insertRow();
+    total.className = 'total';
+    total.append(cell('Would get this campaign'), cell(c.recipients, 'n'));
+    table.hidden = false;
+    showScheduled(data.scheduled);
+  }
+  function cell(text, className) {
+    const td = document.createElement('td');
+    td.textContent = String(text);
+    if (className) td.className = className;
+    return td;
+  }
+  function showScheduled(s) {
+    const local = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    $('scheduled-status').textContent = s.pending
+      ? `${s.pending} waiting to go out ${s.times.map((t) => `at ${local(t)}`).join(', ')}${s.past ? `; ${s.past} already gone out` : ''}.`
+      : s.past
+        ? `Nothing waiting; ${s.past} scheduled email(s) already went out.`
+        : 'Nothing scheduled.';
+  }
+
+  function requireSaved() {
+    if (isDirty()) {
+      log('Save the email first: counting and sending use the saved file.', 'err');
+      return false;
+    }
+    return true;
+  }
+
+  // ---- send ----------------------------------------------------------------------
+  function scheduledTime() {
+    if (document.querySelector('input[name=when]:checked').value !== 'at') return null;
+    const value = $('at').value;
+    if (!value) throw new Error('Pick the date and time to deliver at.');
+    return new Date(value).toISOString();
+  }
+
+  async function sendFlow({ only, limit, at }) {
+    if (!requireSaved()) return;
+    await busyWhile(async () => {
+      const audience = await api('POST', '/api/audience', { file: current.file, only, limit });
+      showCounts(audience);
+      if (audience.blockers.length) {
+        log('This send would be refused:', 'err');
+        for (const blocker of audience.blockers) log(`  - ${blocker}`, 'err');
+        return;
+      }
+      const n = audience.thisRun;
+      if (!n) {
+        log(only ? `No contact matches ${only}, or it already got this campaign.` : 'Nobody to send to.', 'err');
+        return;
+      }
+      const who = only ? `the contact ${audience.selected.map((s) => s.email).join(', ')}` : `${n} ${state.env} contact(s)`;
+      const when = at ? `at ${new Date(at).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })} (${at})` : 'now';
+      const typed = await askToType(
+        n,
+        `${at ? 'Schedule' : 'Send'} “${current.campaign.subject}”?`,
+        `It goes to ${who}, ${when}, in ${audience.batches} batch(es). This can't be undone${at ? ' after the time comes' : ''}.`
+      );
+      if (typed === null) return log('Not confirmed; nothing sent.');
+      const result = await api('POST', '/api/send', { file: current.file, only, limit, at, expectCount: typed });
+      for (const line of result.lines) log(line);
+      const verb = result.scheduledAt ? `Scheduled ${result.summary.sent} for ${result.scheduledAt}` : `Sent ${result.summary.sent}`;
+      log(`${verb} in ${result.summary.batches} batch(es).`, result.summary.stopped ? 'err' : 'ok');
+      if (result.summary.optedOutDuringRun) log(`${result.summary.optedOutDuringRun} opted out while this ran and were skipped.`);
+      if (result.summary.stopped) log(`Stopped: ${result.summary.stopped.name}: ${result.summary.stopped.message}. ${result.advice}`, 'err');
+    });
+  }
+
+  async function cancelFlow() {
+    if (!requireSaved()) return;
+    await busyWhile(async () => {
+      const audience = await api('POST', '/api/audience', { file: current.file });
+      showCounts(audience);
+      const n = audience.scheduled.pending;
+      if (!n) return log('Nothing scheduled is waiting to go out.');
+      const typed = await askToType(n, `Cancel ${n} scheduled email(s)?`, 'They are cancelled in Resend and taken out of the log, so you can schedule or send this campaign to them again.');
+      if (typed === null) return log('Not confirmed; nothing cancelled.');
+      const result = await api('POST', '/api/cancel', { file: current.file, expectCount: typed });
+      for (const line of result.lines) log(line);
+      log(`Cancelled ${result.summary.cancelled}.`, result.summary.failed.length || result.summary.logFailure ? 'err' : 'ok');
+      if (result.summary.failed.length) log(`${result.summary.failed.length} could not be cancelled and stay logged; check them in the Resend dashboard.`, 'err');
+      if (result.summary.logFailure) log(`Cancelled, but the log could not be updated for: ${result.summary.logFailure.uids.join(' ')}`, 'err');
+    });
+  }
+
+  // ---- wiring ----------------------------------------------------------------------
+  function wire() {
+    for (const name of fields) field(name).addEventListener('input', () => { refreshSaveState(); schedulePreview(); });
+    $('f-draft').addEventListener('change', () => { refreshSaveState(); schedulePreview(); });
+
+    $('campaign-file').addEventListener('change', async (event) => {
+      const next = event.target.value;
+      if (isDirty() && !window.confirm('Discard the unsaved changes?')) {
+        event.target.value = current.file;
+        return;
+      }
+      await loadCampaign(next).catch(logError);
+    });
+
+    $('save').addEventListener('click', async () => {
+      try {
+        const campaign = fromForm();
+        const data = await api('PUT', `/api/campaign?file=${encodeURIComponent(current.file)}`, { campaign });
+        current.campaign = campaign;
+        current.saved = JSON.stringify(fromForm());
+        showProblems(data.problems);
+        refreshSaveState();
+        log(`Saved ${current.file}.`, 'ok');
+      } catch (error) {
+        logError(error);
+      }
+    });
+
+    $('new-copy').addEventListener('click', async () => {
+      const id = window.prompt('Id for the new campaign (letters, digits, - and _). It also names the file.', '');
+      if (!id) return;
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return log('An id is 1 to 64 letters, digits, "-" or "_".', 'err');
+      try {
+        const campaign = { ...fromForm(), id, draft: true };
+        const file = `${id}.json`;
+        const data = await api('PUT', `/api/campaign?file=${encodeURIComponent(file)}`, { campaign, create: true });
+        fillCampaignList(data.campaigns);
+        await loadCampaign(file);
+        log(`Created ${file} as a draft copy.`, 'ok');
+      } catch (error) {
+        logError(error);
+      }
+    });
+
+    $('use-settings').addEventListener('click', () =>
+      busyWhile(async () => {
+        const body = { postalAddress: $('s-postal').value };
+        if ($('s-apiKey').value.trim()) body.apiKey = $('s-apiKey').value;
+        if ($('s-signingKey').value.trim()) body.signingKey = $('s-signingKey').value;
+        const data = await api('POST', '/api/settings', body);
+        $('s-apiKey').value = '';
+        $('s-signingKey').value = '';
+        showSettings(data.settings);
+        log('Settings updated for this session.', 'ok');
+        schedulePreview(0);
+      })
+    );
+    $('forget-keys').addEventListener('click', () =>
+      busyWhile(async () => {
+        const data = await api('POST', '/api/settings', { apiKey: '', signingKey: '' });
+        showSettings(data.settings);
+        log('Keys forgotten.');
+        schedulePreview(0);
+      })
+    );
+    $('check-link').addEventListener('click', () =>
+      busyWhile(async () => {
+        const result = await api('POST', '/api/check-link', {});
+        $('link-status').textContent = result.ok ? 'The deployed Worker accepts this key.' : result.message;
+        $('link-status').style.color = result.ok ? 'var(--ok)' : 'var(--danger)';
+      })
+    );
+
+    $('count').addEventListener('click', () => {
+      if (!requireSaved()) return;
+      busyWhile(async () => {
+        const limit = $('limit').value.trim();
+        const data = await api('POST', '/api/audience', { file: current.file, limit });
+        showCounts(data);
+        $('count-status').textContent = `This run: ${data.thisRun} in ${data.batches} batch(es).`;
+      });
+    });
+
+    $('send-test').addEventListener('click', () => {
+      const only = $('test-to').value.trim();
+      if (!only) return log('Enter your address or Zoom user id for the test.', 'err');
+      sendFlow({ only });
+    });
+    $('send-all').addEventListener('click', () => {
+      let at;
+      try {
+        at = scheduledTime();
+      } catch (error) {
+        return logError(error);
+      }
+      sendFlow({ limit: $('limit').value.trim(), at });
+    });
+    $('cancel').addEventListener('click', cancelFlow);
+
+    for (const radio of document.querySelectorAll('input[name=when]')) {
+      radio.addEventListener('change', () => {
+        const at = radio.value === 'at' && radio.checked;
+        $('at-box').hidden = !at;
+        $('send-all').textContent = at ? 'Schedule for everyone…' : 'Send to everyone…';
+      });
+    }
+    $('at').addEventListener('input', () => {
+      const value = $('at').value;
+      $('at-utc').textContent = value ? `${new Date(value).toISOString()} in UTC; your computer's time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}.` : '';
+    });
+
+    $('tab-html').addEventListener('click', () => showTab('html'));
+    $('tab-text').addEventListener('click', () => showTab('text'));
+    window.addEventListener('beforeunload', (event) => {
+      if (isDirty()) event.preventDefault();
+    });
+  }
+
+  async function start() {
+    try {
+      state = await api('GET', '/api/state');
+    } catch {
+      $('gate').style.display = 'block';
+      return;
+    }
+    $('top').hidden = false;
+    $('app').hidden = false;
+    $('env').textContent = state.env.toUpperCase();
+    $('env').className = `badge ${state.env}`;
+    $('origin').textContent = state.origin;
+    document.title = `Announcement email (${state.env})`;
+    fillCampaignList(state.campaigns);
+    showSettings(state.settings);
+    wire();
+    if (state.campaigns.length) await loadCampaign(state.campaigns[state.campaigns.length - 1]).catch(logError);
+    log(`Ready on ${state.env}. Nothing is sent until you confirm a send.`);
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>

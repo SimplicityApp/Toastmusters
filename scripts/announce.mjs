@@ -31,19 +31,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { UNSUBSCRIBE_PATH, unsubscribeUrl } from '../worker/unsubscribe.js';
-import {
-  MAX_BATCH,
-  campaignProblems,
-  cancelScheduled,
-  loadAudience,
-  parseScheduleTime,
-  renderMessage,
-  scheduledSends,
-  selectRecipients,
-  sendAnnouncement,
-  sendProblems,
-} from './lib/announce.mjs';
+import { MAX_BATCH, campaignProblems, cancelScheduled, parseScheduleTime, sendAnnouncement, sendProblems } from './lib/announce.mjs';
+import { checkUnsubscribeLink, maskEmail, renderAll, sampleMessage, stoppedAdvice, survey } from './lib/announce-actions.mjs';
 import { resendSender } from './lib/resend.mjs';
 import { rootOrigin, wranglerKv } from './lib/wrangler-kv.mjs';
 
@@ -73,30 +62,6 @@ Without --send it is a dry run: counts, one sample message, nothing sent or writ
 
 // When a scheduled time is, in UTC and in this machine's zone.
 const describeTime = (iso) => `${iso} (${new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })} here)`;
-
-// An address on screen as a***@example.com: enough to recognise your own.
-const mask = (email) => email.replace(/^(.)[^@]*@/, '$1***@');
-
-/**
- * The deployed Worker must accept links signed with the local key, or every
- * unsubscribe link in the send would answer "doesn't work". A GET to the
- * page records nothing; 200 means the signature checked out.
- */
-async function checkUnsubscribeLink(origin, signingKey) {
-  const url = unsubscribeUrl(origin, signingKey, 'announce-preflight');
-  try {
-    const response = await fetch(url, { method: 'GET', redirect: 'manual' });
-    if (response.status === 200) return { ok: true };
-    const why = {
-      400: 'the deployed Worker rejects this key: UNSUBSCRIBE_SIGNING_KEY differs from its secret',
-      404: `${UNSUBSCRIBE_PATH} is not deployed on this environment yet`,
-      503: 'the deployed Worker has no UNSUBSCRIBE_SIGNING_KEY secret',
-    }[response.status];
-    return { ok: false, message: why ?? `unexpected answer ${response.status}` };
-  } catch (error) {
-    return { ok: false, message: `could not reach ${origin}: ${error?.message || error}` };
-  }
-}
 
 async function confirm(question, expected) {
   if (!process.stdin.isTTY) return false;
@@ -166,8 +131,7 @@ async function main() {
   console.log(`Campaign ${campaign.id} on ${env} (${origin}) — ${mode}`);
   if (scheduledAt) console.log(`Delivery at:                  ${describeTime(scheduledAt)}`);
   const store = wranglerKv({ env });
-  const audience = await loadAudience(store);
-  const scheduled = scheduledSends(audience.mailLogs, campaign.id);
+  const { audience, counts, thisRun, batches, scheduled } = await survey(store, campaign, { only, limit });
 
   if (cancelling) {
     console.log(`Scheduled, not yet delivered: ${scheduled.pending.length}`);
@@ -206,9 +170,6 @@ async function main() {
     if (result.failed.length || result.logFailure) process.exit(1);
     return;
   }
-  const { recipients, counts } = selectRecipients(audience, campaign.id, { only });
-  const thisRun = recipients.slice(0, limit);
-
   console.log(`Contacts stored:              ${counts.contacts}`);
   console.log(`  no usable email:            ${counts.noEmail}`);
   if (counts.badId) console.log(`  uid a link can't be signed for: ${counts.badId}`);
@@ -218,15 +179,11 @@ async function main() {
   console.log(`  same address as another:    ${counts.duplicate}`);
   if (only) console.log(`  left out by --only:         ${counts.notSelected}`);
   console.log(`Recipients:                   ${counts.recipients}`);
-  console.log(`This run:                     ${thisRun.length} in ${Math.ceil(thisRun.length / MAX_BATCH)} batch(es) of up to ${MAX_BATCH}`);
-  if (only) for (const r of thisRun) console.log(`  ${r.uid}  ${mask(r.email)}`);
+  console.log(`This run:                     ${thisRun.length} in ${batches} batch(es) of up to ${MAX_BATCH}`);
+  if (only) for (const r of thisRun) console.log(`  ${r.uid}  ${maskEmail(r.email)}`);
 
   // The sample: a made-up recipient, so a dry run never prints a real person.
-  const sample = { uid: 'sample-recipient', email: 'someone@example.com', firstName: 'Alex' };
-  const sampleLink = settings.signingKey
-    ? unsubscribeUrl(origin, settings.signingKey, sample.uid)
-    : `${origin}${UNSUBSCRIBE_PATH}?u=${sample.uid}&s=UNSIGNED-set-UNSUBSCRIBE_SIGNING_KEY`;
-  const message = renderMessage(campaign, sample, { unsubscribeUrl: sampleLink, postalAddress: settings.postalAddress, origin });
+  const message = sampleMessage(campaign, { origin, ...settings });
   const htmlFile = join(mkdtempSync(join(tmpdir(), 'announce-')), `${campaign.id}-sample.html`);
   writeFileSync(htmlFile, message.html);
   console.log(`\n--- sample message ---`);
@@ -252,18 +209,7 @@ async function main() {
     return;
   }
 
-  // Every message rendered before the first goes out: a contact the link
-  // cannot be signed for stops the run here, not halfway through it.
-  const messages = new Map(
-    thisRun.map((recipient) => [
-      recipient.uid,
-      renderMessage(campaign, recipient, {
-        unsubscribeUrl: unsubscribeUrl(origin, settings.signingKey, recipient.uid),
-        postalAddress: settings.postalAddress,
-        origin,
-      }),
-    ])
-  );
+  const messages = renderAll(campaign, thisRun, { origin, ...settings });
 
   if (!flags.yes) {
     const verb = scheduledAt ? `Schedule for ${scheduledAt}` : 'Send';
@@ -290,13 +236,7 @@ async function main() {
   if (scheduledAt) console.log('To call them back before then: the same command with --cancel-scheduled instead of --send and --at.');
   if (summary.optedOutDuringRun) console.log(`${summary.optedOutDuringRun} opted out while this ran and were skipped.`);
   if (summary.stopped) {
-    const next = {
-      quota: 'The provider quota is used up. Run the same command after it resets (midnight UTC on Resend Free); the log skips everyone already sent to.',
-      log: `Those messages went out but are not logged. Rerun within 24 hours to log them without sending twice. Uids: ${summary.logFailures.flatMap((f) => f.uids).join(' ')}`,
-      fatal: 'Fix the cause and rerun; the log skips everyone already sent to.',
-      late: 'The scheduled time came too close while this ran. Rerun with a later --at; the log skips everyone already scheduled.',
-    }[summary.stopped.reason];
-    console.log(`Stopped: ${summary.stopped.name}: ${summary.stopped.message}\n${next ?? ''}`);
+    console.log(`Stopped: ${summary.stopped.name}: ${summary.stopped.message}\n${stoppedAdvice(summary)}`);
     process.exit(1);
   }
 }
