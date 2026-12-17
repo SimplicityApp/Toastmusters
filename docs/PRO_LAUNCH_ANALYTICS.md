@@ -34,7 +34,8 @@ Stripe event, so PostHog being down never changes Stripe's 200.
 | `subscription_started` | `checkout.session.completed` that bought a subscription | `interval`, `amount`, `currency`, `promotion_code`, `plan_scope`, `status`, `payment_status` |
 | `subscription_renewed` | `invoice.paid` with `billing_reason: subscription_cycle` | `interval`, `amount`, `currency`, `promotion_code`, `plan_scope` |
 | `subscription_payment_failed` | `invoice.payment_failed` | `interval`, `amount` (due), `currency`, `billing_reason` (`subscription_create`: the first payment; `subscription_cycle`: a renewal, grace starts), `attempt_count`, `will_retry`, `plan_scope` |
-| `subscription_canceled` | `customer.subscription.updated` that schedules a cancellation; `customer.subscription.deleted` of one cancelled outright | `ends` (`period_end` or `now`), `ends_at`, `feedback` (Stripe's list: `too_expensive`, `unused`, …), `interval`, `plan_scope` |
+| `subscription_canceled` | `customer.subscription.updated` that schedules a cancellation; `customer.subscription.deleted` of one cancelled outright | `ends` (`period_end` or `now`), `ends_at`, `feedback` (usually null: see `subscription_cancel_reason`), `interval`, `plan_scope` |
+| `subscription_cancel_reason` | `customer.subscription.updated` that records a reason; `customer.subscription.deleted` of one cancelled outright with a reason | `feedback` (Stripe's list: `too_expensive`, `unused`, `switched_service`, …), `interval`, `plan_scope` |
 | `subscription_reactivated` | `customer.subscription.updated` that withdraws a scheduled cancellation | `interval`, `plan_scope` |
 | `subscription_ended` | `customer.subscription.deleted` | `reason` (`cancellation_requested`, `payment_failed`, `payment_disputed`), `interval`, `plan_scope` |
 | `subscription_refunded` | `charge.refunded` | `amount` (this refund, not the running total), `currency`, `full`, `reason`, `plan_scope` |
@@ -43,10 +44,22 @@ Common to all: `distinct_id` `zoom:<uid>` (the id both apps identify as, so a se
 joins the person's `checkout_started`), `$host`, `livemode` (false is Stripe test mode),
 `stripe_event_type`. `amount` is in major units (59.99), so a sum is money. `interval` is
 `monthly` or `yearly`. `plan_scope` is `club` when the subscription pays for a club, else
-`personal`. `promotion_code` is the `promo_…` id, or null.
+`personal`. Every buyer gets a club of their own at checkout (`createClubForSubscriber`), so
+expect `club`: `personal` means that creation failed and the payment waits as a pending club
+for the operator. `promotion_code` is the `promo_…` id, or null.
 
 Never sent: an email address, a name, the buyer's typed club name, Stripe's free-text
-cancellation `comment`. Each event's uuid is derived from the Stripe event id and its time is
+cancellation `comment`.
+
+The customer portal schedules a cancellation first and records the reason the buyer picked
+in a second update a moment later (seen on dev, 2026-12-17), so `subscription_canceled`
+rarely has `feedback`. Read reasons from `subscription_cancel_reason`, which is sent once
+for each reason Stripe records, in whichever update it comes.
+
+Every server-side event (these, the `plan` `$set`, sign-in and poll events) carries
+`$geoip_disable: true`. It is sent from the Worker, whose address is Cloudflare's: with GeoIP
+on, PostHog moved each person to a US data centre. People are placed by their own browser
+events, so break down by country on those, not on server events. Each event's uuid is derived from the Stripe event id and its time is
 the Stripe event's, so a redelivery records nothing twice.
 
 `invoice.paid` and `charge.refunded` must be on the Stripe endpoint ([BILLING.md](./BILLING.md),
@@ -59,7 +72,7 @@ Set server-side by `worker/plan-property.js` (#245) on the person `zoom:<uid>`:
 | Property | Values |
 |---|---|
 | `plan` | `pro` or `free` |
-| `pro_source` | `personal` (their own subscription), `club` (a club they joined), `grant` (a hand comp); null on free |
+| `pro_source` | `personal` (they pay: their own subscription, which also gives them the club they share), `club` (Pro through a club someone else pays for), `grant` (a hand comp); null on free. So `personal` counts buyers and `club` the members they brought, even though the account page tells a buyer they are on Pro through their club |
 | `pro_status` | `active`, `trialing`, `past_due`, `canceled` (still Pro until the paid period ends), `granted`; null on free |
 
 Set when: the Stripe webhook applies a subscription (the buyer and every member of the club
@@ -99,15 +112,16 @@ All with test users filtered out.
 2. **Pro funnel, web:** funnel `account_page_viewed` → `checkout_started` →
    `subscription_started`, 14-day window, broken down by `entry_source`.
 3. **New subscriptions:** trend, weekly count of `subscription_started`, broken down by
-   `interval` and by `plan_scope`.
+   `interval`. (`plan_scope` is nearly always `club`; a `personal` one is a pending club to
+   create by hand.)
 4. **Revenue:** trend, weekly sum of `amount` on `subscription_started` (A) and
    `subscription_renewed` (B) minus `subscription_refunded` (C), formula `A + B - C`. One
    currency (CAD); break down by `currency` if a second appears.
 5. **Launch offer:** `subscription_started` broken down by `promotion_code`.
-6. **Churn:** weekly `subscription_canceled` by `ends` and by `feedback`;
+6. **Churn:** weekly `subscription_canceled` by `ends`; `subscription_cancel_reason` by `feedback`;
    `subscription_ended` by `reason`; `subscription_payment_failed` and
    `subscription_reactivated` counts.
 7. **Pro users:** weekly unique users of `timer_started`, broken down by person property
-   `plan`, then by `pro_source`.
+   `plan`, then by `pro_source` (buyers, members they brought, comps).
 8. **Errors:** daily `$exception` count by `$os` and by `$host`, with an alert on a spike;
    Error tracking for the issues themselves.

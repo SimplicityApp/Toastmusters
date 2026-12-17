@@ -227,6 +227,85 @@ describe('billingEventsFor', () => {
     expect(renewalTick).toEqual([]);
   });
 
+  // Seen on dev 2026-12-17: the customer portal schedules the cancellation,
+  // then records the chosen reason in a second update ~80 ms later.
+  it('records the reason the portal sends in a later update, without the comment', async () => {
+    const sub = subscription({
+      cancel_at_period_end: true,
+      cancellation_details: { reason: 'cancellation_requested', feedback: 'unused', comment: 'Pat moved clubs' },
+    });
+    const events = await billingEventsFor(
+      envWith(),
+      event('customer.subscription.updated', sub, {
+        data: { object: sub, previous_attributes: { cancellation_details: { comment: null, feedback: null, reason: 'cancellation_requested' } } },
+      }),
+      { uid: 'u1' }
+    );
+    expect(events).toEqual([
+      {
+        name: BILLING_EVENTS.CANCEL_REASON,
+        uid: 'u1',
+        properties: { interval: 'monthly', plan_scope: 'personal', feedback: 'unused' },
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('Pat');
+  });
+
+  it('records the reason beside the cancellation when both come in one update', async () => {
+    const sub = subscription({
+      cancel_at_period_end: true,
+      cancellation_details: { reason: 'cancellation_requested', feedback: 'too_expensive' },
+    });
+    const events = await billingEventsFor(
+      envWith(),
+      event('customer.subscription.updated', sub, {
+        data: { object: sub, previous_attributes: { cancel_at_period_end: false, cancellation_details: { feedback: null } } },
+      })
+    );
+    expect(events.map((e) => [e.name, e.properties.feedback])).toEqual([
+      [BILLING_EVENTS.CANCELED, 'too_expensive'],
+      [BILLING_EVENTS.CANCEL_REASON, 'too_expensive'],
+    ]);
+  });
+
+  it('sends no reason when an update clears it or leaves it as it was', async () => {
+    const cleared = subscription({ cancel_at_period_end: false, cancellation_details: { feedback: null } });
+    expect(
+      await billingEventsFor(
+        envWith(),
+        event('customer.subscription.updated', cleared, {
+          data: { object: cleared, previous_attributes: { cancellation_details: { feedback: 'unused' } } },
+        })
+      )
+    ).toEqual([]);
+
+    const same = subscription({ cancel_at_period_end: true, cancellation_details: { feedback: 'unused', comment: 'later' } });
+    expect(
+      await billingEventsFor(
+        envWith(),
+        event('customer.subscription.updated', same, {
+          data: { object: same, previous_attributes: { cancellation_details: { feedback: 'unused', comment: null } } },
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it('records the reason of a subscription cancelled outright with one', async () => {
+    const outright = subscription({
+      status: 'canceled',
+      canceled_at: 1_800_000_000,
+      ended_at: 1_800_000_001,
+      cancellation_details: { reason: 'cancellation_requested', feedback: 'switched_service', comment: 'went elsewhere' },
+    });
+    const events = await billingEventsFor(envWith(), event('customer.subscription.deleted', outright));
+    expect(events.map((e) => [e.name, e.properties.feedback ?? e.properties.reason])).toEqual([
+      [BILLING_EVENTS.CANCELED, 'switched_service'],
+      [BILLING_EVENTS.CANCEL_REASON, 'switched_service'],
+      [BILLING_EVENTS.ENDED, 'cancellation_requested'],
+    ]);
+    expect(JSON.stringify(events)).not.toContain('elsewhere');
+  });
+
   it('ends a subscription, and cancels it now when it was cancelled outright', async () => {
     const outright = subscription({
       status: 'canceled',

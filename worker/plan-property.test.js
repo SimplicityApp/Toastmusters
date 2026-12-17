@@ -83,6 +83,7 @@ describe('syncPlanProperty', () => {
         distinct_id: 'zoom:u1',
         $set: { plan: 'pro', pro_source: 'personal', pro_status: 'active' },
         $host: 'www.timer.simple-tech.app',
+        $geoip_disable: true,
       },
     ]);
   });
