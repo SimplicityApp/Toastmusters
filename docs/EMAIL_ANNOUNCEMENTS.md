@@ -362,6 +362,12 @@ rest of dev. The privacy policy says the analytics count these emails without th
 
 The link's `c=<campaign>` is not signed and doesn't need to be: it only labels the event.
 
+The [Announcement emails](https://us.posthog.com/project/295629/dashboard/2521356) dashboard
+shows them: sent, called back and unsubscribed per campaign, the unsubscribe rate per
+campaign (unsubscribed ÷ (sent − called back)), sends per day and unsubscribes per day by
+method. It leaves out test sends (`test`) and, through the project's test-account filter, dev
+and the owner's accounts. A scheduled send counts on the day it was scheduled, not delivered.
+
 ## What every message carries (CASL, and Resend's AUP)
 
 - Who sends it: `sender.name`, the mailing address, and a contact address, in the footer.
