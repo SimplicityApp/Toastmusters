@@ -9,6 +9,35 @@ the December Marketplace version (whose listing discloses Pro pricing) is active
 - Unsubscribe link and page: `worker/unsubscribe.js`, routed at `/unsubscribe`.
 - The draft campaign: `scripts/announcements/2027-01-pro-launch.json`.
 
+## Quick start
+
+You need `npx wrangler login` to the Cloudflare account (the command reads the contacts
+through wrangler) and Node 22.
+
+**Once, before the first send** (details in [One-time setup](#one-time-setup)):
+
+1. Merge and release this to production, so the `/unsubscribe` page is live.
+2. Resend: an account, the domain `updates.toastmusters.com` with the DNS records Resend
+   gives you, open and click tracking **off**, and an API key that can only send.
+3. An unsubscribe signing key: generate it, set it as the Worker secret
+   `UNSUBSCRIBE_SIGNING_KEY`, keep a copy in your password manager.
+
+**Every send** (details in [Writing a campaign](#writing-a-campaign) and [Sending](#sending)):
+
+1. Write the email: copy `scripts/announcements/2027-01-pro-launch.json`, give it a new `id`,
+   edit the text, and remove `"draft": true`.
+2. Dry run. Nothing is sent or written; open the sample HTML file it names:
+
+   ```bash
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json
+   ```
+
+3. Send it to yourself (`--send --only <your address>`, with the three variables in
+   [Sending](#sending) set), then press its unsubscribe link to check the link works.
+4. Send it to everyone (`--send`, plus `--limit 100` a day on Resend Free). It asks you to
+   type the recipient count first.
+5. Check bounces and complaints in the Resend dashboard.
+
 ## Sending path: Resend, not the Worker's Cloudflare binding
 
 The Worker already sends the club magic link through Cloudflare Email Service (the
@@ -116,8 +145,8 @@ and in the `List-Unsubscribe` header with `List-Unsubscribe-Post: List-Unsubscri
 1. **Resend account and domain.** Create the account, add `updates.toastmusters.com` (or
    another subdomain; then change `from` in the campaign), and add the DNS records Resend
    lists to the `toastmusters.com` zone in Cloudflare. Leave open and click tracking **off**
-   for the domain: the privacy policy does not mention tracking, and click tracking would
-   rewrite the unsubscribe link.
+   for the domain: the privacy policy says these emails don't track opens or clicks, and
+   click tracking would rewrite the unsubscribe link.
 2. **API key.** Create a key with sending access only, limited to that domain. Keep it in
    your password manager.
 3. **Unsubscribe key.** One per environment, each different:
@@ -138,10 +167,42 @@ and in the `List-Unsubscribe` header with `List-Unsubscribe-Post: List-Unsubscri
 4. **Deploy** the Worker with `/unsubscribe` to production through the usual `dev` → `master`
    release. The send command checks the deployed link before it sends (below).
 
+## Writing a campaign
+
+A campaign is one JSON file. The command checks it and names any field that is wrong.
+
+| Field | Needed | What it is |
+|---|---|---|
+| `id` | yes | Names this send in the log. A new `id` is a new send to everyone; the same `id` resumes and skips whoever already got it. Letters, digits, `-` and `_`. |
+| `draft` | no | `true` stops a live send (a dry run still works). Remove it when the copy is final. |
+| `draftNotes` | no | Notes to yourself. Never sent. |
+| `from` | yes | `"Name <address>"`, on the domain verified in Resend. |
+| `replyTo` | no | Where replies go. |
+| `subject` | yes | Up to 200 characters. |
+| `preheader` | no | The preview line inboxes show after the subject. |
+| `paragraphs` | yes | The body, one string per paragraph. An `https://` link in the text becomes clickable. |
+| `cta` | no | One button: `{ "label": "…", "url": "https://…" }`. |
+| `signoff` | no | Closing lines, one string per line. |
+| `sender.name`, `sender.contactEmail` | yes | Who sends it and an address that answers, for the footer (CASL). |
+
+The command adds the rest itself: "Hi <first name>," (or "Hi," without one), and a footer
+with why the person is getting it, the privacy policy link, the unsubscribe link, and
+`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
+added Toastmusters Timer to Zoom or signed in on our website, and Zoom shared your account
+email with us". The email is text and one optional button: no images, no tracking.
+
 ## Sending
 
-The command reads three values from the environment, for that one command. Don't put them in
-a file in the repository.
+The command reads three values from the environment. Don't put them in a file in the
+repository. To keep the two keys out of your shell history, type them at a hidden prompt:
+
+```bash
+read -rs RESEND_API_KEY; read -rs UNSUBSCRIBE_SIGNING_KEY; export RESEND_API_KEY UNSUBSCRIBE_SIGNING_KEY
+```
+
+```bash
+export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
+```
 
 | Variable | What |
 |---|---|
@@ -207,27 +268,27 @@ sorted by uid, so a rerun cuts the same batches as long as nobody opted out in b
   and is honoured at once (CASL allows 10 business days, Resend 7).
 - Plain text and HTML parts, no images and no tracking.
 
-## Privacy policy check (apps/zoom-app/public/privacy.html, Last Updated December 7, 2026)
+## Privacy policy
 
-Covered:
+`apps/zoom-app/public/privacy.html` covers these emails (Last Updated December 17, 2026):
 
-- The purpose: "important changes, new features, and occasional requests for feedback". A
-  Pro launch is new features.
-- "Every such email includes a way to stop receiving them", and the opt-out by writing to us.
-- Deleting the email and name when the app is removed.
+- What they are for (important changes, new features, requests for feedback), and that each
+  one has a way out, as well as writing to us (section 2).
+- That an opt-out is kept as a note against the Zoom user id, and that a record of which
+  emails were sent, when and to which address, is kept without the emails themselves
+  (section 2).
+- That they are sent through Resend, which receives the address and first name, and that
+  they don't track opens or clicks (sections 2 and 6).
+- That removing the app deletes the opt-out note and the record too (section 4), and that
+  anyone can ask us to delete the record (section 9).
 
-Missing, to add before the first send:
+The policy promises no open or click tracking, so keep Resend's tracking off. If you change
+provider, change section 6.
 
-1. **The mail provider.** Section 6 says "Sign-in emails are sent through Cloudflare." It
-   should also say that announcement emails are sent through Resend, which receives the
-   email address and first name to deliver each one.
-2. **The new records.** Nothing describes the opt-out note or the send log. Suggested: "If
-   you opt out, we keep a note of that against your Zoom user ID so we don't email you again,
-   and we keep a record of which announcements we sent you, when and to which address. Both
-   are deleted with your email and name when you remove the app."
+## Before the first send: CASL consent
 
-Not a policy question, but for the owner to decide before sending: CASL needs consent for
-a commercial message. The in-app card asks for it in plain words ("so we can email you
-important updates ... You can opt out"), but contacts saved at a browser install or a web
-sign-in saw only Zoom's scope screen and the privacy policy. The contact record does not say
-which door it came through, so the send cannot tell them apart today.
+CASL needs consent for a commercial message. The in-app card asks for it in plain words ("so
+we can email you important updates ... You can opt out"), but contacts saved at a browser
+install or a web sign-in saw only Zoom's scope screen and the privacy policy. The contact
+record does not say which door it came through, so the send cannot tell them apart today.
+This is the owner's decision, tracked in #260.
