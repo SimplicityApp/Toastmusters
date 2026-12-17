@@ -280,6 +280,13 @@ let logCallback = null;
 // the promise (not just the result) means a preload and a concurrent apply share
 // one download + decode instead of each doing the whole job.
 const imageDataCache = new Map();
+// Cache keys whose decode has finished, so an image already in memory can be
+// told apart from a wait on a decode still in flight (the startup preload).
+const decodedImageKeys = new Set();
+// How each decoded image got here — fetched over the network or from the
+// browser's own cache, or read from this device — keyed by the ImageData the
+// decode produced. For the timing events; never consulted by the push itself.
+const imageLoadDetails = new WeakMap();
 
 // The overlay currently pushed to Zoom, or null if none:
 //   { url, mode, budget, pipeline, label }
@@ -2492,6 +2499,7 @@ export function handleMyMediaChange(event) {
 
   // Anything decoded for the previous resolution is the wrong size now.
   imageDataCache.clear();
+  decodedImageKeys.clear();
 
   // Re-push so what participants see matches the new resolution, but only if
   // pixels were actually rendered for the old one. A fileUrl push carries no
@@ -3142,8 +3150,45 @@ export function loadImageAsImageData(imageUrl) {
   const pending = decodeImage(imageUrl, budget);
   imageDataCache.set(key, pending);
   // Drop failed loads from the cache so a later attempt can retry.
-  pending.catch(() => imageDataCache.delete(key));
+  pending.then(
+    () => {
+      if (imageDataCache.get(key) === pending) decodedImageKeys.add(key);
+    },
+    () => imageDataCache.delete(key)
+  );
   return pending;
+}
+
+/**
+ * Where loadImageAsImageData would find imageUrl right now: 'memory' when its
+ * decode is done, 'preload' when a decode is still running (usually the one
+ * started at load), or null when it would start one.
+ */
+function imageCacheState(imageUrl) {
+  const budget = getOverlayBudget();
+  const key = `${imageUrl}@${budget.width}x${budget.height}`;
+  if (!imageDataCache.has(key)) return null;
+  return decodedImageKeys.has(key) ? 'memory' : 'preload';
+}
+
+/**
+ * What the browser's Resource Timing says about the last download of url:
+ * transferSize is 0 when it came from the browser's own cache. Null where the
+ * client does not keep the entry.
+ */
+function resourceTimingFor(url) {
+  try {
+    const absolute = new URL(url, window.location.href).href;
+    const entries = performance.getEntriesByName(absolute, 'resource');
+    const entry = entries[entries.length - 1];
+    if (!entry) return null;
+    return {
+      fetchMs: entry.responseEnd - entry.startTime,
+      transferSize: typeof entry.transferSize === 'number' ? entry.transferSize : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -3202,11 +3247,14 @@ function decodeImage(imageUrl, budget) {
  * @returns {Promise<ImageData>} ImageData object
  */
 async function decodeAtTargetSize(imageUrl, budget) {
+  const fetchStartedAt = now();
   const response = await fetch(imageUrl);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} for ${imageUrl}`);
   }
   const buffer = await response.arrayBuffer();
+  const fetchMs = now() - fetchStartedAt;
+  const decodeStartedAt = now();
 
   const natural = readPngSize(buffer);
   if (!natural) {
@@ -3228,6 +3276,16 @@ async function decodeAtTargetSize(imageUrl, budget) {
       `Decoded ${natural.width}x${natural.height} straight to ${width}x${height}, ImageData size: ${imageData.data.length} bytes (cached)`,
       'info'
     );
+    const resource = resourceTimingFor(response.url || imageUrl);
+    imageLoadDetails.set(imageData, {
+      fetched: true,
+      fetchMs,
+      decodeMs: now() - decodeStartedAt,
+      transferSize: resource?.transferSize ?? null,
+      // Cloudflare's answer for this file (hit, miss, …) when it went to the
+      // network; a browser-cache copy replays the header it was stored with.
+      cdn: response.headers?.get?.('cf-cache-status')?.toLowerCase().slice(0, 16) ?? null,
+    });
     return imageData;
   } finally {
     // Release the native bitmap rather than waiting for GC.
@@ -3270,6 +3328,17 @@ function decodeViaImageElement(imageUrl, budget) {
       try {
         const { width, height } = getOverlayDimensions(img.naturalWidth, img.naturalHeight, budget);
         const imageData = imageToImageData(img, width, height);
+        // A custom card is read from this device; a file URL was downloaded,
+        // and the element path cannot split the download from the decode.
+        const local = imageUrl.startsWith('data:') || imageUrl.startsWith('blob:');
+        const resource = local ? null : resourceTimingFor(imageUrl);
+        imageLoadDetails.set(imageData, {
+          fetched: !local,
+          fetchMs: resource?.fetchMs ?? null,
+          decodeMs: null,
+          transferSize: resource?.transferSize ?? null,
+          cdn: null,
+        });
 
         log(`Loaded image: ${img.naturalWidth}x${img.naturalHeight} -> ${width}x${height}, ImageData size: ${imageData.data.length} bytes (cached)`, 'info');
         resolved = true;
@@ -3328,6 +3397,7 @@ export async function preloadBackgroundImages() {
  */
 export function notifyCardImagesChanged() {
   imageDataCache.clear();
+  decodedImageKeys.clear();
   cardBandColorCache.clear();
 }
 
@@ -3400,6 +3470,10 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
     pipeline: null,
     calls: [],
     lastReplyAt: null,
+    // Work around the calls that is not a call to Zoom's video: reading the
+    // user's background, loading the card image. Name -> total ms.
+    steps: {},
+    image: null,
   };
   // An apply still waiting for its turn can never start now: this op is newer.
   // When this op takes the video somewhere else, the threshold that apply was
@@ -3509,6 +3583,85 @@ async function timedSdkCall(timing, name, call, imageData = null) {
   }
 }
 
+/**
+ * Run work that is not a call to Zoom's video — reading the user's background,
+ * loading a card image — and add its duration to the op's timing record under
+ * name. Without a record the work just runs.
+ */
+async function timedStep(timing, name, work) {
+  if (!timing) return work();
+  const startedAt = now();
+  try {
+    return await work();
+  } finally {
+    timing.steps[name] = (timing.steps[name] ?? 0) + (now() - startedAt);
+  }
+}
+
+/**
+ * Load a card image for a push, recording in the op's timing record where it
+ * came from and how long the push waited for it.
+ *
+ * @param {Object|null} timing - The op's timing record
+ * @param {string} imageUrl
+ * @param {Function} [load] - What actually loads it; the band loads a color
+ * @returns {Promise<*>} Whatever load resolves to
+ */
+async function timedImageLoad(timing, imageUrl, load = loadImageAsImageData) {
+  if (!timing) return load(imageUrl);
+  // The band keeps the color it sampled, so a repeat needs no image at all.
+  const cached =
+    load === loadCardBandColor && cardBandColorCache.has(imageUrl) ? 'memory' : imageCacheState(imageUrl);
+  const startedAt = now();
+  const result = await load(imageUrl);
+  const details = result && typeof result === 'object' ? imageLoadDetails.get(result) : null;
+  let source = cached;
+  if (!source) {
+    if (!details) source = 'unknown';
+    else if (!details.fetched) source = 'device';
+    else if (details.transferSize === 0) source = 'browser_cache';
+    else if (details.transferSize > 0) source = 'network';
+    else source = 'fetched';
+  }
+  timing.image = {
+    source,
+    ms: now() - startedAt,
+    // Only for a decode this push started; a cached image cost nothing here.
+    fetchMs: cached ? null : details?.fetchMs ?? null,
+    decodeMs: cached ? null : details?.decodeMs ?? null,
+    bytes: cached ? null : details?.transferSize ?? null,
+    cdn: cached ? null : details?.cdn ?? null,
+  };
+  return result;
+}
+
+/**
+ * The card image's part of a push, for the timing events. A fileUrl background
+ * hands Zoom a link, so Zoom fetches the file itself and the app sees none of
+ * it: that is image_source 'zoom'. A removal pushes no image and gets nothing.
+ */
+function imageProperties(timing) {
+  if (timing.image) {
+    return {
+      image_source: timing.image.source,
+      image_ms: wholeMs(timing.image.ms),
+      image_fetch_ms: wholeMs(timing.image.fetchMs),
+      image_decode_ms: wholeMs(timing.image.decodeMs),
+      image_bytes: Number.isFinite(timing.image.bytes) ? timing.image.bytes : null,
+      image_cdn: timing.image.cdn,
+    };
+  }
+  if (timing.pipeline === 'background_fileurl') return { image_source: 'zoom' };
+  return {};
+}
+
+/** `<step>_ms` for each timed step the op took. */
+function stepProperties(timing) {
+  const steps = {};
+  for (const [name, ms] of Object.entries(timing.steps ?? {})) steps[`${name}_ms`] = wholeMs(ms);
+  return steps;
+}
+
 /** Remember how long one per-second readout push took, for the next event. */
 function recordReadoutPush(durationMs) {
   readoutPushDurations.push(durationMs);
@@ -3593,6 +3746,8 @@ function reportThresholdColor(report, timing) {
     readout_lag_ms_max: lagSorted.length ? wholeMs(lagSorted[lagSorted.length - 1]) : null,
     readout_lag_count: lagSorted.length,
     detected_at: report.meta.detectedAt ?? null,
+    ...imageProperties(timing),
+    ...stepProperties(timing),
     zoom_client_version: zoomClientVersion,
   };
 
@@ -3635,6 +3790,8 @@ function reportCardReset(report, timing, action) {
     ...perCall,
     ...callErrors(timing),
     bg_via: timing.bgVia ?? null,
+    ...imageProperties(timing),
+    ...stepProperties(timing),
     total_ms: wholeMs(Math.max(0, (timing.lastReplyAt ?? now()) - report.enqueuedAt)),
     zoom_client_version: zoomClientVersion,
   };
@@ -3767,19 +3924,21 @@ function restoreBackgroundApi() {
  * background it declines to hand over. The caller is told when that happens, so
  * the organizer hears it from us rather than discovering it on their own tile.
  *
+ * @param {Object|null} [timing] - The op's timing record; reading the user's
+ *   image back is timed into it as bg_read, for card_reset_applied
  * @returns {Promise<{lost: boolean, via: string}>} lost is true when the user's
  *   own image was dropped because Zoom would not give it back. via is how the
  *   background went: 'own', 'blur' or 'image' put back, or 'remove', which
  *   waits for the user to confirm Zoom's dialog.
  */
-async function restoreOrRemoveBackground() {
+async function restoreOrRemoveBackground(timing = null) {
   // The organizer's own upload outranks everything below it. They named the
   // background they want to end on, so there is nothing to read, nothing to
   // identify, and no way to land on someone else's picture or on None. Only a
   // client that refuses setVirtualBackground, or an image that will not decode,
   // falls past this into the guessing.
   if (hasOwnBackground() && isApiAvailable('setVirtualBackground')) {
-    const own = await readOwnBackgroundPixels();
+    const own = await timedStep(timing, 'bg_read', () => readOwnBackgroundPixels());
     if (own) {
       try {
         log('Restoring the background the organizer set in the app', 'info');
@@ -3803,7 +3962,7 @@ async function restoreOrRemoveBackground() {
     // Falls through to removal on a null answer rather than throwing: a
     // background we cannot restore must still come off, or the speech's last
     // color stays on the tile for the rest of the meeting.
-    const imageData = await readBackgroundPixels(previous.id, previous.name);
+    const imageData = await timedStep(timing, 'bg_read', () => readBackgroundPixels(previous.id, previous.name));
     if (imageData) {
       try {
         log(`Restoring the user's own background: ${previous.name || previous.id}`, 'info');
@@ -3943,7 +4102,7 @@ async function clearVideoPipelinesInternal(timing = null) {
   // Skipped entirely with an own background set: the check exists to avoid
   // acting on a background that is already the organizer's, and there the
   // answer is "put mine back" whatever is currently up.
-  if (hadBackground && !hasOwnBackground() && (await isOurBackgroundApplied()) === false) {
+  if (hadBackground && !hasOwnBackground() && (await timedStep(timing, 'check', () => isOurBackgroundApplied())) === false) {
     log('Zoom reports nothing of ours on the video; leaving the background alone', 'info');
     markVirtualBackgroundApplied(false);
     hadBackground = false;
@@ -4002,7 +4161,7 @@ async function clearVideoPipelinesInternal(timing = null) {
       // own image back is a set, not a removal.
       api: restoreBackgroundApi(),
       run: async () => {
-        const restored = await restoreOrRemoveBackground();
+        const restored = await restoreOrRemoveBackground(timing);
         lostBackground = restored.lost;
         if (timing) timing.bgVia = restored.via;
       },
@@ -4153,7 +4312,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
         const api = restoreBackgroundApi();
         if (!isApiAvailable(api)) {
           log(`Client did not grant ${api}; leaving the background in place`, 'warn');
-        } else if (!hasOwnBackground() && (await isOurBackgroundApplied()) === false) {
+        } else if (!hasOwnBackground() && (await timedStep(timing, 'check', () => isOurBackgroundApplied())) === false) {
           // Must not put a dialog in front of someone whose background is
           // already their own. Not consulted with an own background set — see
           // the same skip in clearVideoPipelinesInternal.
@@ -4161,7 +4320,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
           markVirtualBackgroundApplied(false);
         } else {
           log('Putting the user\'s own background back', 'info');
-          const restored = await timedSdkCall(timing, 'bg', () => restoreOrRemoveBackground());
+          const restored = await timedSdkCall(timing, 'bg', () => restoreOrRemoveBackground(timing));
           if (timing) timing.bgVia = restored.via;
           markVirtualBackgroundApplied(false);
           log('Successfully cleared our virtual background', 'info');
@@ -4423,7 +4582,7 @@ async function applyOverlayInternal(imageUrl, timing) {
         // what to put back. No-ops on clients that cannot report it.
         // Reading what they had is only worth a round-trip when it is what we
         // will put back. With an own background set it never is.
-        if (!virtualBackgroundApplied && !hasOwnBackground()) await snapshotUserBackground();
+        if (!virtualBackgroundApplied && !hasOwnBackground()) await timedStep(timing, 'snapshot', () => snapshotUserBackground());
 
         // A video background is never replaced, because nothing in the SDK
         // replaces it back: setVirtualBackground takes imageData, a fileUrl or
@@ -4449,7 +4608,7 @@ async function applyOverlayInternal(imageUrl, timing) {
         ) {
           const budget = getForegroundBudget();
           log(`Own background is a video; banding the card color instead of replacing it: ${describeUrl(imageUrl)}`, 'info');
-          cameraBandColor = await loadCardBandColor(imageUrl);
+          cameraBandColor = await timedImageLoad(timing, imageUrl, loadCardBandColor);
           // Set before the push: syncForegroundReadout reads the pipeline off
           // this record to decide the layer is camera mode's to draw.
           activeOverlay = {
@@ -4508,7 +4667,7 @@ async function applyOverlayInternal(imageUrl, timing) {
 
         log(`Loading image for overlay (mode: ${currentOverlayMode}): ${describeUrl(imageUrl)}`, 'info');
         const budget = getOverlayBudget();
-        const imageData = await loadImageAsImageData(imageUrl);
+        const imageData = await timedImageLoad(timing, imageUrl);
         log(`Loaded ImageData: ${imageData.width}x${imageData.height}`, 'info');
         timing.pipeline = 'background_imagedata';
         const result = await timedSdkCall(
@@ -4529,7 +4688,7 @@ async function applyOverlayInternal(imageUrl, timing) {
         if (isApiAvailable('setVideoFilter')) {
           log(`Loading image for overlay (mode: ${currentOverlayMode}): ${describeUrl(imageUrl)}`, 'info');
           const budget = getOverlayBudget();
-          const imageData = await loadImageAsImageData(imageUrl);
+          const imageData = await timedImageLoad(timing, imageUrl);
           log(`Loaded ImageData: ${imageData.width}x${imageData.height}`, 'info');
           // Bake the count-up into the frame while a speech is running, so the
           // participants watching the card see the time too, not just the color.

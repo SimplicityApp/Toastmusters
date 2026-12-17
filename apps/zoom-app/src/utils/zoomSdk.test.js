@@ -4961,6 +4961,137 @@ describe('the timings behind the performance dashboard', () => {
     });
   });
 
+  describe('where the card image came from, and how long it took', () => {
+    /** The browser's own record of the last download of a URL. */
+    function stubResourceTiming(entry) {
+      vi.spyOn(performance, 'getEntriesByName').mockImplementation(() => (entry ? [entry] : []));
+    }
+
+    it('reads a download from the network, with Cloudflare\'s cache answer', async () => {
+      const { mod, reporter } = await start('card');
+      stubTargetSizeDecode();
+      fetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        url: GREEN,
+        headers: new Headers({ 'cf-cache-status': 'HIT' }),
+        arrayBuffer: async () => {
+          clock += 80; // the download
+          return fakePngBuffer(1280, 720);
+        },
+      });
+      stubResourceTiming({ startTime: 0, responseEnd: 80, transferSize: 168_000 });
+
+      await mod.applyOverlay(GREEN, thresholdMeta('green'));
+      await drain();
+
+      expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({
+        image_source: 'network',
+        image_ms: 80,
+        image_fetch_ms: 80,
+        image_bytes: 168_000,
+        image_cdn: 'hit',
+      });
+    });
+
+    it('tells the browser\'s own cache apart from the network', async () => {
+      const { mod, reporter } = await start('card');
+      stubTargetSizeDecode();
+      stubResourceTiming({ startTime: 0, responseEnd: 3, transferSize: 0 });
+
+      await mod.applyOverlay(GREEN, thresholdMeta('green'));
+      await drain();
+
+      expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({
+        image_source: 'browser_cache',
+        image_bytes: 0,
+      });
+    });
+
+    it('costs nothing once the image is decoded, and says so', async () => {
+      const { mod, reporter } = await start('card');
+      await mod.loadImageAsImageData(GREEN);
+
+      await mod.applyOverlay(GREEN, thresholdMeta('green'));
+      await drain();
+
+      expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({
+        image_source: 'memory',
+        image_ms: 0,
+        image_fetch_ms: null,
+        image_decode_ms: null,
+      });
+    });
+
+    it('reports a wait on the startup decode still under way', async () => {
+      // The image element fires onload only when this test says so.
+      let loaded;
+      class HeldImage {
+        constructor() {
+          this.naturalWidth = 1280;
+          this.naturalHeight = 720;
+        }
+        set src(value) {
+          loaded = () => this.onload && this.onload();
+        }
+      }
+      vi.stubGlobal('Image', HeldImage);
+      const { mod, reporter } = await start('card');
+      mod.loadImageAsImageData(GREEN); // the preload, not awaited
+
+      const applied = mod.applyOverlay(GREEN, thresholdMeta('green'));
+      // Let the push reach the image and start waiting on the preload.
+      await drain();
+      expect(loaded).toBeTypeOf('function');
+      clock += 250;
+      loaded();
+      await applied;
+      await drain();
+
+      expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({
+        image_source: 'preload',
+        image_ms: 250,
+      });
+    });
+
+    it('marks a custom card read from this device', async () => {
+      const { mod, reporter } = await start('card');
+
+      await mod.applyOverlay('data:image/jpeg;base64,AAAA', thresholdMeta('green'));
+      await drain();
+
+      expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({ image_source: 'device' });
+    });
+
+    it('says Zoom fetched it when the card went over as a link', async () => {
+      const { mod, reporter } = await start('camera');
+
+      await mod.applyOverlay(GREEN, thresholdMeta('green'));
+      await drain();
+
+      const [properties] = sent(reporter, 'card_color_applied');
+      expect(properties).toMatchObject({ pipeline: 'background_fileurl', image_source: 'zoom' });
+      expect(properties).not.toHaveProperty('image_ms');
+    });
+
+    it('times reading what the organizer had before the first card, apart from the calls', async () => {
+      sdkMock.getCurrentVirtualBackground = vi.fn(async () => {
+        clock += 40;
+        return { type: 'none' };
+      });
+      try {
+        const { mod, reporter } = await start('camera');
+
+        await mod.applyOverlay(GREEN, thresholdMeta('green'));
+        await drain();
+
+        expect(sent(reporter, 'card_color_applied')[0]).toMatchObject({ snapshot_ms: 40 });
+      } finally {
+        delete sdkMock.getCurrentVirtualBackground;
+      }
+    });
+  });
+
   describe('card_reset_applied: FINISH, RESET and the eraser', () => {
     it('times FINISH handing the organizer their video back in Timer + Camera', async () => {
       const { mod, reporter } = await start('camera');
@@ -4984,10 +5115,28 @@ describe('the timings behind the performance dashboard', () => {
         bg_via: 'remove',
         zoom_client_version: '6.3.5.12345',
       });
-      for (const key of ['fg_ms', 'bg_ms', 'total_ms']) {
+      // check_ms: asking Zoom whether the background is still ours first.
+      for (const key of ['fg_ms', 'bg_ms', 'check_ms', 'total_ms']) {
         expect(Number.isInteger(properties[key]), key).toBe(true);
       }
+      expect(properties).not.toHaveProperty('image_source');
       expect(sent(reporter, 'card_color_applied')).toEqual([]);
+    });
+
+    it('times reading the organizer\'s own image back, inside the background step', async () => {
+      localStorage.setItem('toastmaster_own_background', '1');
+      localStorage.setItem('toastmaster_zoom_virtual_background_applied', 'true');
+      const { mod, reporter } = await start('camera');
+
+      await mod.clearVideoPipelines({ trigger: 'reset' });
+      await drain();
+
+      const [properties] = sent(reporter, 'card_reset_applied');
+      expect(properties).toMatchObject({ trigger: 'reset', bg_via: 'own' });
+      expect(Number.isInteger(properties.bg_read_ms)).toBe(true);
+      expect(properties.bg_ms).toBeGreaterThanOrEqual(properties.bg_read_ms);
+      // An own background is put back without asking Zoom what is up.
+      expect(properties).not.toHaveProperty('check_ms');
     });
 
     it('times the eraser and RESET through the same clear', async () => {
