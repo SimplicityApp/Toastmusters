@@ -16,16 +16,18 @@ export const SAMPLE_RECIPIENT = Object.freeze({ uid: 'sample-recipient', email: 
 export const maskEmail = (email) => String(email).replace(/^(.)[^@]*@/, '$1***@');
 
 /**
- * Who this campaign reaches now, from KV: the counts the dry run prints, the
- * recipients of this run (after --only and --limit), and what is scheduled.
+ * Who this campaign reaches now, from KV: the counts the dry run prints, a
+ * row per contact, the recipients of this run (after --only and --limit), and
+ * what is scheduled. Pass `audience` to reuse a recent read.
  */
-export async function survey(store, campaign, { only, limit = Infinity, now = Date.now() } = {}) {
-  const audience = await loadAudience(store);
-  const { recipients, counts } = selectRecipients(audience, campaign.id, { only });
+export async function survey(store, campaign, { only, limit = Infinity, now = Date.now(), audience: loaded } = {}) {
+  const audience = loaded ?? (await loadAudience(store));
+  const { recipients, counts, rows } = selectRecipients(audience, campaign.id, { only });
   const thisRun = recipients.slice(0, limit);
   return {
     audience,
     counts,
+    rows,
     thisRun,
     batches: Math.ceil(thisRun.length / MAX_BATCH),
     scheduled: scheduledSends(audience.mailLogs, campaign.id, now),

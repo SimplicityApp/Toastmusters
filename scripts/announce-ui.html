@@ -68,6 +68,19 @@
   .when { display: flex; gap: 16px; margin-top: 6px; }
   .when label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
   .utc { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+  .contacts-tools { display: flex; gap: 8px; margin-top: 4px; }
+  .contacts-tools input { flex: 1; }
+  .contacts-tools select { flex: 0 0 210px; }
+  .contacts-scroll { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-top: 10px; }
+  table.contacts { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.contacts th { position: sticky; top: 0; background: #f9fafb; text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  table.contacts td { padding: 5px 10px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+  table.contacts td.email { word-break: break-all; }
+  table.contacts td.date { white-space: nowrap; color: var(--muted); }
+  .pill { display: inline-block; font-size: 12px; padding: 0 8px; border-radius: 999px; white-space: nowrap; background: #f3f4f6; color: var(--muted); }
+  .pill.recipient { background: #dcfce7; color: #166534; }
+  .pill.already-sent { background: #dbeafe; color: #1e40af; }
+  .pill.opted-out { background: #fee2e2; color: #991b1b; }
   #log { background: #111827; color: #e5e7eb; border-radius: 6px; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 10px 0 0; min-height: 60px; }
   #log .err { color: #fca5a5; }
   #log .ok { color: #86efac; }
@@ -212,6 +225,29 @@
       </div>
 
       <pre id="log" aria-live="polite"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Contacts</h2>
+      <p class="hint" id="contacts-hint">Every stored contact and what this campaign does with it. Loads with Count recipients.</p>
+      <div class="contacts-tools">
+        <input id="contacts-search" type="search" placeholder="Search by address or name" autocomplete="off">
+        <select id="contacts-filter" aria-label="Show">
+          <option value="">All contacts</option>
+          <option value="recipient">Will get it</option>
+          <option value="already-sent">Already sent or scheduled</option>
+          <option value="opted-out">Opted out</option>
+          <option value="duplicate">Same address as another</option>
+          <option value="no-email">No usable email</option>
+          <option value="bad-id">Id can't be linked</option>
+        </select>
+      </div>
+      <div class="contacts-scroll">
+        <table id="contacts" class="contacts">
+          <thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Updated</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </section>
   </div>
 </main>
@@ -459,7 +495,55 @@
     total.append(cell('Would get this campaign'), cell(c.recipients, 'n'));
     table.hidden = false;
     showScheduled(data.scheduled);
+    if (data.contacts) {
+      contactRows = data.contacts;
+      renderContacts();
+    }
+    const at = new Date(data.readAt).toLocaleTimeString();
+    $('count-status').textContent = `This run: ${data.thisRun} in ${data.batches} batch(es). Read from Cloudflare at ${at}${data.tookMs ? ` (${(data.tookMs / 1000).toFixed(1)} s)` : ''}.`;
   }
+  // ---- the contact list ----------------------------------------------------------
+  let contactRows = [];
+  const STATUS = {
+    recipient: 'Will get it',
+    'already-sent': 'Already sent',
+    'opted-out': 'Opted out',
+    duplicate: 'Same address as another',
+    'no-email': 'No usable email',
+    'bad-id': "Id can't be linked",
+    'not-selected': 'Not in this test',
+  };
+  const shortDate = (ms) => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
+
+  function statusLabel(row) {
+    if (row.status !== 'already-sent') return STATUS[row.status] ?? row.status;
+    if (row.scheduledFor) return `${Date.parse(row.scheduledFor) > Date.now() ? 'Scheduled for' : 'Sent'} ${shortDate(Date.parse(row.scheduledFor))}`;
+    return row.sentAt ? `Sent ${shortDate(row.sentAt)}` : STATUS['already-sent'];
+  }
+
+  function renderContacts() {
+    const query = $('contacts-search').value.trim().toLowerCase();
+    const status = $('contacts-filter').value;
+    const shown = contactRows.filter(
+      (row) => (!status || row.status === status) && (!query || row.email.toLowerCase().includes(query) || row.name.toLowerCase().includes(query))
+    );
+    const body = $('contacts').tBodies[0];
+    body.replaceChildren(
+      ...shown.map((row) => {
+        const tr = document.createElement('tr');
+        tr.title = `Zoom user id ${row.uid}`;
+        const pill = Object.assign(document.createElement('span'), { className: `pill ${row.status}`, textContent: statusLabel(row) });
+        const statusCell = document.createElement('td');
+        statusCell.append(pill);
+        tr.append(cell(row.email || '(none)', 'email'), cell(row.name), statusCell, cell(shortDate(row.updatedAt), 'date'));
+        return tr;
+      })
+    );
+    const total = contactRows.length;
+    $('contacts-hint').textContent =
+      shown.length === total ? `${total} contact(s), A to Z. Hover a row for its Zoom user id.` : `Showing ${shown.length} of ${total} contact(s).`;
+  }
+
   function cell(text, className) {
     const td = document.createElement('td');
     td.textContent = String(text);
@@ -617,9 +701,9 @@
       if (!requireSaved()) return;
       busyWhile(async () => {
         const limit = $('limit').value.trim();
-        const data = await api('POST', '/api/audience', { file: current.file, limit });
+        $('count-status').textContent = 'Reading the contacts from Cloudflare…';
+        const data = await api('POST', '/api/audience', { file: current.file, limit, fresh: true });
         showCounts(data);
-        $('count-status').textContent = `This run: ${data.thisRun} in ${data.batches} batch(es).`;
       });
     });
 
@@ -651,6 +735,8 @@
       $('at-utc').textContent = value ? `${new Date(value).toISOString()} in UTC; your computer's time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}.` : '';
     });
 
+    $('contacts-search').addEventListener('input', renderContacts);
+    $('contacts-filter').addEventListener('change', renderContacts);
     $('tab-html').addEventListener('click', () => showTab('html'));
     $('tab-text').addEventListener('click', () => showTab('text'));
     window.addEventListener('beforeunload', (event) => {
@@ -676,6 +762,8 @@
     wire();
     if (state.campaigns.length) await loadCampaign(state.campaigns[state.campaigns.length - 1]).catch(logError);
     log(`Ready on ${state.env}. Nothing is sent until you confirm a send.`);
+    // Reading only: the counts and the list are there when the page opens.
+    if (current.file) $('count').click();
   }
 
   start();

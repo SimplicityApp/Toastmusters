@@ -160,21 +160,43 @@ function cleanFirstName(value) {
 export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { only } = {}) {
   const counts = { contacts: contacts.length, noEmail: 0, badId: 0, optedOut: 0, alreadySent: 0, duplicate: 0, notSelected: 0, recipients: 0 };
 
+  // One row per contact, saying what this campaign does with it: the control
+  // page's list. Built beside the counts so the two always agree.
+  const rows = [];
+  const row = (c, status, extra = {}) =>
+    rows.push({
+      uid: c.uid,
+      email: c.email,
+      name: [c.firstName, c.lastName].filter(Boolean).join(' '),
+      updatedAt: c.updatedAt,
+      status,
+      ...extra,
+    });
+
   const byEmail = new Map();
   for (const { uid, record } of contacts) {
     const email = isEmailish(record?.email) ? normalizeEmail(record.email) : null;
+    const contact = {
+      uid,
+      email: email ?? (typeof record?.email === 'string' ? record.email : ''),
+      firstName: cleanFirstName(record?.firstName),
+      lastName: cleanFirstName(record?.lastName),
+      updatedAt: Number(record?.updatedAt) || 0,
+    };
     if (!email) {
       counts.noEmail += 1;
+      row(contact, 'no-email');
       continue;
     }
     // No unsubscribe link can be signed for it, so it gets no message: the
     // dry run counts it rather than the live send stopping on it.
     if (!isLinkableUid(uid)) {
       counts.badId += 1;
+      row(contact, 'bad-id');
       continue;
     }
     const group = byEmail.get(email) ?? [];
-    group.push({ uid, email, firstName: cleanFirstName(record.firstName), updatedAt: Number(record.updatedAt) || 0 });
+    group.push(contact);
     byEmail.set(email, group);
   }
 
@@ -183,19 +205,27 @@ export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { 
   for (const [email, group] of byEmail) {
     if (group.some((c) => optOuts.has(c.uid))) {
       counts.optedOut += group.length;
+      for (const c of group) row(c, 'opted-out');
       continue;
     }
     if (group.some((c) => mailLogs.get(c.uid)?.[campaignId])) {
       counts.alreadySent += group.length;
+      for (const c of group) {
+        const entry = mailLogs.get(c.uid)?.[campaignId];
+        row(c, 'already-sent', entry ? { sentAt: entry.at ?? null, scheduledFor: entry.scheduledFor ?? null } : {});
+      }
       continue;
     }
     group.sort((a, b) => b.updatedAt - a.updatedAt || a.uid.localeCompare(b.uid));
     counts.duplicate += group.length - 1;
     const [chosen] = group;
+    for (const c of group.slice(1)) row(c, 'duplicate', { sameAs: chosen.uid });
     if (only && !(onlyEmail ? email === onlyEmail : group.some((c) => c.uid === only))) {
       counts.notSelected += 1;
+      row(chosen, 'not-selected');
       continue;
     }
+    row(chosen, 'recipient');
     // Every uid at this address rides along, so an opt-out under any of them
     // during the run still stops the message.
     recipients.push({ uid: chosen.uid, uids: group.map((c) => c.uid).sort(), email, firstName: chosen.firstName });
@@ -205,7 +235,8 @@ export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { 
   // idempotency key recognises one it has already accepted.
   recipients.sort((a, b) => a.uid.localeCompare(b.uid));
   counts.recipients = recipients.length;
-  return { recipients, counts };
+  rows.sort((a, b) => a.email.localeCompare(b.email) || a.uid.localeCompare(b.uid));
+  return { recipients, counts, rows };
 }
 
 // ---------------------------------------------------------------------------

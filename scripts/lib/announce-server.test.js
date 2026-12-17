@@ -192,6 +192,32 @@ describe('sending', () => {
     expect(body.blockers).toHaveLength(3);
   });
 
+  it('lists every contact with its full address, and reuses a recent read unless asked for a fresh one', async () => {
+    await start();
+    const listKeys = vi.spyOn(store, 'listKeys');
+    const first = await json('POST', '/api/audience', { file: 'launch.json' });
+    expect(first.body.contacts.map((c) => [c.email, c.status])).toEqual([
+      ['one@example.com', 'recipient'],
+      ['three@example.com', 'opted-out'],
+      ['two@example.com', 'recipient'],
+    ]);
+    expect(first.body.readAt).toBe(NOW);
+    const reads = listKeys.mock.calls.length;
+    await json('POST', '/api/audience', { file: 'launch.json' });
+    expect(listKeys.mock.calls.length).toBe(reads);
+    await json('POST', '/api/audience', { file: 'launch.json', fresh: true });
+    expect(listKeys.mock.calls.length).toBe(reads * 2);
+  });
+
+  it('reads the contacts again for a send, even with a recent read', async () => {
+    await start({ settings: keys });
+    await json('POST', '/api/audience', { file: 'launch.json' });
+    store.data.set('optout:zoom:u2', JSON.stringify({ optedOutAt: 2 }));
+    const { body } = await json('POST', '/api/send', { file: 'launch.json', expectCount: 1 });
+    expect(body.summary.sent).toBe(1);
+    expect(provider.sendBatch.mock.calls[0][0].map((m) => m.to)).toEqual(['one@example.com']);
+  });
+
   it('refuses to send without the keys and the mailing address, naming each', async () => {
     await start();
     const { status, body } = await json('POST', '/api/send', { file: 'launch.json', expectCount: 2 });

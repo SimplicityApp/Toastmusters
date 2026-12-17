@@ -19,10 +19,13 @@
 import crypto from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { campaignProblems, cancelScheduled, parseScheduleTime, sendAnnouncement, sendProblems } from './announce.mjs';
+import { campaignProblems, cancelScheduled, loadAudience, parseScheduleTime, sendAnnouncement, sendProblems } from './announce.mjs';
 import { checkUnsubscribeLink, maskEmail, renderAll, sampleMessage, stoppedAdvice, survey } from './announce-actions.mjs';
 
 const CAMPAIGN_FILE = /^[A-Za-z0-9_-]{1,64}\.json$/;
+// How long a read of the contacts serves the page's counts and list. A send or
+// a cancel always reads them again, so opt-outs are never older than that.
+const AUDIENCE_TTL_MS = 2 * 60 * 1000;
 const MAX_BODY_BYTES = 1024 * 1024;
 
 class HttpError extends Error {
@@ -114,6 +117,15 @@ export function createAnnounceApp({
     apiKey: initial.apiKey ?? '',
   };
   let busy = false;
+  let cached = null; // { audience, readAt, tookMs }
+
+  async function readAudience(fresh) {
+    if (!fresh && cached && now() - cached.readAt < AUDIENCE_TTL_MS) return cached;
+    const started = Date.now();
+    const audience = await loadAudience(store);
+    cached = { audience, readAt: now(), tookMs: Date.now() - started };
+    return cached;
+  }
 
   const campaignPath = (file) => {
     if (!CAMPAIGN_FILE.test(String(file ?? ''))) throw new HttpError(400, 'A campaign file name is letters, digits, "-" or "_", ending in .json.');
@@ -211,8 +223,13 @@ export function createAnnounceApp({
       const problems = campaignProblems(campaign);
       if (problems.length) throw new HttpError(422, 'Fix the campaign first.', { problems });
       const only = typeof body.only === 'string' && body.only.trim() ? body.only.trim() : undefined;
-      const result = await survey(store, campaign, { only, limit: parseLimit(body.limit), now: now() });
+      const read = await readAudience(body.fresh === true);
+      const result = await survey(store, campaign, { only, limit: parseLimit(body.limit), now: now(), audience: read.audience });
       return {
+        readAt: read.readAt,
+        tookMs: read.tookMs,
+        // Full addresses: this page is the owner's, on this machine only.
+        contacts: only ? undefined : result.rows,
         counts: result.counts,
         thisRun: result.thisRun.length,
         batches: result.batches,
@@ -267,6 +284,7 @@ export function createAnnounceApp({
           now,
           ...(sleep ? { sleep } : {}),
         });
+        cached = null;
         return { summary, scheduledAt: scheduledAt ?? null, lines, advice: summary.stopped ? stoppedAdvice(summary) : '' };
       }),
 
@@ -295,6 +313,7 @@ export function createAnnounceApp({
           ...(sleep ? { sleep } : {}),
         });
         log(`Cancelled ${summary.cancelled}`);
+        cached = null;
         return { summary, lines };
       }),
   };

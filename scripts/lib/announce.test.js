@@ -141,6 +141,35 @@ describe('who gets it', () => {
   });
 });
 
+describe('the contact list', () => {
+  it('gives every contact one row saying what this campaign does with it, matching the counts', async () => {
+    const store = memoryStore({
+      'contact:zoom:a': contact('a@example.com', 'Ann', 1),
+      'contact:zoom:b': { email: 'B@Example.com', firstName: 'Bo', lastName: 'Lee', updatedAt: 5 },
+      'contact:zoom:b2': contact('b@example.com', null, 2),
+      'contact:zoom:c': contact('c@example.com'),
+      'contact:zoom:d': contact('d@example.com'),
+      'contact:zoom:e': contact('not-an-address'),
+      'optout:zoom:c': { optedOutAt: 1 },
+      'maillog:zoom:d': { 'test-campaign': { at: 7, to: 'd@example.com', id: 'x', scheduledFor: '2027-01-05T14:00:00.000Z' } },
+    });
+    const { rows, counts } = selectRecipients(await loadAudience(store), 'test-campaign');
+    expect(rows.map((r) => [r.uid, r.email, r.status])).toEqual([
+      ['a', 'a@example.com', 'recipient'],
+      ['b', 'b@example.com', 'recipient'],
+      ['b2', 'b@example.com', 'duplicate'],
+      ['c', 'c@example.com', 'opted-out'],
+      ['d', 'd@example.com', 'already-sent'],
+      ['e', 'not-an-address', 'no-email'],
+    ]);
+    expect(rows.find((r) => r.uid === 'b')).toMatchObject({ name: 'Bo Lee', updatedAt: 5 });
+    expect(rows.find((r) => r.uid === 'b2').sameAs).toBe('b');
+    expect(rows.find((r) => r.uid === 'd')).toMatchObject({ sentAt: 7, scheduledFor: '2027-01-05T14:00:00.000Z' });
+    expect(rows.filter((r) => r.status === 'recipient')).toHaveLength(counts.recipients);
+    expect(rows).toHaveLength(counts.contacts);
+  });
+});
+
 describe('the message', () => {
   const context = { unsubscribeUrl: 'https://www.toastmusters.com/unsubscribe?u=u1&s=sig', postalAddress: '1 Main St, Montreal QC', origin: 'https://www.toastmusters.com' };
 

@@ -69,6 +69,15 @@ It opens a page in your browser (`npm run email -- --env dev` for dev; `--port` 
    address or Zoom user id. "Send to everyone" sends now or at a set time (your computer's
    time zone; the page shows the UTC time). "Cancel scheduled" calls a scheduled send back.
    Each asks you to type the number of recipients, and the server checks it again.
+4. **Contacts.** Every stored contact, A to Z, in a scrollable list you can search by address
+   or name and filter by what this campaign does with it: will get it, already sent or
+   scheduled, opted out, same address as another, no usable email. Hover a row for its Zoom
+   user id, which `--only` and "Send test" also take.
+
+The counts and the list load when the page opens. Reading the contacts takes about 5 to 10
+seconds, nearly all of it Cloudflare's API answering wrangler, so the page keeps that read for
+two minutes; "Count recipients" always reads again, and so does every send and cancel, so an
+opt-out is never missed.
 
 Who can use it: it listens on `127.0.0.1` only, so nothing else on the network reaches it.
 The address it prints carries a one-time token that every request needs, and it answers only
