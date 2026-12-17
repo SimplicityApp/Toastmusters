@@ -12,7 +12,8 @@
  * Needs `npx wrangler login` (it reads the contacts through wrangler) and
  * Node 22. The keys can be typed into the page, or set beforehand as
  * RESEND_API_KEY, UNSUBSCRIBE_SIGNING_KEY and ANNOUNCE_POSTAL_ADDRESS (and,
- * to count sends in PostHog, POSTHOG_API_KEY). Stop it
+ * to count sends in PostHog, POSTHOG_API_KEY); on a Mac the two keys are also
+ * read from the Keychain (scripts/lib/keychain.mjs). Stop it
  * with Ctrl+C; the keys go with it.
  */
 
@@ -22,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAnnounceApp } from './lib/announce-server.mjs';
+import { keysFor } from './lib/keychain.mjs';
 import { posthogKeyFromEnv } from './lib/posthog-events.mjs';
 import { resendSender } from './lib/resend.mjs';
 import { rootOrigin, wranglerKv } from './lib/wrangler-kv.mjs';
@@ -68,6 +70,7 @@ function openBrowser(url) {
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
+  const keys = keysFor(options.env);
   const app = createAnnounceApp({
     env: options.env,
     origin: rootOrigin(options.env, join(repoRoot, 'wrangler.jsonc')),
@@ -77,8 +80,8 @@ function main() {
     providerFor: (apiKey) => resendSender({ apiKey }),
     settings: {
       postalAddress: process.env.ANNOUNCE_POSTAL_ADDRESS,
-      signingKey: process.env.UNSUBSCRIBE_SIGNING_KEY,
-      apiKey: process.env.RESEND_API_KEY,
+      signingKey: keys.signingKey,
+      apiKey: keys.apiKey,
       posthogKey: posthogKeyFromEnv(),
     },
     log: (line) => console.log(`[${new Date().toLocaleTimeString()}] ${line}`),
@@ -92,7 +95,10 @@ function main() {
   // 127.0.0.1 only: nothing else on the network can reach it.
   server.listen(options.port, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${server.address().port}/#${app.token}`;
-    console.log(`Announcement email control page (${options.env}):\n  ${url}\nKeep this window open while you use it; Ctrl+C stops it and forgets the keys.`);
+    const where = (from) => ({ environment: 'from the environment', keychain: 'from the Keychain', none: 'not set' })[from];
+    console.log(`Announcement email control page (${options.env}):\n  ${url}`);
+    console.log(`Signing key ${where(keys.from.signingKey)}; Resend key ${where(keys.from.apiKey)}.`);
+    console.log('Keep this window open while you use it; Ctrl+C stops it and forgets the keys.');
     if (options.open) openBrowser(url);
   });
 }

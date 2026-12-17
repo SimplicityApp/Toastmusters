@@ -195,21 +195,25 @@ and in the `List-Unsubscribe` header with `List-Unsubscribe-Post: List-Unsubscri
    click tracking would rewrite the unsubscribe link.
 2. **API key.** Create a key with sending access only, limited to that domain. Keep it in
    your password manager.
-3. **Unsubscribe key.** One per environment, each different:
+3. **Unsubscribe key.** One per environment, each different, set as the Worker secret and
+   kept in the Mac's login Keychain, where the command and the page read it. Done on
+   2026-12-17 for production and dev. To make a new one (it breaks every link already sent,
+   so not within 60 days of a send), without the key ever being shown:
 
    ```bash
-   openssl rand -base64 32
+   KEY=$(openssl rand -base64 32); printf %s "$KEY" | npx wrangler secret put UNSUBSCRIBE_SIGNING_KEY && security add-generic-password -U -a production -s toastmusters-unsubscribe-signing-key -w "$KEY"; unset KEY
    ```
+
+   For dev, add `--env dev` to `wrangler secret put` and use `-a dev`.
+
+   The Resend key goes in the Keychain the same way. This asks for the key, hidden; paste it:
 
    ```bash
-   npx wrangler secret put UNSUBSCRIBE_SIGNING_KEY
+   security add-generic-password -U -a production -s toastmusters-resend-api-key -w
    ```
 
-   ```bash
-   npx wrangler secret put UNSUBSCRIBE_SIGNING_KEY --env dev
-   ```
-
-   Keep the production value in your password manager: the send command needs it too.
+   An environment variable of the same name wins over the Keychain. On another computer, set
+   the variables or type the keys into the control page instead.
 4. **Deploy** the Worker with `/unsubscribe` to production through the usual `dev` → `master`
    release. The send command checks the deployed link before it sends (below).
 
@@ -239,8 +243,10 @@ email with us". The email is text and one optional button: no images, no trackin
 
 ## Sending
 
-The command reads three values from the environment. Don't put them in a file in the
-repository. To keep the two keys out of your shell history, type them at a hidden prompt:
+The command reads three values from the environment; on a Mac the two keys also come from
+the Keychain (one-time setup, step 3), so only the address is left to set. Don't put them in
+a file in the repository. Without the Keychain, type the keys at a hidden prompt to keep them
+out of your shell history:
 
 ```bash
 read -rs RESEND_API_KEY; read -rs UNSUBSCRIBE_SIGNING_KEY; export RESEND_API_KEY UNSUBSCRIBE_SIGNING_KEY

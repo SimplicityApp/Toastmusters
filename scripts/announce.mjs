@@ -22,6 +22,7 @@
  *   RESEND_API_KEY            a sending key for the Resend account (live send)
  *   UNSUBSCRIBE_SIGNING_KEY   the Worker secret of the same name, for the env
  *   ANNOUNCE_POSTAL_ADDRESS   the sender's mailing address (CASL, live send)
+ *   (on a Mac the two keys can live in the Keychain instead: scripts/lib/keychain.mjs)
  *   POSTHOG_API_KEY           the public PostHog project key (phc_…), optional:
  *                             counts each send and cancel in PostHog, no addresses
  *
@@ -35,6 +36,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { MAX_BATCH, campaignProblems, cancelScheduled, parseScheduleTime, sendAnnouncement, sendProblems } from './lib/announce.mjs';
 import { checkUnsubscribeLink, maskEmail, recordCancels, recordSends, renderAll, sampleMessage, stoppedAdvice, survey } from './lib/announce-actions.mjs';
+import { keysFor } from './lib/keychain.mjs';
 import { posthogKeyFromEnv, posthogRecorder } from './lib/posthog-events.mjs';
 import { resendSender } from './lib/resend.mjs';
 import { rootOrigin, wranglerKv } from './lib/wrangler-kv.mjs';
@@ -124,10 +126,12 @@ async function main() {
   }
 
   const origin = rootOrigin(env, join(repoRoot, 'wrangler.jsonc'));
+  // The keys: the environment variable, else the macOS Keychain (scripts/lib/keychain.mjs).
+  const keys = keysFor(env);
   const settings = {
     postalAddress: process.env.ANNOUNCE_POSTAL_ADDRESS ?? '',
-    signingKey: process.env.UNSUBSCRIBE_SIGNING_KEY ?? '',
-    apiKey: process.env.RESEND_API_KEY ?? '',
+    signingKey: keys.signingKey,
+    apiKey: keys.apiKey,
   };
 
   const mode = cancelling ? 'CANCEL SCHEDULED' : live ? (scheduledAt ? 'LIVE SCHEDULE' : 'LIVE SEND') : 'dry run, nothing is sent or written';
