@@ -21,8 +21,8 @@ needs:
     account, so any computer signed in as that account is a "club device"
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 9d094d6
-verified_on: 2026-11-24 (Zoom on macOS, factory/167 9d094d6: dev 52af75ee and 7c8ee168 with FLAGS_FORCE "0", fd826c9b with "1,new_look=0")
+verified_at: 5e028e6
+verified_on: 2026-12-16 (Zoom for Mac, dev 5e028e6 with the debug panel; FLAGS_FORCE flipped per step with wrangler --var)
 ---
 
 # Club features only while Pro is released
@@ -68,6 +68,9 @@ preview and the video, the club's card set listed with the device's own choice k
 Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 Run 2026-11-16 (claude/redesign-b-p3 7e05b9a with #145 merged locally): GP-01 and GP-02 passed with FLAGS_FORCE "0", GP-03 with
 "1,new_look=0" (today's panel). Log: test-runs/2026-11-16-design-b-new-look-2/run.md.
+
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): GP-01 to GP-03 passed. GP-01 and GP-02 with FLAGS_FORCE '0' (no badge on the preview or video; Cards without the club's set and no Share with my club; own timings, no club banner; no Saved strip, History or End meeting & share; locked Pro button; FINISH added nothing to the club meeting record in KV). GP-03 after deploying '1,new_look=0,polls_zoom=0': the first Refresh still showed Pro off (flag cache, ~60 s), the second brought the badge, the club's set, Saved to Claude Test Club · History and POLL back.
 
 ## Not covered
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `ReportTab.jsx` gains a locked "With Pro, every speech is saved to your

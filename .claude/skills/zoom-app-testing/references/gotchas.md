@@ -79,6 +79,8 @@ Each of these cost time in the 2026-09-28 Club Pro run. Grouped by where they bi
   the video isn't what you're testing.
 - The Zoom *web* client does not run Zoom Apps.
 
+- **The Pro announcement can be spent before PL-04** (2026-12-17). Opening the Upgrade dialog from anywhere (MP-01's Upgrade to Pro, the footer) marks `pro_launch` answered, and a build without the debug panel enforces the 3-day gap between prompts (`lastPromptAt`). Run PL-04 before any step that opens Upgrade on that device, or reset `toastmaster_prompts` with `b.sh js` and reload.
+
 ## Web app / browsers
 - Claude in Chrome ref-clicks sometimes don't register on this app's buttons (START, Save);
   if the state didn't change, click by coordinate from a fresh screenshot.

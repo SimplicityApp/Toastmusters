@@ -1,7 +1,7 @@
 ---
 id: announcement-banner
 title: Announcement banner (currently the pre-launch notice)
-status: stale
+status: current
 covers:
   - packages/shared/announcements.js
   - packages/ui/AnnouncementBanner.jsx
@@ -19,8 +19,8 @@ needs:
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel without the "Try the new look" offer, so wherever they say "1", deploy
     "1,new_look=0" ("0" already has it off)
-verified_at: cb49176
-verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
+verified_at: 5e028e6
+verified_on: 2026-12-16 (Zoom for Mac, dev 5e028e6 with the debug panel; FLAGS_FORCE flipped per step with wrangler --var)
 ---
 
 # Announcement banner (currently the pre-launch notice)
@@ -83,6 +83,8 @@ tour, new-look NL-27) sits above the tabs instead; on a device that tried design
 NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): AB-01 to AB-05 passed. AB-01 with '1,new_look=0'; AB-02 to AB-04 with '0' (the device's earlier dismissal was gone, so the notice showed: two lines, tabs and timer visible, `announcement_shown` `pre-launch-2026-11`; stayed put through a speech at green; × hid it at once and it stayed hidden after Close current app and reopen, `announcement_dismissed`); AB-05 with '1,pro=0' on a device whose saved choice is the new look (design B's own banner, no strip, no `announcement_shown`).
+
 ### AB-06 · auto · The launch offer, once its terms are set
 Do: only after the owner has set `PROMOTION`'s `starts`, `ends` and copy in
 `packages/shared/promotion.js` (no `[OWNER:` placeholder left) and dev is deployed inside those
@@ -111,7 +113,8 @@ Evidence: screenshot of the panel and of the browser tab; PostHog `announcement_
   and no announcement for the shipped offer until its terms are set", Chromium and WebKit) and
   `packages/shared/__tests__/promotion.test.js` / `announcements.test.js` ("the shipped launch
   offer") stand in. AB-02 to AB-05 do not move. Run AB-06 in the release check after the terms
-  are set.
+  are set. The 2026-12-16 run (AB-01 to AB-05 on 5e028e6) came before this branch; it still holds
+  while the offer is dark, which the same tests check.
 - Reviewed against the POLL tab for everyone (`feat/polls-locked`, 2026-12-08): `App.jsx` always
   renders the POLL tab, locked until `polls` and Pro are the user's. The tab row gains POLL for
   everyone, and the announcement banner above it does not move; no step moves.

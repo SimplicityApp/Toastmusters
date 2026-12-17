@@ -95,6 +95,9 @@ top of that section; it ships dark, so expect no offer box until the owner sets 
 Evidence: screenshot; the page source's robots meta; the `GET /api/promotion` answer in the
 browser's network tab (`{ pro, promotion }`).
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PH-01 (design B), PH-02 (today's panel: Open on Your own cards → LIVE and Card Images; the Pro tour's five rings) and PH-04 (Zoom let the link out; toastmusters.com/pro 301s to www, now live in production) passed. PH-05's club half: this club admin also has its own test-mode subscription, so the sheet shows Manage billing (`entitlement.source === 'subscription'`), which is right; the step's 'shows neither' assumes a club-only device. PH-05's no-club half not run (the account owns its club). PH-03 not run (needs the webview inspector to remove `toastmaster_pro_tour_started`). PH-06 not run.
+
 ## Not covered
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
   `pro.html` gains "How to get Pro" (and the launch offer inside it), hidden until
