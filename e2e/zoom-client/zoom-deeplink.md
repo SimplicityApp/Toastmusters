@@ -88,6 +88,12 @@ Evidence: `appLinks.test.js`; curl 302.
   "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters
   International" linking to /about, and an About link in the footer. Plain web links; no deeplink
   changes and no step moves. `Landing.test.jsx` and `e2e/web.reconnect.spec.js` stand in.
+- Reviewed (`feat/new-look-guide`, 2026-12-17): `Landing.jsx` gains four FAQ entries (own
+  background between speeches, going back to the old look, Zoom's Allow prompt, approving the app
+  again), a link under the FAQ to the new `/new-look` guide, and that guide in the footer. Plain
+  web links and text; no deeplink changes and no step moves. `apps/web/src/newLookPage.test.js`
+  (the FAQ in `Landing.jsx`, the JSON-LD and the static fallback agree) and `Landing.test.jsx`
+  stand in.
 - The hero demo video, the "Watch the demo" dialog's playback and the `#tutorials` videos;
   they are website-only and covered by `DemoDialog.test.jsx` and `Landing.test.jsx`.
 - The "Open in Zoom" / "Open Zoom app" buttons on `/oauth/redirect` and `/billing/success` (they need a real

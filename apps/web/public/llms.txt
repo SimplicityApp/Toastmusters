@@ -66,6 +66,10 @@ Toastmasters International.
 - [Video Tutorials](https://www.toastmusters.com/tutorials):
   Five short videos with transcripts: time your first speech, the three display
   modes, load an agenda, run Table Topics, and share the timing report.
+- [The New Look](https://www.toastmusters.com/new-look):
+  Where each control is in the Zoom app's redesigned panel, and how to time a
+  speech, choose how the timer shows, use your own background between
+  speeches, add your own cards and clear a stuck timer.
 - [About](https://www.toastmusters.com/about): Who makes the timer, that it is
   independent of Toastmasters International, and how to get in touch.
 

@@ -46,6 +46,7 @@ const PAGES = [
 
   // Video pages
   { path: '/tutorials', file: 'apps/web/public/tutorials.html', priority: '0.7', changefreq: 'monthly' },
+  { path: '/new-look', file: 'apps/web/public/new-look.html', priority: '0.7', changefreq: 'monthly' },
   { path: '/toastmasters-timer-demo', file: 'apps/web/public/toastmasters-timer-demo.html', priority: '0.6', changefreq: 'monthly' },
   { path: '/toastmasters-timer-zoom-demo', file: 'apps/web/public/toastmasters-timer-zoom-demo.html', priority: '0.6', changefreq: 'monthly' },
 
