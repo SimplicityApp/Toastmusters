@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { methodNotAllowed } from './http.js';
+import { capturePostHogEvent } from './posthog.js';
 
 /**
  * Opting out of announcement email, and the record of who was sent one.
@@ -52,6 +53,11 @@ const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** Whether a link can be signed for this uid (the send command skips any other). */
 export const isLinkableUid = (uid) => typeof uid === 'string' && UID_PATTERN.test(uid);
 
+// The campaign a link came from, for the unsubscribe count per campaign in
+// PostHog. Not signed and not needed: it only labels the event.
+const CAMPAIGN_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+export const UNSUBSCRIBED_EVENT = 'email_unsubscribed';
+
 /**
  * The signature for one user's unsubscribe link.
  *
@@ -79,11 +85,13 @@ export function verifyUnsubscribe(secret, uid, signature) {
  * @param {string} origin - the deployment's main site (ROOT_ORIGIN)
  * @param {string} secret - UNSUBSCRIBE_SIGNING_KEY
  * @param {string} uid
+ * @param {string} [campaign] - the campaign id, to count unsubscribes per campaign
  */
-export function unsubscribeUrl(origin, secret, uid) {
+export function unsubscribeUrl(origin, secret, uid, campaign) {
   const url = new URL(UNSUBSCRIBE_PATH, origin);
   url.searchParams.set('u', uid);
   url.searchParams.set('s', signUnsubscribe(secret, uid));
+  if (typeof campaign === 'string' && CAMPAIGN_PATTERN.test(campaign)) url.searchParams.set('c', campaign);
   return url.toString();
 }
 
@@ -212,7 +220,7 @@ ${writeToUs}`
  * @param {{now?: number}} [options]
  * @returns {Promise<Response>}
  */
-export async function handleUnsubscribe(request, url, env, { now = Date.now() } = {}) {
+export async function handleUnsubscribe(request, url, env, { now = Date.now(), ctx, fetchImpl } = {}) {
   const method = request.method;
   if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') return methodNotAllowed();
 
@@ -228,7 +236,26 @@ export async function handleUnsubscribe(request, url, env, { now = Date.now() } 
   if (method === 'POST') {
     try {
       const { recorded } = await recordOptOut(env.PROFILES, uid, now);
-      if (recorded) console.log('Email opt-out recorded for', uid);
+      if (recorded) {
+        console.log('Email opt-out recorded for', uid);
+        // A mail client's one-click button posts this body (RFC 8058); our
+        // own page's button posts none.
+        const body = await request.text().catch(() => '');
+        const campaign = url.searchParams.get('c');
+        const capture = capturePostHogEvent(
+          env,
+          UNSUBSCRIBED_EVENT,
+          {
+            distinct_id: `zoom:${uid}`,
+            method: body.includes('List-Unsubscribe=One-Click') ? 'one-click' : 'page',
+            ...(campaign && CAMPAIGN_PATTERN.test(campaign) ? { campaign } : {}),
+            $host: url.host,
+          },
+          fetchImpl ? { fetchImpl } : undefined
+        );
+        if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(capture);
+        else await capture;
+      }
       return donePage();
     } catch (error) {
       console.error('Failed to record email opt-out for', uid, error?.message || error);

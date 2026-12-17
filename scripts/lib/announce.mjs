@@ -386,6 +386,8 @@ async function putWithRetry(store, entries, sleep) {
  * @param {string} [args.scheduledAt] - from parseScheduleTime: hand the messages
  *   over now for Resend to deliver at this time
  * @param {number} [args.batchSize]
+ * @param {(batch: {recipients: Array, ids: Array, at: number}) => Promise<void>} [args.onBatch]
+ *   - after each accepted batch, for analytics; its failure never stops a run
  * @param {() => number} [args.now]
  * @param {(ms: number) => Promise<void>} [args.sleep]
  * @param {(line: string) => void} [args.print]
@@ -400,6 +402,7 @@ export async function sendAnnouncement({
   limit = Infinity,
   scheduledAt,
   batchSize = MAX_BATCH,
+  onBatch,
   now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   print = () => {},
@@ -438,6 +441,13 @@ export async function sendAnnouncement({
     print(`Batch ${summary.batches}: ${batch.length} ${scheduledAt ? 'scheduled' : 'accepted'} (${summary.sent} of ${queue.length}).`);
 
     const at = now();
+    if (onBatch) {
+      try {
+        await onBatch({ recipients: batch, ids: result.ids ?? [], at });
+      } catch (error) {
+        print(`Batch ${summary.batches} went out, but recording it failed: ${error?.message || error}`);
+      }
+    }
     const entries = batch.map((r, i) => {
       const entry = { at, to: r.email, id: result.ids?.[i] ?? null, ...(scheduledAt ? { scheduledFor: scheduledAt } : {}) };
       const log = { ...(mailLogs.get(r.uid) ?? {}), [campaign.id]: entry };
@@ -506,7 +516,7 @@ export async function cancelScheduled({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   print = () => {},
 }) {
-  const summary = { cancelled: 0, failed: [], logFailure: null };
+  const summary = { cancelled: 0, cancelledUids: [], failed: [], logFailure: null };
   const cleared = [];
   for (const [index, item] of pending.entries()) {
     if (index > 0) await sleep(pauseMs);
@@ -517,6 +527,7 @@ export async function cancelScheduled({
       continue;
     }
     summary.cancelled += 1;
+    summary.cancelledUids.push(item.uid);
     const { [campaignId]: _cancelled, ...rest } = mailLogs.get(item.uid) ?? {};
     mailLogs.set(item.uid, rest);
     cleared.push({ uid: item.uid, entry: { key: mailLogKey(item.uid), value: JSON.stringify(rest) } });

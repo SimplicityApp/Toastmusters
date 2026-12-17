@@ -152,10 +152,13 @@
         <div><label for="s-apiKey">Resend API key</label><input id="s-apiKey" type="password" autocomplete="off" placeholder="re_…"></div>
         <div><label for="s-signingKey">Unsubscribe signing key</label><input id="s-signingKey" type="password" autocomplete="off"></div>
       </div>
+      <label for="s-posthogKey">PostHog project key <span class="opt">(optional, phc_…: counts each email sent and cancelled, without addresses)</span></label>
+      <input id="s-posthogKey" type="password" autocomplete="off" placeholder="phc_…">
       <div class="chips">
         <span id="chip-postal" class="chip">Mailing address</span>
         <span id="chip-api" class="chip">Resend key</span>
         <span id="chip-signing" class="chip">Signing key</span>
+        <span id="chip-posthog" class="chip">PostHog key</span>
       </div>
       <div class="actions">
         <button id="use-settings" type="button">Use these</button>
@@ -434,6 +437,8 @@
     $('chip-api').textContent = settings.hasApiKey ? 'Resend key set' : 'No Resend key';
     $('chip-signing').className = settings.hasSigningKey ? 'chip on' : 'chip';
     $('chip-signing').textContent = settings.hasSigningKey ? 'Signing key set' : 'No signing key';
+    $('chip-posthog').className = settings.hasPosthogKey ? 'chip on' : 'chip';
+    $('chip-posthog').textContent = settings.hasPosthogKey ? 'Counted in PostHog' : 'Not counted in PostHog';
   }
 
   // ---- busy --------------------------------------------------------------------
@@ -673,9 +678,11 @@
         const body = { postalAddress: $('s-postal').value };
         if ($('s-apiKey').value.trim()) body.apiKey = $('s-apiKey').value;
         if ($('s-signingKey').value.trim()) body.signingKey = $('s-signingKey').value;
+        if ($('s-posthogKey').value.trim()) body.posthogKey = $('s-posthogKey').value;
         const data = await api('POST', '/api/settings', body);
         $('s-apiKey').value = '';
         $('s-signingKey').value = '';
+        $('s-posthogKey').value = '';
         showSettings(data.settings);
         log('Settings updated for this session.', 'ok');
         schedulePreview(0);
@@ -683,7 +690,7 @@
     );
     $('forget-keys').addEventListener('click', () =>
       busyWhile(async () => {
-        const data = await api('POST', '/api/settings', { apiKey: '', signingKey: '' });
+        const data = await api('POST', '/api/settings', { apiKey: '', signingKey: '', posthogKey: '' });
         showSettings(data.settings);
         log('Keys forgotten.');
         schedulePreview(0);

@@ -110,7 +110,11 @@ not this spec's.
   `worker/index.js` gains `/unsubscribe`, a Worker-rendered page placed ahead of the redirects
   like the API routes, on every host. How the app loads is untouched (host, routing, headers,
   the shell and its chunks); no step moves. The page is `worker/routing.test.js` ("/unsubscribe"),
-  `worker/unsubscribe.test.js` and `e2e/web.unsubscribe.spec.js`. Not rerun.
+  `worker/unsubscribe.test.js` and `e2e/web.unsubscribe.spec.js`. Not rerun. Later in the
+  same branch (2026-12-17) the route also hands the Worker's `ctx` to the page, so a new
+  opt-out's `email_unsubscribed` PostHog event is sent in the background; routing, hosts and
+  headers are unchanged. `worker/unsubscribe.test.js` ("the email_unsubscribed event") stands
+  in. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

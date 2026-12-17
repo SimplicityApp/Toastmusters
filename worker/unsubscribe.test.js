@@ -161,3 +161,57 @@ describe('POST /unsubscribe', () => {
     expect(html).toContain('Nothing was changed');
   });
 });
+
+describe('the email_unsubscribed event', () => {
+  const posthog = () => {
+    const fetchImpl = vi.fn(async () => new Response('{}'));
+    const events = () => fetchImpl.mock.calls.map(([, init]) => JSON.parse(init.body));
+    return { fetchImpl, events };
+  };
+  const env = () => ({ PROFILES: makeKv(), UNSUBSCRIBE_SIGNING_KEY: SECRET, POSTHOG_API_KEY: 'phc_test' });
+  const post = (url, e, body, fetchImpl, ctx) =>
+    handleUnsubscribe(request(url, 'POST', body), new URL(url), e, { now: 1767600000000, fetchImpl, ctx });
+
+  it('links carry the campaign, unsigned, and only a campaign-shaped one', () => {
+    expect(new URL(unsubscribeUrl(ORIGIN, SECRET, 'u1', '2027-01-pro-launch')).searchParams.get('c')).toBe('2027-01-pro-launch');
+    expect(new URL(unsubscribeUrl(ORIGIN, SECRET, 'u1', 'no spaces')).searchParams.has('c')).toBe(false);
+    expect(new URL(unsubscribeUrl(ORIGIN, SECRET, 'u1')).searchParams.has('c')).toBe(false);
+  });
+
+  it("goes to PostHog under the user's Zoom id, with the campaign and how they unsubscribed, never an address", async () => {
+    const { fetchImpl, events } = posthog();
+    const e = env();
+    await post(unsubscribeUrl(ORIGIN, SECRET, 'u1', 'launch'), e, '', fetchImpl);
+    await post(unsubscribeUrl(ORIGIN, SECRET, 'u2', 'launch'), e, 'List-Unsubscribe=One-Click', fetchImpl);
+
+    expect(events().map((ev) => [ev.event, ev.properties.distinct_id, ev.properties.method, ev.properties.campaign])).toEqual([
+      ['email_unsubscribed', 'zoom:u1', 'page', 'launch'],
+      ['email_unsubscribed', 'zoom:u2', 'one-click', 'launch'],
+    ]);
+    expect(events()[0].properties.$host).toBe('www.toastmusters.com');
+    expect(JSON.stringify(events())).not.toContain('@');
+  });
+
+  it('goes once: a second confirmation records nothing new and sends nothing', async () => {
+    const { fetchImpl, events } = posthog();
+    const e = env();
+    const url = unsubscribeUrl(ORIGIN, SECRET, 'u1');
+    await post(url, e, '', fetchImpl);
+    await post(url, e, 'List-Unsubscribe=One-Click', fetchImpl);
+    expect(events()).toHaveLength(1);
+    expect(events()[0].properties).not.toHaveProperty('campaign');
+  });
+
+  it('never goes for a bad link, and waits in the background when the Worker can', async () => {
+    const { fetchImpl, events } = posthog();
+    const e = env();
+    await post(`${ORIGIN}${UNSUBSCRIBE_PATH}?u=u1&s=${'x'.repeat(43)}`, e, '', fetchImpl);
+    expect(events()).toHaveLength(0);
+
+    const waitUntil = vi.fn();
+    await post(unsubscribeUrl(ORIGIN, SECRET, 'u3'), e, '', fetchImpl, { waitUntil });
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0][0];
+    expect(events()).toHaveLength(1);
+  });
+});

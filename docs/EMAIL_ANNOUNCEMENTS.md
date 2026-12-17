@@ -255,6 +255,7 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
 | `RESEND_API_KEY` | the sending key (live send only) |
 | `UNSUBSCRIBE_SIGNING_KEY` | the Worker secret of the same name, for that environment |
 | `ANNOUNCE_POSTAL_ADDRESS` | the mailing address CASL requires in every message (live send only) |
+| `POSTHOG_API_KEY` | optional: the public PostHog project key (`phc_…`), to count each send and cancel in PostHog ([In PostHog](#in-posthog)); `VITE_PUBLIC_POSTHOG_KEY` works too |
 
 1. **Write the campaign.** Copy `scripts/announcements/2027-01-pro-launch.json`. The `id`
    names the send in the log: a new `id` is a new send to everyone, the same `id` resumes.
@@ -341,6 +342,25 @@ stay in the log as sent.
 
 Each batch's idempotency key is the campaign id and exactly who is in it. Recipients are
 sorted by uid, so a rerun cuts the same batches as long as nobody opted out in between.
+
+## In PostHog
+
+Three events, each under the person's PostHog id `zoom:<uid>` (the one the app identifies
+them by), with no address, name or message:
+
+| Event | Sent by | Properties |
+|---|---|---|
+| `announcement_email_sent` | the command or the page, per message Resend accepted | `campaign`, `scheduled`, `scheduled_for`, `test` (a `--only` / "Send test" send), `provider`, `environment`, `$host` |
+| `announcement_email_cancelled` | the command or the page, per scheduled message called back | `campaign`, `environment`, `$host` |
+| `email_unsubscribed` | the Worker, when `/unsubscribe` records a new opt-out | `campaign` (from the link's `c`), `method` (`one-click` from the mail app's button, `page` from ours), `$host` |
+
+Sends and cancels are recorded only when the command has the public project key
+(`POSTHOG_API_KEY`, or the field on the control page); without it the send works as before and
+says it wasn't counted. The Worker uses its own `POSTHOG_API_KEY` secret. `$host` is the
+deployment's site, so the project's test-account filter leaves dev out as it does for the
+rest of dev. The privacy policy says the analytics count these emails without the address.
+
+The link's `c=<campaign>` is not signed and doesn't need to be: it only labels the event.
 
 ## What every message carries (CASL, and Resend's AUP)
 

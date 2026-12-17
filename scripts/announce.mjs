@@ -22,6 +22,8 @@
  *   RESEND_API_KEY            a sending key for the Resend account (live send)
  *   UNSUBSCRIBE_SIGNING_KEY   the Worker secret of the same name, for the env
  *   ANNOUNCE_POSTAL_ADDRESS   the sender's mailing address (CASL, live send)
+ *   POSTHOG_API_KEY           the public PostHog project key (phc_…), optional:
+ *                             counts each send and cancel in PostHog, no addresses
  *
  * The whole procedure, and where opt-outs live: docs/EMAIL_ANNOUNCEMENTS.md.
  */
@@ -32,7 +34,8 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { MAX_BATCH, campaignProblems, cancelScheduled, parseScheduleTime, sendAnnouncement, sendProblems } from './lib/announce.mjs';
-import { checkUnsubscribeLink, maskEmail, renderAll, sampleMessage, stoppedAdvice, survey } from './lib/announce-actions.mjs';
+import { checkUnsubscribeLink, maskEmail, recordCancels, recordSends, renderAll, sampleMessage, stoppedAdvice, survey } from './lib/announce-actions.mjs';
+import { posthogKeyFromEnv, posthogRecorder } from './lib/posthog-events.mjs';
 import { resendSender } from './lib/resend.mjs';
 import { rootOrigin, wranglerKv } from './lib/wrangler-kv.mjs';
 
@@ -132,6 +135,7 @@ async function main() {
   if (scheduledAt) console.log(`Delivery at:                  ${describeTime(scheduledAt)}`);
   const store = wranglerKv({ env });
   const { audience, counts, thisRun, batches, scheduled } = await survey(store, campaign, { only, limit });
+  const recorder = posthogRecorder({ apiKey: posthogKeyFromEnv(), host: new URL(origin).host, environment: env });
 
   if (cancelling) {
     console.log(`Scheduled, not yet delivered: ${scheduled.pending.length}`);
@@ -162,6 +166,7 @@ async function main() {
       mailLogs: audience.mailLogs,
       print: (line) => console.log(line),
     });
+    await recordCancels(recorder, { campaign, uids: result.cancelledUids, print: (line) => console.log(line) });
     console.log(`\nCancelled ${result.cancelled}; they are out of the log, so the campaign can be scheduled or sent to them again.`);
     if (result.failed.length) console.log(`${result.failed.length} could not be cancelled (listed above) and stay logged; check them in the Resend dashboard.`);
     if (result.logFailure) {
@@ -201,6 +206,11 @@ async function main() {
     console.log(`Unsubscribe link check: ${check.ok ? 'the deployed Worker accepts this key' : check.message}`);
     if (!check.ok) blockers.push(`Unsubscribe links would not work: ${check.message}.`);
   }
+  console.log(
+    recorder.enabled
+      ? 'PostHog: each email sent is counted as announcement_email_sent (no addresses).'
+      : 'PostHog: POSTHOG_API_KEY is not set, so this send would not be counted in PostHog.'
+  );
   if (blockers.length) console.log(`${live ? 'Cannot send' : 'A live send would refuse'}:\n- ${blockers.join('\n- ')}`);
   if (!live) return;
   if (blockers.length) process.exit(1);
@@ -228,6 +238,7 @@ async function main() {
     mailLogs: audience.mailLogs,
     scheduledAt,
     render: (recipient) => messages.get(recipient.uid),
+    onBatch: recordSends(recorder, { campaign, scheduledAt, test: Boolean(only), print: (line) => console.log(line) }),
     print: (line) => console.log(line),
   });
 

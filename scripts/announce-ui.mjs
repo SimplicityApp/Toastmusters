@@ -11,7 +11,8 @@
  *
  * Needs `npx wrangler login` (it reads the contacts through wrangler) and
  * Node 22. The keys can be typed into the page, or set beforehand as
- * RESEND_API_KEY, UNSUBSCRIBE_SIGNING_KEY and ANNOUNCE_POSTAL_ADDRESS. Stop it
+ * RESEND_API_KEY, UNSUBSCRIBE_SIGNING_KEY and ANNOUNCE_POSTAL_ADDRESS (and,
+ * to count sends in PostHog, POSTHOG_API_KEY). Stop it
  * with Ctrl+C; the keys go with it.
  */
 
@@ -21,6 +22,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAnnounceApp } from './lib/announce-server.mjs';
+import { posthogKeyFromEnv } from './lib/posthog-events.mjs';
 import { resendSender } from './lib/resend.mjs';
 import { rootOrigin, wranglerKv } from './lib/wrangler-kv.mjs';
 
@@ -77,6 +79,7 @@ function main() {
       postalAddress: process.env.ANNOUNCE_POSTAL_ADDRESS,
       signingKey: process.env.UNSUBSCRIBE_SIGNING_KEY,
       apiKey: process.env.RESEND_API_KEY,
+      posthogKey: posthogKeyFromEnv(),
     },
     log: (line) => console.log(`[${new Date().toLocaleTimeString()}] ${line}`),
   });

@@ -8,6 +8,7 @@
 
 import { UNSUBSCRIBE_PATH, unsubscribeUrl } from '../../worker/unsubscribe.js';
 import { MAX_BATCH, loadAudience, renderMessage, scheduledSends, selectRecipients } from './announce.mjs';
+import { CANCELLED_EVENT, SENT_EVENT } from './posthog-events.mjs';
 
 /** A made-up recipient, so a preview or a dry run never shows a real person. */
 export const SAMPLE_RECIPIENT = Object.freeze({ uid: 'sample-recipient', email: 'someone@example.com', firstName: 'Alex' });
@@ -37,7 +38,7 @@ export async function survey(store, campaign, { only, limit = Infinity, now = Da
 /** The campaign rendered for SAMPLE_RECIPIENT; an unsigned link without a key. */
 export function sampleMessage(campaign, { origin, signingKey, postalAddress }) {
   const link = signingKey
-    ? unsubscribeUrl(origin, signingKey, SAMPLE_RECIPIENT.uid)
+    ? unsubscribeUrl(origin, signingKey, SAMPLE_RECIPIENT.uid, campaign.id)
     : `${origin}${UNSUBSCRIBE_PATH}?u=${SAMPLE_RECIPIENT.uid}&s=UNSIGNED-set-UNSUBSCRIBE_SIGNING_KEY`;
   return renderMessage(campaign, SAMPLE_RECIPIENT, { unsubscribeUrl: link, postalAddress, origin });
 }
@@ -50,7 +51,11 @@ export function renderAll(campaign, recipients, { origin, signingKey, postalAddr
   return new Map(
     recipients.map((recipient) => [
       recipient.uid,
-      renderMessage(campaign, recipient, { unsubscribeUrl: unsubscribeUrl(origin, signingKey, recipient.uid), postalAddress, origin }),
+      renderMessage(campaign, recipient, {
+        unsubscribeUrl: unsubscribeUrl(origin, signingKey, recipient.uid, campaign.id),
+        postalAddress,
+        origin,
+      }),
     ])
   );
 }
@@ -88,4 +93,28 @@ export function stoppedAdvice(summary) {
       late: 'The scheduled time came too close while this ran. Run it again with a later time; the log skips everyone already scheduled.',
     }[summary.stopped?.reason] ?? ''
   );
+}
+
+/**
+ * The onBatch hook that records each accepted batch in PostHog, and what to
+ * say when it can't. A test send (--only) is marked so a dashboard can leave
+ * it out.
+ */
+export function recordSends(recorder, { campaign, scheduledAt, test, print }) {
+  return async ({ recipients }) => {
+    const result = await recorder.record(SENT_EVENT, recipients.map((r) => r.uid), {
+      campaign: campaign.id,
+      scheduled: Boolean(scheduledAt),
+      ...(scheduledAt ? { scheduled_for: scheduledAt } : {}),
+      test: Boolean(test),
+      provider: 'resend',
+    });
+    if (!result.ok && !result.skipped) print(`Not recorded in PostHog: ${result.message}`);
+  };
+}
+
+/** Record the cancelled ones; say so when it fails. */
+export async function recordCancels(recorder, { campaign, uids, print }) {
+  const result = await recorder.record(CANCELLED_EVENT, uids, { campaign: campaign.id });
+  if (!result.ok && !result.skipped) print(`Cancels not recorded in PostHog: ${result.message}`);
 }

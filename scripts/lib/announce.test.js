@@ -301,6 +301,16 @@ describe('sending', () => {
     expect(provider.sendBatch).toHaveBeenCalledTimes(5);
   });
 
+  it('tells onBatch about each accepted batch, and keeps going when it fails', async () => {
+    const onBatch = vi.fn().mockRejectedValueOnce(new Error('posthog down')).mockResolvedValue();
+    const lines = [];
+    const summary = await run({ recipients: people(150), provider: accepting(), onBatch, print: (l) => lines.push(l) });
+    expect(summary).toMatchObject({ sent: 150, batches: 2, stopped: null });
+    expect(onBatch.mock.calls.map(([b]) => b.recipients.length)).toEqual([100, 50]);
+    expect(onBatch.mock.calls[0][0].ids[0]).toBe('id-p0@example.com');
+    expect(lines.join('\n')).toMatch(/recording it failed: posthog down/);
+  });
+
   it('stops when a batch went out but could not be logged, naming who', async () => {
     const store = memoryStore();
     store.putMany = vi.fn(async () => {
@@ -387,7 +397,7 @@ describe('scheduling', () => {
     const { pending } = scheduledSends(mailLogs, 'test-campaign', NOW);
     const summary = await cancelScheduled({ campaignId: 'test-campaign', pending, provider, store, mailLogs, sleep: async () => {} });
 
-    expect(summary).toEqual({ cancelled: 2, failed: [], logFailure: null });
+    expect(summary).toEqual({ cancelled: 2, cancelledUids: ['a', 'b'], failed: [], logFailure: null });
     expect(provider.cancelEmail.mock.calls.map(([id]) => id)).toEqual(['em-a', 'em-b']);
     expect(JSON.parse(store.data.get('maillog:zoom:a'))).toEqual({ older: { at: 0, to: 'a@example.com', id: 'x' } });
     expect(JSON.parse(store.data.get('maillog:zoom:b'))).toEqual({});

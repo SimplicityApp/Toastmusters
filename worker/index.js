@@ -280,7 +280,7 @@ export default {
     // mail client's one-click unsubscribe (RFC 8058) is a POST to this exact
     // URL, and a redirect would drop it.
     if (pathname === UNSUBSCRIBE_PATH) {
-      return withSecurityHeaders(await handleUnsubscribe(request, url, env), request, url);
+      return withSecurityHeaders(await handleUnsubscribe(request, url, env, { ctx }), request, url);
     }
 
     // Sign in with Zoom (web). The callback shares /oauth/redirect with the

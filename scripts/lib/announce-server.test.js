@@ -45,6 +45,7 @@ let base;
 let store;
 let provider;
 let linkStatus;
+let posthogBatches;
 
 async function start(overrides = {}) {
   const app = createAnnounceApp({
@@ -55,7 +56,13 @@ async function start(overrides = {}) {
     page,
     providerFor: () => provider,
     token: TOKEN,
-    fetchImpl: async () => new Response('', { status: linkStatus }),
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('posthog')) {
+        posthogBatches.push(JSON.parse(init.body));
+        return new Response('{}');
+      }
+      return new Response('', { status: linkStatus });
+    },
     now: () => NOW,
     sleep: async () => {},
     ...overrides,
@@ -99,6 +106,7 @@ beforeEach(() => {
     cancelEmail: vi.fn(async () => ({ ok: true })),
   };
   linkStatus = 200;
+  posthogBatches = [];
 });
 
 afterEach(async () => {
@@ -150,7 +158,7 @@ describe('who can use it', () => {
     expect(body).toMatchObject({ env: 'production', campaigns: ['launch.json'], settings: { hasApiKey: true, hasSigningKey: true } });
     expect(JSON.stringify(body)).not.toMatch(/re_secret|sign-secret/);
     const after = await json('POST', '/api/settings', { apiKey: '', postalAddress: ' 1 Main St ' });
-    expect(after.body.settings).toEqual({ postalAddress: '1 Main St', hasApiKey: false, hasSigningKey: true });
+    expect(after.body.settings).toEqual({ postalAddress: '1 Main St', hasApiKey: false, hasSigningKey: true, hasPosthogKey: false });
   });
 });
 
@@ -291,6 +299,32 @@ describe('sending', () => {
     expect(body.summary).toMatchObject({ cancelled: 2, failed: [] });
     expect(provider.cancelEmail.mock.calls.map(([id]) => id)).toEqual(['id-one@example.com', 'id-two@example.com']);
     expect((await json('POST', '/api/audience', { file: 'launch.json' })).body.thisRun).toBe(2);
+  });
+
+  it('counts each email sent and cancelled in PostHog when it has the key, without addresses', async () => {
+    await start({ settings: { ...keys, posthogKey: 'phc_test' } });
+    await json('POST', '/api/send', { file: 'launch.json', at: '2027-01-05T14:00:00.000Z', expectCount: 2 });
+    await json('POST', '/api/cancel', { file: 'launch.json', expectCount: 2 });
+
+    expect(posthogBatches.map((b) => b.batch.map((e) => [e.event, e.properties.distinct_id]))).toEqual([
+      [['announcement_email_sent', 'zoom:u1'], ['announcement_email_sent', 'zoom:u2']],
+      [['announcement_email_cancelled', 'zoom:u1'], ['announcement_email_cancelled', 'zoom:u2']],
+    ]);
+    expect(posthogBatches[0].batch[0].properties).toMatchObject({
+      campaign: 'launch', scheduled: true, scheduled_for: '2027-01-05T14:00:00.000Z', test: false, environment: 'production', $host: 'www.toastmusters.com',
+    });
+    expect(JSON.stringify(posthogBatches)).not.toContain('@example.com');
+  });
+
+  it('marks a test send, records nothing without the key, and links unsubscribes to the campaign', async () => {
+    await start({ settings: { ...keys, posthogKey: 'phc_test' } });
+    await json('POST', '/api/send', { file: 'launch.json', only: 'u1', expectCount: 1 });
+    expect(posthogBatches[0].batch[0].properties.test).toBe(true);
+    expect(provider.sendBatch.mock.calls[0][0][0].headers['List-Unsubscribe']).toMatch(/[?&]c=launch>$/);
+
+    await json('POST', '/api/settings', { posthogKey: '' });
+    await json('POST', '/api/send', { file: 'launch.json', only: 'u2', expectCount: 1 });
+    expect(posthogBatches).toHaveLength(1);
   });
 
   it('runs one send at a time', async () => {

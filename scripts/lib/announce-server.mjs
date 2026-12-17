@@ -20,7 +20,8 @@ import crypto from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { campaignProblems, cancelScheduled, loadAudience, parseScheduleTime, sendAnnouncement, sendProblems } from './announce.mjs';
-import { checkUnsubscribeLink, maskEmail, renderAll, sampleMessage, stoppedAdvice, survey } from './announce-actions.mjs';
+import { checkUnsubscribeLink, maskEmail, recordCancels, recordSends, renderAll, sampleMessage, stoppedAdvice, survey } from './announce-actions.mjs';
+import { posthogRecorder } from './posthog-events.mjs';
 
 const CAMPAIGN_FILE = /^[A-Za-z0-9_-]{1,64}\.json$/;
 // How long a read of the contacts serves the page's counts and list. A send or
@@ -91,8 +92,8 @@ function parseLimit(value) {
  * @param {string} options.page - the page's HTML, with __NONCE__ where the script nonce goes
  * @param {(apiKey: string) => Object} options.providerFor - a sender (scripts/lib/resend.mjs)
  * @param {string} [options.token]
- * @param {{postalAddress?: string, signingKey?: string, apiKey?: string}} [options.settings] - from the environment
- * @param {typeof fetch} [options.fetchImpl] - for the unsubscribe link check
+ * @param {{postalAddress?: string, signingKey?: string, apiKey?: string, posthogKey?: string}} [options.settings] - from the environment
+ * @param {typeof fetch} [options.fetchImpl] - for the unsubscribe link check and PostHog
  * @param {() => number} [options.now]
  * @param {(ms: number) => Promise<void>} [options.sleep]
  * @param {(line: string) => void} [options.log] - this terminal's record of what was done
@@ -115,7 +116,9 @@ export function createAnnounceApp({
     postalAddress: initial.postalAddress ?? '',
     signingKey: initial.signingKey ?? '',
     apiKey: initial.apiKey ?? '',
+    posthogKey: initial.posthogKey ?? '',
   };
+  const recorder = () => posthogRecorder({ apiKey: settings.posthogKey, host: new URL(origin).host, environment: env, fetchImpl });
   let busy = false;
   let cached = null; // { audience, readAt, tookMs }
 
@@ -148,6 +151,7 @@ export function createAnnounceApp({
     postalAddress: settings.postalAddress,
     hasSigningKey: Boolean(settings.signingKey),
     hasApiKey: Boolean(settings.apiKey),
+    hasPosthogKey: Boolean(settings.posthogKey),
   });
 
   /** One send or cancel at a time: a second click waits for nothing, it is refused. */
@@ -207,6 +211,7 @@ export function createAnnounceApp({
         ['postalAddress', 'postalAddress'],
         ['signingKey', 'signingKey'],
         ['apiKey', 'apiKey'],
+        ['posthogKey', 'posthogKey'],
       ]) {
         if (typeof body[field] === 'string') settings[name] = body[field].trim();
       }
@@ -280,6 +285,7 @@ export function createAnnounceApp({
           mailLogs: audience.mailLogs,
           scheduledAt,
           render: (recipient) => messages.get(recipient.uid),
+          onBatch: recordSends(recorder(), { campaign, scheduledAt, test: Boolean(only), print }),
           print,
           now,
           ...(sleep ? { sleep } : {}),
@@ -312,6 +318,7 @@ export function createAnnounceApp({
           print,
           ...(sleep ? { sleep } : {}),
         });
+        await recordCancels(recorder(), { campaign, uids: summary.cancelledUids, print });
         log(`Cancelled ${summary.cancelled}`);
         cached = null;
         return { summary, lines };
