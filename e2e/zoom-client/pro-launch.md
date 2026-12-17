@@ -108,6 +108,9 @@ reads Feedback, the Pro slot and Buy me a coffee.
 Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 `source: "footer"`; `toastmaster_prompts` before and after.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PL-01's Pro half (Feedback · amber Pro, no dot · Buy me a coffee), PL-02 (the window fits; four bullets with sounds on; hand-off to the device's own plan; 'Pro launch: 0/1 asks, answered'; `pro_launch_learn_more`, `upgrade_prompt_shown` `pro_launch`), PL-03 (nothing 6 s after FINISH; 'Pro launch: 0/1 asks · due' as before) and PL-06 (the listing opened; 'Review ask: 0/3 asks, answered'; `review_prompt_accepted` `footer`) passed. PL-01's free half, PL-04 and PL-05 not run: the test account owns its club (same Stripe customer), so it cannot be made free on the Mac.
+
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `UpgradeModal.jsx`'s body for someone already on Pro is rewritten as "What's in your Pro" ([pro-help](pro-help.md)). The free pitch, the prices, the code field below them and the one-time announcement that leads there are unchanged, and `Footer.jsx` only gains a `data-tour` mark. No PL step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): only the sheet for someone already on Pro changes (the club's tick list moves into "What's in your Pro"). The free pitch, the prices and the code field are unchanged. No PL step moves.
