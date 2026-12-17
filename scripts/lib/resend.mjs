@@ -11,9 +11,12 @@
  * nothing (strict validation), 10 requests a second per team, and an
  * Idempotency-Key kept for 24 hours
  * (https://resend.com/docs/api-reference/emails/send-batch-emails).
+ * `cancelEmail(id)` cancels one scheduled email
+ * (https://resend.com/docs/api-reference/emails/cancel-email).
  */
 
 export const RESEND_BATCH_URL = 'https://api.resend.com/emails/batch';
+export const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
 
 // Resend's own names for "you are out of sends": not worth retrying today.
 const QUOTA_ERRORS = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);
@@ -32,6 +35,8 @@ export function toResendEmail(message) {
     text: message.text,
     headers: message.headers,
     ...(message.tags ? { tags: message.tags } : {}),
+    // Resend holds it and delivers it then, up to 30 days ahead.
+    ...(message.scheduledAt ? { scheduled_at: message.scheduledAt } : {}),
   };
 }
 
@@ -40,10 +45,28 @@ function retryAfterMs(response) {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
+/** A refused call as the sender reports it: retry, stop for the day, or stop. */
+async function failureOf(response) {
+  const payload = await response.json().catch(() => null);
+  const name = typeof payload?.name === 'string' ? payload.name : `http_${response.status}`;
+  const failure = {
+    ok: false,
+    status: response.status,
+    name,
+    message: typeof payload?.message === 'string' ? payload.message : response.statusText || 'request failed',
+    retryAfterMs: retryAfterMs(response),
+  };
+  if (QUOTA_ERRORS.has(name)) return { ...failure, stop: 'quota' };
+  if (RETRY_ERRORS.has(name) || response.status === 429 || response.status >= 500) return { ...failure, retry: true };
+  return { ...failure, stop: 'fatal' };
+}
+
+const networkError = (error) => ({ ok: false, retry: true, status: 0, name: 'network_error', message: error?.message || String(error) });
+
 /**
- * @param {{apiKey: string, fetchImpl?: typeof fetch, url?: string}} options
+ * @param {{apiKey: string, fetchImpl?: typeof fetch, url?: string, emailsUrl?: string}} options
  */
-export function resendSender({ apiKey, fetchImpl = fetch, url = RESEND_BATCH_URL }) {
+export function resendSender({ apiKey, fetchImpl = fetch, url = RESEND_BATCH_URL, emailsUrl = RESEND_EMAILS_URL }) {
   return {
     name: 'Resend',
     async sendBatch(messages, { idempotencyKey }) {
@@ -60,26 +83,25 @@ export function resendSender({ apiKey, fetchImpl = fetch, url = RESEND_BATCH_URL
         });
       } catch (error) {
         // Unknown whether Resend got it; the idempotency key makes a retry safe.
-        return { ok: false, retry: true, status: 0, name: 'network_error', message: error?.message || String(error) };
+        return networkError(error);
       }
-
+      if (!response.ok) return failureOf(response);
       const payload = await response.json().catch(() => null);
-      if (response.ok) {
-        const data = Array.isArray(payload?.data) ? payload.data : [];
-        return { ok: true, ids: messages.map((_, i) => data[i]?.id ?? null) };
-      }
+      const data = Array.isArray(payload?.data) ? payload.data : [];
+      return { ok: true, ids: messages.map((_, i) => data[i]?.id ?? null) };
+    },
 
-      const name = typeof payload?.name === 'string' ? payload.name : `http_${response.status}`;
-      const failure = {
-        ok: false,
-        status: response.status,
-        name,
-        message: typeof payload?.message === 'string' ? payload.message : response.statusText || 'request failed',
-        retryAfterMs: retryAfterMs(response),
-      };
-      if (QUOTA_ERRORS.has(name)) return { ...failure, stop: 'quota' };
-      if (RETRY_ERRORS.has(name) || response.status === 429 || response.status >= 500) return { ...failure, retry: true };
-      return { ...failure, stop: 'fatal' };
+    async cancelEmail(id) {
+      let response;
+      try {
+        response = await fetchImpl(`${emailsUrl}/${encodeURIComponent(id)}/cancel`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+      } catch (error) {
+        return networkError(error);
+      }
+      return response.ok ? { ok: true } : failureOf(response);
     },
   };
 }

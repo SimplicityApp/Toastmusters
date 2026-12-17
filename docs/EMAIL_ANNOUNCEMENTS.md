@@ -35,7 +35,8 @@ through wrangler) and Node 22.
 3. Send it to yourself (`--send --only <your address>`, with the three variables in
    [Sending](#sending) set), then press its unsubscribe link to check the link works.
 4. Send it to everyone (`--send`, plus `--limit 100` a day on Resend Free). It asks you to
-   type the recipient count first.
+   type the recipient count first. To have it delivered later instead, add `--at` with a
+   time, such as `--at 2027-01-05T09:00-05:00` ([Scheduling](#scheduling)).
 5. Check bounces and complaints in the Resend dashboard.
 
 ## Sending path: Resend, not the Worker's Cloudflare binding
@@ -246,6 +247,42 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
 5. **Afterwards,** check bounces and complaints in the Resend dashboard. Resend suppresses
    hard bounces itself; anyone who complains, opt out by hand (above).
 
+### Scheduling
+
+Add `--at <time>` to a send and Resend holds the emails and delivers them then. The time is
+an ISO 8601 date and time with its zone, 10 minutes to 30 days ahead:
+
+```bash
+node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --at 2027-01-05T09:00-05:00
+```
+
+`2027-01-05T09:00-05:00` is 9 am Eastern; `2027-01-05T14:00Z` is the same moment in UTC. A
+dry run with `--at` shows the time in UTC and in your Mac's zone, so check it there first.
+The command hands everything to Resend when you run it, so your Mac doesn't need to be on at
+the time.
+
+- **Opt-outs are checked when you run the command, not at delivery.** Someone who
+  unsubscribes after you schedule still gets this one email (CASL allows 10 business days).
+  Keep the gap short: a day or two, not weeks.
+- **On Resend Free, schedule at most 100 a day** (`--limit 100`). Resend's docs don't say
+  whether a scheduled email counts against the daily quota when you schedule it or when it
+  goes out; a run that hits the quota stops, and the same command the next day schedules
+  the rest for the same time if it is still ahead.
+- **The log says "scheduled for"** (`scheduledFor` in `maillog:zoom:<uid>`), and a rerun
+  skips everyone scheduled, as it skips everyone sent to.
+
+To call a scheduled send back before it goes out, for example to fix a typo:
+
+```bash
+node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --cancel-scheduled
+```
+
+It lists how many are waiting and when, asks you to type the count, cancels each one in
+Resend and takes it out of the log, so a later `--send` (with or without `--at`) reaches
+them again. Needs `RESEND_API_KEY` only. An email whose time has passed has gone out and
+can't be cancelled. You can also cancel single emails in the Resend dashboard, but those
+stay in the log as sent.
+
 ### When a run stops
 
 | Message | Meaning | Do |
@@ -255,6 +292,7 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
 | gave up after 5 tries | Resend kept failing (5xx, network) | rerun within 24 hours for the same protection |
 | `validation_error` (403) | the `from` domain is not verified in Resend | finish step 1 of the setup |
 | `invalid_idempotent_request` | the same batch was sent with different content within 24 hours | don't edit a campaign mid-send; wait 24 hours or change its `id` |
+| `schedule_time_reached` | a scheduled run took so long that the time came within a minute | rerun with a later `--at`; the log skips everyone already scheduled |
 
 Each batch's idempotency key is the campaign id and exactly who is in it. Recipients are
 sorted by uid, so a rerun cuts the same batches as long as nobody opted out in between.

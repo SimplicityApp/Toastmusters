@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { RESEND_BATCH_URL, resendSender, toResendEmail } from './resend.mjs';
+import { RESEND_BATCH_URL, RESEND_EMAILS_URL, resendSender, toResendEmail } from './resend.mjs';
 
 const message = {
   from: 'Toastmusters Timer <hello@updates.example.com>',
@@ -27,6 +27,32 @@ describe('toResendEmail', () => {
       headers: message.headers,
       tags: [{ name: 'campaign', value: 'c' }],
     });
+  });
+});
+
+describe('toResendEmail, scheduled', () => {
+  it('passes a delivery time as scheduled_at, and leaves it out when there is none', () => {
+    expect(toResendEmail({ ...message, scheduledAt: '2027-01-05T14:00:00.000Z' }).scheduled_at).toBe('2027-01-05T14:00:00.000Z');
+    expect(toResendEmail(message)).not.toHaveProperty('scheduled_at');
+  });
+});
+
+describe('resendSender.cancelEmail', () => {
+  it('posts to the email\'s cancel endpoint with the key', async () => {
+    const fetchImpl = vi.fn(async () => reply(200, { object: 'email', id: 'em/1' }));
+    expect(await resendSender({ apiKey: 're_test', fetchImpl }).cancelEmail('em/1')).toEqual({ ok: true });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe(`${RESEND_EMAILS_URL}/em%2F1/cancel`);
+    expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer re_test' } });
+  });
+
+  it('reports a refusal, and asks for a retry on a rate limit or a lost connection', async () => {
+    const refused = resendSender({ apiKey: 'k', fetchImpl: async () => reply(422, { name: 'validation_error', message: 'not scheduled' }) });
+    expect(await refused.cancelEmail('x')).toMatchObject({ ok: false, stop: 'fatal', name: 'validation_error', message: 'not scheduled' });
+    const limited = resendSender({ apiKey: 'k', fetchImpl: async () => reply(429, { name: 'rate_limit_exceeded', message: 'slow' }, { 'retry-after': '2' }) });
+    expect(await limited.cancelEmail('x')).toMatchObject({ ok: false, retry: true, retryAfterMs: 2000 });
+    const offline = resendSender({ apiKey: 'k', fetchImpl: async () => { throw new Error('offline'); } });
+    expect(await offline.cancelEmail('x')).toMatchObject({ ok: false, retry: true, name: 'network_error' });
   });
 });
 

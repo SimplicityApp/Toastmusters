@@ -19,6 +19,12 @@ export const CONTACT_PREFIX = contactKey('');
 /** Resend's batch endpoint takes at most 100 messages per call. */
 export const MAX_BATCH = 100;
 
+/** How far ahead Resend schedules an email. */
+export const MAX_SCHEDULE_DAYS = 30;
+// Room for the run itself: a batch handed over after its time goes out at once.
+const MIN_SCHEDULE_LEAD_MS = 10 * 60 * 1000;
+const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
 // A campaign id goes into KV keys' values, the provider's tags and the
 // idempotency key; the provider allows only these characters in a tag.
 const CAMPAIGN_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -70,6 +76,25 @@ export function sendProblems(campaign, { postalAddress, signingKey, apiKey }) {
   if (!signingKey) problems.push('UNSUBSCRIBE_SIGNING_KEY is not set: every message needs its signed unsubscribe link.');
   if (!apiKey) problems.push('RESEND_API_KEY is not set.');
   return problems;
+}
+
+/**
+ * A --at value as the UTC time Resend's `scheduled_at` takes, or the problem
+ * with it. Only an ISO 8601 time with its zone: "tomorrow at 9" or a time with
+ * no zone would mean whatever this machine's clock or Resend's parser thinks.
+ *
+ * @returns {{iso: string} | {problem: string}}
+ */
+export function parseScheduleTime(value, now = Date.now()) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!ISO_WITH_ZONE.test(text)) {
+    return { problem: '--at needs a date and time with its zone, such as 2027-01-05T14:00Z or 2027-01-05T09:00-05:00.' };
+  }
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return { problem: `--at ${text} is not a real date and time.` };
+  if (ms < now + MIN_SCHEDULE_LEAD_MS) return { problem: '--at must be at least 10 minutes from now.' };
+  if (ms > now + MAX_SCHEDULE_DAYS * 86_400_000) return { problem: `--at can be at most ${MAX_SCHEDULE_DAYS} days ahead (Resend's limit).` };
+  return { iso: new Date(ms).toISOString() };
 }
 
 // ---------------------------------------------------------------------------
@@ -285,14 +310,30 @@ export function batchKey(campaignId, uids) {
 
 const MAX_ATTEMPTS = 5;
 
-async function sendWithRetry(provider, messages, idempotencyKey, sleep) {
+/** One provider call, again after a pause while it asks for a retry. */
+async function withRetry(call, sleep) {
   let last;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    last = await provider.sendBatch(messages, { idempotencyKey });
+    last = await call();
     if (last.ok || !last.retry) return last;
     if (attempt < MAX_ATTEMPTS) await sleep(last.retryAfterMs ?? 1000 * 2 ** attempt);
   }
   return { ...last, stop: 'fatal', retry: false, message: `${last.message} (gave up after ${MAX_ATTEMPTS} tries)` };
+}
+
+/** Write log entries, three tries; the last error, or null once written. */
+async function putWithRetry(store, entries, sleep) {
+  let error = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await store.putMany(entries);
+      return null;
+    } catch (caught) {
+      error = caught;
+      if (attempt < 3) await sleep(1000 * attempt);
+    }
+  }
+  return error;
 }
 
 /**
@@ -311,6 +352,8 @@ async function sendWithRetry(provider, messages, idempotencyKey, sleep) {
  * @param {{putMany: Function, listKeys: Function}} args.store
  * @param {Map<string, Object>} args.mailLogs - what the log held when the run began
  * @param {number} [args.limit] - send to at most this many in this run
+ * @param {string} [args.scheduledAt] - from parseScheduleTime: hand the messages
+ *   over now for Resend to deliver at this time
  * @param {number} [args.batchSize]
  * @param {() => number} [args.now]
  * @param {(ms: number) => Promise<void>} [args.sleep]
@@ -324,6 +367,7 @@ export async function sendAnnouncement({
   store,
   mailLogs,
   limit = Infinity,
+  scheduledAt,
   batchSize = MAX_BATCH,
   now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -334,6 +378,13 @@ export async function sendAnnouncement({
   const size = Math.min(Math.max(1, batchSize), MAX_BATCH);
 
   for (let start = 0; start < queue.length; start += size) {
+    if (scheduledAt && Date.parse(scheduledAt) < now() + 60_000) {
+      // A long run (retries, a slow store) caught up with the time: the rest
+      // would go out at once instead of when the owner asked.
+      summary.stopped = { reason: 'late', status: 0, name: 'schedule_time_reached', message: `${scheduledAt} is less than a minute away` };
+      print(`Stopped before batch ${summary.batches + 1}: the scheduled time is less than a minute away.`);
+      break;
+    }
     const optOuts = await loadOptOuts(store);
     const batch = queue.slice(start, start + size).filter((r) => {
       if (!(r.uids ?? [r.uid]).some((uid) => optOuts.has(uid))) return true;
@@ -343,7 +394,8 @@ export async function sendAnnouncement({
     if (!batch.length) continue;
 
     const key = batchKey(campaign.id, batch.map((r) => r.uid));
-    const result = await sendWithRetry(provider, batch.map(render), key, sleep);
+    const messages = batch.map((r) => (scheduledAt ? { ...render(r), scheduledAt } : render(r)));
+    const result = await withRetry(() => provider.sendBatch(messages, { idempotencyKey: key }), sleep);
     if (!result.ok) {
       summary.stopped = { reason: result.stop, status: result.status, name: result.name, message: result.message };
       print(`Stopped before batch ${summary.batches + 1}: ${result.name} (${result.status}) ${result.message}`);
@@ -352,25 +404,16 @@ export async function sendAnnouncement({
 
     summary.batches += 1;
     summary.sent += batch.length;
-    print(`Batch ${summary.batches}: ${batch.length} accepted (${summary.sent} of ${queue.length}).`);
+    print(`Batch ${summary.batches}: ${batch.length} ${scheduledAt ? 'scheduled' : 'accepted'} (${summary.sent} of ${queue.length}).`);
 
     const at = now();
     const entries = batch.map((r, i) => {
-      const log = { ...(mailLogs.get(r.uid) ?? {}), [campaign.id]: { at, to: r.email, id: result.ids?.[i] ?? null } };
+      const entry = { at, to: r.email, id: result.ids?.[i] ?? null, ...(scheduledAt ? { scheduledFor: scheduledAt } : {}) };
+      const log = { ...(mailLogs.get(r.uid) ?? {}), [campaign.id]: entry };
       mailLogs.set(r.uid, log);
       return { key: mailLogKey(r.uid), value: JSON.stringify(log) };
     });
-    let logError = null;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        await store.putMany(entries);
-        logError = null;
-        break;
-      } catch (error) {
-        logError = error;
-        if (attempt < 3) await sleep(1000 * attempt);
-      }
-    }
+    const logError = await putWithRetry(store, entries, sleep);
     if (logError) {
       // Sent but not logged, so stop: the next batch's log would fail too. A
       // rerun within 24 hours cuts this same batch and the idempotency key
@@ -381,6 +424,75 @@ export async function sendAnnouncement({
       print(`Batch ${summary.batches} was sent but its log write failed: ${message}`);
       break;
     }
+  }
+  return summary;
+}
+
+// ---------------------------------------------------------------------------
+// Scheduled sends
+// ---------------------------------------------------------------------------
+
+/**
+ * This campaign's scheduled emails, from the log: the ones still waiting for
+ * their time (and that Resend gave an id for, so they can be cancelled), and
+ * how many are past their time, so already gone out.
+ *
+ * @param {Map<string, Object>} mailLogs
+ */
+export function scheduledSends(mailLogs, campaignId, now = Date.now()) {
+  const pending = [];
+  let past = 0;
+  for (const [uid, log] of mailLogs) {
+    const entry = log?.[campaignId];
+    if (!entry?.scheduledFor) continue;
+    if (Date.parse(entry.scheduledFor) > now && entry.id) pending.push({ uid, id: entry.id, scheduledFor: entry.scheduledFor });
+    else past += 1;
+  }
+  pending.sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
+  return { pending, past };
+}
+
+/**
+ * Cancel scheduled emails one by one (Resend has no batch cancel), then take
+ * each cancelled one out of the log, so a later run can schedule it again. An
+ * email Resend won't cancel stays logged and is reported; the rest go on.
+ *
+ * @param {Object} args
+ * @param {string} args.campaignId
+ * @param {Array<{uid: string, id: string}>} args.pending - from scheduledSends
+ * @param {{cancelEmail: Function}} args.provider
+ * @param {{putMany: Function}} args.store
+ * @param {Map<string, Object>} args.mailLogs
+ * @param {number} [args.pauseMs] - between calls, under Resend's 10 a second
+ */
+export async function cancelScheduled({
+  campaignId,
+  pending,
+  provider,
+  store,
+  mailLogs,
+  pauseMs = 150,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  print = () => {},
+}) {
+  const summary = { cancelled: 0, failed: [], logFailure: null };
+  const cleared = [];
+  for (const [index, item] of pending.entries()) {
+    if (index > 0) await sleep(pauseMs);
+    const result = await withRetry(() => provider.cancelEmail(item.id), sleep);
+    if (!result.ok) {
+      summary.failed.push({ uid: item.uid, id: item.id, name: result.name, message: result.message });
+      print(`Not cancelled: ${item.uid} (${item.id}): ${result.name} ${result.message}`);
+      continue;
+    }
+    summary.cancelled += 1;
+    const { [campaignId]: _cancelled, ...rest } = mailLogs.get(item.uid) ?? {};
+    mailLogs.set(item.uid, rest);
+    cleared.push({ uid: item.uid, entry: { key: mailLogKey(item.uid), value: JSON.stringify(rest) } });
+  }
+  if (cleared.length) {
+    const error = await putWithRetry(store, cleared.map((c) => c.entry), sleep);
+    if (error) summary.logFailure = { uids: cleared.map((c) => c.uid), message: error?.message || String(error) };
   }
   return summary;
 }

@@ -6,6 +6,12 @@
  *   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json
  *   node scripts/announce.mjs --env production --campaign <file> --send --only <your uid or address>
  *   node scripts/announce.mjs --env production --campaign <file> --send [--limit 100]
+ *   node scripts/announce.mjs --env production --campaign <file> --send --at 2027-01-05T14:00Z
+ *   node scripts/announce.mjs --env production --campaign <file> --cancel-scheduled
+ *
+ * --at hands the messages to Resend now for delivery at that time (up to 30
+ * days ahead); --cancel-scheduled cancels the ones not yet delivered and takes
+ * them out of the log, so the campaign can be scheduled again.
  *
  * Reads PROFILES through wrangler (contacts, opt-outs, the send log), sends
  * through Resend in batches of up to 100, and logs each accepted message under
@@ -29,8 +35,11 @@ import { UNSUBSCRIBE_PATH, unsubscribeUrl } from '../worker/unsubscribe.js';
 import {
   MAX_BATCH,
   campaignProblems,
+  cancelScheduled,
   loadAudience,
+  parseScheduleTime,
   renderMessage,
+  scheduledSends,
   selectRecipients,
   sendAnnouncement,
   sendProblems,
@@ -56,8 +65,14 @@ function parseArgs(argv) {
   return flags;
 }
 
-const USAGE = `Usage: node scripts/announce.mjs --env production|dev --campaign <file.json> [--send] [--only <uid|address>] [--limit <n>] [--yes]
-Without --send it is a dry run: counts, one sample message, nothing sent or written.`;
+const USAGE = `Usage: node scripts/announce.mjs --env production|dev --campaign <file.json> [--send] [--at <time>] [--only <uid|address>] [--limit <n>] [--yes]
+       node scripts/announce.mjs --env production|dev --campaign <file.json> --cancel-scheduled [--yes]
+Without --send it is a dry run: counts, one sample message, nothing sent or written.
+--at schedules delivery: an ISO time with its zone, such as 2027-01-05T14:00Z or 2027-01-05T09:00-05:00, 10 minutes to 30 days ahead.
+--cancel-scheduled cancels this campaign's scheduled emails that have not gone out yet.`;
+
+// When a scheduled time is, in UTC and in this machine's zone.
+const describeTime = (iso) => `${iso} (${new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })} here)`;
 
 // An address on screen as a***@example.com: enough to recognise your own.
 const mask = (email) => email.replace(/^(.)[^@]*@/, '$1***@');
@@ -101,17 +116,31 @@ async function main() {
   }
   // A value flag given without its value must never widen a send: a bare
   // `--only` would otherwise read as "everyone".
-  const missing = ['env', 'campaign', 'only', 'limit'].filter((name) => name in flags && (typeof flags[name] !== 'string' || !flags[name].trim()));
-  const unknown = Object.keys(flags).filter((name) => !['env', 'campaign', 'only', 'limit', 'send', 'yes', 'help'].includes(name));
+  const missing = ['env', 'campaign', 'only', 'limit', 'at'].filter((name) => name in flags && (typeof flags[name] !== 'string' || !flags[name].trim()));
+  const unknown = Object.keys(flags).filter((name) => !['env', 'campaign', 'only', 'limit', 'at', 'send', 'yes', 'cancel-scheduled', 'help'].includes(name));
   if (missing.length || unknown.length || !flags.campaign || (flags.env !== 'production' && flags.env !== 'dev')) {
     if (missing.length) console.error(`Needs a value: ${missing.map((n) => `--${n}`).join(', ')}`);
     if (unknown.length) console.error(`Unknown option: ${unknown.map((n) => `--${n}`).join(', ')}`);
     console.log(USAGE);
     process.exit(2);
   }
-  if ((flags.send !== undefined && flags.send !== true) || (flags.yes !== undefined && flags.yes !== true)) {
-    console.error('--send and --yes take no value.');
+  if (['send', 'yes', 'cancel-scheduled'].some((name) => flags[name] !== undefined && flags[name] !== true)) {
+    console.error('--send, --yes and --cancel-scheduled take no value.');
     process.exit(2);
+  }
+  const cancelling = flags['cancel-scheduled'] === true;
+  if (cancelling && ['send', 'at', 'only', 'limit'].some((name) => name in flags)) {
+    console.error('--cancel-scheduled goes with --env, --campaign and --yes only.');
+    process.exit(2);
+  }
+  let scheduledAt;
+  if (typeof flags.at === 'string') {
+    const parsed = parseScheduleTime(flags.at);
+    if (parsed.problem) {
+      console.error(parsed.problem);
+      process.exit(2);
+    }
+    scheduledAt = parsed.iso;
   }
   const env = flags.env;
   const live = flags.send === true;
@@ -133,9 +162,50 @@ async function main() {
     apiKey: process.env.RESEND_API_KEY ?? '',
   };
 
-  console.log(`Campaign ${campaign.id} on ${env} (${origin}) — ${live ? 'LIVE SEND' : 'dry run, nothing is sent or written'}`);
+  const mode = cancelling ? 'CANCEL SCHEDULED' : live ? (scheduledAt ? 'LIVE SCHEDULE' : 'LIVE SEND') : 'dry run, nothing is sent or written';
+  console.log(`Campaign ${campaign.id} on ${env} (${origin}) — ${mode}`);
+  if (scheduledAt) console.log(`Delivery at:                  ${describeTime(scheduledAt)}`);
   const store = wranglerKv({ env });
   const audience = await loadAudience(store);
+  const scheduled = scheduledSends(audience.mailLogs, campaign.id);
+
+  if (cancelling) {
+    console.log(`Scheduled, not yet delivered: ${scheduled.pending.length}`);
+    console.log(`Scheduled, time already past: ${scheduled.past} (gone out; these can't be cancelled)`);
+    if (!scheduled.pending.length) {
+      console.log('Nothing to cancel.');
+      return;
+    }
+    const times = [...new Set(scheduled.pending.map((p) => p.scheduledFor))];
+    for (const time of times) console.log(`  due ${describeTime(time)}`);
+    if (!settings.apiKey) {
+      console.log('Cannot cancel:\n- RESEND_API_KEY is not set.');
+      process.exit(1);
+    }
+    if (!flags.yes) {
+      const n = scheduled.pending.length;
+      const ok = await confirm(`Cancel ${n} scheduled email(s)? Type ${n} to confirm: `, String(n));
+      if (!ok) {
+        console.log('Not confirmed; nothing cancelled.');
+        process.exit(1);
+      }
+    }
+    const result = await cancelScheduled({
+      campaignId: campaign.id,
+      pending: scheduled.pending,
+      provider: resendSender({ apiKey: settings.apiKey }),
+      store,
+      mailLogs: audience.mailLogs,
+      print: (line) => console.log(line),
+    });
+    console.log(`\nCancelled ${result.cancelled}; they are out of the log, so the campaign can be scheduled or sent to them again.`);
+    if (result.failed.length) console.log(`${result.failed.length} could not be cancelled (listed above) and stay logged; check them in the Resend dashboard.`);
+    if (result.logFailure) {
+      console.log(`Cancelled in Resend, but the log could not be updated, so a send would still skip: ${result.logFailure.uids.join(' ')} (${result.logFailure.message}).`);
+    }
+    if (result.failed.length || result.logFailure) process.exit(1);
+    return;
+  }
   const { recipients, counts } = selectRecipients(audience, campaign.id, { only });
   const thisRun = recipients.slice(0, limit);
 
@@ -144,6 +214,7 @@ async function main() {
   if (counts.badId) console.log(`  uid a link can't be signed for: ${counts.badId}`);
   console.log(`  opted out:                  ${counts.optedOut}`);
   console.log(`  already sent this campaign: ${counts.alreadySent}`);
+  if (scheduled.pending.length) console.log(`    of them scheduled, not yet delivered: ${scheduled.pending.length}`);
   console.log(`  same address as another:    ${counts.duplicate}`);
   if (only) console.log(`  left out by --only:         ${counts.notSelected}`);
   console.log(`Recipients:                   ${counts.recipients}`);
@@ -195,7 +266,8 @@ async function main() {
   );
 
   if (!flags.yes) {
-    const ok = await confirm(`Send to ${thisRun.length} ${env} contact(s)? Type ${thisRun.length} to confirm: `, String(thisRun.length));
+    const verb = scheduledAt ? `Schedule for ${scheduledAt}` : 'Send';
+    const ok = await confirm(`${verb} to ${thisRun.length} ${env} contact(s)? Type ${thisRun.length} to confirm: `, String(thisRun.length));
     if (!ok) {
       console.log('Not confirmed; nothing sent.');
       process.exit(1);
@@ -208,17 +280,21 @@ async function main() {
     provider: resendSender({ apiKey: settings.apiKey }),
     store,
     mailLogs: audience.mailLogs,
+    scheduledAt,
     render: (recipient) => messages.get(recipient.uid),
     print: (line) => console.log(line),
   });
 
-  console.log(`\nSent ${summary.sent} in ${summary.batches} batch(es); logged under maillog:zoom:<uid>.`);
+  const done = scheduledAt ? `Scheduled ${summary.sent} for ${describeTime(scheduledAt)}` : `Sent ${summary.sent}`;
+  console.log(`\n${done} in ${summary.batches} batch(es); logged under maillog:zoom:<uid>.`);
+  if (scheduledAt) console.log('To call them back before then: the same command with --cancel-scheduled instead of --send and --at.');
   if (summary.optedOutDuringRun) console.log(`${summary.optedOutDuringRun} opted out while this ran and were skipped.`);
   if (summary.stopped) {
     const next = {
       quota: 'The provider quota is used up. Run the same command after it resets (midnight UTC on Resend Free); the log skips everyone already sent to.',
       log: `Those messages went out but are not logged. Rerun within 24 hours to log them without sending twice. Uids: ${summary.logFailures.flatMap((f) => f.uids).join(' ')}`,
       fatal: 'Fix the cause and rerun; the log skips everyone already sent to.',
+      late: 'The scheduled time came too close while this ran. Rerun with a later --at; the log skips everyone already scheduled.',
     }[summary.stopped.reason];
     console.log(`Stopped: ${summary.stopped.name}: ${summary.stopped.message}\n${next ?? ''}`);
     process.exit(1);

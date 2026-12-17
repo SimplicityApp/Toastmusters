@@ -7,8 +7,11 @@ import {
   addressOf,
   batchKey,
   campaignProblems,
+  cancelScheduled,
   loadAudience,
+  parseScheduleTime,
   renderMessage,
+  scheduledSends,
   selectRecipients,
   sendAnnouncement,
   sendProblems,
@@ -280,5 +283,120 @@ describe('sending', () => {
     expect(summary.logFailures[0].uids).toHaveLength(100);
     expect(provider.sendBatch).toHaveBeenCalledTimes(1);
     expect(store.putMany).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('scheduling', () => {
+  const NOW = Date.parse('2026-12-17T12:00:00Z');
+  const DAY = 86_400_000;
+
+  it('takes an ISO time with its zone, as UTC', () => {
+    expect(parseScheduleTime('2027-01-05T14:00Z', NOW)).toEqual({ iso: '2027-01-05T14:00:00.000Z' });
+    expect(parseScheduleTime('2027-01-05T09:00:00-05:00', NOW)).toEqual({ iso: '2027-01-05T14:00:00.000Z' });
+  });
+
+  it('refuses a time without a zone, in words, too soon, in the past or more than 30 days ahead', () => {
+    for (const value of ['2027-01-05T14:00', 'tomorrow at 9am', '2027-01-05', '', undefined]) {
+      expect(parseScheduleTime(value, NOW).problem).toMatch(/with its zone/);
+    }
+    expect(parseScheduleTime('2026-12-17T12:05Z', NOW).problem).toMatch(/at least 10 minutes/);
+    expect(parseScheduleTime('2026-12-16T12:00Z', NOW).problem).toMatch(/at least 10 minutes/);
+    expect(parseScheduleTime(new Date(NOW + 31 * DAY).toISOString(), NOW).problem).toMatch(/at most 30 days/);
+    expect(parseScheduleTime(new Date(NOW + 29 * DAY).toISOString(), NOW).iso).toBeDefined();
+  });
+
+  const people = (n) => Array.from({ length: n }, (_, i) => ({ uid: `u${i}`, email: `p${i}@example.com`, firstName: null }));
+  const accepting = () => ({ sendBatch: vi.fn(async (messages) => ({ ok: true, ids: messages.map((m) => `id-${m.to}`) })) });
+  const at = '2027-01-05T14:00:00.000Z';
+
+  it('hands every message over with its delivery time and logs it as scheduled for then', async () => {
+    const store = memoryStore();
+    const provider = accepting();
+    const summary = await sendAnnouncement({
+      recipients: people(2), campaign, provider, store, mailLogs: new Map(), scheduledAt: at,
+      render: (r) => ({ to: r.email }), now: () => NOW, sleep: async () => {},
+    });
+    expect(summary).toMatchObject({ sent: 2, stopped: null });
+    expect(provider.sendBatch.mock.calls[0][0].map((m) => m.scheduledAt)).toEqual([at, at]);
+    expect(JSON.parse(store.data.get('maillog:zoom:u0'))).toEqual({
+      'test-campaign': { at: NOW, to: 'p0@example.com', id: 'id-p0@example.com', scheduledFor: at },
+    });
+  });
+
+  it('stops rather than hand over a batch whose time has nearly come', async () => {
+    const provider = accepting();
+    const summary = await sendAnnouncement({
+      recipients: people(2), campaign, provider, store: memoryStore(), mailLogs: new Map(), scheduledAt: at,
+      render: (r) => ({ to: r.email }), now: () => Date.parse(at) - 30_000, sleep: async () => {},
+    });
+    expect(summary).toMatchObject({ sent: 0, stopped: { reason: 'late' } });
+    expect(provider.sendBatch).not.toHaveBeenCalled();
+  });
+
+  const logs = () =>
+    new Map([
+      ['a', { 'test-campaign': { at: 1, to: 'a@example.com', id: 'em-a', scheduledFor: at }, older: { at: 0, to: 'a@example.com', id: 'x' } }],
+      ['b', { 'test-campaign': { at: 1, to: 'b@example.com', id: 'em-b', scheduledFor: at } }],
+      ['c', { 'test-campaign': { at: 1, to: 'c@example.com', id: 'em-c', scheduledFor: '2026-12-17T11:00:00.000Z' } }],
+      ['d', { 'test-campaign': { at: 1, to: 'd@example.com', id: 'em-d' } }],
+      ['e', { other: { at: 1, to: 'e@example.com', id: 'em-e', scheduledFor: at } }],
+    ]);
+
+  it("finds this campaign's emails still waiting for their time, and counts the ones already due", () => {
+    const { pending, past } = scheduledSends(logs(), 'test-campaign', NOW);
+    expect(pending).toEqual([
+      { uid: 'a', id: 'em-a', scheduledFor: at },
+      { uid: 'b', id: 'em-b', scheduledFor: at },
+    ]);
+    expect(past).toBe(1);
+  });
+
+  it('cancels each one and takes it out of the log, keeping other campaigns', async () => {
+    const store = memoryStore();
+    const mailLogs = logs();
+    const provider = { cancelEmail: vi.fn(async () => ({ ok: true })) };
+    const { pending } = scheduledSends(mailLogs, 'test-campaign', NOW);
+    const summary = await cancelScheduled({ campaignId: 'test-campaign', pending, provider, store, mailLogs, sleep: async () => {} });
+
+    expect(summary).toEqual({ cancelled: 2, failed: [], logFailure: null });
+    expect(provider.cancelEmail.mock.calls.map(([id]) => id)).toEqual(['em-a', 'em-b']);
+    expect(JSON.parse(store.data.get('maillog:zoom:a'))).toEqual({ older: { at: 0, to: 'a@example.com', id: 'x' } });
+    expect(JSON.parse(store.data.get('maillog:zoom:b'))).toEqual({});
+    // Out of the log means a later run would send to them again.
+    expect(selectRecipients({ contacts: [{ uid: 'b', record: contact('b@example.com') }], optOuts: new Set(), mailLogs }, 'test-campaign').counts.recipients).toBe(1);
+  });
+
+  it('keeps going past one it cannot cancel, leaves that one logged, and retries a rate limit', async () => {
+    const store = memoryStore();
+    const mailLogs = logs();
+    const sleep = vi.fn(async () => {});
+    const provider = {
+      cancelEmail: vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, stop: 'fatal', status: 422, name: 'validation_error', message: 'already sent' })
+        .mockResolvedValueOnce({ ok: false, retry: true, status: 429, name: 'rate_limit_exceeded', message: 'slow', retryAfterMs: 1000 })
+        .mockResolvedValueOnce({ ok: true }),
+    };
+    const { pending } = scheduledSends(mailLogs, 'test-campaign', NOW);
+    const summary = await cancelScheduled({ campaignId: 'test-campaign', pending, provider, store, mailLogs, sleep });
+
+    expect(summary.cancelled).toBe(1);
+    expect(summary.failed).toEqual([{ uid: 'a', id: 'em-a', name: 'validation_error', message: 'already sent' }]);
+    expect(store.data.has('maillog:zoom:a')).toBe(false);
+    expect(JSON.parse(store.data.get('maillog:zoom:b'))).toEqual({});
+    expect(sleep).toHaveBeenCalledWith(1000);
+  });
+
+  it('says who was cancelled but is still logged when the log cannot be written', async () => {
+    const store = memoryStore();
+    store.putMany = vi.fn(async () => {
+      throw new Error('kv down');
+    });
+    const mailLogs = logs();
+    const { pending } = scheduledSends(mailLogs, 'test-campaign', NOW);
+    const summary = await cancelScheduled({
+      campaignId: 'test-campaign', pending, provider: { cancelEmail: async () => ({ ok: true }) }, store, mailLogs, sleep: async () => {},
+    });
+    expect(summary.logFailure).toEqual({ uids: ['a', 'b'], message: 'kv down' });
   });
 });
