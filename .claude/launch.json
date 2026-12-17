@@ -63,6 +63,19 @@
       "port": 3011
     },
     {
+      "name": "announce-ui",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/announce-ui.mjs",
+        "--env",
+        "production",
+        "--port",
+        "4748",
+        "--no-open"
+      ],
+      "port": 4748
+    },
+    {
       "name": "announce-ui-dev",
       "runtimeExecutable": "node",
       "runtimeArgs": [
