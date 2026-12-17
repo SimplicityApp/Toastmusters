@@ -83,11 +83,20 @@ jobs:
       # macOS client (playwright.config.js).
       - name: Playwright browsers
         run: npx playwright install chromium webkit
+      # The @performance specs hold timing budgets (a decode under 50 ms), so they run on their
+      # own with one worker: beside the other workers a warm decode took 57 ms.
       - name: Web e2e
-        run: npm run test:e2e
+        run: npm run test:e2e -- --grep-invert @performance
+      - name: Web e2e, performance budgets
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:perf -- --workers=1
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-perf
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-perf/
           retention-days: 7
