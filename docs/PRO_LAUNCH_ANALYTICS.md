@@ -44,7 +44,9 @@ Common to all: `distinct_id` `zoom:<uid>` (the id both apps identify as, so a se
 joins the person's `checkout_started`), `$host`, `livemode` (false is Stripe test mode),
 `stripe_event_type`. `amount` is in major units (59.99), so a sum is money. `interval` is
 `monthly` or `yearly`. `plan_scope` is `club` when the subscription pays for a club, else
-`personal`. `promotion_code` is the `promo_…` id, or null.
+`personal`. Every buyer gets a club of their own at checkout (`createClubForSubscriber`), so
+expect `club`: `personal` means that creation failed and the payment waits as a pending club
+for the operator. `promotion_code` is the `promo_…` id, or null.
 
 Never sent: an email address, a name, the buyer's typed club name, Stripe's free-text
 cancellation `comment`.
@@ -70,7 +72,7 @@ Set server-side by `worker/plan-property.js` (#245) on the person `zoom:<uid>`:
 | Property | Values |
 |---|---|
 | `plan` | `pro` or `free` |
-| `pro_source` | `personal` (their own subscription), `club` (a club they joined), `grant` (a hand comp); null on free |
+| `pro_source` | `personal` (they pay: their own subscription, which also gives them the club they share), `club` (Pro through a club someone else pays for), `grant` (a hand comp); null on free. So `personal` counts buyers and `club` the members they brought, even though the account page tells a buyer they are on Pro through their club |
 | `pro_status` | `active`, `trialing`, `past_due`, `canceled` (still Pro until the paid period ends), `granted`; null on free |
 
 Set when: the Stripe webhook applies a subscription (the buyer and every member of the club
@@ -110,7 +112,8 @@ All with test users filtered out.
 2. **Pro funnel, web:** funnel `account_page_viewed` → `checkout_started` →
    `subscription_started`, 14-day window, broken down by `entry_source`.
 3. **New subscriptions:** trend, weekly count of `subscription_started`, broken down by
-   `interval` and by `plan_scope`.
+   `interval`. (`plan_scope` is nearly always `club`; a `personal` one is a pending club to
+   create by hand.)
 4. **Revenue:** trend, weekly sum of `amount` on `subscription_started` (A) and
    `subscription_renewed` (B) minus `subscription_refunded` (C), formula `A + B - C`. One
    currency (CAD); break down by `currency` if a second appears.
@@ -119,6 +122,6 @@ All with test users filtered out.
    `subscription_ended` by `reason`; `subscription_payment_failed` and
    `subscription_reactivated` counts.
 7. **Pro users:** weekly unique users of `timer_started`, broken down by person property
-   `plan`, then by `pro_source`.
+   `plan`, then by `pro_source` (buyers, members they brought, comps).
 8. **Errors:** daily `$exception` count by `$os` and by `$host`, with an alert on a spike;
    Error tracking for the issues themselves.
