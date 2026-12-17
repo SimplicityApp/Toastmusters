@@ -94,6 +94,9 @@ not this spec's.
   `/api/promotion`, placed beside `/api/me`, for the static Pro page. How the app loads is
   untouched (host, routing, headers, the shell and its chunks); no step moves.
   `worker/billing.test.js` and `worker/promotion.test.js` cover the new parts.
+  Reviewed again 2026-12-17: the var now holds the launch offer's Stripe promotion code id,
+  test mode on dev (active) and live on prod (archived until launch day). Still read only by
+  Checkout; how the app loads is untouched and no step moves.
 - Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
   `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
   app loads is untouched (host, routing, headers, assets); no step moves.

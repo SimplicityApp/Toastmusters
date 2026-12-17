@@ -122,6 +122,23 @@ with every field and dates around today, then reload. Production builds ignore i
 
 A later offer gets a new `id`: the id is what a dismissed banner remembers.
 
+**The launch offer, as set up (2026-12-17).** A "Launch price" coupon, CA$20 off
+the first invoice (`duration: once`), limited to the Pro product, with the
+promotion code `LAUNCH2027` expiring 2027-02-28 23:59 EST. On Yearly that is
+CA$39.99 for the first year; on Monthly, Stripe caps the discount at the invoice,
+so the first month is free. Its copy in `PROMOTION` should say both.
+
+| | Coupon | Promotion code (`CHECKOUT_PROMOTION_CODE`) | State |
+|---|---|---|---|
+| Test (dev) | `SVyY3tVA` | `promo_1UnfxAFw6qlsQBsUGdseY1rq` | active |
+| Live (prod) | `zB1rANJD` | `promo_1UnfziFw6qlsQBsUR7XAnTzg` | archived |
+
+Stripe codes have no start date, and the typed-code field is open today, so the
+live code stays archived until launch day: then, in live mode, Product catalog →
+Coupons → Launch price → the `LAUNCH2027` row's ⋯ → Unarchive promotion code. No
+deploy: Checkout reads the code's state on every session. Archive it again to
+stop the offer early.
+
 ## Analytics
 
 The webhook also tells PostHog what each payment means (`subscription_started`,

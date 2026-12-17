@@ -27,6 +27,9 @@
   //    inactive, expired or unknown code falls back to that too (worker/
   //    billing.js). Ids differ between test (dev) and live (prod) accounts.
   //    What the app says about the offer: packages/shared/promotion.js.
+  //    The launch offer (LAUNCH2027, CA$20 off the first invoice, until
+  //    2027-02-28): prod's live code is archived until launch day; unarchive
+  //    it in Stripe to switch it on, no deploy needed (docs/BILLING.md).
   //  - MAGIC_LINK_FROM: the From address on the club admin link. Its domain has
   //    to be onboarded for sending first (`npx wrangler email sending enable
   //    toastmusters.com`, which auto-provisions SPF and DKIM; DMARC is not
@@ -54,7 +57,7 @@
     "ROOT_ORIGIN": "https://www.toastmusters.com",
     "ENTITLEMENT_ENFORCE": "1",
     "STRIPE_AUTOMATIC_TAX": "0",
-    "CHECKOUT_PROMOTION_CODE": "",
+    "CHECKOUT_PROMOTION_CODE": "promo_1UnfziFw6qlsQBsUR7XAnTzg",
     "MAGIC_LINK_FROM": "no-reply@toastmusters.com",
     "FLAGS_FORCE": "",
     "ZOOM_APP_HOME_URL": "https://zoom.timer.simple-tech.app"
@@ -316,7 +319,7 @@
         "ROOT_ORIGIN": "https://www.timer-dev.toastmusters.com",
         "ENTITLEMENT_ENFORCE": "0",
         "STRIPE_AUTOMATIC_TAX": "0",
-        "CHECKOUT_PROMOTION_CODE": "",
+        "CHECKOUT_PROMOTION_CODE": "promo_1UnfxAFw6qlsQBsUGdseY1rq",
         "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
         "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
         "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.toastmusters.com"
