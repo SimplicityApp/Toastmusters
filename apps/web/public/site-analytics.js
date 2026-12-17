@@ -13,6 +13,25 @@
   var configured = KEY && KEY.indexOf('__') !== 0 && HOST && HOST.indexOf('__') !== 0;
   var queue = [];
 
+  // Which link brought this visitor (?source=, else utm_campaign, else
+  // utm_source), kept a week so a checkout on /account can name it. The same
+  // key and rules as src/utils/entrySource.js: keep the two in step. Only a
+  // short slug, so a link cannot put an address or a name into analytics.
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var sourceKeys = ['source', 'utm_campaign', 'utm_source'];
+    for (var i = 0; i < sourceKeys.length; i++) {
+      var named = (params.get(sourceKeys[i]) || '').trim().toLowerCase();
+      if (!named) continue;
+      if (/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(named)) {
+        window.localStorage.setItem('tm_entry_source', JSON.stringify({ source: named, at: Date.now() }));
+      }
+      break;
+    }
+  } catch (e) {
+    /* ignore */
+  }
+
   function capture(name, props) {
     try {
       if (window.posthog && window.posthog.__loaded) {

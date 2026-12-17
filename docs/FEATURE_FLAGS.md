@@ -125,6 +125,11 @@ A refusal is a bare 404, the same as any unknown URL. The reason is logged
 server-side only, as `flag off: pro <route>`, so it shows in
 `wrangler tail` and nowhere on the wire.
 
+Measuring the launch once `pro` is on (the funnel from `upgrade_prompt_shown` to
+`subscription_started`, the server-side subscription events, the `plan` person
+property and the insights to build) is in
+[PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
+
 ### Caveats
 
 - **Turning `pro` off stops new club joins, not existing clubs.** A blanket 404

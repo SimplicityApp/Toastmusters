@@ -58,7 +58,13 @@ Do this in **test mode** first, then repeat in live mode.
 3. Webhook endpoint: `https://<WEB_ORIGIN>/api/stripe/webhook` with events
    `checkout.session.completed`, `customer.subscription.created`,
    `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.payment_failed`. Copy its signing secret (`whsec_…`).
+   `invoice.payment_failed`, `invoice.paid`, `charge.refunded`. Copy its signing
+   secret (`whsec_…`).
+   **Owner to-do (December 2026):** add `invoice.paid` and `charge.refunded` to the
+   existing endpoints, test mode and live mode. They change no state; they are how
+   renewals (`subscription_renewed`) and refunds (`subscription_refunded`) reach
+   PostHog. Until they are added, neither is sent. See
+   [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 4. Optional: enable Stripe Tax, then set var `STRIPE_AUTOMATIC_TAX` to `"1"`.
 
 ## Secrets and vars
@@ -74,6 +80,17 @@ npx wrangler secret put STRIPE_WEBHOOK_SECRET
 
 Vars are in `wrangler.jsonc` per environment: `WEB_ORIGIN`,
 `ENTITLEMENT_ENFORCE`, `STRIPE_AUTOMATIC_TAX`. Local: `.dev.vars`.
+
+## Analytics
+
+The webhook also tells PostHog what each payment means (`subscription_started`,
+`_renewed`, `_payment_failed`, `_canceled`, `_reactivated`, `_ended`, `_refunded`;
+`worker/billing-analytics.js`) and sets the `plan` person property of everyone whose
+plan it moved (`worker/plan-property.js`). Both run after the event is processed and
+remembered, so PostHog being down never turns Stripe's 200 into a retry. Events are
+sent as `zoom:<uid>`, never with an email address or a name. The funnel, the
+properties and the insights to build are in
+[PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 
 ## Comping a user (owner, testers)
 
