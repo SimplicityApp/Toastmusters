@@ -1713,3 +1713,43 @@ describe('/vote/<id>', () => {
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('/unsubscribe', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const SECRET = 'routing-unsubscribe-key';
+  const withKv = async (paths = ['/index.html']) => {
+    const { makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    return { ...makeEnv(paths), PROFILES: makeFullKv(), UNSUBSCRIBE_SIGNING_KEY: SECRET };
+  };
+  const link = async (origin, uid) => (await import('./unsubscribe.js')).unsubscribeUrl(origin, SECRET, uid);
+
+  it('is a Worker-rendered page with the security headers, never the SPA shell', async () => {
+    const env = await withKv();
+    const res = await worker.fetch(get(await link('https://www.toastmusters.com', 'u1')), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Unsubscribe from Toastmusters Timer emails?');
+    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  it("answers a mail client's one-click POST where it lands: no apex or http redirect drops it", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const env = await withKv();
+    const url = await link('https://toastmusters.com', 'u1');
+    const res = await worker.fetch(
+      new Request(url, {
+        method: 'POST',
+        headers: { host: 'toastmusters.com', 'cf-visitor': JSON.stringify({ scheme: 'https' }), 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      env,
+      ctx
+    );
+
+    expect(res.status).toBe(200);
+    expect(env.PROFILES.store.has('optout:zoom:u1')).toBe(true);
+  });
+});

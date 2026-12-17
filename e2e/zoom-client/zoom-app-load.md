@@ -114,6 +114,16 @@ not this spec's.
   routing, headers, the shell and its chunks); no step moves. The new path is
   `worker/roles-import.test.js`'s, and its run from the `zoom.` host is
   [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09.
+- Reviewed against `feat/announcement-email` (2026-12-16): `wrangler.jsonc` changes comments
+  only, naming the new `UNSUBSCRIBE_SIGNING_KEY` secret; no binding, var or route changed.
+  `worker/index.js` gains `/unsubscribe`, a Worker-rendered page placed ahead of the redirects
+  like the API routes, on every host. How the app loads is untouched (host, routing, headers,
+  the shell and its chunks); no step moves. The page is `worker/routing.test.js` ("/unsubscribe"),
+  `worker/unsubscribe.test.js` and `e2e/web.unsubscribe.spec.js`. Not rerun. Later in the
+  same branch (2026-12-17) the route also hands the Worker's `ctx` to the page, so a new
+  opt-out's `email_unsubscribed` PostHog event is sent in the background; routing, hosts and
+  headers are unchanged. `worker/unsubscribe.test.js` ("the email_unsubscribed event") stands
+  in. Not rerun.
 - Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
   `wrangler.jsonc` changes one comment only (what `POSTHOG_API_KEY` is used for: the Stripe
   webhook's subscription events and the `plan` person property). No binding, var, route or

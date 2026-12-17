@@ -129,7 +129,9 @@ Evidence: KV value.
 ### CC-10 · human · Uninstall purges the contact
 Do: remove the app from Zoom (run last, it removes the app).
 Expect: `wrangler tail --env dev` logs `Purged user data on deauthorization: <uid>` with
-`"contactDeleted":true`; the `contact:zoom:<uid>` and `profile:zoom:<uid>` keys are gone.
+`"contactDeleted":true` and `"mailingDeleted":true`; the `contact:zoom:<uid>`,
+`profile:zoom:<uid>`, `move:zoom:<uid>`, `optout:zoom:<uid>` and `maillog:zoom:<uid>` keys are
+gone (the last two exist only if the user opted out of, or was sent, announcement email).
 Billing records (`entitlement:zoom:<uid>`, Stripe links) are kept on purpose.
 Evidence: tail output; `kv key get` finds nothing.
 
@@ -157,4 +159,12 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+- Reviewed against announcement email (`feat/announcement-email`, 2026-12-16): `purgeUserData`
+  (`worker/user-data.js`) also deletes `optout:zoom:<uid>` (an email opt-out, written by
+  `/unsubscribe`) and `maillog:zoom:<uid>` (which announcements were sent, written by
+  `scripts/announce.mjs`), each tried whatever happens to the other, and reports them as
+  `mailingDeleted`. The contact delete and its order are unchanged; CC-10 now names the extra
+  keys and the extra field. Server-side only, reached by Zoom's deauthorization webhook, not
+  the client: `worker/user-data.test.js` stands in. Not rerun. `worker/contact.js` is
+  unchanged; the capture doors save exactly as before.
 - Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `purgeUserData` (`worker/user-data.js`) also deletes `move:zoom:<uid>`, the copy of the user's settings kept for the move to the new address, and reports it as `moveDeleted`. The contact delete and its order are unchanged; the uninstall step gains one more key to check gone where it reads KV. `worker/user-data.test.js` stands in. Not rerun.
