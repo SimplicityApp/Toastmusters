@@ -1,7 +1,7 @@
 ---
 id: pro-launch
 title: Pro launch announcement
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/components/ProLaunchModal.jsx
   - apps/zoom-app/src/components/UpgradeModal.jsx
@@ -21,8 +21,8 @@ needs:
   - PL-04 only, a Zoom account on the Free plan with no club on the device
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: eeaa840
-verified_on: 2026-11-13 (Zoom 7.2.5, macOS 26.7.2, dev c8774483)
+verified_at: 5e028e6
+verified_on: 2026-12-17 (dev 5e028e6: PL-01's Pro half, PL-02, PL-03, PL-06 in Zoom for Mac on 2026-12-16 with the debug panel; PL-01's free half, PL-04, PL-05 on machine B, Zoom for Windows, on 2026-12-17)
 ---
 
 # Pro launch announcement
@@ -110,6 +110,9 @@ Evidence: screenshot of the browser tab; PostHog `review_prompt_accepted` with
 
 
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PL-01's Pro half (Feedback · amber Pro, no dot · Buy me a coffee), PL-02 (the window fits; four bullets with sounds on; hand-off to the device's own plan; 'Pro launch: 0/1 asks, answered'; `pro_launch_learn_more`, `upgrade_prompt_shown` `pro_launch`), PL-03 (nothing 6 s after FINISH; 'Pro launch: 0/1 asks · due' as before) and PL-06 (the listing opened; 'Review ask: 0/3 asks, answered'; `review_prompt_accepted` `footer`) passed. PL-01's free half, PL-04 and PL-05 not run: the test account owns its club (same Stripe customer), so it cannot be made free on the Mac.
+
+
+Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): PL-01's free half (B: Feedback · Upgrade to Pro with the red dot · Buy me a coffee), PL-04 (B: nothing while the timer ran; the window ~2 s after FINISH, beside Zoom's background prompt; Not now kept the dot; a second speech brought nothing back; 1 ask) and PL-05 (B on design B after Try the new look: the dot on the footer's Upgrade to Pro; the card with the four timing cards over 'NEW · Pro for your club'; See what's in Pro opened Upgrade as a bottom sheet; `pro_launch_learn_more`) passed. With the 2026-12-16 Mac run that is all six steps on 5e028e6. Two things to know for the next run: opening the Upgrade dialog (MP-01's Upgrade to Pro, say) marks the announcement answered, and a build without the debug panel enforces the 3-day gap between prompts, so PL-05 right after PL-04 needs `toastmaster_prompts` `lastPromptAt` cleared (B's DevTools, `b.sh js`).
 
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `UpgradeModal.jsx`'s body for someone already on Pro is rewritten as "What's in your Pro" ([pro-help](pro-help.md)). The free pitch, the prices, the code field below them and the one-time announcement that leads there are unchanged, and `Footer.jsx` only gains a `data-tour` mark. No PL step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
