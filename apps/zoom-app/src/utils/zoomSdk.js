@@ -540,7 +540,48 @@ export function setOverlayTimeLabel(label) {
   const next = label ?? null;
   if (next === overlayTimeLabel) return;
   overlayTimeLabel = next;
+  noteReadoutDue();
   if (next && overlayTimeVisible) repaintOverlayFrame();
+}
+
+/**
+ * The label just changed: from now until a push carrying it reaches Zoom, the
+ * time on the video is behind the timer. Only the first change starts the
+ * clock; a second label set before the first lands leaves it running, since
+ * the video has been behind since the first.
+ */
+function noteReadoutDue() {
+  readoutLabelSetAt = now();
+  // The same test repaintOverlayFrame makes before it pushes anything: with no
+  // card of ours up (the eraser mid-speech), nothing is on its way, and the
+  // next push that does land would otherwise count the whole gap as lag.
+  const hasHome = isVideoOverlayMode() && (backgroundPipelineActive() || Boolean(activeOverlay?.url));
+  const due = hasHome ? effectiveTimeLabel() : null;
+  if (!due) {
+    // Nothing to show: the speech is over, the clock is hidden, no card is up,
+    // or the stage draws the time itself. Nothing can be late.
+    readoutBehindSince = null;
+    if (overlayTimeLabel === null) deliveredReadoutLabel = null;
+    return;
+  }
+  if (due !== deliveredReadoutLabel && readoutBehindSince === null) readoutBehindSince = readoutLabelSetAt;
+}
+
+/**
+ * Zoom accepted a frame carrying `label`: record how long the video was behind
+ * the timer, and whether it still is (a newer label may have been set while
+ * this one was on its way).
+ * @param {string|null} label - The readout drawn on the frame, or null for none
+ */
+function noteReadoutDelivered(label) {
+  if (!label) return;
+  if (readoutBehindSince !== null) {
+    readoutLagSamples.push(now() - readoutBehindSince);
+    if (readoutLagSamples.length > READOUT_SAMPLE_LIMIT) readoutLagSamples.shift();
+  }
+  deliveredReadoutLabel = label;
+  const due = effectiveTimeLabel();
+  readoutBehindSince = due && due !== label ? readoutLabelSetAt : null;
 }
 
 /**
@@ -1029,6 +1070,7 @@ async function syncForegroundReadout(timing = null) {
       frame
     );
     if (!timing) recordReadoutPush(now() - pushStartedAt);
+    noteReadoutDelivered(label);
     // Once per crop, which changes only on a drag, a resize or a camera change:
     // what to compare against if the readout ever lands somewhere unexpected.
     if (activeForeground?.frameWidth !== frame.width || activeForeground?.frameHeight !== frame.height) {
@@ -1799,6 +1841,24 @@ let tailApply = null;
 const readoutPushDurations = [];
 const READOUT_SAMPLE_LIMIT = 600;
 
+// How far the time on the video fell behind the timer, in ms, once per readout
+// that reached it, since the last card_color_applied. Unlike the push times
+// above, this counts the wait in the overlay queue too, so it is what shows a
+// readout stuck behind a slow card push (#266).
+const readoutLagSamples = [];
+// When the time on the video stopped matching the timer: the moment the label
+// moved on from the one last delivered. Null while they match, or while there
+// is no readout to show.
+let readoutBehindSince = null;
+// When the current label was set, which is when it became due on the video.
+let readoutLabelSetAt = null;
+// The label carried by the last readout Zoom accepted.
+let deliveredReadoutLabel = null;
+
+// The Zoom client's version as config() reported it, for telling a Zoom update
+// apart from a change of ours in the timings. Null outside Zoom.
+let zoomClientVersion = null;
+
 /**
  * Set log callback for debug panel
  * @param {Function} callback - Function to call with log messages
@@ -1904,6 +1964,9 @@ async function configureZoomSdk() {
       (api) => api.name
     ),
   ]);
+  if (typeof configResult?.clientVersion === 'string' && configResult.clientVersion) {
+    zoomClientVersion = configResult.clientVersion.slice(0, 32);
+  }
   log(`Zoom SDK configured. Config: ${JSON.stringify(configResult)}`, 'info');
   const refused = USED_SDK_APIS.filter((api) => unsupportedApis.has(api.name));
   if (refused.length) {
@@ -3369,12 +3432,32 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
 }
 
 /**
- * Route the card_color_applied event somewhere. Same shape as the shared
- * package's setArchiveReporter: anything that is not a function unsets it.
+ * Route the timing events (card_color_applied, card_reset_applied) somewhere.
+ * Same shape as the shared package's setArchiveReporter: anything that is not a
+ * function unsets it.
  * @param {Function|null} fn - Called as fn(eventName, properties)
  */
 export function setOverlayTimingReporter(fn) {
   overlayTimingReporter = typeof fn === 'function' ? fn : null;
+}
+
+/**
+ * The Zoom client's version, as config() reported it.
+ * @returns {string|null} e.g. '6.3.5.12345', or null outside Zoom or before init
+ */
+export function getZoomClientVersion() {
+  return zoomClientVersion;
+}
+
+/**
+ * A short, fixed kind for an SDK call that failed: 'timeout' when the SDK gave
+ * up waiting for Zoom (10 s for most calls), else Zoom's error code, else the
+ * error's name. Never the message, which can carry a URL.
+ */
+function sdkErrorKind(error) {
+  if (/took longer than/i.test(error?.message ?? '')) return 'timeout';
+  if (error?.code != null) return String(error.code).slice(0, 40);
+  return String(error?.name || 'error').slice(0, 40);
 }
 
 /**
@@ -3383,6 +3466,8 @@ export function setOverlayTimingReporter(fn) {
  * encode is the time spent inside the call before it hands back its promise —
  * where the SDK base64-encodes and JSON.stringifies the pixels on this thread.
  * reply is the rest, until Zoom answers. Without a record the call just runs.
+ * A call that fails is recorded with the kind of failure, and the error goes on
+ * to the caller unchanged.
  *
  * @param {Object|null|undefined} timing - The op's timing record
  * @param {string} name - 'bg', 'fg' or 'filter'; prefixes the event properties
@@ -3396,6 +3481,7 @@ async function timedSdkCall(timing, name, call, imageData = null) {
     name,
     encodeMs: 0,
     replyMs: 0,
+    error: null,
     width: imageData?.width ?? null,
     height: imageData?.height ?? null,
   };
@@ -3404,12 +3490,18 @@ async function timedSdkCall(timing, name, call, imageData = null) {
   let pending;
   try {
     pending = call();
+  } catch (error) {
+    entry.error = sdkErrorKind(error);
+    throw error;
   } finally {
     entry.encodeMs = now() - startedAt;
   }
   const returnedAt = now();
   try {
     return await pending;
+  } catch (error) {
+    entry.error = sdkErrorKind(error);
+    throw error;
   } finally {
     const settledAt = now();
     entry.replyMs = settledAt - returnedAt;
@@ -3441,6 +3533,7 @@ function wholeMs(value) {
  */
 function reportThresholdColor(report, timing) {
   const durations = readoutPushDurations.splice(0);
+  const lags = readoutLagSamples.splice(0);
   const reporter = overlayTimingReporter;
   if (!reporter || timing.calls.length === 0) return;
 
@@ -3454,6 +3547,7 @@ function reportThresholdColor(report, timing) {
     replyTotal += call.replyMs;
   }
   for (const key of Object.keys(perCall)) perCall[key] = wholeMs(perCall[key]);
+  Object.assign(perCall, callErrors(timing));
 
   // The frame carrying the readout: the foreground layer in camera mode, the
   // baked card in Timer Only. A fileUrl background hands over no frame of ours.
@@ -3468,6 +3562,7 @@ function reportThresholdColor(report, timing) {
     timing.calls.find((call) => call.name === 'filter' && call.width) ||
     lastForeground;
   const sorted = [...durations].sort((a, b) => a - b);
+  const lagSorted = [...lags].sort((a, b) => a - b);
 
   const properties = {
     status: report.meta.status ?? null,
@@ -3490,12 +3585,81 @@ function reportThresholdColor(report, timing) {
     readout_ms_p50: sorted.length ? wholeMs(sorted[Math.ceil(sorted.length / 2) - 1]) : null,
     readout_ms_max: sorted.length ? wholeMs(sorted[sorted.length - 1]) : null,
     readout_count: sorted.length,
+    // How far the time on the video was behind the timer, once per readout
+    // that reached it since the last event, this change's own included. The
+    // max is the longest stall: a readout held behind a slow card push shows
+    // here and not in readout_ms_*, which time only the push itself.
+    readout_lag_ms_p50: lagSorted.length ? wholeMs(lagSorted[Math.ceil(lagSorted.length / 2) - 1]) : null,
+    readout_lag_ms_max: lagSorted.length ? wholeMs(lagSorted[lagSorted.length - 1]) : null,
+    readout_lag_count: lagSorted.length,
     detected_at: report.meta.detectedAt ?? null,
+    zoom_client_version: zoomClientVersion,
   };
 
+  sendTimingEvent(reporter, 'card_color_applied', properties);
+}
+
+/**
+ * Send card_color_applied's sibling for FINISH, RESET and the eraser: how long
+ * the video took to go back to idle once the timer asked.
+ *
+ * action is 'remove' when the organizer gets their own video back, and 'blue'
+ * when the card returns to blue (reveal-when-idle off). Sends nothing when no
+ * SDK call was made, as for a color change: nothing of ours was on the video.
+ *
+ * A removal that ends in removeVirtualBackground waits for the organizer to
+ * answer Zoom's confirmation dialog; bg_via says which way the background went,
+ * so those can be told apart from the ones Zoom did on its own.
+ *
+ * @param {{meta: {trigger: string}, enqueuedAt: number, busyWith: string}} report
+ * @param {Object} timing - The timing record of the op that ran
+ * @param {'remove'|'blue'} action
+ */
+function reportCardReset(report, timing, action) {
+  const reporter = overlayTimingReporter;
+  if (!reporter || timing.calls.length === 0) return;
+
+  const perCall = {};
+  for (const call of timing.calls) {
+    perCall[`${call.name}_ms`] = (perCall[`${call.name}_ms`] ?? 0) + call.encodeMs + call.replyMs;
+  }
+  for (const key of Object.keys(perCall)) perCall[key] = wholeMs(perCall[key]);
+
+  const properties = {
+    trigger: report.meta.trigger,
+    action,
+    overlay_mode: currentOverlayMode,
+    pipeline: timing.pipeline,
+    queue_wait_ms: wholeMs(Math.max(0, timing.startedAt - report.enqueuedAt)),
+    busy_with: report.busyWith,
+    ...perCall,
+    ...callErrors(timing),
+    bg_via: timing.bgVia ?? null,
+    total_ms: wholeMs(Math.max(0, (timing.lastReplyAt ?? now()) - report.enqueuedAt)),
+    zoom_client_version: zoomClientVersion,
+  };
+
+  sendTimingEvent(reporter, 'card_reset_applied', properties);
+}
+
+/** `<call>_error` for each call that failed, the first failure per call name. */
+function callErrors(timing) {
+  const errors = {};
+  for (const call of timing.calls) {
+    if (call.error && !errors[`${call.name}_error`]) errors[`${call.name}_error`] = call.error;
+  }
+  return errors;
+}
+
+/**
+ * Properties are snapshotted by the caller, but the reporter runs on a later
+ * task, so analytics never runs inside the overlay queue and a reporter that
+ * throws can never reach it.
+ */
+function sendTimingEvent(reporter, name, properties) {
   setTimeout(() => {
     try {
-      reporter('card_color_applied', properties);
+      reporter(name, properties);
     } catch {
       // Measurement must never cost the timer anything.
     }
@@ -3603,8 +3767,10 @@ function restoreBackgroundApi() {
  * background it declines to hand over. The caller is told when that happens, so
  * the organizer hears it from us rather than discovering it on their own tile.
  *
- * @returns {Promise<{lost: boolean}>} lost is true when the user's own image was
- *   dropped because Zoom would not give it back.
+ * @returns {Promise<{lost: boolean, via: string}>} lost is true when the user's
+ *   own image was dropped because Zoom would not give it back. via is how the
+ *   background went: 'own', 'blur' or 'image' put back, or 'remove', which
+ *   waits for the user to confirm Zoom's dialog.
  */
 async function restoreOrRemoveBackground() {
   // The organizer's own upload outranks everything below it. They named the
@@ -3618,7 +3784,7 @@ async function restoreOrRemoveBackground() {
       try {
         log('Restoring the background the organizer set in the app', 'info');
         await zoomSdk.setVirtualBackground({ imageData: own });
-        return { lost: false };
+        return { lost: false, via: 'own' };
       } catch (error) {
         log(`Could not apply the organizer's own background: ${error.message || error.name}. Falling back.`, 'warn');
       }
@@ -3630,7 +3796,7 @@ async function restoreOrRemoveBackground() {
   if (previous?.type === 'blur' && isApiAvailable('setVirtualBackground')) {
     log('Restoring the blur the user had before', 'info');
     await zoomSdk.setVirtualBackground({ blur: true });
-    return { lost: false };
+    return { lost: false, via: 'blur' };
   }
 
   if (previous?.type === 'image' && previous.id && isApiAvailable('setVirtualBackground')) {
@@ -3642,7 +3808,7 @@ async function restoreOrRemoveBackground() {
       try {
         log(`Restoring the user's own background: ${previous.name || previous.id}`, 'info');
         await zoomSdk.setVirtualBackground({ imageData });
-        return { lost: false };
+        return { lost: false, via: 'image' };
       } catch (error) {
         log(`Could not re-apply "${previous.name || previous.id}": ${error.message || error.name}. Removing instead.`, 'warn');
       }
@@ -3661,7 +3827,7 @@ async function restoreOrRemoveBackground() {
     log(`No way to put "${previous.name || 'the user\'s own background'}" back; removing instead`, 'warn');
   }
   await zoomSdk.removeVirtualBackground();
-  return { lost };
+  return { lost, via: 'remove' };
 }
 // removeVirtualBackground always asks the user to confirm. This is them saying no.
 const ERROR_REMOVAL_DECLINED = 10017;
@@ -3717,6 +3883,8 @@ const ERROR_REMOVAL_DECLINED = 10017;
  * queue rather than running on it, and the UI calls this straight from a button.
  * Nothing queued calls it, so it cannot wait on itself.
  *
+ * @param {{trigger: 'reset'|'clear'}} [meta] - Why, when a button asked for
+ *   it: the clear is then timed and reported as card_reset_applied.
  * @returns {Promise<{ok: boolean, declined: boolean, ungranted: string[], lostBackground: boolean}>}
  *   ok is false only when something we believed was applied would not come off;
  *   declined is true when the user dismissed Zoom's removal confirmation, which
@@ -3724,7 +3892,7 @@ const ERROR_REMOVAL_DECLINED = 10017;
  *   app touch while something of ours is believed to be on them; lostBackground
  *   is true when the user's own image could not be put back.
  */
-export async function clearVideoPipelines() {
+export async function clearVideoPipelines(meta) {
   await initializeZoomSdk();
   // Dropped now rather than inside the queued turn: a push that lands between
   // this call and its turn must not be treated as still showing.
@@ -3734,17 +3902,26 @@ export async function clearVideoPipelines() {
   // result has to come out through a binding. This default is what a caller
   // sees if the body somehow never runs — the same shape, claiming nothing.
   let outcome = { ok: false, declined: false, ungranted: [], lostBackground: false };
+  const report = meta?.trigger ? timingReport(meta) : null;
   await enqueueOverlayOp(
-    async () => {
-      outcome = await clearVideoPipelinesInternal();
+    async (timing) => {
+      try {
+        outcome = await clearVideoPipelinesInternal(timing);
+      } finally {
+        if (report) reportCardReset(report, timing, 'remove');
+      }
     },
     { supersedable: false, kind: 'removal' }
   );
   return outcome;
 }
 
-/** The body of clearVideoPipelines, run on the overlay queue. */
-async function clearVideoPipelinesInternal() {
+/**
+ * The body of clearVideoPipelines, run on the overlay queue.
+ * @param {Object|null} [timing] - The op's timing record; each removal is
+ *   timed into it as fg, bg and filter, for card_reset_applied
+ */
+async function clearVideoPipelinesInternal(timing = null) {
   // What we believe is on each pipeline. Both records are persisted, because
   // Zoom reloads the webview whenever the panel is reopened — which is exactly
   // when an organizer reaches for this button.
@@ -3790,6 +3967,7 @@ async function clearVideoPipelinesInternal() {
   if (virtualForegroundApplied) {
     attempts.push({
       what: 'count-up readout',
+      step: 'fg',
       expected: true,
       api: 'removeVirtualForeground',
       run: () => zoomSdk.removeVirtualForeground(),
@@ -3798,6 +3976,7 @@ async function clearVideoPipelinesInternal() {
   if (hadFilter) {
     attempts.push({
       what: 'video filter',
+      step: 'filter',
       expected: true,
       // deleteVideoFilter is the documented removal. setVideoFilter(null) is the
       // fallback for clients that granted the setter but not the deleter.
@@ -3817,11 +3996,16 @@ async function clearVideoPipelinesInternal() {
   if (hadBackground) {
     attempts.push({
       what: 'virtual background',
+      step: 'bg',
       expected: true,
       // Whichever API the restore will genuinely use. Putting their blur or their
       // own image back is a set, not a removal.
       api: restoreBackgroundApi(),
-      run: async () => { lostBackground = (await restoreOrRemoveBackground()).lost; },
+      run: async () => {
+        const restored = await restoreOrRemoveBackground();
+        lostBackground = restored.lost;
+        if (timing) timing.bgVia = restored.via;
+      },
     });
   }
 
@@ -3840,7 +4024,7 @@ async function clearVideoPipelinesInternal() {
     else filterGone = false;
   };
 
-  for (const { what, expected, api, run } of attempts) {
+  for (const { what, step, expected, api, run } of attempts) {
     if (!isApiAvailable(api)) {
       // Nothing to retry and nothing to apologise for when the pipeline was
       // empty anyway — this only matters when something of ours is on it.
@@ -3852,8 +4036,7 @@ async function clearVideoPipelinesInternal() {
       continue;
     }
     try {
-      const result = run();
-      if (result) await result;
+      await timedSdkCall(timing, step, run);
       log(`Cleared ${what}`, 'info');
     } catch (error) {
       const code = error.code ?? 'none';
@@ -3941,8 +4124,10 @@ const ALL_PIPELINES = { filter: true, background: true };
  *
  * @param {{filter: boolean, background: boolean}} pipelines
  * @param {string} label - What is being torn down, for the log
+ * @param {Object|null} [timing] - The op's timing record; each step is timed
+ *   into it as fg, bg and filter, for card_reset_applied
  */
-async function removeOverlayInternal(pipelines, label) {
+async function removeOverlayInternal(pipelines, label, timing = null) {
   await initializeZoomSdk();
 
   const hadFilter = pipelines.filter && videoFilterApplied;
@@ -3962,7 +4147,7 @@ async function removeOverlayInternal(pipelines, label) {
       // background — and first, so the time never floats over a background
       // that has just been handed back to its owner.
       if (pipelines.background && virtualForegroundApplied) {
-        await removeForegroundReadout();
+        await timedSdkCall(timing, 'fg', () => removeForegroundReadout());
       }
       if (hadBackground) {
         const api = restoreBackgroundApi();
@@ -3976,7 +4161,8 @@ async function removeOverlayInternal(pipelines, label) {
           markVirtualBackgroundApplied(false);
         } else {
           log('Putting the user\'s own background back', 'info');
-          await restoreOrRemoveBackground();
+          const restored = await timedSdkCall(timing, 'bg', () => restoreOrRemoveBackground());
+          if (timing) timing.bgVia = restored.via;
           markVirtualBackgroundApplied(false);
           log('Successfully cleared our virtual background', 'info');
         }
@@ -3984,12 +4170,12 @@ async function removeOverlayInternal(pipelines, label) {
       if (hadFilter) {
         if (isApiAvailable('deleteVideoFilter')) {
           log('Deleting video filter', 'info');
-          await zoomSdk.deleteVideoFilter();
+          await timedSdkCall(timing, 'filter', () => zoomSdk.deleteVideoFilter());
           markVideoFilterApplied(false);
           log('Successfully deleted video filter', 'info');
         } else if (isApiAvailable('setVideoFilter')) {
           log('Removing video filter via setVideoFilter(null)', 'info');
-          await zoomSdk.setVideoFilter({ fileUrl: null });
+          await timedSdkCall(timing, 'filter', () => zoomSdk.setVideoFilter({ fileUrl: null }));
           markVideoFilterApplied(false);
           log('Successfully removed video filter', 'info');
         } else {
@@ -4029,21 +4215,19 @@ async function removeOverlayInternal(pipelines, label) {
  * mode switch — makes the next apply queue as usual.
  *
  * A threshold color change from the timer tick passes meta, and is the only
- * kind of apply that reports card_color_applied once it settles. Every other
- * caller passes nothing. The report rides whichever op actually delivers that
- * card, so it goes out exactly once whether this call queued, joined, or was
- * superseded by a later push of the same card.
+ * kind of apply that reports card_color_applied once it settles. FINISH and
+ * RESET returning the card to blue pass a trigger too, and report
+ * card_reset_applied. Every other caller passes nothing. The report rides
+ * whichever op actually delivers that card, so it goes out exactly once whether
+ * this call queued, joined, or was superseded by a later push of the same card.
  *
  * @param {string} imageUrl - URL of the image to use as overlay
  * @param {{trigger: 'threshold', status: string, detectLagMs: (number|null),
- *   detectedAt: number}} [meta]
+ *   detectedAt: number}|{trigger: 'finish'|'reset'}} [meta]
  * @returns {Promise<void>}
  */
 export function applyOverlay(imageUrl, meta) {
-  const report =
-    meta?.trigger === 'threshold'
-      ? { meta, enqueuedAt: now(), busyWith: runningKind ?? 'none' }
-      : null;
+  const report = meta?.trigger ? timingReport(meta) : null;
 
   if (canJoinTailApply(imageUrl)) {
     // Same push, same outcome. The first threshold to ask is the one reported.
@@ -4078,12 +4262,22 @@ export function applyOverlay(imageUrl, meta) {
       if (tailApply === apply) tailApply = null;
       const delivered = apply.report;
       apply.report = null;
-      if (delivered) reportThresholdColor(delivered, timing);
+      if (delivered?.meta.trigger === 'threshold') reportThresholdColor(delivered, timing);
+      else if (delivered) reportCardReset(delivered, timing, 'blue');
     }
   }, { kind: 'color' });
   apply.requestId = overlayRequestId;
   tailApply = apply;
   return apply.promise;
+}
+
+/**
+ * What a timed request remembers until its op settles: why it was asked for,
+ * when, and what the queue was busy with at that moment.
+ * @param {{trigger: string}} meta
+ */
+function timingReport(meta) {
+  return { meta, enqueuedAt: now(), busyWith: runningKind ?? 'none' };
 }
 
 /**
@@ -4363,6 +4557,9 @@ async function applyOverlayInternal(imageUrl, timing) {
             frame
           );
           log(`Successfully applied video filter overlay. Result: ${JSON.stringify(result)}`, 'info');
+          // Only when the readout made it onto the frame: a render failure
+          // pushed the plain card.
+          noteReadoutDelivered(frame !== imageData ? label : null);
           activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget, pipeline: 'filter', label, badge, position: overlayTimePosition, scale: overlayTimeScale };
           markVideoFilterApplied(true);
           lastError = null;
@@ -4422,15 +4619,24 @@ async function applyOverlayInternal(imageUrl, timing) {
  * in the meeting does not think of the leftover as a background — they think of
  * it as the timer still being on them.
  *
+ * @param {{trigger: 'finish'|'reset'}} [meta] - Why, when a button asked for
+ *   it: the removal is then timed and reported as card_reset_applied.
  * @returns {Promise<void>}
  */
-export function removeOverlay() {
+export function removeOverlay(meta) {
   const mode = currentOverlayMode;
   // On the stage there is no overlay to remove: the color is DOM, and the share
   // and the window are the organizer's to end, not something a status change or
   // a finished speech should tear down under them.
   if (!isVideoOverlayMode(mode)) return Promise.resolve();
-  return enqueueOverlayOp(() => removeOverlayInternal(ALL_PIPELINES, mode), { supersedable: false, kind: 'removal' });
+  const report = meta?.trigger ? timingReport(meta) : null;
+  return enqueueOverlayOp(async (timing) => {
+    try {
+      await removeOverlayInternal(ALL_PIPELINES, mode, timing);
+    } finally {
+      if (report) reportCardReset(report, timing, 'remove');
+    }
+  }, { supersedable: false, kind: 'removal' });
 }
 
 /**

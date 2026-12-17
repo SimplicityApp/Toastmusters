@@ -139,6 +139,7 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` change is overlay timing only (card and reset events, readout lag, call errors, the client version from `config()`). The authorize code and contact capture are untouched; no step moves.
 - 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the
   Worker's exchange with the bare origin (`https://zoom.timer-dev.toastmusters.com`) got 400
   twice (Workers Logs 10:13:18 and 11:19:55 EST), with In-client OAuth off and then on. The app
