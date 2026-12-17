@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { elapse } from './support/clock.js';
 import { skipProTour } from './support/proTour.js';
 import { chooseNewLook } from './support/newLook.js';
 import * as workerModule from '../worker/index.js';
@@ -239,7 +240,8 @@ test('a participant on the free plan finds the open poll, votes, and is thanked'
 // ballot there, within one 15-second check, in both looks (MP-21, MP-22).
 for (const look of ['today', 'new']) {
   test(`${look === 'new' ? 'new look: ' : ''}a voter left on the POLL tab gets the next poll without leaving it`, async ({ page }) => {
-    test.setTimeout(60_000);
+    // The 5 s outcome check and the 15 s check for a new poll run on the page's clock.
+    await page.clock.install();
     const FIRST = 'VWXYZ23456789ABC';
     const NEXT = 'QRSTVWXYZ2345678';
     const ballots = {
@@ -277,11 +279,13 @@ for (const look of ['today', 'new']) {
     // The owner closes the first poll: its winners show where the ballot was.
     current = null;
     firstClosed = true;
-    await expect(page.getByTestId('poll-outcome')).toContainText('Bob', { timeout: 10_000 });
+    await elapse(page, 5_000);
+    await expect(page.getByTestId('poll-outcome')).toContainText('Bob');
 
     // The owner opens the next one; the voter has not touched the tabs.
     current = NEXT;
-    await expect(page.getByRole('radio', { name: 'Dan' })).toBeVisible({ timeout: 17_000 });
+    await elapse(page, 15_000);
+    await expect(page.getByRole('radio', { name: 'Dan' })).toBeVisible();
     await expect(page.getByText('Best Evaluator')).toBeVisible();
     await expect(page.getByTestId('poll-outcome')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /submit vote/i })).toBeVisible();
@@ -293,7 +297,10 @@ for (const look of ['today', 'new']) {
 // a device with no copy of the poll: seen in prod 2026-12-07, where the host's
 // device lost it, offered the host their own poll and showed setup, not Close.
 test('the host is never asked to vote in their own poll, and gets it back on a device with no copy', async ({ page }) => {
+  // The 15 s check for a poll to vote in runs on the page's clock.
+  await page.clock.install();
   let currentAuth = null;
+  let currentChecks = 0;
   await page.route('**/api/zoom/session', (route) =>
     route.fulfill({
       json: {
@@ -306,6 +313,7 @@ test('the host is never asked to vote in their own poll, and gets it back on a d
     })
   );
   await page.route('**/api/polls/current', async (route) => {
+    currentChecks += 1;
     currentAuth = (await route.request().allHeaders()).authorization ?? currentAuth;
     await route.fulfill({
       json: { id: POLL_ID, mine: true, url: VOTE_URL, visibility: 'after_close', ballot: { categories: [{ role: 'Standard Speech', label: 'Best Speaker', candidates: ['Alice', 'Bob'] }] } },
@@ -329,8 +337,12 @@ test('the host is never asked to vote in their own poll, and gets it back on a d
   await expect(page.getByText('Alice: 2')).toBeVisible();
 
   // And away from the tab again: still no banner for the owner.
+  // After the next check, not before it.
   await page.getByRole('button', { name: 'AGENDA', exact: true }).click();
-  await page.waitForTimeout(16_000);
+  const checksBefore = currentChecks;
+  await elapse(page, 16_000);
+  await expect.poll(() => currentChecks).toBeGreaterThan(checksBefore);
+  await page.waitForTimeout(250);
   await expect(page.getByText(/vote now/i)).toHaveCount(0);
 });
 
