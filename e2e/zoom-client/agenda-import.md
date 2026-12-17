@@ -465,6 +465,7 @@ for IM-09's note; "a format it does not know adds nothing…" for IM-08; "free p
 released…" for IM-12), in Chromium and WebKit, and `AgendaImport.test.jsx`.
 
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
   parts of `worker/agenda-import.js` (reading the JSON or form input, telling a file's type, the
   document converter and its Markdown clean-up, the Workers AI and OpenRouter calls, the minute

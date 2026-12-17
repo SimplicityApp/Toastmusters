@@ -63,7 +63,10 @@ Do: let the speech run past 1:00 and then 2:00 (use `capture-timeline.sh`).
 Expect: yellow at the yellow threshold, red at the red threshold, one background change each.
 Never before the threshold: since #88 the tick rounds elapsed time down to the tenth.
 Evidence: timeline shots with timestamps. Since #88, PostHog `card_color_applied` per change
-(`detect_lag_ms`, `total_ms`, `frame_width` 384).
+(`detect_lag_ms`, `total_ms`, `frame_width` 384). Since 2026-12-17 it also carries
+`readout_lag_ms_max` (how far the count-up on the video fell behind the timer, the wait behind
+the card push included), `image_source` (`zoom` for a built-in card in Timer + Camera, which Zoom
+fetches itself; `memory` once preloaded) and `zoom_client_version`.
 Last run (2026-11-01, dev cd97ad0, partial: overlay timing only, 1min role, not the whole spec):
 every colour reached the video within one or two 30 fps frames of the sidebar's change;
 `detect_lag_ms` 0-32, `zoom_reply_ms` 133-350. Log: test-runs/2026-11-01-overlay-timing/run.md.
@@ -72,7 +75,10 @@ every colour reached the video within one or two 30 fps frames of the sidebar's 
 Do: press Finish.
 Expect: background removed or reset, count-up gone. Zoom may show its own reset prompt;
 answer it (see the skill, "Zoom's own dialogs").
-Evidence: screenshot after Finish.
+Evidence: screenshot after Finish. Since 2026-12-17, PostHog `card_reset_applied` with
+`trigger: finish`, `action: remove` (or `blue` with "Show my own background" off). `bg_via:
+remove` means the background came off through Zoom's prompt, so `total_ms` includes the time
+taken to answer it.
 
 ### TC-05 · auto · No per-second backgrounds saved
 Do: after the meeting, count the files in Zoom's backgrounds folder (see the skill's
@@ -317,6 +323,7 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 the merge, so `status: stale` until it is.
 
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from and how long it took (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. TC-03 and TC-04 gain PostHog evidence; no step moves. `zoomSdk.test.js` ("the timings behind the performance dashboard"), `TimerContext.test.jsx` (FINISH tags), `useLiveTimer.test.jsx` and `LiveTab.test.jsx` (RESET and the eraser) stand in.
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. No colour, count-up, resume or speaker step changes, and no step here uses a club, so no step moves; `useLiveTimer.test.jsx` and `zoomSdk.test.js` cover it. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
 - Reviewed against `fix/in-client-code-exchange` (2026-12-10): the `zoomSdk.js` change is the
