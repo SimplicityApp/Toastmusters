@@ -1,3 +1,5 @@
+import { currentPromotion, promotionAnnouncement } from './promotion.js';
+
 /**
  * Announcements: a one-line notice above the tabs, one at a time.
  *
@@ -22,6 +24,10 @@
  * - `link`     optional { label, url }, opened outside the app.
  */
 export const ANNOUNCEMENTS = Object.freeze([
+  // The Pro launch offer, from PROMOTION in promotion.js, for the Zoom app and
+  // the website. Dark until the owner sets its dates and copy there; then shown
+  // inside those dates wherever `pro` is on.
+  promotionAnnouncement(currentPromotion()),
   // Design B (plan 13, `new_look`) announces itself with its own banner, with
   // Learn more and Revert to old look (apps/zoom-app/src/b/NewLookBanner.jsx),
   // so 'new-look-2026-11' is retired. Never reuse that id.

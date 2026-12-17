@@ -14,6 +14,7 @@ automated:
   - apps/zoom-app/src/components/Footer.test.jsx
   - e2e/zoom.new-look.spec.js
   - packages/shared/__tests__/promptScheduler.test.js
+  - e2e/zoom.promotion.spec.js
 needs:
   - dev deployed with `VITE_ENABLE_DEBUG_PANEL=true` (PL-02, PL-03 use the debug panel's prompt controls)
   - FLAGS_FORCE "1" on dev (the announcement is behind `pro`)
@@ -115,6 +116,16 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): PL-01's free half (B: Feedback · Upgrade to Pro with the red dot · Buy me a coffee), PL-04 (B: nothing while the timer ran; the window ~2 s after FINISH, beside Zoom's background prompt; Not now kept the dot; a second speech brought nothing back; 1 ask) and PL-05 (B on design B after Try the new look: the dot on the footer's Upgrade to Pro; the card with the four timing cards over 'NEW · Pro for your club'; See what's in Pro opened Upgrade as a bottom sheet; `pro_launch_learn_more`) passed. With the 2026-12-16 Mac run that is all six steps on 5e028e6. Two things to know for the next run: opening the Upgrade dialog (MP-01's Upgrade to Pro, say) marks the announcement answered, and a build without the debug panel enforces the 3-day gap between prompts, so PL-05 right after PL-04 needs `toastmaster_prompts` `lastPromptAt` cleared (B's DevTools, `b.sh js`).
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
+  `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
+  is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
+  checkout…", the owner's `checkoutLine`). It ships dark, and no SDK call is new or moved: panel
+  text only. PL-02 checks the "New: Pro for your club" window's own lines and how the
+  Upgrade dialog's list starts, which still hold, so no PL step moves. `e2e/zoom.promotion.spec.js`
+  ("the Upgrade dialog says the launch price is applied at checkout, beside the prices", Chromium
+  and WebKit) and `UpgradeModal.test.jsx` ("the launch offer beside the prices") stand in. The
+  discount itself is applied by the Worker at checkout (`CHECKOUT_PROMOTION_CODE`,
+  `worker/billing.test.js`); a real purchase is not stepped here.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `UpgradeModal.jsx`'s body for someone already on Pro is rewritten as "What's in your Pro" ([pro-help](pro-help.md)). The free pitch, the prices, the code field below them and the one-time announcement that leads there are unchanged, and `Footer.jsx` only gains a `data-tour` mark. No PL step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): only the sheet for someone already on Pro changes (the club's tick list moves into "What's in your Pro"). The free pitch, the prices and the code field are unchanged. No PL step moves.
 - Reviewed against the new look's questions (`feat/new-look-feedback`, 2026-12-08):

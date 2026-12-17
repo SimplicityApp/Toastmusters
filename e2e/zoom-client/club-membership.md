@@ -235,6 +235,13 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CM-12 passed (POST /api/zoom/session before GET /api/club on every open) and CM-16 was observed on the test account, which owns Claude Test Club through its Stripe customer: no Leave in the Pro sheet, and '0 of 3 places used' with it in the club. Every other step needs a non-owner account or a second club and was not run.
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
+  `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
+  is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
+  checkout…", the owner's `checkoutLine`). It ships dark, and no SDK call is new or moved: panel
+  text only. The code field below the prices and everything club-shaped are unchanged;
+  no CM step moves. `UpgradeModal.test.jsx` ("the launch offer beside the prices") and
+  `e2e/zoom.promotion.spec.js` stand in for the line.
 - Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
   `worker/club.js` (join, leave) and `worker/club-admin-routes.js` (Remove, Block) now also set
   the account's `plan` person property in PostHog after the change, through `ctx.waitUntil`, so

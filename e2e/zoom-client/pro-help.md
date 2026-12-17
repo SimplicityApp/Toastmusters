@@ -14,6 +14,8 @@ automated:
   - apps/zoom-app/src/utils/panelRequests.test.jsx
   - apps/zoom-app/src/components/GuideTour.test.jsx
   - worker/routing.test.js
+  - e2e/web.promotion.spec.js
+  - worker/promotion.test.js
 needs:
   - dev deployed
   - FLAGS_FORCE "1" (`pro`, `sounds`, `polls`, `agenda_ai` and `new_look` on); for PH-02 "1,new_look=0"
@@ -84,13 +86,26 @@ Evidence: screenshots.
 Do: open https://www.timer-dev.simple-tech.app/pro in a browser.
 Expect: "Toastmusters Timer Pro" with its seven parts, each with its screenshot from
 /zoom/pro/. The page head has `<meta name="robots" content="noindex">` until Pro launches. The
-footer is the site's. /pro/<CODE> still opens the club join page.
-Evidence: screenshot; the page source's robots meta.
+footer is the site's. /pro/<CODE> still opens the club join page. With `pro` on for the visitor
+(FLAGS_FORCE "1" on dev), "How to get Pro" shows under the opening paragraph: Upgrade to Pro in
+Zoom, or the account page on the website. While the launch offer in
+`packages/shared/promotion.js` is live (2026-12-23 to 2027-02-28), an offer box with its lead,
+text and terms sits at the top of that section; before 2026-12-23 there is no offer box. With
+`pro` off the section is not there.
+Evidence: screenshot; the page source's robots meta; the `GET /api/promotion` answer in the
+browser's network tab (`{ pro, promotion }`).
 
 
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PH-01 (design B), PH-02 (today's panel: Open on Your own cards → LIVE and Card Images; the Pro tour's five rings) and PH-04 (Zoom let the link out; toastmusters.com/pro 301s to www, now live in production) passed. PH-05's club half: this club admin also has its own test-mode subscription, so the sheet shows Manage billing (`entitlement.source === 'subscription'`), which is right; the step's 'shows neither' assumes a club-only device. PH-05's no-club half not run (the account owns its club). PH-03 not run (needs the webview inspector to remove `toastmaster_pro_tour_started`). PH-06 not run.
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
+  `pro.html` gains "How to get Pro" (and the launch offer inside it), hidden until
+  `public/pro-offer.js` hears from `GET /api/promotion` (`worker/promotion.js`) that `pro` is on;
+  the offer box also needs a live promotion. A self-hosted script, as the static pages' CSP
+  allows. PH-06's Expect and Evidence are updated. Website only, not the Zoom-only surface:
+  `e2e/web.promotion.spec.js` ("the static Pro page" › its four cases) and
+  `worker/promotion.test.js` stand in. PH-04's link is unchanged.
 - Added 2026-12-08 (`feat/pro-help`). PH-01 to PH-03, PH-05 and PH-06 are panel or website UI
   only, and `e2e/zoom.pro-help.spec.js` stands in for them in Chromium and WebKit. That covers the
   Pro sheet's list, each Open in both looks, the tour's steps, start-once, and the Timer-tab rule.

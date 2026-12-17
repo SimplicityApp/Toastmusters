@@ -88,6 +88,15 @@ reload the video showed the Classic idle card until LIVE was opened, which is th
 not this spec's.
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
+  `wrangler.jsonc` adds one var, `CHECKOUT_PROMOTION_CODE`, empty in both environments, read
+  only by Checkout (`worker/billing.js`). `worker/index.js` gains one API path,
+  `/api/promotion`, placed beside `/api/me`, for the static Pro page. How the app loads is
+  untouched (host, routing, headers, the shell and its chunks); no step moves.
+  `worker/billing.test.js` and `worker/promotion.test.js` cover the new parts.
+  Reviewed again 2026-12-17: the var now holds the launch offer's Stripe promotion code id,
+  test mode on dev (active) and live on prod (archived until launch day). Still read only by
+  Checkout; how the app loads is untouched and no step moves.
 - Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
   `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
   app loads is untouched (host, routing, headers, assets); no step moves.

@@ -45,7 +45,8 @@ describe('AnnouncementBanner with the shipped announcements', () => {
   it('retires the pre-launch notice once pro is released', () => {
     setFlags({ pro: true, sounds: true });
     render(<AnnouncementBanner />);
-    expect(banner()).toBeNull();
+    // Inside the launch offer's dates its own announcement takes the place.
+    expect(banner()?.getAttribute('data-announcement-id') ?? null).not.toBe('pre-launch-2026-11');
   });
 
   // The move to the new address (utils/settingsMove.js) puts its notice ahead
