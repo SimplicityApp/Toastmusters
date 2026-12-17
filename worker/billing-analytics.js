@@ -14,6 +14,7 @@
  * | `subscription_payment_failed` | `invoice.payment_failed`                       |
  * | `subscription_canceled`       | `customer.subscription.updated` turning on a cancellation (`ends: period_end`), or `customer.subscription.deleted` of one cancelled outright (`ends: now`) |
  * | `subscription_reactivated`    | `customer.subscription.updated` turning a scheduled cancellation off |
+ * | `subscription_cancel_reason`  | `customer.subscription.updated` recording why (`feedback`), or `customer.subscription.deleted` of one cancelled outright with a reason |
  * | `subscription_ended`          | `customer.subscription.deleted`                |
  * | `subscription_refunded`       | `charge.refunded`                              |
  *
@@ -46,6 +47,7 @@ export const BILLING_EVENTS = Object.freeze({
   PAYMENT_FAILED: 'subscription_payment_failed',
   CANCELED: 'subscription_canceled',
   REACTIVATED: 'subscription_reactivated',
+  CANCEL_REASON: 'subscription_cancel_reason',
   ENDED: 'subscription_ended',
   REFUNDED: 'subscription_refunded',
 });
@@ -182,6 +184,18 @@ function cancellationChange(subscription, previous) {
 }
 
 /**
+ * The cancellation reason an update just recorded: Stripe's fixed list
+ * (too_expensive, unused, switched_service, …), never the free-text `comment`.
+ * Null unless this update set or changed it.
+ */
+function feedbackGiven(subscription, previous) {
+  if (!previous || typeof previous !== 'object' || !('cancellation_details' in previous)) return null;
+  const now = subscription?.cancellation_details?.feedback ?? null;
+  const before = previous.cancellation_details?.feedback ?? null;
+  return now && now !== before ? now : null;
+}
+
+/**
  * Turn one processed Stripe event into the PostHog events it means.
  *
  * @param {Object} env
@@ -250,8 +264,10 @@ export async function billingEventsFor(env, event, context = {}) {
     }
 
     case 'customer.subscription.updated': {
-      const change = cancellationChange(object, event.data?.previous_attributes);
-      if (!change) break;
+      const previous = event.data?.previous_attributes;
+      const change = cancellationChange(object, previous);
+      const reason = feedbackGiven(object, previous);
+      if (!change && !reason) break;
       const uid = await resolveUid(env, { uid: context.uid, metadata: object.metadata, customerId });
       const base = { interval: intervalOfSubscription(object), plan_scope: await planScope(env, customerId) };
       if (change === 'scheduled') {
@@ -264,9 +280,13 @@ export async function billingEventsFor(env, event, context = {}) {
           // which is free text a buyer typed.
           feedback: object.cancellation_details?.feedback ?? null,
         });
-      } else {
+      } else if (change === 'withdrawn') {
         push(BILLING_EVENTS.REACTIVATED, uid, base);
       }
+      // The customer portal schedules the cancellation first and records the
+      // reason in a second update a moment later, so `feedback` above is
+      // usually null. This event carries the reason whenever it arrives.
+      if (reason) push(BILLING_EVENTS.CANCEL_REASON, uid, { ...base, feedback: reason });
       break;
     }
 
@@ -280,6 +300,9 @@ export async function billingEventsFor(env, event, context = {}) {
           ends_at: isoFromSeconds(object.ended_at ?? object.canceled_at),
           feedback: object.cancellation_details?.feedback ?? null,
         });
+        // A deletion carries no previous_attributes: its reason, if any, is final here.
+        const reason = object.cancellation_details?.feedback;
+        if (reason) push(BILLING_EVENTS.CANCEL_REASON, uid, { ...base, feedback: reason });
       }
       push(BILLING_EVENTS.ENDED, uid, {
         ...base,

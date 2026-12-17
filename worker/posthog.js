@@ -43,6 +43,11 @@ export async function capturePostHogEvent(env, eventName, properties = {}, { fet
         properties: {
           // The webhook's historical fallback; every caller passes its own today.
           distinct_id: properties.distinct_id || 'zoom-webhook',
+          // PostHog places an event by the address that sent it, here the
+          // Worker's (Cloudflare's), and copies that place onto the person:
+          // every server event moved its person to a US data centre. The
+          // visitor's own events keep placing them. A caller may still opt in.
+          $geoip_disable: true,
           ...properties,
         },
         timestamp: timestamp || new Date().toISOString(),

@@ -583,7 +583,7 @@ describe('handleOAuthCallback', () => {
 
       const events = captures(fetchImpl);
       expect(events.map((e) => e.event)).toEqual(['web_signin_failed', 'zoom_scope_not_granted']);
-      const base = { distinct_id: `signin:${nonce}`, $process_person_profile: false, surface: 'web' };
+      const base = { distinct_id: `signin:${nonce}`, $process_person_profile: false, $geoip_disable: true, surface: 'web' };
       expect(events[0].properties).toEqual({
         ...base,
         reason: 'scope_not_granted',

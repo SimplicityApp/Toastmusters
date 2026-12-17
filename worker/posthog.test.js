@@ -23,10 +23,21 @@ describe('capturePostHogEvent', () => {
     expect(body).toEqual({
       api_key: 'phc_test',
       event: 'web_signin_failed',
-      properties: { distinct_id: 'signin:n1', reason: 'profile' },
+      properties: { distinct_id: 'signin:n1', $geoip_disable: true, reason: 'profile' },
       timestamp: expect.any(String),
     });
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
+  });
+
+  // The Worker's address is Cloudflare's: GeoIP on it moved people to a US
+  // data centre (dev, 2026-12-17). Their own browser events place them.
+  it('turns off GeoIP, so a server event never moves its person, unless the caller opts in', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}'));
+    await capturePostHogEvent(env, '$set', { distinct_id: 'zoom:u1', $set: { plan: 'pro' } }, { fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).properties.$geoip_disable).toBe(true);
+
+    await capturePostHogEvent(env, 'x', { distinct_id: 'zoom:u1', $geoip_disable: false }, { fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body).properties.$geoip_disable).toBe(false);
   });
 
   it('falls back to the webhook distinct id when none is given', async () => {

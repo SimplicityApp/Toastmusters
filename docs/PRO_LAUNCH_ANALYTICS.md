@@ -34,7 +34,8 @@ Stripe event, so PostHog being down never changes Stripe's 200.
 | `subscription_started` | `checkout.session.completed` that bought a subscription | `interval`, `amount`, `currency`, `promotion_code`, `plan_scope`, `status`, `payment_status` |
 | `subscription_renewed` | `invoice.paid` with `billing_reason: subscription_cycle` | `interval`, `amount`, `currency`, `promotion_code`, `plan_scope` |
 | `subscription_payment_failed` | `invoice.payment_failed` | `interval`, `amount` (due), `currency`, `billing_reason` (`subscription_create`: the first payment; `subscription_cycle`: a renewal, grace starts), `attempt_count`, `will_retry`, `plan_scope` |
-| `subscription_canceled` | `customer.subscription.updated` that schedules a cancellation; `customer.subscription.deleted` of one cancelled outright | `ends` (`period_end` or `now`), `ends_at`, `feedback` (Stripe's list: `too_expensive`, `unused`, …), `interval`, `plan_scope` |
+| `subscription_canceled` | `customer.subscription.updated` that schedules a cancellation; `customer.subscription.deleted` of one cancelled outright | `ends` (`period_end` or `now`), `ends_at`, `feedback` (usually null: see `subscription_cancel_reason`), `interval`, `plan_scope` |
+| `subscription_cancel_reason` | `customer.subscription.updated` that records a reason; `customer.subscription.deleted` of one cancelled outright with a reason | `feedback` (Stripe's list: `too_expensive`, `unused`, `switched_service`, …), `interval`, `plan_scope` |
 | `subscription_reactivated` | `customer.subscription.updated` that withdraws a scheduled cancellation | `interval`, `plan_scope` |
 | `subscription_ended` | `customer.subscription.deleted` | `reason` (`cancellation_requested`, `payment_failed`, `payment_disputed`), `interval`, `plan_scope` |
 | `subscription_refunded` | `charge.refunded` | `amount` (this refund, not the running total), `currency`, `full`, `reason`, `plan_scope` |
@@ -46,7 +47,17 @@ joins the person's `checkout_started`), `$host`, `livemode` (false is Stripe tes
 `personal`. `promotion_code` is the `promo_…` id, or null.
 
 Never sent: an email address, a name, the buyer's typed club name, Stripe's free-text
-cancellation `comment`. Each event's uuid is derived from the Stripe event id and its time is
+cancellation `comment`.
+
+The customer portal schedules a cancellation first and records the reason the buyer picked
+in a second update a moment later (seen on dev, 2026-12-17), so `subscription_canceled`
+rarely has `feedback`. Read reasons from `subscription_cancel_reason`, which is sent once
+for each reason Stripe records, in whichever update it comes.
+
+Every server-side event (these, the `plan` `$set`, sign-in and poll events) carries
+`$geoip_disable: true`. It is sent from the Worker, whose address is Cloudflare's: with GeoIP
+on, PostHog moved each person to a US data centre. People are placed by their own browser
+events, so break down by country on those, not on server events. Each event's uuid is derived from the Stripe event id and its time is
 the Stripe event's, so a redelivery records nothing twice.
 
 `invoice.paid` and `charge.refunded` must be on the Stripe endpoint ([BILLING.md](./BILLING.md),
@@ -104,7 +115,7 @@ All with test users filtered out.
    `subscription_renewed` (B) minus `subscription_refunded` (C), formula `A + B - C`. One
    currency (CAD); break down by `currency` if a second appears.
 5. **Launch offer:** `subscription_started` broken down by `promotion_code`.
-6. **Churn:** weekly `subscription_canceled` by `ends` and by `feedback`;
+6. **Churn:** weekly `subscription_canceled` by `ends`; `subscription_cancel_reason` by `feedback`;
    `subscription_ended` by `reason`; `subscription_payment_failed` and
    `subscription_reactivated` counts.
 7. **Pro users:** weekly unique users of `timer_started`, broken down by person property
