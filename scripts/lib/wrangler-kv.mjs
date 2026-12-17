@@ -42,6 +42,14 @@ export function wranglerKv({ env, run = spawnSync }) {
     }
   }
 
+  // `kv bulk get --remote` answers { key: "value" } (seen on production,
+  // 2026-12-17), with null for a missing key. Some wrangler versions wrap each
+  // value as { value, metadata }; read either.
+  const valueOf = (entry) => {
+    if (entry && typeof entry === 'object' && 'value' in entry) return entry.value ?? null;
+    return entry ?? null;
+  };
+
   return {
     /** Every key name under the prefix (wrangler follows the cursor). */
     async listKeys(prefix) {
@@ -56,7 +64,7 @@ export function wranglerKv({ env, run = spawnSync }) {
         const chunk = keys.slice(i, i + CHUNK);
         const out = withTempFile(JSON.stringify(chunk), (file) => wrangler(['kv', 'bulk', 'get', file]));
         const parsed = JSON.parse(out || '{}');
-        for (const key of chunk) values.set(key, parsed[key]?.value ?? null);
+        for (const key of chunk) values.set(key, valueOf(parsed[key]));
       }
       return values;
     },

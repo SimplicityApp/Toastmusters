@@ -38,7 +38,8 @@ describe('wranglerKv', () => {
   it('reads values 100 keys at a time, a missing key as null, and deletes its temporary file', async () => {
     const keys = Array.from({ length: 150 }, (_, i) => `contact:zoom:u${i}`);
     const { run, calls } = fakeWrangler((args, file) =>
-      JSON.stringify(Object.fromEntries(file.map((k) => [k, { value: k === 'contact:zoom:u7' ? null : `v-${k}` }])))
+      // The shape `kv bulk get --remote` prints: each value as a plain string, null when missing.
+      JSON.stringify(Object.fromEntries(file.map((k) => [k, k === 'contact:zoom:u7' ? null : `v-${k}`])))
     );
     const values = await wranglerKv({ env: 'dev', run }).getMany(keys);
 
@@ -50,6 +51,16 @@ describe('wranglerKv', () => {
     expect(values.get('contact:zoom:u0')).toBe('v-contact:zoom:u0');
     expect(values.get('contact:zoom:u7')).toBeNull();
     expect(existsSync(calls[0].fileArg)).toBe(false);
+  });
+
+  it('also reads values wrapped as { value, metadata }', async () => {
+    const { run } = fakeWrangler(() =>
+      JSON.stringify({ 'contact:zoom:a': { value: '{"email":"a@example.com"}', metadata: null }, 'contact:zoom:b': { value: null } })
+    );
+    const values = await wranglerKv({ env: 'dev', run }).getMany(['contact:zoom:a', 'contact:zoom:b', 'contact:zoom:c']);
+    expect(values.get('contact:zoom:a')).toBe('{"email":"a@example.com"}');
+    expect(values.get('contact:zoom:b')).toBeNull();
+    expect(values.get('contact:zoom:c')).toBeNull();
   });
 
   it('writes key and value pairs with bulk put', async () => {
