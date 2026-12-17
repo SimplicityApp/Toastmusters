@@ -231,7 +231,16 @@ signed in as A rebuilt the club copy from GET /api/club, no clubToken). CM-07 �
 Zoom; Do line fixed), CM-06's and CM-15's halves that need a second real account ⏭, human
 steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CM-12 passed (POST /api/zoom/session before GET /api/club on every open) and CM-16 was observed on the test account, which owns Claude Test Club through its Stripe customer: no Leave in the Pro sheet, and '0 of 3 places used' with it in the club. Every other step needs a non-owner account or a second club and was not run.
+
 ## Not covered
+- Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
+  `worker/club.js` (join, leave) and `worker/club-admin-routes.js` (Remove, Block) now also set
+  the account's `plan` person property in PostHog after the change, through `ctx.waitUntil`, so
+  the answer is not held for it (`worker/plan-property.js`). Server-side analytics only: what
+  each route answers and stores is unchanged, and no CM step moves.
+  `worker/club-plan-property.test.js` stands in. Not rerun.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Pro panel for someone on Pro now leads with "What's in your Pro" ([pro-help](pro-help.md)). For a club member it still reads "You're on Pro through <club>", with the club's three ticks under "Your club: <club>", the admin's code and places, and "Leave <club>" behind its confirm. It adds a line saying the club pays. CM-01's code field for a free device is unchanged. A Pro device with no club now gets "Join your club with a code" too. No CM step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): the club's three ticks under "Your club: <club>" are gone; "What's in your Pro" now opens with a "Your club" row that names the same three things. The admin's code and places, the club-pays line and "Leave <club>" are unchanged. Panel UI only; `UpgradeModal.pro.test.jsx` ("shows the club, and says the club pays") stands in. No CM step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports

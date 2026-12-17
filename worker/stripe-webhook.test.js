@@ -21,6 +21,10 @@ function makeKv(seed = {}) {
     },
     put: async (key, value, options) => { store.set(key, value); puts.push({ key, options }); },
     delete: async (key) => { store.delete(key); },
+    list: async ({ prefix = '' } = {}) => ({
+      keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })),
+      list_complete: true,
+    }),
   };
 }
 
@@ -258,5 +262,138 @@ describe('idempotency and retries', () => {
     );
     expect(res.status).toBe(400);
     expect((await deliver({ type: 'x', data: {} })).status).toBe(400);
+  });
+});
+
+describe('analytics', () => {
+  let posthog;
+  const captured = () => posthog.mock.calls.map(([, init]) => JSON.parse(init.body));
+  const named = (name) => captured().filter((b) => b.event === name);
+
+  beforeEach(() => {
+    posthog = vi.fn(async () => new Response('{}'));
+    env.POSTHOG_API_KEY = 'phc_test';
+    env.WEB_ORIGIN = 'https://www.timer.simple-tech.app';
+  });
+
+  function deliverWithAnalytics(e, deps = {}) {
+    const body = JSON.stringify(e);
+    return handleStripeWebhook(
+      new Request('https://www.example.test/api/stripe/webhook', {
+        method: 'POST',
+        headers: { 'stripe-signature': signStripePayload(body, WEBHOOK_SECRET, Math.floor(NOW / 1000)) },
+        body,
+      }),
+      env,
+      { stripe, now: NOW, fetchImpl: posthog, ...deps }
+    );
+  }
+
+  const checkout = {
+    id: 'cs_1',
+    client_reference_id: 'u1',
+    customer: 'cus_1',
+    subscription: 'sub_1',
+    amount_total: 599,
+    currency: 'cad',
+    metadata: { uid: 'u1', club_name: 'Downtown Speakers' },
+    customer_details: { email: 'treasurer@downtown.example', name: 'Pat Treasurer' },
+  };
+
+  it('records the sale as zoom:<uid>, and never the buyer’s email or name', async () => {
+    const res = await deliverWithAnalytics({ ...event('checkout.session.completed', checkout), created: 1_799_999_990, livemode: false });
+    expect(res.status).toBe(200);
+
+    const [started] = named('subscription_started');
+    expect(started.properties).toMatchObject({
+      distinct_id: 'zoom:u1',
+      interval: 'monthly',
+      amount: 5.99,
+      currency: 'CAD',
+      plan_scope: 'club',
+      livemode: false,
+    });
+    expect(JSON.stringify(captured())).not.toMatch(/treasurer|Pat|downtown\.example/i);
+  });
+
+  it('sets the buyer’s plan person property once the subscription is applied', async () => {
+    await deliverWithAnalytics(event('checkout.session.completed', checkout));
+    const plan = named('$set').find((b) => b.properties.distinct_id === 'zoom:u1');
+    expect(plan.properties.$set).toEqual({ plan: 'pro', pro_source: 'personal', pro_status: 'active' });
+  });
+
+  it('moves the plan of everyone in the club the subscription pays for', async () => {
+    kv.store.set(clubByCustomerKey('cus_1'), 'club-1');
+    kv.store.set('club:club-1', JSON.stringify({ name: 'Downtown', status: 'active', currentPeriodEnd: NOW + 1 }));
+    kv.store.set('club-member:club-1:zoom:u1', JSON.stringify({ role: 'admin' }));
+    kv.store.set('club-member:club-1:zoom:u2', JSON.stringify({ role: 'member' }));
+    stripe.retrieveSubscription.mockResolvedValue(
+      activeSub({ status: 'canceled', items: { data: [{ current_period_end: Math.floor(NOW / 1000) - 60 }] } })
+    );
+
+    await deliverWithAnalytics(event('customer.subscription.deleted', activeSub({ status: 'canceled' })));
+
+    const plans = Object.fromEntries(named('$set').map((b) => [b.properties.distinct_id, b.properties.$set.plan]));
+    expect(plans).toEqual({ 'zoom:u1': 'free', 'zoom:u2': 'free' });
+    expect(named('subscription_ended')).toHaveLength(1);
+  });
+
+  it('records a cancellation the buyer scheduled from the portal', async () => {
+    const sub = activeSub({ cancel_at_period_end: true });
+    await deliverWithAnalytics({ id: 'evt_c', type: 'customer.subscription.updated', data: { object: sub, previous_attributes: { cancel_at_period_end: false } } });
+    expect(named('subscription_canceled')[0].properties).toMatchObject({ distinct_id: 'zoom:u1', ends: 'period_end' });
+  });
+
+  // Renewals and refunds change no state here, and still reach PostHog.
+  it('records renewals and refunds without touching entitlement state', async () => {
+    kv.store.set(uidByCustomerKey('cus_1'), 'u1');
+    await deliverWithAnalytics(
+      event('invoice.paid', { customer: 'cus_1', billing_reason: 'subscription_cycle', amount_paid: 599, currency: 'cad' }, 'evt_r')
+    );
+    await deliverWithAnalytics(event('charge.refunded', { customer: 'cus_1', amount_refunded: 599, currency: 'cad', refunded: true }, 'evt_f'));
+    expect(named('subscription_renewed')).toHaveLength(1);
+    expect(named('subscription_refunded')).toHaveLength(1);
+    expect(stripe.retrieveSubscription).not.toHaveBeenCalled();
+    expect(kv.store.has(entitlementKey('u1'))).toBe(false);
+  });
+
+  it('records a failed payment', async () => {
+    kv.store.set(uidByCustomerKey('cus_1'), 'u1');
+    await deliverWithAnalytics(event('invoice.payment_failed', { customer: 'cus_1', billing_reason: 'subscription_cycle', amount_due: 599, currency: 'cad' }));
+    expect(named('subscription_payment_failed')[0].properties).toMatchObject({ distinct_id: 'zoom:u1', billing_reason: 'subscription_cycle' });
+  });
+
+  // The rule this module lives by: Stripe's answer is about the state, never
+  // about whether PostHog was reachable.
+  it('still answers 200, and remembers the event, when PostHog is down', async () => {
+    posthog.mockRejectedValue(new Error('posthog down'));
+    const res = await deliverWithAnalytics(event('checkout.session.completed', checkout, 'evt_ph_down'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ received: true, applied: true, uid: 'u1' });
+    expect(kv.store.has('stripe:event:evt_ph_down')).toBe(true);
+  });
+
+  it('still answers 200 when PostHog hangs, by leaving the work to waitUntil', async () => {
+    posthog.mockImplementation(() => new Promise(() => {}));
+    const waited = [];
+    const res = await deliverWithAnalytics(event('checkout.session.completed', checkout, 'evt_hang'), {
+      ctx: { waitUntil: (p) => waited.push(p) },
+    });
+    expect(res.status).toBe(200);
+    expect(waited).toHaveLength(1);
+  });
+
+  it('sends nothing for a redelivered event', async () => {
+    await deliverWithAnalytics(event('checkout.session.completed', checkout, 'evt_twice'));
+    const before = posthog.mock.calls.length;
+    await deliverWithAnalytics(event('checkout.session.completed', checkout, 'evt_twice'));
+    expect(posthog.mock.calls.length).toBe(before);
+  });
+
+  it('sends nothing when processing failed, so the retry is the one that counts', async () => {
+    stripe.retrieveSubscription.mockRejectedValue(new Error('stripe down'));
+    const res = await deliverWithAnalytics(event('customer.subscription.deleted', activeSub(), 'evt_fail_ph'));
+    expect(res.status).toBe(500);
+    expect(posthog).not.toHaveBeenCalled();
   });
 });

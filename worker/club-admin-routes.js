@@ -17,6 +17,7 @@ import { CLUB_PLACES, clubPlaces, countPlaces } from './club-places.js';
 import { buildKit, DEFAULT_PRIMARY_COLOR } from './club.js';
 import { buildCards, readClubCards } from './club-cards.js';
 import { readAdminSession } from './club-magic.js';
+import { syncPlanProperty, afterResponse } from './plan-property.js';
 
 /**
  * The officer's console: who is in the club, what they may do, and the kit.
@@ -286,7 +287,7 @@ async function reclaimPlace(env, clubId, uid) {
  * because a removed person has no row, and a role here never creates one —
  * that would take a place without a join.
  */
-export async function handleMemberRole(request, env, uid) {
+export async function handleMemberRole(request, env, uid, { ctx } = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
 
   const gate = await requireAdmin(request, env);
@@ -322,6 +323,8 @@ export async function handleMemberRole(request, env, uid) {
       return json({ error: 'try_again' }, 503);
     }
     await clearClubIndex(store, uid, clubId);
+    // Out of the club, so out of its Pro: their plan in PostHog follows.
+    await afterResponse(ctx, syncPlanProperty(env, uid, { membership: null }));
     return json({ uid, removed: true, actor });
   }
 
@@ -340,7 +343,7 @@ export async function handleMemberRole(request, env, uid) {
  * Unblocking deletes the row and nothing more: the account is not put back,
  * it may simply use the code again.
  */
-export async function handleMemberBlock(request, env, uid) {
+export async function handleMemberBlock(request, env, uid, { ctx } = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
 
   const gate = await requireAdmin(request, env);
@@ -383,6 +386,7 @@ export async function handleMemberBlock(request, env, uid) {
     }
   }
   await clearClubIndex(store, uid, clubId);
+  if (live) await afterResponse(ctx, syncPlanProperty(env, uid, { membership: null }));
   return json({ uid, blocked: true, actor });
 }
 
@@ -576,17 +580,18 @@ export async function handleClubKit(request, env) {
  * @param {Request} request
  * @param {string} route - the path after `/api/club/`, e.g. `members/<uid>/role`
  * @param {Object} env
+ * @param {{ctx?: {waitUntil: Function}}} [options] - for the `plan` person property sync
  * @returns {Promise<Response>|Response|null} null when this is not a console route
  */
-export function handleClubAdminRoutes(request, route, env) {
+export function handleClubAdminRoutes(request, route, env, { ctx } = {}) {
   if (route === 'roster') return handleClubRoster(request, env);
   if (route === 'kit') return handleClubKit(request, env);
 
   if (route.startsWith('members/')) {
     const [uid, tail, ...extra] = route.slice('members/'.length).split('/');
     if (extra.length) return json({ error: 'Not found' }, 404);
-    if (tail === 'role') return handleMemberRole(request, env, decodeURIComponent(uid || ''));
-    if (tail === 'block') return handleMemberBlock(request, env, decodeURIComponent(uid || ''));
+    if (tail === 'role') return handleMemberRole(request, env, decodeURIComponent(uid || ''), { ctx });
+    if (tail === 'block') return handleMemberBlock(request, env, decodeURIComponent(uid || ''), { ctx });
     if (tail === 'name') return handleMemberName(request, env, decodeURIComponent(uid || ''));
     return json({ error: 'Not found' }, 404);
   }

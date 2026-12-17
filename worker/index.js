@@ -272,7 +272,7 @@ export default {
 
     // Stripe webhook: a 301 would drop the signed body, exactly like Zoom's.
     if (pathname === '/api/stripe/webhook') {
-      return handleStripeWebhook(request, env);
+      return handleStripeWebhook(request, env, { ctx });
     }
 
     // The unsubscribe link in announcement email (worker/unsubscribe.js). A

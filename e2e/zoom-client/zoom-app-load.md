@@ -115,6 +115,11 @@ not this spec's.
   opt-out's `email_unsubscribed` PostHog event is sent in the background; routing, hosts and
   headers are unchanged. `worker/unsubscribe.test.js` ("the email_unsubscribed event") stands
   in. Not rerun.
+- Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
+  `wrangler.jsonc` changes one comment only (what `POSTHOG_API_KEY` is used for: the Stripe
+  webhook's subscription events and the `plan` person property). No binding, var, route or
+  header changed; `worker/index.js` passes `ctx` to the Stripe webhook and nothing else. How the
+  app loads is untouched; no step moves. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
