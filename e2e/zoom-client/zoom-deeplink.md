@@ -15,8 +15,8 @@ automated:
 needs:
   - dev deployed (VITE_ZOOM_OAUTH_REDIRECT is set by `npm run cf:deploy:dev`)
   - in a meeting, dev app closed in the panel before DL-02
-verified_at: c5fe7f9
-verified_on: 2026-11-28
+verified_at: d9df4e7
+verified_on: 2026-12-17
 ---
 
 # "Open in Zoom" deeplink launches the right app
@@ -75,6 +75,7 @@ Expect: exactly the link used before the change (`.../zoomapp/DsFHK5sNQs2_VFyeQk
 Evidence: `appLinks.test.js`; curl 302.
 2026-11-28 (c5fe7f9): production's `/reconnect` still links
 `marketplace.zoom.us/zoomapp/DsFHK5sNQs2_VFyeQky2sg/…/deeplink`; `appLinks.test.js` green.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): DL-01 passes. The landing page has four "Add to Zoom" hrefs and one in the demo dialog, and /reconnect has two links, all with kgpoX2A6TY2BvdctzK9iw; the production id is on neither page. DL-02 (curl: dev 200 "not found", production 302) and DL-03 pass.
 
 ## Not covered
 - Reviewed for #246 (2026-12-15): `Landing.jsx` gains the scope-update reconnect banner, dark
