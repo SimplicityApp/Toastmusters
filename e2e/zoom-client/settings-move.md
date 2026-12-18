@@ -59,6 +59,15 @@ Evidence: `$S/w.sh kv key get --binding PROFILES --remote "move:zoom:<uid>"` hol
 account's `toastmaster_role_rules` with the changed rule and no `toastmaster_reports`;
 PostHog `settings_move_saved` once for the device; request log.
 
+Note (2026-12-16, production, Zoom for Mac; test-runs/2026-12-16-prod-settings-move-sm01): SM-01
+passes on master e2dd0dd (#252, Worker version 5cc6f679), before activation. The copy was saved
+2 s after the open, held 11 keys and no `toastmaster_reports`, and expires in 120 days.
+`settings_move_saved` was sent once. The rule change used the account's own `TEST` role
+(green 1:30 → 1:35, then back), and each Save reached KV within 3 s
+(`PUT /api/zoom/settings-move` 200, beside the Pro profile `PUT /api/profile`). A read made right
+after a write can return KV's cached value for up to about 60 s. `wrangler tail` missed the PUT
+made on the cold open but logged both PUTs from the Saves.
+
 ### SM-02 · auto · A first open at the new address waits, brings the settings over and reloads
 Do: with the fixture copy written (including `"toastmaster_preset_source":"personal"`) and
 nothing stored on the new address, open the Timer.
@@ -101,7 +110,7 @@ Background raise Zoom's background prompts). A restore with a copy still needs p
 
 ## Not covered
 - Reviewed after the runs (2026-12-15): the hold screen now says only "One moment…" (it was "Bringing your settings over…" over "Toastmusters Timer has a new address."), because every first open sees it, a new user or a guest too. Wording only; `e2e/zoom.settings-move.spec.js` ("a first open waits…") stands in. Not rerun.
-- 2026-12-15 on d7d4385 (dev f70b1ed6, Zoom for Mac): SM-02 to SM-04 pass (test-runs/2026-12-15-settings-move/run.md). SM-01 and SM-05 run only in production.
+- 2026-12-15 on d7d4385 (dev f70b1ed6, Zoom for Mac): SM-02 to SM-04 pass (test-runs/2026-12-15-settings-move/run.md). SM-01 and SM-05 run only in production: SM-01 passed there on 2026-12-16 (e2dd0dd, see its note). SM-05 waits for activation.
 - A lapsed Pro user whose stale profile beats the fresher copy (see SM-02's note).
 - The notices (old address: "past reports won't come along"; new address: "couldn't come
   along", "may be missing") and the skip for an account Zoom does not identify: panel UI and

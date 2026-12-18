@@ -35,3 +35,7 @@ STRIPE_WEBHOOK_SECRET=
 # binding in wrangler.jsonc, which needs no secret but always calls the real
 # service, even under `wrangler dev`.
 OPENROUTER_API_KEY=
+# HMAC key for the unsubscribe link in announcement email (worker/unsubscribe.js,
+# docs/EMAIL_ANNOUNCEMENTS.md). Generate with `openssl rand -base64 32`. Empty:
+# /unsubscribe answers 503.
+UNSUBSCRIBE_SIGNING_KEY=

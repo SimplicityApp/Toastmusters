@@ -6,6 +6,7 @@ import {
   loadDismissedAnnouncements,
   pickAnnouncement,
 } from '../announcements.js';
+import { PROMOTION, isPromotionReady } from '../promotion.js';
 
 const NOW = Date.UTC(2026, 10, 14, 12);
 
@@ -96,6 +97,32 @@ describe('the shipped pre-launch announcement', () => {
   it('has unique ids across the list', () => {
     const ids = ANNOUNCEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('the shipped launch offer', () => {
+  const offer = ANNOUNCEMENTS.find((a) => a.id === PROMOTION.id);
+
+  it('comes first, for the Zoom app and the website, with the offer\'s own dates', () => {
+    expect(ANNOUNCEMENTS[0]).toBe(offer);
+    expect(offer.surfaces).toEqual(['zoom', 'web']);
+    expect(offer.starts ?? null).toBe(PROMOTION.starts);
+    expect(offer.ends ?? null).toBe(PROMOTION.ends);
+  });
+
+  it('never shows while pro is off', () => {
+    const during = PROMOTION.starts ? Date.parse(PROMOTION.starts) : NOW;
+    for (const surface of ['zoom', 'web']) {
+      const picked = pickAnnouncement({ surface, flags: { pro: false }, flagsKnown: true, dismissed: [], now: during });
+      expect(picked?.id).not.toBe(PROMOTION.id);
+    }
+  });
+
+  it('is dark until the owner sets its terms', () => {
+    // pro on, inside its dates if it has any: it shows exactly when it is ready.
+    const during = PROMOTION.starts ? Date.parse(PROMOTION.starts) : NOW;
+    const picked = pickAnnouncement({ surface: 'web', flags: { pro: true }, flagsKnown: true, dismissed: [], now: during });
+    expect(picked?.id === PROMOTION.id).toBe(isPromotionReady(PROMOTION));
   });
 });
 

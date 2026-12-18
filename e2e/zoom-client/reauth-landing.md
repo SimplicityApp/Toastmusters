@@ -218,6 +218,11 @@ reconnect page's own clicks with `source: homepage_banner`.
   `packages/shared/__tests__/reconnectCampaign.test.js` (dates), and `e2e/web.reconnect.spec.js`
   (the homepage link, `/reconnect?source=marked_root`, no banner without a campaign). RL-05
   cannot run before Zoom approves the December 2026 update: `approvedOn` is null until then.
+- Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
+  new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
+  pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark
+  and the reconnect page are unchanged; no step moves and no real run needed (website hosts
+  only). `worker/routing.test.js` ("moves every page the sitemap lists") stands in.
 
 ## Not covered
 - The redirect rules (back or new, the `zoom.` host left alone, cookie attributes, the code

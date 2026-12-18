@@ -9,6 +9,7 @@ import { handleSettingsMove, settingsMoveMarker } from './settings-move.js';
 import { SETTINGS_MOVE_ENDPOINT } from '../packages/shared/settingsMove.js';
 import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
+import { handlePromotion } from './promotion.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
 import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
@@ -25,6 +26,7 @@ import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
 import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
+import { UNSUBSCRIBE_PATH, handleUnsubscribe } from './unsubscribe.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
 export { PollRoom } from './poll-room.js';
@@ -264,6 +266,11 @@ export default {
       return handleMe(request, env, ctx);
     }
 
+    // The launch offer and how to buy, for the static Pro page (pro.html).
+    if (pathname === '/api/promotion') {
+      return handlePromotion(request, env, ctx);
+    }
+
     // Stripe Checkout / Billing Portal. Ahead of the redirect like every POST.
     if (pathname.startsWith('/api/billing/')) {
       return handleBilling(request, url, env, { ctx });
@@ -271,7 +278,15 @@ export default {
 
     // Stripe webhook: a 301 would drop the signed body, exactly like Zoom's.
     if (pathname === '/api/stripe/webhook') {
-      return handleStripeWebhook(request, env);
+      return handleStripeWebhook(request, env, { ctx });
+    }
+
+    // The unsubscribe link in announcement email (worker/unsubscribe.js). A
+    // Worker-rendered page, ahead of every redirect like the POSTs above: a
+    // mail client's one-click unsubscribe (RFC 8058) is a POST to this exact
+    // URL, and a redirect would drop it.
+    if (pathname === UNSUBSCRIBE_PATH) {
+      return withSecurityHeaders(await handleUnsubscribe(request, url, env, { ctx }), request, url);
     }
 
     // Sign in with Zoom (web). The callback shares /oauth/redirect with the

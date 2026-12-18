@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import SignInFailureNotice from './components/SignInFailureNotice'
+import SiteAnnouncement from './components/SiteAnnouncement'
 import FlagGate from './components/FlagGate'
 import './App.css'
 
@@ -38,12 +39,26 @@ function LegacyAppRoute() {
 /** A page that does not exist until the `pro` release flag is on. */
 const pro = (page) => <FlagGate flag="pro" fallback={spinner}>{page}</FlagGate>;
 
+/**
+ * The pages that show the site's announcement above everything (packages/
+ * shared/announcements.js, the `web` surface). The web timer shows it too, but
+ * inside its panel (TimerApp.jsx): minimized, that window may be shared with
+ * the meeting, and the timer fills the screen.
+ */
+const ANNOUNCEMENT_PAGES = new Set(['/', '/account'])
+
+function PageAnnouncement() {
+  const { pathname } = useLocation()
+  return ANNOUNCEMENT_PAGES.has(pathname) ? <SiteAnnouncement /> : null
+}
+
 function App() {
   return (
     <>
     {/* Above the router: the sign-in link carries whatever page it was clicked
         from as `returnTo`, so a failure can come back to any route. */}
     <SignInFailureNotice />
+    <PageAnnouncement />
     <Suspense fallback={spinner}>
       <Routes>
         <Route path="/" element={<Landing />} />

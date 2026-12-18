@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toastmusters Timer New Look – Where Everything Is, and How-Tos</title>
+  <meta name="description" content="The Toastmusters Timer Zoom app has a new look. Where each control moved, and how to time a speech, choose how the timer shows, use your own background between speeches, add your own cards and clear a stuck timer." />
+  <link rel="canonical" href="https://www.toastmusters.com/new-look" />
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://www.toastmusters.com/new-look" />
+  <meta property="og:title" content="Toastmusters Timer New Look – Where Everything Is, and How-Tos" />
+  <meta property="og:description" content="Where each control moved in the new look of the Toastmusters Timer Zoom app, and how to do the things people ask about most." />
+  <meta property="og:image" content="https://www.toastmusters.com/Toastmasters-Timer-cover-page.png" />
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Toastmusters Timer New Look – Where Everything Is, and How-Tos" />
+  <meta name="twitter:description" content="Where each control moved in the new look of the Toastmusters Timer Zoom app, and how to do the things people ask about most." />
+  <meta name="twitter:image" content="https://www.toastmusters.com/Toastmasters-Timer-cover-page.png" />
+  <!-- Favicons -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="stylesheet" href="/content-pages.css" />
+  <!-- The screenshots are the production Zoom app at the panel's width, on a
+       free account. They live in public/zoom/new-look/, beside the Pro page's
+       (docs/TOASTMUSTERS_PATHS.md). -->
+  <style>
+    .nl-feature { display: grid; grid-template-columns: 1fr; gap: 1.25rem; align-items: start; margin-top: 2rem; }
+    .nl-feature figure { margin: 0; }
+    .nl-feature img { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto; border-radius: 0.75rem; border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(28, 27, 26, 0.08); }
+    .nl-feature figcaption { margin-top: 0.5rem; text-align: center; font-size: 0.8125rem; color: var(--muted, #6b6b6b); }
+    .nl-where { font-size: 0.9375rem; padding: 0.625rem 0.875rem; border-radius: 0.625rem; background: rgba(59, 130, 246, 0.07); border: 1px solid rgba(59, 130, 246, 0.22); }
+    .nl-toc { columns: 2; column-gap: 2rem; }
+    .nl-table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9375rem; }
+    .nl-table th, .nl-table td { text-align: left; vertical-align: top; padding: 0.5rem 0.625rem; border-bottom: 1px solid var(--border); }
+    .nl-table th { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, #6b6b6b); }
+    @media (min-width: 760px) {
+      .nl-feature { grid-template-columns: 1fr 320px; }
+      .nl-feature.nl-flip { grid-template-columns: 320px 1fr; }
+      .nl-feature.nl-flip figure { order: -1; }
+    }
+  </style>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Toastmusters Timer", "item": "https://www.toastmusters.com/" },
+    { "@type": "ListItem", "position": 2, "name": "The new look", "item": "https://www.toastmusters.com/new-look" }
+  ]
+}
+  </script>
+  <script src="/site-analytics.js" defer></script>
+</head>
+<body>
+  <div class="static-landing">
+    <div class="static-overlay" aria-hidden="true"></div>
+
+    <header class="static-header">
+      <div class="static-header-inner">
+        <a href="/">
+          <img src="/Toastmasters-Timer-logo.jpg" alt="Toastmusters Timer app logo" class="static-header-logo" />
+        </a>
+        <span class="static-header-title">Toastmusters Timer</span>
+      </div>
+    </header>
+
+    <nav class="static-breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Toastmusters Timer</a>
+      <span aria-hidden="true">&rsaquo;</span>
+      <span class="current">The new look</span>
+    </nav>
+
+    <main class="static-main">
+      <section class="static-card static-content">
+        <h1>The new look: where everything is</h1>
+        <p>The timer in Zoom has a new, cleaner panel. Everything it did before is still there, some of it in a new place. You can try the new look now and go back if you want to. On <strong>January 30, 2027</strong> it becomes everyone's timer.</p>
+        <p>Here is where each part moved, then how to do the things people ask about most.</p>
+
+        <ul class="nl-toc">
+          <li><a href="#what-moved">What moved where</a></li>
+          <li><a href="#time-a-speech">Time a speech</a></li>
+          <li><a href="#on-your-video">Choose how the timer shows</a></li>
+          <li><a href="#my-background">Your background between speeches</a></li>
+          <li><a href="#cards">Your own cards</a></li>
+          <li><a href="#stuck">Timer stuck on your video</a></li>
+          <li><a href="#rules">Roles and timing rules</a></li>
+          <li><a href="#agenda">Agenda and report</a></li>
+          <li><a href="#switch">Trying it, and going back</a></li>
+          <li><a href="#faq">Questions</a></li>
+        </ul>
+
+        <h2 id="what-moved">What moved where</h2>
+        <table class="nl-table">
+          <thead>
+            <tr><th scope="col">In the old look</th><th scope="col">In the new look</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>LIVE tab</td><td><strong>Timer</strong> tab</td></tr>
+            <tr><td>Timing Role and Speaker Name</td><td>The two buttons at the top of the timer: <strong>Who's speaking?</strong> and the role</td></tr>
+            <tr><td>Edit timing rules</td><td><strong>Edit rules</strong> under the role, or <strong>&#8943; &rarr; Roles &amp; timing rules</strong></td></tr>
+            <tr><td>START, FINISH, RESET</td><td><strong>Start</strong>, then <strong>Finish</strong>; the round arrow beside them resets</td></tr>
+            <tr><td>Preview dots</td><td><strong>Preview on video</strong>, the same four dots</td></tr>
+            <tr><td>The mode menu: Timer + Camera, Timer Only, Full-Screen Timer</td><td><strong>Look &amp; sound &rarr; On your video</strong>: Camera + timer, Timer only, Full-screen timer</td></tr>
+            <tr><td>Card Images&hellip; (mode menu or the picture button)</td><td><strong>Look &amp; sound &rarr; Cards</strong></td></tr>
+            <tr><td>"Show my own background", and My background in Card Images</td><td><strong>Look &amp; sound &rarr; Between speeches &rarr; My video</strong>. My background appears under it</td></tr>
+            <tr><td>The speaker button beside the dots (Pro)</td><td><strong>Look &amp; sound &rarr; Sounds</strong> (Pro)</td></tr>
+            <tr><td>Clear Background</td><td><strong>&#8943; &rarr; Clear the timer from my video</strong></td></tr>
+            <tr><td>Take the tour (mode menu)</td><td><strong>&#8943; &rarr; Take the tour</strong></td></tr>
+            <tr><td>AGENDA, REPORT and POLL tabs</td><td><strong>Agenda</strong>, <strong>Report</strong> and <strong>Poll</strong>, in the same row as Timer</td></tr>
+          </tbody>
+        </table>
+
+        <div class="nl-feature" id="time-a-speech">
+          <div>
+            <h2>Time a speech</h2>
+            <ol>
+              <li>Tap <strong>Who's speaking?</strong> and type a name, or pick one from your agenda.</li>
+              <li>Check the role beside it. Its green, yellow and red times show underneath.</li>
+              <li>Press <strong>Start</strong> when the speaker begins. Green, yellow and red come up on your video by themselves.</li>
+              <li>Press <strong>Finish</strong> when they are done. The time goes to the Report, and the next speaker on the agenda is ready.</li>
+            </ol>
+            <p>Before the meeting, tap a dot under <strong>Preview on video</strong> to see how each colour looks to everyone else.</p>
+            <p class="nl-where">Where: the <strong>Timer</strong> tab. <strong>Look &amp; sound</strong>, underneath, holds every display setting.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/timer-tab.jpg" alt="The new look's Timer tab: Who's speaking and the role at the top, the clock, Preview on video, Start, and the Look and sound settings below" width="400" height="690" loading="lazy" />
+            <figcaption>The Timer tab, with Look &amp; sound underneath.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature nl-flip" id="on-your-video">
+          <div>
+            <h2>Choose how the timer shows</h2>
+            <ul>
+              <li><strong>Camera + timer</strong>: the colour sits behind you, so the meeting still sees your face. This is the default.</li>
+              <li><strong>Timer only</strong>: the colour replaces your video.</li>
+              <li><strong>Full-screen timer</strong>: a big timer you can share to the meeting or pop out into its own window.</li>
+            </ul>
+            <p class="nl-where">Where: <strong>Look &amp; sound &rarr; On your video</strong>.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/on-your-video.jpg" alt="The On your video sheet: Camera + timer, Timer only and Full-screen timer, with Clear from my video at the bottom" width="400" height="640" loading="lazy" />
+            <figcaption>On your video: three ways to show the timer.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature" id="my-background">
+          <div>
+            <h2>Your background between speeches</h2>
+            <p>By default the blue timer card stays on your video between speeches, so the meeting always sees the timer. To have your own video, or your own picture, come back after each speech:</p>
+            <ol>
+              <li>Open <strong>Look &amp; sound &rarr; Between speeches</strong>.</li>
+              <li>Choose <strong>My video</strong>. The <strong>My background</strong> box appears under it. (With <strong>Timer card</strong> chosen there is nothing to upload, which is why it can seem to be missing.)</li>
+              <li>Tap <strong>+</strong> and pick your picture. If Zoom asks to allow the change to your virtual background, click <strong>Allow</strong>.</li>
+            </ol>
+            <p>From then on, each time a speech ends, your video goes back to that picture. The bin icon removes it. Without a picture of your own, the timer puts back whatever Zoom had before. Your background between speeches is free for everyone.</p>
+            <p class="nl-where">Where: <strong>Look &amp; sound &rarr; Between speeches &rarr; My video &rarr; My background</strong>. In the old look it was in Card Images.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/between-speeches.jpg" alt="The Between speeches sheet with My video chosen, and a picture saved under My background" width="400" height="640" loading="lazy" />
+            <figcaption>Between speeches: My video, with your own background.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature nl-flip" id="cards">
+          <div>
+            <h2>Your own cards</h2>
+            <p>The card is what the meeting sees at each colour. Pick <strong>Classic</strong> or <strong>Modern</strong>, or make your own set: under <strong>Add your own</strong>, upload a picture for each colour, then <strong>Add set</strong>. Colours you skip use the Classic card.</p>
+            <p>Your own card sets are part of Pro once Pro is available. Upload only pictures you have the right to use, such as your club's own materials.</p>
+            <p class="nl-where">Where: <strong>Look &amp; sound &rarr; Cards</strong>.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/cards.jpg" alt="The Cards sheet: the Classic and Modern sets, and Add your own with an upload slot for each colour" width="400" height="640" loading="lazy" />
+            <figcaption>Cards: Classic, Modern, or your own.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature" id="stuck">
+          <div>
+            <h2>Timer stuck on your video</h2>
+            <p>If a colour stays on your video after the meeting, or after you hand the timer role to someone else, open the <strong>&#8943;</strong> menu at the top right and choose <strong>Clear the timer from my video</strong>. Zoom may ask you to confirm the change.</p>
+            <p>The same button is at the bottom of <strong>On your video</strong>, as <strong>Clear from my video</strong>.</p>
+            <p class="nl-where">Where: <strong>&#8943; &rarr; Clear the timer from my video</strong>. In the old look it was the Clear Background button.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/more-menu.jpg" alt="The new look's more menu: Roles and timing rules, Clear the timer from my video, Take the tour, How-to videos, Back to the old look" width="400" height="300" loading="lazy" />
+            <figcaption>The &#8943; menu.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature nl-flip" id="rules">
+          <div>
+            <h2>Roles and timing rules</h2>
+            <p>Every role with its green, yellow and red times. Tap a role to change its times, in minutes and seconds or in seconds only. <strong>Add role</strong> makes a new one, and <strong>Bulk edit roles</strong> lets you type or paste them all at once. Press <strong>Save</strong> when you are done.</p>
+            <p class="nl-where">Where: <strong>Edit rules</strong> under the role on the Timer tab, or <strong>&#8943; &rarr; Roles &amp; timing rules</strong>.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/rules.jpg" alt="The Roles and timing rules sheet: each role with its green, yellow and red times, Add role and Bulk edit roles" width="400" height="640" loading="lazy" />
+            <figcaption>Roles &amp; timing rules.</figcaption>
+          </figure>
+        </div>
+
+        <div class="nl-feature" id="agenda">
+          <div>
+            <h2>Agenda and report</h2>
+            <p>Add the evening's speakers once on the <strong>Agenda</strong> tab: <strong>Paste your agenda</strong> (your meeting roles, or the whole agenda page), or <strong>Add a speaker</strong> one at a time. The timer then loads each one in order, with their role and times.</p>
+            <p>The <strong>Report</strong> tab lists every speech you finished, with its time and whether it was inside the limits. Copy it into the meeting chat when the Timer gives the report.</p>
+            <p class="nl-where">Where: the <strong>Agenda</strong> and <strong>Report</strong> tabs, beside Timer.</p>
+          </div>
+          <figure>
+            <img src="/zoom/new-look/agenda.jpg" alt="The Agenda tab with no speakers yet: Paste your agenda and Add a speaker" width="400" height="640" loading="lazy" />
+            <figcaption>The Agenda tab.</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="switch">Trying it, and going back</h2>
+        <ul>
+          <li><strong>To try it:</strong> in the old look, press <strong>Try the new look</strong> on the banner at the top of the timer.</li>
+          <li><strong>To go back:</strong> open <strong>&#8943;</strong> and choose <strong>Back to the old look</strong>, or press <strong>Revert to old look</strong> on the new look's banner. The old look stays available until January 30, 2027.</li>
+          <li>Your agenda, roles, reports and settings are the same in both looks. Switching does not change them.</li>
+        </ul>
+
+        <h2 id="faq">Questions</h2>
+        <h3>Where did My background go in the new look?</h3>
+        <p>It is under Look &amp; sound &rarr; Between speeches. Choose My video, and the My background box appears under it. With Timer card chosen, the blue card stays on your video between speeches and there is nothing to upload.</p>
+        <h3>How do I go back to the old look?</h3>
+        <p>Open the &#8943; menu at the top right of the timer and choose Back to the old look. The old look stays available until January 30, 2027, when the new look becomes everyone's timer.</p>
+        <h3>Why does Zoom ask me to allow a background change?</h3>
+        <p>Zoom checks with you before an app changes or removes your virtual background. Click Allow. If Zoom asks at every colour change, it is treating the timer as a guest: approve the app again in Zoom and the questions stop.</p>
+        <h3>Zoom asks me to approve the app again. Is something wrong?</h3>
+        <p>No. Zoom asks again when an app update changes what the app needs from Zoom. Your agendas, roles and reports are safe. Open <a href="/reconnect">toastmusters.com/reconnect</a> and click Approve in Zoom, or use the Approve in Zoom button on the timer's banner.</p>
+        <p>Something else? <a href="/tutorials">Watch the short videos</a> or see <a href="/support">Support</a>.</p>
+      </section>
+
+      <section class="static-card static-content">
+        <h2>Not using the timer yet?</h2>
+        <p>The timer is free in Zoom, and there's no account to set up.</p>
+        <p><a href="/add-to-zoom" data-cta="add_to_zoom" data-cta-location="content">Add to Zoom</a> &middot; <a href="/timer/app" data-cta="web_timer" data-cta-location="content">Use in Browser</a></p>
+      </section>
+    </main>
+
+    <footer class="static-footer">
+      <div class="static-footer-inner">
+        <div>
+          <h4>Resources</h4>
+          <ul class="static-footer-links">
+            <li><a href="/toastmasters-timer-role-guide">Timer Role Guide</a></li>
+            <li><a href="/toastmasters-timer-script">Timer Script</a></li>
+            <li><a href="/toastmasters-speech-types-and-timing">Speech Types &amp; Timing</a></li>
+            <li><a href="/toastmasters-timing-chart">Timing Chart</a></li>
+            <li><a href="/table-topics-timer">Table Topics Timer</a></li>
+            <li><a href="/toastmasters-speech-contest-timing-rules">Contest Timing Rules</a></li>
+            <li><a href="/how-to-use-zoom-for-toastmasters">Zoom for Toastmasters</a></li>
+            <li><a href="/toastmasters-zoom-timer-backgrounds">Free Zoom Backgrounds</a></li>
+            <li><a href="/best-toastmasters-timer-apps">Timer Apps Compared</a></li>
+            <li><a href="/tutorials">Video Tutorials</a></li>
+            <li><a href="/new-look">New Look Guide</a></li>
+            <li><a href="/toastmasters-timer-demo">Product Demo</a></li>
+            <li><a href="/toastmasters-timer-zoom-demo">Zoom Demo</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Legal</h4>
+          <ul class="static-footer-links">
+            <li><a href="/about">About</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms-of-use">Terms of Use</a></li>
+            <li><a href="/support">Support</a></li>
+            <li><a href="/documentation">Documentation</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Get Started</h4>
+          <ul class="static-footer-links">
+            <li><a href="/add-to-zoom" data-cta="add_to_zoom" data-cta-location="footer">Add to Zoom</a></li>
+            <li><a href="/timer/app" data-cta="web_timer" data-cta-location="footer">Web timer</a></li>
+            <li><a href="https://marketplace.zoom.us/apps/sWHvcm4YShyr6SXQQI8DFw" target="_blank" rel="noopener noreferrer" data-cta="marketplace" data-cta-location="footer">Zoom Marketplace</a></li>
+            <li><a href="https://buymeacoffee.com/shuhao" target="_blank" rel="noopener noreferrer" data-cta="patron" data-cta-location="footer">Buy me a coffee</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="static-footer-copy">&copy; 2026 Toastmusters Timer. Not affiliated with <a href="https://www.toastmasters.org/" target="_blank" rel="noopener noreferrer">Toastmasters International</a>.</p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -58,7 +58,13 @@ Do this in **test mode** first, then repeat in live mode.
 3. Webhook endpoint: `https://<WEB_ORIGIN>/api/stripe/webhook` with events
    `checkout.session.completed`, `customer.subscription.created`,
    `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.payment_failed`. Copy its signing secret (`whsec_…`).
+   `invoice.payment_failed`, `invoice.paid`, `charge.refunded`. Copy its signing
+   secret (`whsec_…`).
+   **Owner to-do (December 2026):** add `invoice.paid` and `charge.refunded` to the
+   existing endpoints, test mode and live mode. They change no state; they are how
+   renewals (`subscription_renewed`) and refunds (`subscription_refunded`) reach
+   PostHog. Until they are added, neither is sent. See
+   [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 4. Optional: enable Stripe Tax, then set var `STRIPE_AUTOMATIC_TAX` to `"1"`.
 
 ## Secrets and vars
@@ -73,7 +79,78 @@ npx wrangler secret put STRIPE_WEBHOOK_SECRET
 ```
 
 Vars are in `wrangler.jsonc` per environment: `WEB_ORIGIN`,
-`ENTITLEMENT_ENFORCE`, `STRIPE_AUTOMATIC_TAX`. Local: `.dev.vars`.
+`ENTITLEMENT_ENFORCE`, `STRIPE_AUTOMATIC_TAX`, `CHECKOUT_PROMOTION_CODE`.
+Local: `.dev.vars`.
+
+## A launch promotion
+
+Two halves, both dark until set: what the apps say, and what Checkout charges.
+Set both, or the apps promise a price Stripe does not charge.
+
+**What Checkout charges.** In Stripe (test mode for dev, live for prod), make a
+coupon (for example "first year at CA$X": `amount_off` or `percent_off`,
+`duration: once` on a yearly price or `repeating` for N months), then a
+**promotion code** on it with its own expiry and, if wanted, a redemption limit.
+Copy the promotion code's **id** (`promo_…`, not the code a buyer types) into
+`CHECKOUT_PROMOTION_CODE` in `wrangler.jsonc` for that environment and deploy.
+Checkout then applies it for the buyer (`discounts`) instead of offering the
+typed-code field (`allow_promotion_codes`); Stripe refuses both together. If the
+var is empty, the code is inactive, expired or used up, or the lookup fails,
+Checkout falls back to the typed-code field, and if Stripe refuses the code for a
+buyer (a first-time-only code and a returning customer, say) the session opens
+without it. Checkout never fails because of the promotion
+(`worker/billing.js`, `billing.test.js`).
+
+**What the apps say.** `PROMOTION` in `packages/shared/promotion.js`: `starts`,
+`ends` and the copy (`lead`, `text`, `checkoutLine`, `terms`). Every field shows
+an `[OWNER: …]` placeholder until written; nothing shows anywhere while any is
+left or while a date is missing. Once set, inside those dates and wherever the
+`pro` flag is on, the offer appears as:
+
+- the announcement above the tabs in the Zoom app, and on the website's landing
+  page, account page and web timer panel (dismissible, remembered per device);
+- one line beside Monthly / Yearly in the Zoom app's Upgrade dialog and on the
+  website's account page;
+- an offer box in "How to get Pro" on `/pro`, served by `GET /api/promotion`.
+
+Copy: an introductory or launch price that renews at the regular price, with that
+price named. No "was/now" and no "% off": Pro has never sold at another price, so
+there is no ordinary price to compare against (Competition Act). To try copy
+before setting the terms, run the dev server and, in the browser console,
+`localStorage.setItem('toastmaster_promotion_preview', JSON.stringify({...}))`
+with every field and dates around today, then reload. Production builds ignore it.
+
+A later offer gets a new `id`: the id is what a dismissed banner remembers.
+
+**The launch offer, as set up (2026-12-17).** A "Launch price" coupon, CA$20 off
+the first invoice (`duration: once`), limited to the Pro product, with the
+promotion code `LAUNCH2027` expiring 2027-02-28 23:59 EST. On Yearly that is
+CA$39.99 for the first year; on Monthly, Stripe caps the discount at the invoice,
+so the first month is free. `PROMOTION` runs from 2026-12-23 to 2027-02-28 (the
+code's expiry) with draft copy that says both; fine-tune it there, keeping the
+banner line about as short (it was measured at two lines in a 360 px Zoom panel).
+
+| | Coupon | Promotion code (`CHECKOUT_PROMOTION_CODE`) | State |
+|---|---|---|---|
+| Test (dev) | `SVyY3tVA` | `promo_1UnfxAFw6qlsQBsUGdseY1rq` | active |
+| Live (prod) | `zB1rANJD` | `promo_1UnfziFw6qlsQBsUR7XAnTzg` | archived |
+
+Stripe codes have no start date, and the typed-code field is open today, so the
+live code stays archived until launch day: then, in live mode, Product catalog →
+Coupons → Launch price → the `LAUNCH2027` row's ⋯ → Unarchive promotion code. No
+deploy: Checkout reads the code's state on every session. Archive it again to
+stop the offer early.
+
+## Analytics
+
+The webhook also tells PostHog what each payment means (`subscription_started`,
+`_renewed`, `_payment_failed`, `_canceled`, `_reactivated`, `_ended`, `_refunded`;
+`worker/billing-analytics.js`) and sets the `plan` person property of everyone whose
+plan it moved (`worker/plan-property.js`). Both run after the event is processed and
+remembered, so PostHog being down never turns Stripe's 200 into a retry. Events are
+sent as `zoom:<uid>`, never with an email address or a name. The funnel, the
+properties and the insights to build are in
+[PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 
 ## Comping a user (owner, testers)
 

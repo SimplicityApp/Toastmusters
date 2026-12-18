@@ -62,6 +62,16 @@ describe('createStripeClient', () => {
     expect(init.body).toBeUndefined();
   });
 
+  it('reads a promotion code by its id', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ id: 'promo_1', active: true }), { status: 200 }));
+    const stripe = createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
+
+    expect(await stripe.retrievePromotionCode('promo_1')).toEqual({ id: 'promo_1', active: true });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.stripe.com/v1/promotion_codes/promo_1');
+    expect(init.method).toBe('GET');
+  });
+
   it('throws a StripeError carrying status and code on a non-2xx answer', async () => {
     const fetchImpl = vi.fn(
       async () => new Response(JSON.stringify({ error: { message: 'No such customer', code: 'resource_missing', type: 'invalid_request_error' } }), { status: 404 })

@@ -10,8 +10,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: 'html',
+  // GitHub's runners for a public repo have 4 vCPUs: 3 workers, and a core for the 3 dev
+  // servers. One worker ran 433 tests in 15 minutes. Locally: half the cores.
+  workers: process.env.CI ? 3 : undefined,
+  // On CI, `list` too: each test and its time in the job's log.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   use: {
     trace: 'on-first-retry',
   },

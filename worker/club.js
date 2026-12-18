@@ -23,6 +23,7 @@ import { handleClubCards, readClubCards, buildCards } from './club-cards.js';
 import { handleClubPollTemplate, readClubPollTemplate, buildPollTemplate } from './club-poll-template.js';
 import { handleClubMeetings } from './club-meetings.js';
 import { handleClubAdminRoutes } from './club-admin-routes.js';
+import { syncPlanProperty, afterResponse } from './plan-property.js';
 import { handleMagicLinkRequest, handleClubManage, handleClubManageSignOut } from './club-magic.js';
 
 /**
@@ -242,7 +243,7 @@ const tryAgain = () => json({ error: 'try_again' }, 503);
  * counted is a join that did not happen: an unreachable counter answers 503
  * and joins nobody.
  */
-export async function handleClubActivate(request, env) {
+export async function handleClubActivate(request, env, { ctx } = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
   if (!env.SESSION_SIGNING_KEY) return notConfigured('Club activation');
   const store = entitlementStore(env);
@@ -322,6 +323,8 @@ export async function handleClubActivate(request, env) {
     placesUsed = claim.placesUsed;
   }
 
+  // Their plan in PostHog is now the club's (or still their own, if they pay).
+  await afterResponse(ctx, syncPlanProperty(env, uid, { membership: { clubId, club } }));
   return json({ ...(await buildClubState(env, clubId, club, access, { uid })), placesUsed });
 }
 
@@ -392,7 +395,7 @@ export async function handleClubCreate(request, env) {
  * and neither can the last admin of a club with no known owner. An account in
  * no club gets `left` anyway: it is leaving either way.
  */
-export async function handleClubLeave(request, env) {
+export async function handleClubLeave(request, env, { ctx } = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
 
   const session = readSession(request, env);
@@ -422,6 +425,7 @@ export async function handleClubLeave(request, env) {
     return tryAgain();
   }
   await clearClubIndex(store, uid, clubId);
+  await afterResponse(ctx, syncPlanProperty(env, uid, { membership: null }));
   return json({ left: true });
 }
 
@@ -486,9 +490,9 @@ export async function handleClub(request, url, env, { ctx } = {}) {
   }
 
   if (route === '') return handleClubState(request, env);
-  if (route === 'activate') return handleClubActivate(request, env);
+  if (route === 'activate') return handleClubActivate(request, env, { ctx });
   if (route === 'create') return handleClubCreate(request, env);
-  if (route === 'leave') return handleClubLeave(request, env);
+  if (route === 'leave') return handleClubLeave(request, env, { ctx });
   if (route === 'presets') return handleClubPresets(request, env);
   if (route === 'cards' || route.startsWith('cards/')) return handleClubCards(request, route, env);
   if (route === 'meetings' || route.startsWith('meetings/')) return handleClubMeetings(request, route, env);
@@ -501,7 +505,7 @@ export async function handleClub(request, url, env, { ctx } = {}) {
   if (route === 'manage/signout') return handleClubManageSignOut(request);
 
   // roster, members/<uid>/role|name|block, kit.
-  const admin = handleClubAdminRoutes(request, route, env);
+  const admin = handleClubAdminRoutes(request, route, env, { ctx });
   if (admin) return admin;
 
   return notFound();

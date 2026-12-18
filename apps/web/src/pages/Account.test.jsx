@@ -132,6 +132,32 @@ describe('Account', () => {
     expect(JSON.parse(fetch.mock.calls.filter(([url]) => url === '/api/billing/checkout')[1][1].body))
       .toEqual({ interval: 'monthly', clubName: 'Downtown Speakers' });
   });
+
+  // The launch email links to the site with ?source=; the purchase, maybe days
+  // later and pages away, is credited to it.
+  it('credits checkout_started to the link that brought the buyer', async () => {
+    const user = userEvent.setup();
+    const { rememberEntrySource } = await import('../utils/entrySource');
+    rememberEntrySource('?source=email_pro_launch');
+    stubMe({ uid: 'u1', entitlement: { plan: 'free', entitled: false } });
+    const { setEntitlement } = await import('@toastmaster-timer/shared');
+    setEntitlement({ plan: 'free', entitled: false });
+    setFlags({ pro: true });
+    trackEvent.mockClear();
+
+    render(
+      <MemoryRouter initialEntries={['/account']}>
+        <Account />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByText('Monthly')).toBeInTheDocument());
+    await user.click(screen.getByText('Monthly'));
+
+    const started = trackEvent.mock.calls.filter(([event]) => event === 'checkout_started');
+    expect(started).toEqual([
+      ['checkout_started', { source: 'web_account', entry_source: 'email_pro_launch', interval: 'monthly', named_club: false }],
+    ]);
+  });
 });
 
 /**
