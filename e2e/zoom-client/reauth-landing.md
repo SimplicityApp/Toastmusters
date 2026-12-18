@@ -158,6 +158,7 @@ bare `/` stayed there. A re-add (`?welcome=back`) brought `/reconnect` back. The
 cross-check matched every line above, plus the landing's `tt_reconnect_dismissed=; Max-Age=0`.
 PostHog `cta_clicked` `cta: home` with `location` `hero`, `header` and `logo`. Unmarked `/`
 by curl only.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): the curl cross-check passes line for line, and the old host 301s /new-look and /about to the main site (#265). The browser half was not rerun.
 
 ### RL-04 · human · Record where Zoom opens the browser after a guest approves the app
 Do: start `npx wrangler tail --env dev`. As account B, in the `authenticated` state, open the dev

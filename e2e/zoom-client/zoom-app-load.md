@@ -86,6 +86,7 @@ the REPORT tab and never loaded before on this build (a stray click opened REPOR
 cold-open chunks was asked for again, so none was revalidated. With REPORT open right after the
 reload the video showed the Classic idle card until LIVE was opened, which is the LIVE tab's doing,
 not this spec's.
+2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): ZL-01 and ZL-02 (curl) pass. ZL-03 passes: a cold open, GREEN at 00:37, then Reset. ZL-04 is not settled: after Refresh app the Worker tail shows GET / and no chunk, but the tail showed no chunk requests on the cold open either, and Observability was not read.
 
 ## Not covered
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):

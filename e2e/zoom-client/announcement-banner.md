@@ -73,6 +73,7 @@ Do: click the × on the banner. Close the app (Apps → Close all) and reopen it
 Expect: the banner disappears at once and is not back after reopening.
 Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostHog
 `announcement_dismissed`.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): AB-01 passes on the Mac. AB-02 and AB-04 pass on machine B (Zoom for Windows, a guest), because the Mac had closed the notice on 12-16; PostHog has announcement_shown and announcement_dismissed for pre-launch-2026-11. AB-03 ran on B but did not reach green (B's rules are 5 minutes). AB-05 not rerun; AB-06 waits for Dec 23.
 
 ### AB-05 · auto · On the new look, no announcement strip: its own banner says it is here
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
