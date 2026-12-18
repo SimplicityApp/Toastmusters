@@ -36,6 +36,11 @@ const MOVED_PAGES = new Set([
   '/toastmasters-timer-zoom-demo',
   // The short tutorials, apps/web/public/tutorials.html
   '/tutorials',
+  // Where everything is in the Zoom app's new look, apps/web/public/new-look.html
+  '/new-look',
+  // Who makes the app, apps/web/public/about.html. In the sitemap since
+  // 2026-12-11; the committed sitemap.xml lagged, so this list did too.
+  '/about',
   // The Zoom listing's pages, served from the Zoom app's public dir via
   // ROOT_TO_ZOOM_REWRITES. The listing's Privacy, Terms and Support URLs point here.
   '/privacy',

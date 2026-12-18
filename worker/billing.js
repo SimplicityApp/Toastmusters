@@ -19,6 +19,11 @@ import { json, unauthorized, notFound, methodNotAllowed, notConfigured } from '.
  * Prices are found by lookup key (`pro_monthly`, `pro_yearly`), so the same
  * code runs against test and live accounts; only the secret differs.
  *
+ * A launch promotion is applied for the buyer when CHECKOUT_PROMOTION_CODE
+ * names a live Stripe promotion code (`promo_…`); otherwise Checkout shows its
+ * own field for a typed code. What the app says about the offer lives in
+ * packages/shared/promotion.js; docs/BILLING.md has the steps for both.
+ *
  * Checkout and the portal sit behind the `pro` release flag
  * (worker/flags.js): while it is off for a caller, both answer a bare 404.
  */
@@ -89,6 +94,56 @@ function stripeFailure(error, what) {
 }
 
 const CHECKOUT_SESSION_ID = /^cs_[A-Za-z0-9_]+$/;
+
+/** What CHECKOUT_PROMOTION_CODE must hold: a promotion code's id, not its customer-facing code. */
+const PROMOTION_CODE_ID = /^promo_[A-Za-z0-9]+$/;
+
+/**
+ * Whether Stripe would still take this promotion code: active, not past its
+ * expiry, not used up. A coupon is checked too where the API version embeds it
+ * (older versions do; newer ones only name it, and Checkout refuses a dead one
+ * at creation, which the caller survives).
+ *
+ * @param {Object|null} code - a Stripe promotion_code object
+ * @param {number} [nowMs]
+ */
+export function isPromotionCodeRedeemable(code, nowMs = Date.now()) {
+  if (!code || code.active !== true) return false;
+  if (typeof code.expires_at === 'number' && code.expires_at * 1000 <= nowMs) return false;
+  if (typeof code.max_redemptions === 'number' && (code.times_redeemed ?? 0) >= code.max_redemptions) return false;
+  const coupon = [code.coupon, code.promotion?.coupon].find((c) => c && typeof c === 'object');
+  if (coupon && coupon.valid === false) return false;
+  return true;
+}
+
+/**
+ * The promotion checkout applies by itself, or null for "let the buyer type a
+ * code" (`allow_promotion_codes`).
+ *
+ * CHECKOUT_PROMOTION_CODE is per environment because test and live Stripe
+ * accounts have different ids. Unset (the default), malformed, inactive,
+ * expired, used up, or a lookup that fails: all null, so a promotion can never
+ * be the reason checkout does not open.
+ *
+ * @returns {Promise<string|null>} the `promo_…` id
+ */
+export async function activePromotionCode(stripe, env, nowMs = Date.now()) {
+  const id = typeof env.CHECKOUT_PROMOTION_CODE === 'string' ? env.CHECKOUT_PROMOTION_CODE.trim() : '';
+  if (!id) return null;
+  if (!PROMOTION_CODE_ID.test(id)) {
+    console.error('CHECKOUT_PROMOTION_CODE is not a promotion code id (promo_…); checkout lets buyers type a code instead');
+    return null;
+  }
+  try {
+    const code = await stripe.retrievePromotionCode(id);
+    if (isPromotionCodeRedeemable(code, nowMs)) return id;
+    console.log(`Promotion code ${id} is no longer redeemable; checkout lets buyers type a code instead`);
+    return null;
+  } catch (error) {
+    console.error(`Promotion code ${id} lookup failed; checkout lets buyers type a code instead:`, error?.status, error?.message);
+    return null;
+  }
+}
 
 /**
  * Long enough for "Downtown Toastmasters Speakers Club of Greater Toronto",
@@ -164,7 +219,10 @@ export async function handleBilling(request, url, env, deps = {}) {
     if (!interval) return json({ error: 'interval must be monthly or yearly' }, 400);
 
     try {
-      const priceId = await stripe.findPriceByLookupKey(LOOKUP_KEYS[interval]);
+      const [priceId, promotionCode] = await Promise.all([
+        stripe.findPriceByLookupKey(LOOKUP_KEYS[interval]),
+        activePromotionCode(stripe, env),
+      ]);
       if (!priceId) {
         console.error(`No active Stripe price with lookup key ${LOOKUP_KEYS[interval]}`);
         return json({ error: 'Plan is not available' }, 503);
@@ -178,20 +236,36 @@ export async function handleBilling(request, url, env, deps = {}) {
       const clubName = readClubName(body.clubName);
       const metadata = () => ({ uid: session.uid, ...(clubName ? { club_name: clubName } : {}) });
 
-      const checkout = await stripe.createCheckoutSession({
+      const params = {
         mode: 'subscription',
         customer,
         client_reference_id: session.uid,
         line_items: [{ price: priceId, quantity: 1 }],
         metadata: metadata(),
         subscription_data: { metadata: metadata() },
-        allow_promotion_codes: true,
         // Stripe Tax has to be switched on in the dashboard first, and Checkout
         // refuses the session if it is not. Opt in per environment.
         ...(env.STRIPE_AUTOMATIC_TAX === '1' ? { automatic_tax: { enabled: true } } : {}),
         success_url: `${env.WEB_ORIGIN}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${env.WEB_ORIGIN}/billing/cancel`,
-      });
+      };
+      // The launch promotion is applied for the buyer rather than typed. Stripe
+      // refuses `discounts` and `allow_promotion_codes` together, so it is one
+      // or the other.
+      let checkout;
+      if (promotionCode) {
+        try {
+          checkout = await stripe.createCheckoutSession({ ...params, discounts: [{ promotion_code: promotionCode }] });
+        } catch (error) {
+          // A live code Stripe still refuses for this buyer or price: a
+          // first-time-only code and a returning customer, a product or
+          // minimum-amount restriction, or expiry since the lookup. Selling at
+          // the regular price beats not selling; the code field stays open.
+          if (!(error instanceof StripeError) || error.status !== 400) throw error;
+          console.error(`Checkout refused promotion ${promotionCode}; opening it without:`, error.code, error.message);
+        }
+      }
+      if (!checkout) checkout = await stripe.createCheckoutSession({ ...params, allow_promotion_codes: true });
 
       if (!checkout?.url) return json({ error: 'Could not start checkout' }, 502);
       return json({ url: checkout.url, sessionId: checkout.id ?? null });

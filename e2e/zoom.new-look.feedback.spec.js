@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { elapse } from './support/clock.js';
 
 // The new look's two questions (components/PeriodicPrompts.jsx, the counts in
 // packages/shared/promptScheduler.js):
@@ -10,6 +11,12 @@ import { test, expect } from '@playwright/test';
 // Plain browser, Zoom SDK absent; the PostHog events are unit-tested.
 
 const FLAGS = { new_look: true, pro: false, sounds: true };
+
+// The 2.5 s hold, the speech's second and the Thank-you's close run on the
+// page's clock (support/clock.js).
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+});
 
 function session(page) {
   return page.route('**/api/zoom/session', (route) =>
@@ -37,7 +44,8 @@ async function timeOneSpeech(page, name) {
   await page.getByRole('textbox', { name: 'Type a name, or pick one' }).fill(name);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Start' }).click();
-  await expect(page.getByTestId('timer-display')).not.toHaveText('00:00', { timeout: 4000 });
+  await elapse(page, 1500);
+  await expect(page.getByTestId('timer-display')).not.toHaveText('00:00');
   await page.getByRole('button', { name: 'Stop' }).click();
   await page.getByRole('button', { name: 'Finish' }).click();
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
@@ -57,7 +65,8 @@ test('after the third speech on a second day, design B asks how the new look is 
   await timeOneSpeech(page, 'Priya');
   // Held back a moment, so it never lands on the Finish click.
   await expect(rating(page)).toHaveCount(0);
-  await expect(rating(page)).toBeVisible({ timeout: 6000 });
+  await elapse(page, 3000);
+  await expect(rating(page)).toBeVisible();
   await expect(rating(page)).toContainText('Not for me');
   await expect(rating(page).getByRole('button', { name: 'Send' })).toBeDisabled();
 
@@ -65,7 +74,8 @@ test('after the third speech on a second day, design B asks how the new look is 
   await rating(page).getByRole('textbox', { name: /What would you change\?/ }).fill('Bigger Start button');
   await rating(page).getByRole('button', { name: 'Send' }).click();
   await expect(rating(page).getByRole('status')).toContainText('Thank you');
-  await expect(rating(page)).toHaveCount(0, { timeout: 4000 });
+  await elapse(page, 4000);
+  await expect(rating(page)).toHaveCount(0);
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_new_look_prompts')));
   expect(stored.newLook.speeches).toBe(3);
@@ -81,7 +91,7 @@ test('after the third speech on a second day, design B asks how the new look is 
   await page.reload();
   await expect(page.getByTestId('timer-card')).toBeVisible();
   await timeOneSpeech(page, 'Sam');
-  await page.waitForTimeout(4000);
+  await elapse(page, 4000);
   await expect(rating(page)).toHaveCount(0);
 });
 
@@ -101,23 +111,25 @@ test('the second switch back from the new look asks why, once; the first does no
   };
 
   await backToOld();
-  await page.waitForTimeout(4000);
+  await elapse(page, 4000);
   await expect(why(page)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Use the new look' }).click();
   await expect(page.getByTestId('timer-card')).toBeVisible();
   await backToOld();
-  await expect(why(page)).toBeVisible({ timeout: 6000 });
+  await elapse(page, 3000);
+  await expect(why(page)).toBeVisible();
   await why(page).getByRole('textbox', { name: 'What made you switch back?' }).fill('I missed the display menu');
   await why(page).getByRole('button', { name: 'Send' }).click();
   await expect(why(page).getByRole('status')).toContainText('Thank you');
-  await expect(why(page)).toHaveCount(0, { timeout: 4000 });
+  await elapse(page, 4000);
+  await expect(why(page)).toHaveCount(0);
 
   // A third switch back asks nothing.
   await page.getByRole('button', { name: 'Use the new look' }).click();
   await expect(page.getByTestId('timer-card')).toBeVisible();
   await backToOld();
-  await page.waitForTimeout(4000);
+  await elapse(page, 4000);
   await expect(why(page)).toHaveCount(0);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_new_look_prompts')));
   expect(stored.newLook.reverts).toBe(3);

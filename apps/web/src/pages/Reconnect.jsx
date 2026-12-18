@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom'
-import { ZOOM_MARKETPLACE_LISTING_URL, zoomAppDeeplink } from '@toastmaster-timer/shared'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ZOOM_MARKETPLACE_LISTING_URL, reconnectSource, zoomAppDeeplink } from '@toastmaster-timer/shared'
 import { trackEvent } from '../utils/posthog'
 
 /**
@@ -17,10 +17,13 @@ import { trackEvent } from '../utils/posthog'
  * homepage sticks: the Worker stops sending this browser here until it
  * approves the app in Zoom again.
  *
- * Reached two ways. A browser that has added the app from our site before is
+ * Reached three ways, each named in the URL's ?source= so analytics can tell
+ * them apart (#246): a browser that has added the app from our site before is
  * sent here by the Worker when it opens a bare / (worker/reconnect.js), which
- * is where Zoom drops a user whose approval lapsed. Anyone else can follow the
- * homepage's "Already use the Zoom app? Reconnect it" line.
+ * is where Zoom drops a user whose approval lapsed (marked_root); anyone else
+ * can follow the homepage's "Already use the Zoom app? Reconnect it" line
+ * (homepage_link) or, while a scope update's campaign runs, its banner
+ * (homepage_banner). Every click here reports that source.
  * Same light look as the homepage, so it reads as part of the same site.
  */
 
@@ -35,10 +38,12 @@ const LINK = 'underline underline-offset-4 decoration-stone-300 hover:text-ink h
 // (worker/reconnect.js, reconnectDismissal).
 const HOME_URL = '/?home'
 
-// The homepage's click event, with this page's path. `cta` is what the click
-// does: approve_in_zoom, web_timer, open_in_zoom or home. `location` tells the
-// three ways home apart: hero (under the buttons), header or logo.
-const trackCta = (cta, location = 'hero') => () => trackEvent('cta_clicked', { cta, location, page: '/reconnect' })
+// The homepage's click event, with this page's path and how the visitor got
+// here. `cta` is what the click does: approve_in_zoom, web_timer, open_in_zoom
+// or home. `location` tells the three ways home apart: hero (under the
+// buttons), header or logo. `source` is reconnectSource's reading of ?source=.
+const ctaTracker = (source) => (cta, location = 'hero') => () =>
+  trackEvent('cta_clicked', { cta, location, page: '/reconnect', source })
 
 const REASSURANCES = [
   { title: 'Your agendas, roles and reports are safe.', body: 'Approving does not touch them.' },
@@ -51,6 +56,8 @@ export default function Reconnect() {
   // opens the dev Zoom app. Read at render time so tests can set the variable.
   const ADD_TO_ZOOM_URL = import.meta.env.VITE_ZOOM_OAUTH_REDIRECT || ZOOM_MARKETPLACE_LISTING_URL
   const ZOOM_APP_URL = zoomAppDeeplink(import.meta.env.VITE_ZOOM_OAUTH_REDIRECT)
+  const [searchParams] = useSearchParams()
+  const trackCta = ctaTracker(reconnectSource(searchParams.get('source')))
 
   return (
     <div className="min-h-screen bg-cream text-ink">

@@ -261,6 +261,10 @@ Still to do:
 
 ## 4. After approval (same day)
 
+- Start the reauthorization campaign: set `approvedOn` in
+  `packages/shared/reconnectCampaign.js` and fill in the campaign log
+  ([ZOOM_SCOPE_UPDATE_RUNBOOK.md](ZOOM_SCOPE_UPDATE_RUNBOOK.md#on-the-day-zoom-approves-the-update)).
+  The homepage banner goes up; existing grants lapse 90 days later.
 - Production `WEB_ORIGIN` → `https://www.toastmusters.com` and
   `ZOOM_APP_HOME_URL` → `https://zoom.timer.toastmusters.com` (step 2b), with
   PR #223 already in production so both Home URLs exchange their codes.

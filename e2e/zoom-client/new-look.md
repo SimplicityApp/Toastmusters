@@ -605,6 +605,13 @@ read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "
 "rows need a role" banner too") stand in.
 
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
+  `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
+  is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
+  checkout…", the owner's `checkoutLine`). It ships dark, and no SDK call is new or moved: panel
+  text only. On design B the Upgrade sheet renders the same body, so the line is there too.
+  No NL step looks at the price buttons' surroundings; none moves. `UpgradeModal.test.jsx` ("the
+  launch offer beside the prices") and `e2e/zoom.promotion.spec.js` stand in.
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): `b/RulesSheet.jsx`
   gains "Bulk edit roles" beside "Add role", which opens `packages/ui/RolesBulkEdit.jsx` as a
   sheet of its own in place of the rules sheet, and the Upgrade dialog in place of both when a

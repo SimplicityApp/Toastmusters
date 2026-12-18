@@ -1,6 +1,15 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { handleBilling, customerByUidKey, uidByCustomerKey, readClubName, MAX_CLUB_NAME_LENGTH } from './billing.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  handleBilling,
+  customerByUidKey,
+  uidByCustomerKey,
+  readClubName,
+  MAX_CLUB_NAME_LENGTH,
+  activePromotionCode,
+  isPromotionCodeRedeemable,
+} from './billing.js';
 import { mintSessionToken } from './session-token.js';
+import { StripeError } from './stripe.js';
 
 const SIGNING_KEY = 'test-session-signing-key';
 
@@ -25,6 +34,7 @@ function fakeStripe(over = {}) {
     retrieveCheckoutSession: vi.fn(async () => ({ id: 'cs_1', payment_status: 'paid', status: 'complete' })),
     createPortalSession: vi.fn(async () => ({ url: 'https://billing.stripe.com/p/1' })),
     retrieveSubscription: vi.fn(),
+    retrievePromotionCode: vi.fn(async (id) => ({ id, object: 'promotion_code', active: true, expires_at: null, max_redemptions: null, times_redeemed: 0 })),
     ...over,
   };
 }
@@ -145,6 +155,146 @@ describe('POST /api/billing/checkout', () => {
     await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'monthly', clubName: 'D'.repeat(400) } });
     expect(stripe.createCheckoutSession.mock.calls[0][0].metadata.club_name).toHaveLength(MAX_CLUB_NAME_LENGTH);
     expect(readClubName('D'.repeat(400))).toHaveLength(MAX_CLUB_NAME_LENGTH);
+  });
+});
+
+// The launch promotion (CHECKOUT_PROMOTION_CODE): applied for the buyer while
+// its code is live in Stripe, and never the reason checkout does not open.
+describe('POST /api/billing/checkout with a launch promotion', () => {
+  const PROMO = 'promo_1LaunchTest';
+  const checkoutParams = () => stripe.createCheckoutSession.mock.calls.at(-1)[0];
+  let quiet;
+
+  beforeEach(() => {
+    quiet = [vi.spyOn(console, 'log').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})];
+  });
+  afterEach(() => quiet.forEach((spy) => spy.mockRestore()));
+
+  it('lets the buyer type a code when no promotion is configured, without asking Stripe about one', async () => {
+    for (const value of [undefined, '', '   ']) {
+      env.CHECKOUT_PROMOTION_CODE = value;
+      const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'yearly' } });
+      expect(res.status).toBe(200);
+      expect(checkoutParams().allow_promotion_codes).toBe(true);
+      expect(checkoutParams().discounts).toBeUndefined();
+    }
+    expect(stripe.retrievePromotionCode).not.toHaveBeenCalled();
+  });
+
+  it('applies a live code itself, and never sends both fields Stripe refuses together', async () => {
+    env.CHECKOUT_PROMOTION_CODE = PROMO;
+    const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'yearly' } });
+    expect(res.status).toBe(200);
+    expect(stripe.retrievePromotionCode).toHaveBeenCalledWith(PROMO);
+    expect(checkoutParams().discounts).toEqual([{ promotion_code: PROMO }]);
+    expect(checkoutParams()).not.toHaveProperty('allow_promotion_codes');
+    // Everything else about the session is as without a promotion.
+    expect(checkoutParams()).toMatchObject({ mode: 'subscription', line_items: [{ price: 'price_y', quantity: 1 }] });
+  });
+
+  it.each([
+    ['inactive', { active: false }],
+    ['expired', { expires_at: Math.floor(Date.now() / 1000) - 60 }],
+    ['used up', { max_redemptions: 50, times_redeemed: 50 }],
+    ['on a coupon that is no longer valid', { coupon: { id: 'LAUNCH', valid: false } }],
+  ])('falls back to a typed code when the code is %s', async (_label, over) => {
+    env.CHECKOUT_PROMOTION_CODE = PROMO;
+    stripe.retrievePromotionCode.mockResolvedValue({ id: PROMO, active: true, ...over });
+    const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'monthly' } });
+    expect(res.status).toBe(200);
+    expect(checkoutParams().allow_promotion_codes).toBe(true);
+    expect(checkoutParams().discounts).toBeUndefined();
+  });
+
+  it('falls back to a typed code when the lookup fails', async () => {
+    env.CHECKOUT_PROMOTION_CODE = PROMO;
+    for (const failure of [new StripeError(404, { error: { code: 'resource_missing', message: 'No such promotion code' } }), new TypeError('fetch failed')]) {
+      stripe.retrievePromotionCode.mockRejectedValueOnce(failure);
+      const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'monthly' } });
+      expect(res.status).toBe(200);
+      expect(checkoutParams().allow_promotion_codes).toBe(true);
+      expect(checkoutParams().discounts).toBeUndefined();
+    }
+  });
+
+  it('does not ask Stripe about a value that is not a promotion code id', async () => {
+    // The customer-facing code ("LAUNCH2027") is the easy mistake to make here.
+    env.CHECKOUT_PROMOTION_CODE = 'LAUNCH2027';
+    const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'monthly' } });
+    expect(res.status).toBe(200);
+    expect(stripe.retrievePromotionCode).not.toHaveBeenCalled();
+    expect(checkoutParams().allow_promotion_codes).toBe(true);
+  });
+
+  it('opens checkout without the discount when Stripe refuses it for this buyer', async () => {
+    env.CHECKOUT_PROMOTION_CODE = PROMO;
+    stripe.createCheckoutSession.mockRejectedValueOnce(
+      new StripeError(400, { error: { code: 'promotion_code_customer_not_first_time', message: 'This promotion code cannot be redeemed because the associated customer has prior transactions.' } })
+    );
+    const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'yearly' } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url: 'https://checkout.stripe.com/c/cs_1', sessionId: 'cs_1' });
+    expect(stripe.createCheckoutSession).toHaveBeenCalledTimes(2);
+    expect(stripe.createCheckoutSession.mock.calls[0][0].discounts).toEqual([{ promotion_code: PROMO }]);
+    expect(checkoutParams().allow_promotion_codes).toBe(true);
+    expect(checkoutParams().discounts).toBeUndefined();
+  });
+
+  it('does not retry an outage, so the buyer sees the failure rather than a silent full price', async () => {
+    env.CHECKOUT_PROMOTION_CODE = PROMO;
+    stripe.createCheckoutSession.mockRejectedValueOnce(new StripeError(500, { error: { message: 'API error' } }));
+    const res = await call('/api/billing/checkout', { uid: 'u1', body: { interval: 'yearly' } });
+    expect(res.status).toBe(502);
+    expect(stripe.createCheckoutSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('activePromotionCode', () => {
+  const NOW = Date.UTC(2027, 0, 10);
+
+  it('is null without a Stripe call while the var is unset', async () => {
+    const client = fakeStripe();
+    expect(await activePromotionCode(client, {}, NOW)).toBeNull();
+    expect(client.retrievePromotionCode).not.toHaveBeenCalled();
+  });
+
+  it('answers the trimmed id while the code is live', async () => {
+    const client = fakeStripe();
+    expect(await activePromotionCode(client, { CHECKOUT_PROMOTION_CODE: ' promo_ABC123 ' }, NOW)).toBe('promo_ABC123');
+    expect(client.retrievePromotionCode).toHaveBeenCalledWith('promo_ABC123');
+  });
+});
+
+describe('isPromotionCodeRedeemable', () => {
+  const NOW = Date.UTC(2027, 0, 10);
+  const live = { id: 'promo_1', active: true, expires_at: null, max_redemptions: null, times_redeemed: 0 };
+
+  it('takes an active code with no expiry or limit', () => {
+    expect(isPromotionCodeRedeemable(live, NOW)).toBe(true);
+  });
+
+  it('keeps to the expiry, to the second', () => {
+    const at = Math.floor(NOW / 1000);
+    expect(isPromotionCodeRedeemable({ ...live, expires_at: at + 1 }, NOW)).toBe(true);
+    expect(isPromotionCodeRedeemable({ ...live, expires_at: at }, NOW)).toBe(false);
+  });
+
+  it('keeps to the redemption limit', () => {
+    expect(isPromotionCodeRedeemable({ ...live, max_redemptions: 3, times_redeemed: 2 }, NOW)).toBe(true);
+    expect(isPromotionCodeRedeemable({ ...live, max_redemptions: 3, times_redeemed: 3 }, NOW)).toBe(false);
+  });
+
+  it('reads the coupon wherever the API version puts it, and only when it is embedded', () => {
+    expect(isPromotionCodeRedeemable({ ...live, coupon: { valid: false } }, NOW)).toBe(false);
+    expect(isPromotionCodeRedeemable({ ...live, promotion: { type: 'coupon', coupon: { valid: false } } }, NOW)).toBe(false);
+    expect(isPromotionCodeRedeemable({ ...live, coupon: { valid: true } }, NOW)).toBe(true);
+    // Newer API versions name the coupon without embedding it: Checkout is the check then.
+    expect(isPromotionCodeRedeemable({ ...live, promotion: { type: 'coupon', coupon: 'LAUNCH' } }, NOW)).toBe(true);
+  });
+
+  it('takes nothing it cannot read as an active code', () => {
+    expect(isPromotionCodeRedeemable(null, NOW)).toBe(false);
+    expect(isPromotionCodeRedeemable({ id: 'promo_1' }, NOW)).toBe(false);
   });
 });
 

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 /**
  * A thin Stripe client for the Worker.
  *
- * Raw fetch rather than the `stripe` package. The API surface we use is four
+ * Raw fetch rather than the `stripe` package. The API surface we use is a few
  * endpoints, Stripe's form encoding is a few lines, and the Worker already
  * verifies Zoom's webhooks by hand in exactly the same way. It also keeps the
  * Worker bundle free of a dependency that has to be tested under workerd.
@@ -118,6 +118,11 @@ export function createStripeClient(env, { fetchImpl } = {}) {
 
     retrieveSubscription(id) {
       return request('GET', `/subscriptions/${encodeURIComponent(id)}`);
+    },
+
+    /** The launch promotion's code (CHECKOUT_PROMOTION_CODE), to check it is still live. */
+    retrievePromotionCode(id) {
+      return request('GET', `/promotion_codes/${encodeURIComponent(id)}`);
     },
   };
 }

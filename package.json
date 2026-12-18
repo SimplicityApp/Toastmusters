@@ -23,6 +23,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:specs": "node scripts/check-zoom-specs.mjs",
+    "email": "node scripts/announce-ui.mjs",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:perf": "playwright test --grep @performance",

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Sparkles, Check, ExternalLink, LogOut } from 'lucide-react'
-import { refreshEntitlement, createClub } from '@toastmaster-timer/shared'
+import { refreshEntitlement, createClub, promotionCheckoutLine } from '@toastmaster-timer/shared'
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard'
 import { useEntitlement, useWebIdentity } from '../hooks/useEntitlement'
 import { useFlag } from '../hooks/useFlag'
@@ -9,6 +9,7 @@ import { useClub } from '../hooks/useClub'
 import { signInUrl, signOut } from '../utils/webIdentity'
 import { readSigninFailure } from '../utils/signinFailure'
 import { trackEvent } from '../utils/posthog'
+import { entrySource } from '../utils/entrySource'
 import ClubCodeSection from '../components/ClubCodeSection'
 import SignInFailureActions from '../components/SignInFailureActions'
 
@@ -62,6 +63,9 @@ export default function Account() {
   // What the create call just handed back. Held separately from the cache so
   // the code is on screen the instant it exists, not one refresh later.
   const [minted, setMinted] = useState(null)
+  // The launch offer's line beside the prices (packages/shared/promotion.js),
+  // read once per visit so it does not vanish while someone is choosing.
+  const [promotionLine] = useState(() => promotionCheckoutLine())
 
   // Gated on admin-of-a-club rather than on this-device-has-a-club: a
   // subscriber who joined someone else's club with a code is still someone who
@@ -97,7 +101,7 @@ export default function Account() {
   const signinFailure = readSigninFailure(searchParams)
 
   useEffect(() => {
-    trackEvent('account_page_viewed', { signed_in: Boolean(identity?.identified) })
+    trackEvent('account_page_viewed', { signed_in: Boolean(identity?.identified), entry_source: entrySource() })
   }, [identity?.identified])
 
   // Back from Stripe? Ask again in case the webhook landed while we were away.
@@ -108,7 +112,14 @@ export default function Account() {
   const handleCheckout = async (interval) => {
     setBusy(interval)
     setError(null)
-    trackEvent('checkout_started', { source: 'web_account', interval, named_club: Boolean(clubName.trim()) })
+    // `source` is the door (this page); `entry_source` the link that brought
+    // the buyer to the site, if one named itself (utils/entrySource.js).
+    trackEvent('checkout_started', {
+      source: 'web_account',
+      entry_source: entrySource(),
+      interval,
+      named_club: Boolean(clubName.trim()),
+    })
     // An empty name never blocks the purchase: the club is minted with a
     // generated placeholder and renaming is a one-field edit, whereas a buyer
     // stopped at a required field is a sale lost.
@@ -209,6 +220,11 @@ export default function Account() {
           maxLength={80}
           className="mt-1 w-full rounded-md border border-white/20 bg-black/30 px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
+        {proReleased && promotionLine && (
+          <p data-testid="promotion-line" className="mt-4 rounded-md bg-green-500/10 px-3 py-2 text-center text-sm font-medium text-green-300">
+            {promotionLine}
+          </p>
+        )}
         <div className="mt-4 grid grid-cols-2 gap-3">
           {[
             ['monthly', 'Monthly', 'Cancel any time'],

@@ -21,6 +21,15 @@
   //    launch); anything else enforces. The UI still offers the upgrade to
   //    free-plan users either way, so Checkout can be tested on dev.
   //  - STRIPE_AUTOMATIC_TAX: "1" once Stripe Tax is enabled in the dashboard.
+  //  - CHECKOUT_PROMOTION_CODE: a Stripe promotion code id (promo_…, not the
+  //    code buyers type) that Checkout applies for the buyer, for a launch
+  //    offer. Empty: buyers may type a code on Stripe's page, as before. An
+  //    inactive, expired or unknown code falls back to that too (worker/
+  //    billing.js). Ids differ between test (dev) and live (prod) accounts.
+  //    What the app says about the offer: packages/shared/promotion.js.
+  //    The launch offer (LAUNCH2027, CA$20 off the first invoice, until
+  //    2027-02-28): prod's live code is archived until launch day; unarchive
+  //    it in Stripe to switch it on, no deploy needed (docs/BILLING.md).
   //  - MAGIC_LINK_FROM: the From address on the club admin link. Its domain has
   //    to be onboarded for sending first (`npx wrangler email sending enable
   //    toastmusters.com`, which auto-provisions SPF and DKIM; DMARC is not
@@ -48,6 +57,7 @@
     "ROOT_ORIGIN": "https://www.toastmusters.com",
     "ENTITLEMENT_ENFORCE": "1",
     "STRIPE_AUTOMATIC_TAX": "0",
+    "CHECKOUT_PROMOTION_CODE": "promo_1UnfziFw6qlsQBsUR7XAnTzg",
     "MAGIC_LINK_FROM": "no-reply@toastmusters.com",
     "FLAGS_FORCE": "",
     "ZOOM_APP_HOME_URL": "https://zoom.timer.simple-tech.app"
@@ -309,6 +319,7 @@
         "ROOT_ORIGIN": "https://www.timer-dev.toastmusters.com",
         "ENTITLEMENT_ENFORCE": "0",
         "STRIPE_AUTOMATIC_TAX": "0",
+        "CHECKOUT_PROMOTION_CODE": "promo_1UnfxAFw6qlsQBsUGdseY1rq",
         "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
         "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
         "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.toastmusters.com"
@@ -319,7 +330,8 @@
   // Secrets are NOT stored here. Set them per environment with `wrangler secret put`:
   //   ZOOM_WEBHOOK_SECRET_TOKEN, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET
   //   POSTHOG_API_KEY (the public project key, phc_…: server-side capture from the
-  //     Zoom webhook and web sign-in (worker/posthog.js), and the release flags'
+  //     Zoom webhook, web sign-in, the Stripe webhook's subscription events and the
+  //     `plan` person property (worker/posthog.js), and the release flags'
   //     POST /flags in worker/flags.js. Missing,
   //     every flag is at its FLAG_FALLBACKS value, so every gated feature is dark
   //     unless FLAGS_FORCE says otherwise. See docs/FEATURE_FLAGS.md.)
@@ -329,6 +341,10 @@
   //     a Zoom credential and the two should rotate independently.)
   //   STRIPE_SECRET_KEY (sk_test_… on dev, sk_live_… on prod)
   //   STRIPE_WEBHOOK_SECRET (whsec_… of the endpoint pointing at <WEB_ORIGIN>/api/stripe/webhook)
+  //   UNSUBSCRIBE_SIGNING_KEY (HMAC key for the unsubscribe link in announcement email,
+  //     worker/unsubscribe.js; `openssl rand -base64 32`, a different value per environment.
+  //     The owner keeps a copy to run scripts/announce.mjs. Missing, /unsubscribe answers
+  //     503. Rotating it breaks every link already sent: docs/EMAIL_ANNOUNCEMENTS.md.)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
   //     falls back to its offline quick match. The models can be changed with an

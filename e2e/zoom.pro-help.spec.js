@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { closeSheetWithEscape } from './support/sheet.js';
+import { elapse } from './support/clock.js';
 
 // Pro, explained (components/ProFeatures.jsx in components/UpgradeModal.jsx,
 // the Pro tour in components/guideSteps.js and hooks/useProTourAutoStart.js,
@@ -8,6 +10,11 @@ import { test, expect } from '@playwright/test';
 
 const GRANT = { plan: 'pro', status: 'granted', entitled: true, source: 'grant' };
 const FLAGS = { pro: true, sounds: true, new_look: true, polls: true, agenda_ai: true };
+
+// The Pro tour's 2 s start and 1.5 s retries run on the page's clock (support/clock.js).
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+});
 
 function session(page, { entitlement = GRANT, flags = FLAGS } = {}) {
   return page.route('**/api/zoom/session', (route) =>
@@ -58,6 +65,7 @@ test('design B: the Pro tour starts once by itself, walks what Pro adds, and end
     ['poll-tab', 'Run the vote'],
     ['pro-footer', 'Your Pro'],
   ];
+  await elapse(page, 2500);
   for (const [index, [id, title]] of steps.entries()) {
     const card = page.getByRole('dialog', { name: title });
     await expect(card).toBeVisible({ timeout: index === 0 ? 8000 : 3000 });
@@ -70,7 +78,7 @@ test('design B: the Pro tour starts once by itself, walks what Pro adds, and end
   // Once per device.
   await page.reload();
   await expect(page.getByTestId('timer-card')).toBeVisible();
-  await page.waitForTimeout(4000);
+  await elapse(page, 4000);
   await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
 });
 
@@ -82,10 +90,11 @@ test('the Pro tour never pulls someone off another tab: it waits for the timer\'
   await expect(page.getByTestId('timer-card')).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Sections' });
   await tabs.getByRole('button', { name: 'Agenda' }).click();
-  await page.waitForTimeout(4500);
+  await elapse(page, 4500);
   await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
   await expect(tabs.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
   await tabs.getByRole('button', { name: 'Timer' }).click();
+  await elapse(page, 2000);
   await expect(page.getByRole('dialog', { name: 'Sounds' })).toContainText('1 of 6', { timeout: 6000 });
 });
 
@@ -116,9 +125,7 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
 
   await proSheet(page).getByRole('button', { name: 'Open Sounds' }).click();
   await expect(proSheet(page)).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: /^Sounds/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /^Sounds/ })).toHaveCount(0);
+  await closeSheetWithEscape(page, page.getByRole('dialog', { name: /^Sounds/ }));
 
   // From another tab, too: the panel goes to the Timer tab and opens Cards.
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Report' }).click();
@@ -126,9 +133,7 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(proSheet(page).getByRole('button', { name: 'Open Your own cards' })).toBeVisible();
   await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
   await expect(proSheet(page)).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: /^Cards/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /^Cards/ })).toHaveCount(0);
+  await closeSheetWithEscape(page, page.getByRole('dialog', { name: /^Cards/ }));
 
   await proButton(page).click();
   await proSheet(page).getByRole('button', { name: 'Open Meeting polls' }).click();
@@ -171,7 +176,7 @@ test('a subscriber keeps Manage billing, and no Pro tour starts on a first open'
   await session(page, { entitlement: { plan: 'pro', status: 'active', entitled: true, source: 'subscription' } });
   await page.goto('/zoom/');
   await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeVisible();
-  await page.waitForTimeout(4000);
+  await elapse(page, 4000);
   await expect(page.getByTestId('guide-tour-layer')).toHaveCount(0);
   await proButton(page).click();
   await expect(proSheet(page).getByRole('button', { name: /Manage billing/ })).toBeVisible();

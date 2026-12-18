@@ -253,7 +253,9 @@ Operator steps. None of them changes the app's code.
    re-authorize; the in-client `authorize` request reaches most of them before
    that.
 7. **Release notes for users** (the "Release Notes for User" field, which Zoom
-   emails to subscribers):
+   emails to subscribers). The longer text in
+   [ZOOM_SCOPE_UPDATE_RUNBOOK.md](./ZOOM_SCOPE_UPDATE_RUNBOOK.md#before-submitting)
+   adds what to do when Zoom asks to approve the app again (#246):
 
    > Toastmusters Timer now asks Zoom for your email address and name, so we
    > can email you about important changes, new features and the occasional

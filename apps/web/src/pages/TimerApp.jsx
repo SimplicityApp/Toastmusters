@@ -16,6 +16,7 @@ import PeriodicPrompts from '../components/PeriodicPrompts'
 import TimerSounds from '../components/TimerSounds'
 import AccountMenu from '../components/AccountMenu'
 import ClubStatusBanner from '../components/ClubStatusBanner'
+import SiteAnnouncement from '../components/SiteAnnouncement'
 import '../App.css'
 
 /**
@@ -110,6 +111,9 @@ function TimerAppContent() {
           before it loses Pro has to be seen by whoever is timing, who is rarely
           whoever pays. */}
       <ClubStatusBanner />
+      {/* The site's announcement (App.jsx shows it on the other pages). In the
+          panel only: minimized, the window may be shared with the meeting. */}
+      <SiteAnnouncement />
       <NavTabs activeTab={activeTab} onTabChange={setActiveTab} />
       <div className="flex-1 overflow-y-auto">
         {activeTab === 'live' && <LiveTab onTimerStart={() => setPanelMinimized(true)} />}

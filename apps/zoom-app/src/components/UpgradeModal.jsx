@@ -14,6 +14,7 @@ import {
   markPromptAnswered,
   PRO_LAUNCH_PROMPT,
   copyText,
+  promotionCheckoutLine,
 } from '@toastmaster-timer/shared';
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard';
 import { trackEvent } from '../utils/posthog';
@@ -52,6 +53,23 @@ const PRICE_COPY = {
   monthly: { label: 'Monthly', hint: 'Cancel any time' },
   yearly: { label: 'Yearly', hint: 'Two months free' },
 };
+
+/**
+ * The launch offer's line beside the price buttons, while it runs and `pro` is
+ * on. Its words and dates are PROMOTION's (packages/shared/promotion.js); the
+ * Worker applies the discount at checkout. Read once per open, so the line
+ * does not vanish under someone choosing between the two buttons.
+ */
+function PromotionLine({ className }) {
+  const { enabled: proReleased } = useFlag('pro');
+  const [line] = useState(() => promotionCheckoutLine());
+  if (!proReleased || !line) return null;
+  return (
+    <p data-testid="promotion-line" className={className}>
+      {line}
+    </p>
+  );
+}
 
 /**
  * A wrong code, a lapsed club and a blocked account all look the same on the
@@ -749,6 +767,7 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
           className="mt-1 mb-4 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
         />
         {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
+        <PromotionLine className="mb-2 rounded-md bg-green-50 px-3 py-2 text-center text-sm font-medium text-green-800" />
         <div className="grid grid-cols-2 gap-2">
           {Object.entries(PRICE_COPY).map(([interval, copy]) => (
             <button
