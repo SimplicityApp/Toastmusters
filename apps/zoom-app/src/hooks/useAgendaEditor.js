@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { trackEvent } from '../utils/posthog';
@@ -14,8 +14,14 @@ import {
   agendaReadRoleTimes,
   readAgendaText,
   readAgendaForImport,
+  rolesToCreate,
+  checkRolesToCreate,
+  clubPresetsLive,
+  ensureForked,
+  loadClub,
 } from '@toastmaster-timer/shared';
 import { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
+import { useCreateRoles } from '@toastmaster-timer/ui/CreateRolesPanel';
 import { useAgendaAiAccess } from './useAgendaAi';
 
 /**
@@ -26,6 +32,12 @@ import { useAgendaAiAccess } from './useAgendaAi';
  *
  * Lifted out of AgendaTab unchanged so design B's Agenda tab (plan 13) draws
  * the same agenda without a second copy of the logic.
+ *
+ * Create these roles (#241): the import dialog offers to create the roles its
+ * rows name that the user does not have, and so does the "rows need a role"
+ * banner for rows already in the agenda (`agendaCreate`). Both add the roles
+ * as Roles & timing rules' Save does, after the same confirmation when the
+ * club's list is live (`showForkConfirm`, drawn by each tab).
  *
  * @param {{onSwitchToLive?: () => void}} options
  * @returns {Object} state and handlers for an agenda view
@@ -45,6 +57,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     clearAllAgenda,
     roleRules,
     roleOptions,
+    addRoleRules,
   } = useTimer();
   const { showToast } = useToast();
   // Standard Speech unless it was removed in Edit Rules; then the first listed
@@ -91,15 +104,75 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     }
   };
 
+  // --- Create these roles (#241) -------------------------------------------
+  // A club device makes its own copy of the club's list first, as Save does,
+  // or the new roles would land in personal keys behind the club's.
+  const [showForkConfirm, setShowForkConfirm] = useState(false);
+  const forkResolverRef = useRef(null);
+  const confirmFork = () =>
+    new Promise((resolve) => {
+      forkResolverRef.current = resolve;
+      setShowForkConfirm(true);
+    });
+  const settleFork = (confirmed) => {
+    setShowForkConfirm(false);
+    const resolve = forkResolverRef.current;
+    forkResolverRef.current = null;
+    resolve?.(confirmed);
+  };
+  const planRoles = useCallback((rows) => rolesToCreate(rows, roleOptions), [roleOptions]);
+  const checkRoles = useCallback((rows) => checkRolesToCreate(rows, roleOptions), [roleOptions]);
+  /** Add the roles the panel passed; the names added, or null when the fork was cancelled. */
+  const createRoles = async (roles, { step, ...meta } = {}) => {
+    const wasClubList = clubPresetsLive();
+    if (!(await ensureForked(confirmFork))) return null;
+    if (wasClubList) trackEvent('club_presets_forked', { surface: 'zoom', club_id: loadClub()?.club?.id ?? null });
+    for (const { name, rules } of roles) {
+      addRoleRules(name, rules);
+      trackEvent('role_added', { role: name, rules, surface: 'agenda' });
+    }
+    trackEvent('agenda_roles_created', { ...meta, created: roles.length, step });
+    return roles.map((role) => role.name);
+  };
+
+  // From the banner: the rows already in the agenda that need a role. Each
+  // role the panel lists knows its rows by their place in this list, kept
+  // with their ids when the panel opens.
+  const agendaRoleRows = useMemo(
+    () => agenda.map((item) => (agendaItemNeedsRole(item, roleOptions) ? { roleText: item.role, slotLength: item.slotLength } : {})),
+    [agenda, roleOptions]
+  );
+  const agendaToCreate = useMemo(() => rolesToCreate(agendaRoleRows, roleOptions), [agendaRoleRows, roleOptions]);
+  const agendaIdsRef = useRef([]);
+  const agendaCreate = useCreateRoles({
+    checkRoles,
+    createRoles: (roles, meta) => createRoles(roles, { ...meta, step: 'agenda' }),
+    notify: showToast,
+    onCreated: (roles) => {
+      for (const role of roles) {
+        for (const index of role.rows) {
+          const item = agenda.find((row) => row.id === agendaIdsRef.current[index]);
+          if (item) updateAgendaItem(item.id, { name: item.name, role: role.name, rules: role.rules });
+        }
+      }
+    },
+  });
+  const openAgendaCreate = () => {
+    if (agendaToCreate.length === 0) return;
+    agendaIdsRef.current = agenda.map((item) => item.id);
+    agendaCreate.start(agendaToCreate);
+  };
+
   // The import dialog (#111). The reader counts what a paste holds before it
   // is added; the AI reader is told the roles this user can pick.
   const aiAccess = useAgendaAiAccess();
   const matchImport = useCallback(
-    (text) => {
-      const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions);
+    (text, { aliases } = {}) => {
+      const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions, { aliases });
       // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
       const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
-      return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut, unused };
+      const unmatched = items.filter(needs).map((item) => ({ roleText: item.roleText, slotLength: item.slotLength }));
+      return { recognised: ok, count: items.length, needsRole: unmatched.length, leftOut, unused, unmatched };
     },
     [roleOptions]
   );
@@ -129,6 +202,9 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
       setShowUpgrade(true);
     },
     onDone: () => setShowImportModal(false),
+    planRoles,
+    checkRoles,
+    createRoles,
   });
   const openImport = () => {
     importFlow.reset();
@@ -267,6 +343,11 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     defaultRole,
     needsRole,
     needsRoleCount,
+    agendaToCreate,
+    agendaCreate,
+    openAgendaCreate,
+    showForkConfirm,
+    settleFork,
     showImportModal,
     importFlow,
     openImport,

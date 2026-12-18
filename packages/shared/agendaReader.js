@@ -1,5 +1,6 @@
 import { BREAK_ROLE } from './timingRules.js';
 import { roleKey } from './roleNames.js';
+import { parseSlotLength } from './roleListText.js';
 
 /**
  * The one reader of a pasted agenda (#111, made one reader after #186).
@@ -21,6 +22,10 @@ import { roleKey } from './roleNames.js';
  *
  * The words below are roles the reader knows for roles, so that it can tell a
  * role line from a name. They find rows; they never give a row a role.
+ *
+ * A row with no role also keeps how long the agenda gives its slot, when it
+ * says ("2-3 min" in brackets or in a time column), as `slotLength`: Create
+ * these roles (agendaRoles.js, #241) times a new role by it.
  *
  * When the reader cannot tell the rows of a text (a schedule with clock
  * times, a table of more columns, prose), it claims nothing. The AI reader
@@ -64,11 +69,15 @@ const SLOT_WORDS = /^\p{L}[\p{L}\p{N} '&-]*$/u;
 const SPACED_HYPHEN = /\s-|-\s/;
 // A length in brackets ("4-6 min", "5:00-7:00 min", "3 min"): not a role.
 const LENGTH = /^\d+(?::\d+)?\s*(?:(?:-|–|—|to)\s*\d+(?::\d+)?\s*)?min(?:ute)?s?\.?$/i;
+// A role with its slot's length after it, in one pair of brackets: "Grammarian, 2-3 min".
+const ROLE_THEN_LENGTH = /^(.+?)[\s,;:–—-]+(\d+(?::\d+)?\s*(?:-|–|—|to)\s*\d+(?::\d+)?\s*min(?:ute)?s?\.?)$/i;
 // Words of the lines that describe a speech, under its speaker's row.
 const DETAIL_PHRASES = ['deliver a speech', 'present either', 'effective coaching', 'dynamic leadership', 'pathways', 'previous evaluators'];
 const HEAD_ROLE = new Set(['role', 'roles', 'position']);
 const HEAD_NAME = new Set(['name', 'names', 'presenter', 'member', 'who', 'person']);
 const HEAD_OTHER = new Set(['cl', 'time', 'length', 'notes', 'duration', 'min', 'minutes']);
+// The columns of those that may give a slot's length ("2-3 min"; a clock time is no length).
+const HEAD_LENGTH = new Set(['time', 'length', 'duration', 'min', 'minutes']);
 // Marks that set two parts of a line apart. A hyphen does only beside a space
 // ("Cam-Ly" is a name), and so does a run of two or more spaces.
 const SEPARATORS = new Set([':', '|', ';', ',', '/', '\\', '+', '*', '=', '<', '>', '~', '·', '•', '→', '–', '—', '[', ']', '{', '}', '(', ')', '\t']);
@@ -90,6 +99,18 @@ export function hasProjectRef(line) {
   const hash = line.slice(open + 1).search(/#\d/);
   if (hash < 0) return false;
   return line.indexOf(')', open + 1 + hash + 2) >= 0;
+}
+
+/**
+ * Whether a role is worded as a counted slot: "1st Speaker", "Speaker 1",
+ * "Evaluator #2". The count says which slot, not which role, so Create these
+ * roles (agendaRoles.js) never offers one as a role of its own.
+ *
+ * @param {string} text
+ */
+export function isCountedSlot(text) {
+  const value = String(text ?? '').trim();
+  return ORDINAL.test(value) || TRAILING_NUMBER.test(value);
 }
 
 /** The "(...)" groups of a line, each from a "(" to the next ")". One pass. */
@@ -154,6 +175,7 @@ function headerOf(cells) {
   if (cells.length < 2) return null;
   let role = -1;
   let name = -1;
+  let length = -1;
   for (let i = 0; i < cells.length; i += 1) {
     const key = roleKey(cells[i]);
     if (HEAD_ROLE.has(key)) {
@@ -164,17 +186,31 @@ function headerOf(cells) {
       name = i;
     } else if (!HEAD_OTHER.has(key)) {
       return null;
+    } else if (length < 0 && HEAD_LENGTH.has(key)) {
+      length = i;
     }
   }
-  return role >= 0 && name >= 0 ? { role, name, columns: cells.length } : null;
+  return role >= 0 && name >= 0 ? { role, name, columns: cells.length, length } : null;
 }
 
-/** What the reader knows about the user's roles, worked out once per text. */
-function roleBook(roleNames) {
+/**
+ * What the reader knows about the user's roles, worked out once per text.
+ *
+ * `aliases` maps the wording of a role in this agenda to one of `roleNames`
+ * the user made for it under another name (Create these roles, where the name
+ * can be edited): "Ah-Counter report" read as the new "Ah Counter". An alias
+ * to a role not in `roleNames` is ignored, and a role's own name wins.
+ */
+function roleBook(roleNames, aliases = null) {
   const byKey = new Map();
-  for (const name of Array.isArray(roleNames) ? roleNames : []) {
+  const names = Array.isArray(roleNames) ? roleNames : [];
+  for (const name of names) {
     const key = name ? roleKey(name) : '';
     if (key && !byKey.has(key)) byKey.set(key, name);
+  }
+  for (const [written, name] of Object.entries(aliases ?? {})) {
+    const key = roleKey(written);
+    if (key && !byKey.has(key) && names.includes(name)) byKey.set(key, name);
   }
   /** The role of the user's that a text names, or null. */
   const named = (text) => byKey.get(roleKey(text)) ?? null;
@@ -205,7 +241,11 @@ function roleBook(roleNames) {
   };
   /** Whether a row with this role is left out: untimed, and no role of the user's has the name. */
   const untimed = (roleText) => !named(roleText) && UNTIMED_KEYS.has(roleKey(roleText.replace(ORDINAL, '')));
-  const item = (name, roleText) => ({ name, role: named(roleText), roleText });
+  // A slot's length is kept only on a row with no role: it is what a new role would be timed by.
+  const item = (name, roleText, slotLength = null) => {
+    const role = named(roleText);
+    return { name, role, roleText, ...(!role && slotLength && { slotLength }) };
+  };
   return { named, evidence, untimed, item };
 }
 
@@ -290,17 +330,27 @@ function cellRow(shape, table) {
   } else {
     return null;
   }
-  return saneName(cells[name]) ? { roleText: cells[role], name: cells[name] } : null;
+  if (!saneName(cells[name])) return null;
+  const length = cells.length > 2 && table.header?.length >= 0 ? cells[table.header.length] : null;
+  return { roleText: cells[role], name: cells[name], slotLength: length && LENGTH.test(length) ? parseSlotLength(length) : null };
+}
+
+/** A slot's length on a line of its own, "(4:00-6:00 min)", or null. */
+function lengthLine(shape) {
+  if (shape.cells.length !== 1) return null;
+  const inner = shape.text.replace(/^\((.*)\)$/, '$1').trim();
+  return LENGTH.test(inner) ? parseSlotLength(inner) : null;
 }
 
 /**
  * Whether a line can be the name under a role line: short, not a line that
- * describes a speech, and not itself a role or a row.
+ * describes a speech or gives a length, and not itself a role or a row.
  */
 function canBeName(shape, table) {
   const line = shape.text;
   return (
     !shape.noise &&
+    !lengthLine(shape) &&
     !shape.whole &&
     line.length < 100 &&
     !ORDINAL.test(line) &&
@@ -386,20 +436,31 @@ function readTable(shapes, book, table) {
   const items = [];
   let leftOut = 0;
   let unused = 0;
-  // The role of a role line that has no name yet.
+  // The role of a role line that has no name yet, and the length given for its slot.
   let pending = null;
-  const add = (roleText, name) => {
+  let pendingLength = null;
+  const add = (roleText, name, slotLength = null) => {
     if (book.untimed(roleText)) leftOut += 1;
-    else items.push(book.item(name, roleText));
+    else items.push(book.item(name, roleText, slotLength));
   };
 
   for (let i = 0; i < shapes.length; i += 1) {
     const shape = shapes[i];
     if (shape.noise) continue;
 
+    // A line that is only a length ("(4:00-6:00 min)" under a speaker) is how
+    // long the slot above runs, or the one whose name is still to come.
+    const length = lengthLine(shape);
+    if (length) {
+      const last = items[items.length - 1];
+      if (pending !== null) pendingLength = length;
+      else if (last && !last.role && !last.slotLength) last.slotLength = length;
+      continue;
+    }
+
     const row = cellRow(shape, table);
     if (row) {
-      add(row.roleText, row.name);
+      add(row.roleText, row.name, row.slotLength);
       pending = null;
       continue;
     }
@@ -417,6 +478,7 @@ function readTable(shapes, book, table) {
       }
       // Any role line ends the role above it, which had nobody in it.
       pending = shape.text;
+      pendingLength = null;
       if (nameNext) {
         add(pending, nameNext.text);
         pending = null;
@@ -429,7 +491,7 @@ function readTable(shapes, book, table) {
     // that describes a speech, nor a line of the list of earlier evaluators
     // (a user name and a date): canBeName knows both.
     if (pending !== null && canBeName(shape, table)) {
-      add(pending, shape.text);
+      add(pending, shape.text, pendingLength);
       pending = null;
     } else if (!describesRow(shape.text) && !describesSpeech(shape.text) && !hasClockTime(shape.text) && lineRow(shape, i, book)) {
       // Not a time, nor only a length or a project in brackets: a line nobody was read from.
@@ -547,16 +609,27 @@ function lineRow(shape, index, book) {
   const groups = bracketGroups(line);
   const roleGroups = groups.filter((group) => !isAside(group));
   const nameOr = (name) => name || `Speaker ${index + 1}`;
+  // How long the slot runs, when a pair of brackets says only that: "(2-3 min)".
+  const lengthGroup = groups.find((group) => LENGTH.test(group.text));
+  let slotLength = lengthGroup ? parseSlotLength(lengthGroup.text) : null;
   if (roleGroups.length > 0) {
-    return { name: nameOr(withoutGroups(line, groups)), roleText: roleGroups[roleGroups.length - 1].text, how: 'bracket' };
+    let roleText = roleGroups[roleGroups.length - 1].text;
+    // "(Grammarian, 2-3 min)": the role, and its length after it.
+    const split = ROLE_THEN_LENGTH.exec(roleText);
+    const splitLength = split ? parseSlotLength(split[2]) : null;
+    if (splitLength) {
+      roleText = bare(split[1]);
+      slotLength = slotLength ?? splitLength;
+    }
+    return { name: nameOr(withoutGroups(line, groups)), roleText, how: 'bracket', slotLength };
   }
   const plain = groups.length > 0 ? withoutGroups(line, groups) : line;
   // Nothing but a length or a project in brackets: a line about the speaker above, not a speaker.
   if (!plain) return null;
   // A table row of three cells or more is not cut: which two would be role and name?
   const cut = shape.tab && shape.cells.length > 2 ? null : splitAtMark(plain, book);
-  if (cut) return { ...cut, how: 'mark' };
-  if (book.named(plain)) return { name: plain, roleText: plain, how: 'role' };
+  if (cut) return { ...cut, how: 'mark', slotLength };
+  if (book.named(plain)) return { name: plain, roleText: plain, how: 'role', slotLength };
   return { name: nameOr(plain), roleText: '', how: 'plain' };
 }
 
@@ -603,7 +676,7 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
   let leftOut = 0;
   for (const row of rows) {
     if (!everyLine && row.how !== 'plain' && book.untimed(row.roleText)) leftOut += 1;
-    else items.push(book.item(row.name, row.roleText));
+    else items.push(book.item(row.name, row.roleText, row.slotLength));
   }
   // Every line is a row here, or only a length or a project in brackets.
   return { items, leftOut, unused: 0 };
@@ -623,6 +696,9 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
  * details (readTable). `ok` is false, with no items, when the
  * reader cannot tell the rows of the text.
  *
+ * `aliases` (`{wording: role}`) reads a role the agenda words one way as a
+ * role the user made under another name (see roleBook).
+ *
  * `strict` is for a text nobody is looking at: an uploaded file's, in the
  * Worker. A reading that left most rows without a role would come back as
  * "Found N speakers" with the roles still to pick, where the model can say
@@ -632,11 +708,11 @@ function readLines(allShapes, book, { everyLine = false } = {}) {
  *
  * @param {string} text
  * @param {string[]} [roleNames]
- * @param {{strict?: boolean}} [options]
- * @returns {{ok: boolean, items: Array<{name: string, role: string|null, roleText: string}>, leftOut: number, unused: number}}
+ * @param {{strict?: boolean, aliases?: Object<string, string>}} [options]
+ * @returns {{ok: boolean, items: Array<{name: string, role: string|null, roleText: string, slotLength?: {min: number, max: number}}>, leftOut: number, unused: number}}
  */
-export function readAgendaText(text, roleNames = [], { strict = false } = {}) {
-  const book = roleBook(roleNames);
+export function readAgendaText(text, roleNames = [], { strict = false, aliases = null } = {}) {
+  const book = roleBook(roleNames, aliases);
   const shapes = shapesOf(text, book);
   if (!shapes || shapes.length === 0) return nothing();
 
@@ -660,10 +736,11 @@ export function readAgendaText(text, roleNames = [], { strict = false } = {}) {
  *
  * @param {string} text
  * @param {string[]} [roleNames]
- * @returns {Array<{name: string, role: string|null, roleText: string}>}
+ * @param {{aliases?: Object<string, string>}} [options] - as for readAgendaText
+ * @returns {Array<{name: string, role: string|null, roleText: string, slotLength?: {min: number, max: number}}>}
  */
-export function readAgendaLines(text, roleNames = []) {
-  const book = roleBook(roleNames);
+export function readAgendaLines(text, roleNames = [], { aliases = null } = {}) {
+  const book = roleBook(roleNames, aliases);
   const shapes = [];
   for (const raw of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();

@@ -50,6 +50,22 @@ export const AGENDA_FILE_TYPES = Object.freeze({
   txt: { kind: 'text', mime: 'text/plain' },
 });
 
+/** No slot runs longer than a day (roleListText.js's ROLE_TIME_MAX_SECONDS; not imported, which would be a cycle). */
+const SLOT_SECONDS_MAX = 24 * 60 * 60;
+
+/**
+ * A slot's length from outside this device (the Worker's answer, a saved
+ * agenda row): `{min, max}` in whole seconds, 1 s to 24 h and rising, or null.
+ *
+ * @param {unknown} value
+ * @returns {{min: number, max: number}|null}
+ */
+export function cleanSlotLength(value) {
+  const min = Number(value?.min);
+  const max = Number(value?.max);
+  return Number.isInteger(min) && Number.isInteger(max) && min >= 1 && max > min && max <= SLOT_SECONDS_MAX ? { min, max } : null;
+}
+
 /** The file picker's `accept`: any image (a phone offers its camera roll), and the documents by extension. */
 export const AGENDA_FILE_ACCEPT = `image/*,${Object.entries(AGENDA_FILE_TYPES)
   .filter(([, type]) => type.kind !== 'image')
@@ -132,7 +148,7 @@ const clean = (value, max) =>
  * answer; doing it again here means a row never depends on that.
  *
  * @param {unknown} items
- * @returns {Array<{name: string, role: string|null, roleText: string, originalShortRole?: string}>}
+ * @returns {Array<{name: string, role: string|null, roleText: string, originalShortRole?: string, slotLength?: {min: number, max: number}}>}
  */
 export function normalizeAgendaItems(items) {
   const out = [];
@@ -142,7 +158,9 @@ export function normalizeAgendaItems(items) {
     const role = clean(item?.role, AGENDA_ROLE_TEXT_MAX) || null;
     const roleText = clean(item?.roleText, AGENDA_ROLE_TEXT_MAX) || role || '';
     const originalShortRole = clean(item?.originalShortRole, AGENDA_ROLE_TEXT_MAX);
-    out.push({ name, role, roleText, ...(originalShortRole && { originalShortRole }) });
+    // How long the agenda gives a slot with no role (#241): what a role created for it is timed by.
+    const slotLength = role ? null : cleanSlotLength(item?.slotLength);
+    out.push({ name, role, roleText, ...(originalShortRole && { originalShortRole }), ...(slotLength && { slotLength }) });
     if (out.length >= AGENDA_ITEMS_MAX) break;
   }
   return out;

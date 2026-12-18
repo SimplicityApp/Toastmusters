@@ -514,6 +514,17 @@ describe('an uploaded document (#111 AC-9, AC-10)', () => {
     expect(env.PROFILES.puts.filter((put) => put.key.startsWith('agenda-ai:'))).toEqual([]);
   });
 
+  it('passes on the slot length the reader kept for a row with no role (#241)', async () => {
+    const env = makeEnv({ AI: makeAi({ toMarkdown: converted('Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Grammarian, 2-3 min)') }) });
+    const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf', { roles: ['Standard Speech', 'Ice Breaker'] }), env, makeCtx());
+
+    expect((await res.json()).items).toEqual([
+      { name: 'Ana', role: 'Ice Breaker', roleText: 'Ice Breaker' },
+      { name: 'Ben', role: 'Standard Speech', roleText: 'Standard Speech' },
+      { name: 'Cy', role: null, roleText: 'Grammarian', slotLength: { min: 120, max: 180 } },
+    ]);
+  });
+
   it('takes "Name (Role)" lines when most roles are the user\'s, and leaves the others unset', async () => {
     const env = makeEnv({ AI: makeAi({ toMarkdown: converted('Ana (Ice Breaker)\nBen (Standard Speech)\nCy (Keynote)') }) });
     const res = await handleAgendaImport(postFile(PDF, 'agenda.pdf', { roles: ['Standard Speech', 'Ice Breaker'] }), env, makeCtx());
@@ -808,6 +819,31 @@ describe('parseSpeakers', () => {
     expect(isUntimedSlot('Toastmaster', ['ToastMaster intro'])).toBe(false);
     expect(isUntimedSlot('Toastmaster', ROLES)).toBe(true);
     expect(isUntimedSlot('Evaluator for Speech 1', ROLES)).toBe(false);
+  });
+
+  it('keeps the length the model gives a slot with no role, and only one parseSlotLength reads (#241)', () => {
+    const answer = JSON.stringify({
+      speakers: [
+        { name: 'Priya Sharma', r: 0, as: 'Grammarian', len: '2-3 min' },
+        { name: 'Jordan Blake', r: 0, as: 'Ah Counter', len: '7:05-7:10' },
+        { name: 'Li Wei', r: 0, as: 'Word of the Day', len: '' },
+        { name: 'Ana Costa', r: 0, as: 'Toast', len: { min: 1, max: 99999 } },
+        { name: 'Sarah Chen', r: 4, as: 'Speech 1', len: '4-6 min' },
+      ],
+    });
+    expect(parseSpeakers(answer, ROLES)).toEqual([
+      { name: 'Priya Sharma', role: null, roleText: 'Grammarian', slotLength: { min: 120, max: 180 } },
+      { name: 'Jordan Blake', role: null, roleText: 'Ah Counter' },
+      { name: 'Li Wei', role: null, roleText: 'Word of the Day' },
+      { name: 'Ana Costa', role: null, roleText: 'Toast' },
+      { name: 'Sarah Chen', role: 'Ice Breaker', roleText: 'Speech 1' },
+    ]);
+  });
+
+  it('asks the model for the length as the agenda writes it, never a clock time', () => {
+    const [system] = buildMessages({ text: 'x', roles: ROLES });
+    expect(system.content).toContain('"len": how long the agenda gives the slot');
+    expect(system.content).toContain('Never a clock time.');
   });
 
   it('says an empty list is an answer, and anything else is not one', () => {
