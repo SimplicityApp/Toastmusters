@@ -55,7 +55,7 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 ## The flags
 
 The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom`,
-`agenda_ai` and `roles_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+`agenda_ai`, `roles_ai` and `readout_lane`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -96,6 +96,17 @@ route uses the agenda import's models, `AGENDA_AI_*` vars and budget
 (`worker/ai-read.js`): a role read and an agenda read count against the same
 6 a minute and about 50 a day per account. It is its own flag so the two can
 ship apart. To try it on dev, deploy `FLAGS_FORCE "1,new_look=0"`.
+
+`readout_lane` gives the time readout its own lane to Zoom in Timer + Camera
+(#266, `foregroundLane` in `apps/zoom-app/src/utils/zoomSdk.js`). Off, the
+per-second readout push waits in one queue with the card changes, so at every
+green, yellow and red the time on the video stops for as long as Zoom takes to
+apply the card: about 2 s on Zoom for Windows. On, the readout keeps updating
+while the card is on its way; removals still wait for the readout to land, so
+nothing is left on the video. It changes no screen in the app, only when the
+two calls reach Zoom. Turn it on for the Windows test account first, then
+compare `readout_lag_ms_max` on `card_color_applied` by its `readout_lane`
+property before widening it.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom
