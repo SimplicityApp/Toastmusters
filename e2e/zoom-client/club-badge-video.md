@@ -1,7 +1,7 @@
 ---
 id: club-badge-video
 title: Club badge on the video, including after a reload
-status: current
+status: stale
 covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/utils/zoomSdk.js
@@ -81,6 +81,8 @@ at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt
 blocked before any click (the Mac was in use).
 
 ## Not covered
+- Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): with the `readout_lane` flag on, the foreground layer the badge rides in Timer + Camera is pushed on a lane of its own, beside the card change, and a badge repaint (BV-03) goes there too. What the layer shows is unchanged. Rerun BV-03 with the flag on (dev's FLAGS_FORCE "1,new_look=0" has it); `status: stale` until then. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. The badge rides the same pushes, unchanged; no step moves. `zoomSdk.test.js` stands in.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
 - Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
   (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").

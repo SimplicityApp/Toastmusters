@@ -26,6 +26,8 @@ automated:
 needs:
   - dev deployed
   - camera on, in a meeting
+  - for TC-16, `readout_lane` on (FLAGS_FORCE "1,new_look=0" has it); for TC-17, on in PostHog
+    for machine B's account
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
 verified_at: 61de1d8
@@ -63,7 +65,13 @@ Do: let the speech run past 1:00 and then 2:00 (use `capture-timeline.sh`).
 Expect: yellow at the yellow threshold, red at the red threshold, one background change each.
 Never before the threshold: since #88 the tick rounds elapsed time down to the tenth.
 Evidence: timeline shots with timestamps. Since #88, PostHog `card_color_applied` per change
-(`detect_lag_ms`, `total_ms`, `frame_width` 384).
+(`detect_lag_ms`, `total_ms`, `frame_width` 384). Since 2026-12-17 it also carries
+`readout_lag_ms_max` (how far the count-up on the video fell behind the timer, the wait behind
+the card push included), `image_source` (`zoom` for a built-in card in Timer + Camera, which Zoom
+fetches itself; `memory` once preloaded) and `zoom_client_version`. Since #266 also
+`readout_lane` (whether the count-up had its own lane, the `readout_lane` flag), and `fg_wait_ms`
+when the card's own foreground push waited for a count-up push still on its way. TC-16 is the
+count-up through the change.
 Last run (2026-11-01, dev cd97ad0, partial: overlay timing only, 1min role, not the whole spec):
 every colour reached the video within one or two 30 fps frames of the sidebar's change;
 `detect_lag_ms` 0-32, `zoom_reply_ms` 133-350. Log: test-runs/2026-11-01-overlay-timing/run.md.
@@ -72,7 +80,10 @@ every colour reached the video within one or two 30 fps frames of the sidebar's 
 Do: press Finish.
 Expect: background removed or reset, count-up gone. Zoom may show its own reset prompt;
 answer it (see the skill, "Zoom's own dialogs").
-Evidence: screenshot after Finish.
+Evidence: screenshot after Finish. Since 2026-12-17, PostHog `card_reset_applied` with
+`trigger: finish`, `action: remove` (or `blue` with "Show my own background" off). `bg_via:
+remove` means the background came off through Zoom's prompt, so `total_ms` includes the time
+taken to answer it.
 
 ### TC-05 · auto · No per-second backgrounds saved
 Do: after the meeting, count the files in Zoom's backgrounds folder (see the skill's
@@ -316,7 +327,35 @@ run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 2026-11-27: merged with `dev` (#168's on-the-spot speakers, which took TC-14). TC-15 not rerun on
 the merge, so `status: stale` until it is.
 
+### TC-16 · auto · The count-up keeps going through a card change (#266)
+Needs `readout_lane` on (dev's FLAGS_FORCE "1,new_look=0" turns it on). Timer + Camera, camera
+on, count-up shown.
+Do: start "Table Topics: 1–1.5–2 min" (or any role with a green threshold under a minute) and
+take a `capture-timeline.sh` from 2 s before the green threshold to 4 s after it, then again
+around yellow.
+Expect: the digits on the video go up once a second straight through each change: no second
+is skipped or held while the card changes, and the card still changes once, never before its
+threshold. On Zoom for Mac the old stall was short (about 0.4 s), so the shots show the timing
+rather than a visible freeze.
+Evidence: the timeline shots with timestamps. PostHog `card_color_applied` for each change:
+`readout_lane: true`, `readout_lag_ms_max` under 300 (it was about the card's own
+`bg_reply_ms` before the lane), one `setVirtualBackground` per colour in the debug log, and no
+"Could not push the count-up readout" warning.
+
+### TC-17 · human · The same on Zoom for Windows (#266)
+Needs `readout_lane` on for the Windows account. The Windows test PC (machine B) runs the
+production app, so the owner turns the flag on for its account in PostHog first; that is a
+production change, so this step is the owner's.
+Do: TC-16 on machine B, Timer + Camera.
+Expect: as TC-16. This is the client the lane is for: Zoom for Windows takes about 2 s to apply
+a card (`bg_reply_ms` p50 1.9 s, 2026-11-17 to 2026-12-17), and before the lane the count-up
+stood still for that long at every colour.
+Evidence: machine B screenshots across a change, and its `card_color_applied` events:
+`readout_lane: true`, `readout_lag_ms_max` well under `bg_reply_ms`.
+
 ## Not covered
+- Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): `zoomSdk.js` sends the per-second count-up push to Zoom on a lane of its own, beside the card change, when the `readout_lane` flag is on. Off, nothing changes. Every foreground call takes turns on that lane; FINISH, RESET, the eraser, a mode switch and an own-background push wait for a count-up push already on its way, and no count-up push starts while one of them is pending. This changes when two SDK calls run, so it needs the real client: TC-16 (Mac) and TC-17 (Windows) are new, and TC-02 to TC-04 are the ones to rerun with the flag on. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering: the count-up during a held card push, the threshold second before the card, a card waiting behind a slow one, a removal waiting for a push on its way, no push during a removal, a declined removal, a mode switch mid-change, the band over a video background, and the flag off.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from and how long it took (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. TC-03 and TC-04 gain PostHog evidence; no step moves. `zoomSdk.test.js` ("the timings behind the performance dashboard"), `TimerContext.test.jsx` (FINISH tags), `useLiveTimer.test.jsx` and `LiveTab.test.jsx` (RESET and the eraser) stand in.
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. No colour, count-up, resume or speaker step changes, and no step here uses a club, so no step moves; `useLiveTimer.test.jsx` and `zoomSdk.test.js` cover it. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
 - Reviewed against `fix/in-client-code-exchange` (2026-12-10): the `zoomSdk.js` change is the

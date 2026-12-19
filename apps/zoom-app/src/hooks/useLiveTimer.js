@@ -982,7 +982,7 @@ export function useLiveTimer() {
       setPreviewColor(null);
       if (isVideoOverlayMode(overlayMode)) {
         addDebugLog('Reset with reveal-when-idle off: returning the tile to blue', 'info');
-        applyOverlay(getBackgroundUrl('blue'));
+        applyOverlay(getBackgroundUrl('blue'), { trigger: 'reset' });
       }
       return;
     }
@@ -990,7 +990,7 @@ export function useLiveTimer() {
     // is its own confirmation, and RESET is pressed often enough that a toast per
     // press is noise. Anything that went wrong, or that the organizer has to fix
     // in Zoom themselves, is still reported.
-    await clearTimerFromVideo({ announceSuccess: false });
+    await clearTimerFromVideo({ announceSuccess: false, trigger: 'reset' });
   };
 
   // Says what RESET will do to the video, because that half of it now depends on
@@ -1057,16 +1057,18 @@ export function useLiveTimer() {
    * disagree about what taking the timer off the video means, or about what to
    * say when Zoom will not do it.
    *
-   * @param {{announceSuccess?: boolean}} [options] - announceSuccess false keeps
-   *   quiet when it worked, for a caller whose own effect is already visible.
+   * @param {{announceSuccess?: boolean, trigger?: 'reset'|'clear'}} [options] -
+   *   announceSuccess false keeps quiet when it worked, for a caller whose own
+   *   effect is already visible. trigger is which button asked, for the timing
+   *   the overlay layer reports (card_reset_applied).
    */
-  const clearTimerFromVideo = async ({ announceSuccess = true } = {}) => {
+  const clearTimerFromVideo = async ({ announceSuccess = true, trigger = 'clear' } = {}) => {
     setIsClearingVideo(true);
     setPreviewColor(null);
     setClearGeneration((n) => n + 1);
     try {
       addDebugLog('Clearing all filters and backgrounds', 'info');
-      const { ok, declined, ungranted, lostBackground } = await clearVideoPipelines();
+      const { ok, declined, ungranted, lostBackground } = await clearVideoPipelines({ trigger });
       if (!sdkStatus?.available) {
         // Outside Zoom every SDK call is a no-op, so there is nothing to report.
       } else if (ungranted?.length) {

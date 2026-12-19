@@ -68,6 +68,13 @@ export const FLAG_FALLBACKS = Object.freeze({
   // roles itself and its simple format are not flagged.
   // removeBy: 2027-06-30
   roles_ai: false,
+  // The time readout's own lane to Zoom in Timer + Camera (#266,
+  // apps/zoom-app/src/utils/zoomSdk.js, foregroundLane). On, the per-second
+  // readout no longer waits behind a card change, which Zoom for Windows takes
+  // about 2 s to apply. Off, both share one queue as before. A flag so Zoom
+  // for Windows can be checked on named accounts before everyone gets it.
+  // removeBy: 2027-03-31
+  readout_lane: false,
 });
 
 // The ingestion host, called directly rather than through the browser's
