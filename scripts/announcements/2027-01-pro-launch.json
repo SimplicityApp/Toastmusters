@@ -2,22 +2,24 @@
   "id": "2027-01-pro-launch",
   "draft": true,
   "draftNotes": [
-    "A live send refuses this file until \"draft\" is removed. Dry runs work as it is.",
-    "Send only once the pro flag is on in production (first week of January 2027) and the December Marketplace version, whose listing discloses Pro pricing, is active.",
-    "Check the copy against what Pro does on the day. The listing says 'Prices at checkout'; add the price here if you want it in the email.",
+    "A live send refuses this file until \"draft\" is removed. Dry runs work as it is. Remove it once the owner approves the copy (#260).",
+    "Send on release day, Wednesday 2026-12-23 (docs/RELEASE_2026-12-23.md, step 9), and only after the December Marketplace version is active, the live LAUNCH2027 code is unarchived and the pro flag is on in production. Before that, the email promises a price that checkout does not give.",
+    "The offer follows PROMOTION in packages/shared/promotion.js: its prices, its end date and its words. If PROMOTION changes, change this too; scripts/lib/announce.test.js checks the two agree. Copy rules (#258): an introductory price that renews at the named regular price; no was/now, no % off, no 'CA$20 off'.",
+    "Every link in the copy ends in ?source=email_pro_launch, so a checkout on the website names this email (docs/PRO_LAUNCH_ANALYTICS.md, Attribution). The footer's privacy and unsubscribe links are added by the send command and carry none.",
     "\"from\" must be an address on a domain verified in Resend (docs/EMAIL_ANNOUNCEMENTS.md, one-time setup)."
   ],
   "from": "Toastmusters Timer <hello@updates.toastmusters.com>",
   "replyTo": "shuhao@starwatchlabs.com",
   "subject": "Toastmusters Timer Pro: one plan for your whole club",
-  "preheader": "The timer stays free. Pro adds club presets, club branding and a meeting archive.",
+  "preheader": "The timer stays free. Pro adds club presets, branding and a meeting archive, with a launch price until February 28.",
   "paragraphs": [
     "Toastmusters Timer now has a Pro plan for clubs. The timer itself stays free, with everything it does today.",
     "Pro is one account for your whole club. Share a short club code with up to 3 other Zoom accounts, and your club's timing presets, name, logo and colour follow each of them to every computer they use. Every meeting is saved to your club's archive and can be shared as a branded image or link.",
-    "To try it, open Toastmusters Timer in your next Zoom meeting and choose Upgrade to Pro. Prices are shown at checkout, and you can cancel any time.",
+    "Launch price: on the yearly plan, CA$39.99 for your first year of Pro, then CA$59.99 a year. On the monthly plan, the first month is free, then CA$7.99 a month. This introductory price is for subscriptions started by February 28, 2027. It renews at the regular price until you cancel, and you can cancel any time. Prices are in Canadian dollars.",
+    "To get Pro, open Toastmusters Timer in your next Zoom meeting and choose Upgrade to Pro, or sign in on our website. Checkout applies the launch price for you, so there is no code to type.",
     "Questions or ideas? Just reply to this email."
   ],
-  "cta": { "label": "See what Pro includes", "url": "https://www.toastmusters.com/pro" },
+  "cta": { "label": "See Pro and the launch price", "url": "https://www.toastmusters.com/pro?source=email_pro_launch#offer" },
   "signoff": ["Thanks for timing with us,", "Shuhao, who makes Toastmusters Timer"],
   "sender": {
     "name": "Toastmusters Timer",
