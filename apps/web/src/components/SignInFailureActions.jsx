@@ -49,7 +49,7 @@ const BUTTON = 'inline-flex items-center rounded-md px-3 py-1.5 text-xs font-sem
 
 export default function SignInFailureActions({ failure, surface, tone = 'light' }) {
   const location = useLocation()
-  const { reason, scopeIssue } = failure
+  const { reason, scopeIssue, fromZoomApp } = failure
   const palette = TONES[tone] || TONES.light
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export default function SignInFailureActions({ failure, surface, tone = 'light' 
         className={`${BUTTON} ${palette.primary}`}
         data-testid="signin-retry"
       >
-        Sign in again
+        {fromZoomApp ? 'Sign in with Zoom' : 'Sign in again'}
       </a>
       {scopeIssue && (
         <>

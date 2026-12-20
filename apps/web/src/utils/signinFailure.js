@@ -20,6 +20,9 @@ export const SIGNIN_ERRORS = {
   scope_not_granted:
     "Zoom signed you in but didn't give Toastmusters Timer permission to see your account. " +
     "Sign in again and click Allow on Zoom's screen. If Zoom doesn't ask, remove and re-add the app in Zoom.",
+  // The one-time link the Zoom app opened (worker/auth-handoff.js) was spent
+  // or had expired. Nothing went wrong with the account: one sign-in fixes it.
+  handoff_expired: 'The sign-in link from the Zoom app has expired. Sign in with Zoom to continue.',
   failed: 'Sign-in did not finish. Please try again.',
 }
 
@@ -33,7 +36,7 @@ const SIGNIN_PARAMS = ['signin', 'reason']
  * shows the generic message, but reports what the Worker actually sent.
  *
  * @param {URLSearchParams} searchParams
- * @returns {{reason: string, message: string, scopeIssue: boolean}|null}
+ * @returns {{reason: string, message: string, scopeIssue: boolean, fromZoomApp: boolean}|null}
  *   null when this is not a failure
  */
 export function readSigninFailure(searchParams) {
@@ -41,7 +44,14 @@ export function readSigninFailure(searchParams) {
   const reason = searchParams.get('reason') || 'failed'
   // Own keys only: `?reason=toString` must not hand back a function.
   const message = (Object.hasOwn(SIGNIN_ERRORS, reason) && SIGNIN_ERRORS[reason]) || SIGNIN_ERRORS.failed
-  return { reason, message, scopeIssue: reason === 'scope_not_granted' }
+  return {
+    reason,
+    message,
+    scopeIssue: reason === 'scope_not_granted',
+    // Someone sent here from the Zoom app has not signed in on the web before,
+    // so the button says what it does rather than "again".
+    fromZoomApp: reason === 'handoff_expired',
+  }
 }
 
 /**

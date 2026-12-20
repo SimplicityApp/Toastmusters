@@ -28,6 +28,17 @@ describe('SignInFailureActions', () => {
     );
   });
 
+  // From the Zoom app's one-time link (worker/auth-handoff.js): this person
+  // has likely never signed in on the web, so "again" would be wrong.
+  it('offers Sign in with Zoom for an expired link from the Zoom app, back to the same page', () => {
+    at('/club/admin?signin=failed&reason=handoff_expired');
+    expect(screen.queryByText('Sign in again')).toBeNull();
+    expect(screen.getByText('Sign in with Zoom')).toHaveAttribute(
+      'href',
+      `/api/auth/zoom/start?returnTo=${encodeURIComponent('/club/admin')}`
+    );
+  });
+
   it('keeps the hash on the way back', () => {
     at('/club/admin?signin=failed&reason=profile#members');
     expect(screen.getByText('Sign in again')).toHaveAttribute(

@@ -14,6 +14,7 @@ import {
 } from './flags.js';
 import { handleBilling, customerByUidKey } from './billing.js';
 import { handleAuthStart, handleOAuthCallback } from './auth.js';
+import { handleHandoffMint } from './auth-handoff.js';
 import { handleClub } from './club.js';
 import { createClubFromPending, clubByCodeKey } from './club-admin.js';
 import { ADMIN_COOKIE, magicKey, mintAdminSession } from './club-magic.js';
@@ -438,6 +439,25 @@ async function runSignInStart(env, { uid }) {
 }
 
 /**
+ * POST /api/auth/handoff from the Zoom app (worker/auth-handoff.js). Its work
+ * is a token stored for the caller and the signed-in link back.
+ */
+const handoffEnv = (over = {}) => authEnv({ PROFILES: makeKv(), ...over });
+
+async function runHandoffMint(env, { uid }) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (uid) headers.Authorization = `Bearer ${mintSessionToken(uid, SIGNING_KEY)}`;
+  const request = new Request('https://zoom.example.test/api/auth/handoff', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ returnTo: '/club/admin' }),
+  });
+  const res = await handleHandoffMint(request, env, { ctx });
+  const stored = [...env.PROFILES.store.keys()].some((key) => key.startsWith('auth-handoff:'));
+  return { res, didWork: res.status === 200 && stored };
+}
+
+/**
  * GET /oauth/redirect?state=… with a state this Worker really signed (minted
  * with sign-in on, so the only thing varying is the callback's own gate). Its
  * work is the code exchange with Zoom.
@@ -585,6 +605,17 @@ const GATED = [
     onStatus: 302,
     off: 'not found',
     needsSession: false,
+  },
+  {
+    flag: 'pro',
+    name: 'POST /api/auth/handoff',
+    env: handoffEnv,
+    run: runHandoffMint,
+    onStatus: 200,
+    off: 'not found',
+    // Only the Zoom app's bearer mints one; the gate is checked before it.
+    needsSession: true,
+    noSession: 404,
   },
   {
     flag: 'pro',

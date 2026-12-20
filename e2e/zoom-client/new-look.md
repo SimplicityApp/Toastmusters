@@ -586,6 +586,9 @@ instead, and expect that row. The classic dialog, the AI read and the upload are
 [roles-bulk-edit](roles-bulk-edit.md); its RB-12 opens this sheet with `pro` on.
 
 ## Not covered
+- Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20, `UpgradeModal.jsx`):
+  the Pro sheet's "See everything in Pro" and "Manage your club" open signed-in links
+  ([web-handoff](web-handoff.md)); what the sheet shows is unchanged, so no NL step moves. Not rerun.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
   `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
   is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at

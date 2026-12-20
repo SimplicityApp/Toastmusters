@@ -17,7 +17,19 @@ describe('readSigninFailure', () => {
       reason: 'denied',
       message: SIGNIN_ERRORS.denied,
       scopeIssue: false,
+      fromZoomApp: false,
     })
+  })
+
+  it('says the Zoom app\'s one-time link expired for reason=handoff_expired', () => {
+    const failure = readSigninFailure(params('signin=failed&reason=handoff_expired'))
+    expect(failure).toEqual({
+      reason: 'handoff_expired',
+      message: SIGNIN_ERRORS.handoff_expired,
+      scopeIssue: false,
+      fromZoomApp: true,
+    })
+    expect(failure.message).toMatch(/link from the Zoom app has expired/)
   })
 
   it('names the missing Zoom permission for reason=scope_not_granted', () => {
