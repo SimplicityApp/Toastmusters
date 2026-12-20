@@ -1,7 +1,7 @@
 ---
 id: web-handoff
 title: Signed in on the website from the Zoom app (one-time hand-off link)
-status: draft
+status: stale
 covers:
   - apps/zoom-app/src/utils/webHandoff.js
   - apps/zoom-app/src/components/UpgradeModal.jsx
@@ -75,6 +75,10 @@ apex, not www.); the Worker moves it to `www.toastmusters.com` without spending 
 and lands on `https://www.toastmusters.com/club/admin` signed in.
 Evidence: the final URL; PostHog `web_handoff_succeeded` in production. ⏭ until it is in
 production: dev's web host is not under toastmusters.com, so dev never takes the apex hop.
+
+Run blocked 2026-12-20 (17:09): this branch (b9413ca, merged with origin/dev) was deployed to dev
+(1eee44af), but when Zoom started the Mac was in use, so no step ran; dev was rolled back to
+81b585ea. `status: stale` until WH-01 to WH-03 run.
 
 ## Not covered
 - Added 2026-12-20 (`feat/zoom-web-handoff`). The fallbacks are Playwright's, with the SDK mocked:
