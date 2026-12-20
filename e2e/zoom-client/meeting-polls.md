@@ -146,6 +146,7 @@ Expect: while the prompt is open, A's panel says "Zoom is asking you to allow th
 Evidence: one `poll_invite_failed` (`reason: "error"`, Zoom's `code`, `seconds` ≥ 15) for Don't allow and one `poll_invite_sent` (`seconds` ≥ 15) for Allow in PostHog, with no message or URL in either; B's `POST /api/polls/current` 200 with `mine: false`, A's with `mine: true`.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE "1,new_look=0"): the invitation reached B only after Allow on Zoom's prompt, which opens mid-window; B opened it, saw Vote now on LIVE, and the banner opened the ballot. No `poll_invite_sent` reached PostHog for this run, and the event has never been recorded in this project. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): passes twice, with A as meeting host and with A a plain attendee after "Make host" gave B the host role. A saw no "Vote now" on any tab, also after its saved copy of the poll was removed and the app reloaded, and its POLL tab picked the poll back up (link, counts, Close). B's current answer, read on B's page, was `mine: false` with no url. A second press while Zoom's prompt was open showed the "Could not send the invitation" warning; Allow then sent the invitation. Dev had no PostHog key (built in a worktree), so `poll_invite_sent` was not checked. Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
+Run 2026-12-20, A's half only (fix/197-poll-invite-pending b35ffb9 on dev 72f6c11b, with the debug panel and the PostHog key; A = Zoom for Mac, the host, alone in the meeting; machine B offline): passes. Zoom prompts even with no one else in the meeting. While the prompt was open the panel showed the waiting line and the greyed "Waiting for Zoom…" button, and a press at 22 s did nothing. Don't allow at 34 s showed the Share-button warning and `poll_invite_failed` `{reason: "error", code: "10017", seconds: 34}`. Allow at 20 s showed "Invitation sent." about 1.5 s later and `poll_invite_sent` `{seconds: 20}`, the first one recorded in this project. B's half not run. Log: test-runs/2026-12-20-197-poll-invite-pending/run.md.
 
 ### MP-16 · human · A second participant votes inside Zoom, once per account
 Do: on B, vote in one category; then try the same category again from B's account on another device.
@@ -219,8 +220,10 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   `poll_invite_failed` (reason, code, seconds). MP-15 says so. Stood in for by
   `e2e/zoom.meeting-polls.spec.js` "Invite everyone inside Zoom (#197)" (Allow and Don't allow,
   Chromium and WebKit), six `PollTab.test.jsx` tests ("Invite everyone (#197)") and five
-  `zoomSdk.test.js` tests ("inviting everyone into the app (#197)"). What Zoom answers on Don't
-  allow, and how fast after Allow, is MP-15's real run.
+  `zoomSdk.test.js` tests ("inviting everyone into the app (#197)"). MP-15's real run on
+  2026-12-20 (Zoom for Mac) settled what the tests can't. Zoom answers Don't allow with code
+  10017 and Allow at once, so the 120 s limit only matters for a prompt left open. B receiving
+  the invitation after this change is still to run.
 - The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
   after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
   once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks
