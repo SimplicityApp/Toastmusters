@@ -458,8 +458,7 @@ async function runHandoffMint(env, { uid }) {
 }
 
 /**
- * GET /oauth/redirect?state=… with a state this Worker really signed (minted
- * with sign-in on, so the only thing varying is the callback's own gate). Its
+ * GET /oauth/redirect?state=… with a state this Worker really signed. Its
  * work is the code exchange with Zoom.
  */
 async function runSignInCallback(env, { uid }) {
@@ -599,15 +598,6 @@ const GATED = [
   },
   {
     flag: 'pro',
-    name: 'GET /api/auth/zoom/start',
-    env: authEnv,
-    run: runSignInStart,
-    onStatus: 302,
-    off: 'not found',
-    needsSession: false,
-  },
-  {
-    flag: 'pro',
     name: 'POST /api/auth/handoff',
     env: handoffEnv,
     run: runHandoffMint,
@@ -616,15 +606,6 @@ const GATED = [
     // Only the Zoom app's bearer mints one; the gate is checked before it.
     needsSession: true,
     noSession: 404,
-  },
-  {
-    flag: 'pro',
-    name: 'GET /oauth/redirect?state',
-    env: authEnv,
-    run: runSignInCallback,
-    onStatus: 302,
-    off: 'falls through',
-    needsSession: false,
   },
   // Only the doors into a club. The refresh, presets, meetings and the admin
   // routes stay open, and are asserted to below.
@@ -765,6 +746,24 @@ describe('gated endpoints', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ paid: true });
     }
+  });
+
+  // Sign-in only says who someone is; the flags for that uid decide what they
+  // then see (owner, 2026-12-20). Gated, it locked a signed-out visitor out of
+  // the very sign-in that would have turned a per-account flag on for them.
+  it.each([
+    ['off', { FLAGS_FORCE: '0' }],
+    ['at its fallback (no override, no PostHog key)', {}],
+  ])('leaves web sign-in ungated while pro is %s: the start and the callback both work', async (_, over) => {
+    const start = await runSignInStart(authEnv(over), { uid: null });
+    expect(start.res.status).toBe(302);
+    expect(start.didWork).toBe(true);
+
+    const callback = await runSignInCallback(authEnv(over), { uid: null });
+    expect(callback.res.status).toBe(302);
+    expect(callback.didWork).toBe(true);
+    expect(callback.res.headers.get('set-cookie')).toMatch(/tt_session=/);
+
   });
 
   // Signing out must always work, including for someone who signed in while

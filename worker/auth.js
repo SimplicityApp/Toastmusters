@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { verifySessionToken, readBearerToken, mintSessionToken } from './session-token.js';
-import { json, notFound, notConfigured, methodNotAllowed } from './http.js';
+import { json, notConfigured, methodNotAllowed } from './http.js';
 import { flagEnabled } from './flags.js';
 // contact.js imports the Zoom round trips from here; the cycle is safe because
 // neither module touches the other's exports until a request is handled.
@@ -24,9 +24,12 @@ import { oldWebHostTarget } from './old-web-host.js';
  * One identity namespace, two doors. A subscription bought in Zoom is therefore
  * the same subscription on the web with nothing to link.
  *
- * The web door sits behind the `pro` release flag (worker/flags.js):
- * while it is off, the start answers a bare 404 and the callback falls through
- * to the install page. Logout is never gated, so signing out always works.
+ * Neither door sits behind a release flag (owner, 2026-12-20). Sign-in only
+ * says who someone is; what they may then see is decided by the flags for
+ * that uid. Gating sign-in itself on `pro` made a feature dark for everyone
+ * not yet signed in, and so stopped them from signing in to be let in: on
+ * launch day "Manage your club" from the Zoom app showed "Page not found".
+ * Logout is never gated either, so signing out always works.
  */
 
 export const SESSION_COOKIE = 'tt_session';
@@ -332,7 +335,8 @@ function canonicalStartUrl(url, env, returnTo) {
 
 /**
  * Whether Pro is released for this caller, for a gate that may run before
- * anyone has signed in (web sign-in, the doors into a club).
+ * anyone has signed in (the doors into a club, worker/club.js; never sign-in
+ * itself).
  *
  * By uid when a session rides along (a Zoom app bearer, or a web cookie), the
  * same way /api/me?flags=1 asked when it decided what to show; otherwise the
@@ -356,14 +360,7 @@ export async function proReleased(request, env, ctx) {
  *
  * @returns {Promise<Response>}
  */
-export async function handleAuthStart(request, url, env, { now = Date.now(), ctx } = {}) {
-  // Ahead of every other answer, so a dark sign-in cannot be told apart from a
-  // mistyped URL — not even by a 405 or a "not configured" 503.
-  if (!(await proReleased(request, env, ctx))) {
-    console.log('flag off: pro', 'signin start');
-    return notFound();
-  }
-
+export async function handleAuthStart(request, url, env, { now = Date.now() } = {}) {
   if (request.method !== 'GET') return methodNotAllowed();
   if (!env.ZOOM_CLIENT_ID || !env.WEB_ORIGIN) return notConfigured('Sign in with Zoom');
   if (!env.SESSION_SIGNING_KEY) return notConfigured('Sign in with Zoom (signing key)');
@@ -579,11 +576,6 @@ export async function fetchZoomMe(accessToken, fetchImpl = fetch) {
  * set without a valid state; otherwise an attacker could complete an install
  * with their own code and log the victim's browser in as them.
  *
- * While pro is off this is null too, rather than a 404: the install flow
- * shares the URL, and a real install redirect has to keep working while
- * sign-in is dark. Checked after the state, so an install never costs a flag
- * lookup.
- *
  * Every callback that gets past those checks records exactly one outcome to
  * PostHog — `web_signin_succeeded` or `web_signin_failed` with its reason — so
  * the two together are every sign-in that reached Zoom's callback. A missing
@@ -598,11 +590,6 @@ export async function handleOAuthCallback(request, url, env, { fetchImpl = fetch
   if (!state) return null;
   const payload = verifyState(state, env.SESSION_SIGNING_KEY, now);
   if (!payload || payload.purpose !== 'signin') return null;
-
-  if (!(await proReleased(request, env, ctx))) {
-    console.log('flag off: pro', 'signin callback');
-    return null;
-  }
 
   let returnTo = sanitizeReturnTo(payload.returnTo);
   const origin = env.WEB_ORIGIN || url.origin;
