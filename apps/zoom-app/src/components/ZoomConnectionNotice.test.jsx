@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import ZoomConnectionNotice from './ZoomConnectionNotice';
+import ZoomConnectionNotice, { REAUTHORIZE_ABANDON_MS } from './ZoomConnectionNotice';
 import { ToastProvider } from '../context/ToastContext';
 import { ZOOM_INSTALL_URL, TIMER_APP_URL } from '@toastmaster-timer/shared';
 import {
@@ -83,7 +83,7 @@ beforeEach(() => {
   // An older client that never says: the pre-guest-mode picture, and the one
   // every test below that is not about guest mode should keep seeing.
   readZoomUserStatus.mockResolvedValue(null);
-  promptZoomAuthorize.mockResolvedValue(true);
+  promptZoomAuthorize.mockResolvedValue({ prompted: true, listening: true });
   // clearAllMocks keeps implementations, so a running timer would leak on.
   useTimerTick.mockReturnValue({ isRunning: false });
 });
@@ -190,7 +190,7 @@ describe('ZoomConnectionNotice', () => {
     const user = userEvent.setup();
     inGuestMode();
     setInstallUrl(STAMPED_INSTALL_URL);
-    promptZoomAuthorize.mockResolvedValue(false);
+    promptZoomAuthorize.mockResolvedValue({ prompted: false, reason: 'not_supported' });
     renderNotice();
     const modal = within(await screen.findByRole('dialog'));
 
@@ -316,14 +316,19 @@ describe('ZoomConnectionNotice', () => {
   it('falls back to the browser install flow when the client refuses promptAuthorize', async () => {
     const user = userEvent.setup();
     inGuestMode();
-    promptZoomAuthorize.mockResolvedValue(false);
+    promptZoomAuthorize.mockResolvedValue({ prompted: false, reason: 'not_supported' });
     renderNotice();
     const modal = within(await screen.findByRole('dialog'));
 
     await user.click(modal.getByRole('button', { name: /approve in zoom/i }));
 
     expect(openExternalUrl).toHaveBeenCalledWith(INSTALL_URL);
-    expect(trackEvent).toHaveBeenCalledWith('zoom_reconnect_clicked', expect.objectContaining({ fallback: true }));
+    expect(trackEvent).toHaveBeenCalledWith('zoom_reconnect_clicked', {
+      connection_state: 'unauthorized',
+      returning_user: false,
+      fallback: true,
+      reason: 'not_supported',
+    });
   });
 
   // The approval happens in Zoom's dialog, which tells the app nothing on its
@@ -344,7 +349,12 @@ describe('ZoomConnectionNotice', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText(/Zoom will stop asking permission/)).toBeInTheDocument();
-    expect(trackEvent).toHaveBeenCalledWith('zoom_reauthorized');
+    // Approved without our prompt on this page: from Zoom's own dialog, say.
+    expect(trackEvent).toHaveBeenCalledWith('zoom_reauthorized', {
+      after_prompt: false,
+      seconds_since_prompt: null,
+      after_abandoned: false,
+    });
   });
 
   // onMyUserContextChange also fires when the organizer is made co-host. An
@@ -479,7 +489,7 @@ describe('ZoomConnectionNotice', () => {
 
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(trackEvent).toHaveBeenCalledWith('zoom_reauthorized');
+    expect(trackEvent).toHaveBeenCalledWith('zoom_reauthorized', expect.objectContaining({ after_prompt: false }));
     expect(trackEvent.mock.calls.filter(([event]) => event === 'zoom_connection_degraded')).toHaveLength(2);
   });
 
@@ -586,5 +596,153 @@ describe('ZoomConnectionNotice', () => {
     unmount();
 
     expect(setUserStatusChangeCallback).toHaveBeenLastCalledWith(null);
+  });
+});
+
+// #247: of the people who clicked "Approve in Zoom", almost none finished, and
+// nothing said where they stopped. These events fill the gap between the
+// click and the approval.
+describe('the approval funnel, between the click and the approval', () => {
+  // Fake timers for the 2-minute wait; shouldAdvanceTime keeps findBy and
+  // userEvent running on the real clock in between.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const events = (name) => trackEvent.mock.calls.filter(([event]) => event === name).map(([, props]) => props);
+
+  async function openGuestNotice() {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    inGuestMode();
+    const view = renderNotice();
+    await screen.findByRole('status');
+    return { user, ...view };
+  }
+
+  /** The modal's button while it is up, the banner's once it has closed. */
+  async function clickApprove(user) {
+    const where = screen.queryByRole('dialog') ?? screen.getByRole('status');
+    await user.click(within(where).getByRole('button', { name: /approve in zoom/i }));
+  }
+
+  // Without the context event the approval cannot reach this page, so a
+  // prompt that seems to go nowhere may simply have gone unheard.
+  it('records that Zoom took the prompt, and whether the page can hear the answer', async () => {
+    const { user } = await openGuestNotice();
+    promptZoomAuthorize.mockResolvedValue({ prompted: true, listening: false });
+
+    await clickApprove(user);
+
+    expect(events('zoom_authorize_prompted')).toEqual([{
+      connection_state: 'unauthorized',
+      returning_user: false,
+      context_listener: false,
+      attempt: 1,
+    }]);
+    expect(events('zoom_reconnect_clicked')).toEqual([]);
+  });
+
+  // Error codes only: a message can carry a URL.
+  it('says why it fell back to the browser, with Zoom\'s error code', async () => {
+    const { user } = await openGuestNotice();
+    promptZoomAuthorize.mockResolvedValue({ prompted: false, reason: 'prompt_failed', errorCode: '10024' });
+
+    await clickApprove(user);
+
+    expect(events('zoom_reconnect_clicked')).toEqual([{
+      connection_state: 'unauthorized',
+      returning_user: false,
+      fallback: true,
+      reason: 'prompt_failed',
+      error_code: '10024',
+    }]);
+    expect(events('zoom_authorize_prompted')).toEqual([]);
+  });
+
+  // One user clicked seven times in one session. Each click restarts the wait
+  // rather than sending its own abandoned event.
+  it('marks the attempt abandoned once, 2 minutes after the latest prompt', async () => {
+    const { user } = await openGuestNotice();
+
+    await clickApprove(user);
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS - 1000));
+    await clickApprove(user);
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS - 1000));
+    expect(events('zoom_reauthorize_abandoned')).toEqual([]);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(events('zoom_reauthorize_abandoned')).toEqual([{
+      connection_state: 'unauthorized',
+      returning_user: false,
+      context_listener: true,
+      prompts: 2,
+    }]);
+    expect(events('zoom_authorize_prompted').map(({ attempt }) => attempt)).toEqual([1, 2]);
+
+    // Nothing more while nobody clicks; a later click opens a window of its own.
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS * 3));
+    expect(events('zoom_reauthorize_abandoned')).toHaveLength(1);
+    await clickApprove(user);
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS));
+    expect(events('zoom_reauthorize_abandoned').map(({ prompts }) => prompts)).toEqual([2, 1]);
+  });
+
+  it('sends no abandoned event when the approval arrives in time, and says how long it took', async () => {
+    const { user } = await openGuestNotice();
+
+    await clickApprove(user);
+    act(() => vi.advanceTimersByTime(30_000));
+    act(() => statusCallback()('authorized'));
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS));
+
+    expect(events('zoom_reauthorize_abandoned')).toEqual([]);
+    expect(events('zoom_reauthorized')).toEqual([{
+      after_prompt: true,
+      seconds_since_prompt: 30,
+      after_abandoned: false,
+    }]);
+  });
+
+  // The one approval since mid-November came 154 s after the click.
+  it('still counts an approval that arrives after the abandoned event', async () => {
+    const { user } = await openGuestNotice();
+
+    await clickApprove(user);
+    act(() => vi.advanceTimersByTime(154_000));
+    act(() => statusCallback()('authorized'));
+
+    expect(events('zoom_reauthorize_abandoned')).toHaveLength(1);
+    expect(events('zoom_reauthorized')).toEqual([{
+      after_prompt: true,
+      seconds_since_prompt: 154,
+      after_abandoned: true,
+    }]);
+  });
+
+  // A panel closed mid-wait cannot send anything; $pageleave marks it.
+  it('sends nothing once the panel has closed', async () => {
+    const { user, unmount } = await openGuestNotice();
+
+    await clickApprove(user);
+    unmount();
+    act(() => vi.advanceTimersByTime(REAUTHORIZE_ABANDON_MS));
+
+    expect(events('zoom_reauthorize_abandoned')).toEqual([]);
+  });
+
+  // A grant that drops again after an approval is a new notice, so its
+  // attempts count from one.
+  it('counts attempts per notice', async () => {
+    const { user } = await openGuestNotice();
+
+    await clickApprove(user);
+    act(() => statusCallback()('authorized'));
+    act(() => statusCallback()('authenticated'));
+    await clickApprove(user);
+
+    expect(events('zoom_authorize_prompted').map(({ attempt }) => attempt)).toEqual([1, 1]);
   });
 });

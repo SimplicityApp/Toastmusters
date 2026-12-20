@@ -302,3 +302,4 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   Stood in for by `e2e/zoom.meeting-polls.spec.js` "this meeting's choices survive a reload of the
   app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
   is given are unchanged; only the stored setting moved.
+- Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
