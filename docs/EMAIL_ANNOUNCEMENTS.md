@@ -1,7 +1,7 @@
 # Announcement email
 
 One email, sent by hand, to every stored Zoom contact who has not opted out. The first
-use is the Pro launch on Wednesday 2026-12-23, sent the same day once the December
+use is the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
 Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
 in production.
 
