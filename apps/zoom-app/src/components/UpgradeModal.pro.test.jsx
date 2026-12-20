@@ -156,7 +156,7 @@ describe('the Pro sheet for someone on Pro', () => {
   it('See everything in Pro opens the page in the browser, and says where it is if that fails', async () => {
     const user = userEvent.setup();
     setEntitlement(GRANT);
-    // No hand-off (web sign-in not released for this account): the plain page.
+    // No hand-off (a Worker without the route): the plain page.
     global.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }));
     openExternalUrl.mockResolvedValueOnce(true).mockResolvedValue(false);
     renderModal();

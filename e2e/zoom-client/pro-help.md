@@ -72,8 +72,8 @@ Expect: Zoom opens the system browser on the Pro page, signed in: since 2026-12-
 one-time hand-off (`/api/auth/handoff?t=…&to=%2Fpro`, worker/auth-handoff.js), on the apex in
 production, which Zoom's allow list names; the Worker moves it to www, spends it and lands on
 www.toastmusters.com/pro ([web-handoff](web-handoff.md) WH-03 and WH-04 check the signed-in half).
-Without a hand-off (web sign-in not released for the account) it opens toastmusters.com/pro as
-before, and the site sends it on to www. The sheet shows no "Could not open the browser" line.
+Without a hand-off (no session, or a failed request) it opens toastmusters.com/pro as before, and
+the site sends it on to www. The sheet shows no "Could not open the browser" line.
 Evidence: screenshot of the browser's address; PostHog `pro_page_opened` (with `signed_in`).
 
 ### PH-05 · auto · Billing only for a subscription, and a code field for Pro with no club

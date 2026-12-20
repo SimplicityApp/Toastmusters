@@ -3,13 +3,12 @@ import {
   SESSION_COOKIE,
   WEB_SESSION_TTL_MS,
   parseCookies,
-  proReleased,
   readSession,
   sanitizeReturnTo,
   sessionCookie,
 } from './auth.js';
 import { mintSessionToken, verifySessionToken } from './session-token.js';
-import { json, methodNotAllowed, notConfigured, notFound, unauthorized } from './http.js';
+import { json, methodNotAllowed, notConfigured, unauthorized } from './http.js';
 import { entitlementStore } from './entitlements.js';
 import { capturePostHogEvent } from './posthog.js';
 import { oldWebHostTarget } from './old-web-host.js';
@@ -43,10 +42,9 @@ import { oldWebHostTarget } from './old-web-host.js';
  * Zoom" (apps/web/src/utils/signinFailure.js). A browser that is already signed
  * in just lands there.
  *
- * Minting sits behind the `pro` release flag, like the web sign-in it stands
- * in for (handleAuthStart): while web sign-in is dark for a user, the app gets
- * a 404 and opens the plain link instead. Spending is not gated: it can only
- * sign in with a token a gated mint issued.
+ * Neither half sits behind a release flag: like the web sign-in it stands in
+ * for (worker/auth.js), it only says who someone is, and the flags for that
+ * uid decide what the page then shows.
  */
 
 export const HANDOFF_PATH = '/api/auth/handoff';
@@ -127,13 +125,7 @@ async function readJsonBody(request) {
  *
  * @returns {Promise<Response>} 200 `{ url, expiresAt }`
  */
-export async function handleHandoffMint(request, env, { now = Date.now(), ctx } = {}) {
-  // First, as for the web sign-in it stands in for: while it is dark the route
-  // cannot be told apart from a mistyped URL.
-  if (!(await proReleased(request, env, ctx))) {
-    console.log('flag off: pro', 'handoff mint');
-    return notFound();
-  }
+export async function handleHandoffMint(request, env, { now = Date.now() } = {}) {
   if (request.method !== 'POST') return methodNotAllowed();
 
   const origin = webOrigin(env);

@@ -82,8 +82,8 @@ Run blocked 2026-12-20 (17:09): this branch (b9413ca, merged with origin/dev) wa
 
 ## Not covered
 - Added 2026-12-20 (`feat/zoom-web-handoff`). The fallbacks are Playwright's, with the SDK mocked:
-  no session, web sign-in not released for the account (the mint answers 404) or a failed request
-  opens the plain link as before (`e2e/zoom.web-handoff.spec.js`); an expired link's landing on
+  no session, a Worker without the route (the mint answers 404) or a failed request opens the plain
+  link as before (`e2e/zoom.web-handoff.spec.js`); an expired link's landing on
   the console and on `/account` (`e2e/web.handoff.spec.js`). The Worker's rules (bearer only,
   single use, one minute, `returnTo` kept on the web host, the apex hop, HEAD not spending, no
   token in KV keys, PostHog or logs) are `worker/auth-handoff.test.js`.

@@ -126,7 +126,7 @@ test('Manage your club opens the console through a one-time signed-in link', asy
 });
 
 test('Manage your club opens the plain console when the Worker has no link to give', async ({ page }) => {
-  // 404: web sign-in is not released for this account (the pro flag).
+  // 404: a Worker without the route (an older deploy).
   await openPanel(page, { handoff: () => ({ status: 404, json: { error: 'Not found' } }) });
 
   await page.getByRole('button', { name: /manage your club/i }).click();

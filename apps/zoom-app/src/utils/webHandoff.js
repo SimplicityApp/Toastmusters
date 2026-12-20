@@ -10,9 +10,9 @@ import { openExternalUrl } from './zoomSdk';
  * it works once, for a minute, signs the browser in as the uid this app's
  * session carries, and lands on `returnTo`.
  *
- * Anything that stops it (no session yet, web sign-in not released for this
- * user, a slow or failed request) opens the plain link instead, exactly as
- * before, so the click always goes somewhere.
+ * Anything that stops it (no session yet, a Worker without the route, a slow
+ * or failed request) opens the plain link instead, exactly as before, so the
+ * click always goes somewhere.
  */
 
 export const HANDOFF_ENDPOINT = '/api/auth/handoff';
@@ -43,7 +43,7 @@ export async function requestSignedInUrl(
       body: JSON.stringify({ returnTo }),
       signal: controller?.signal,
     });
-    // 404 is web sign-in not released for this user; the rest are failures.
+    // 404 is a Worker without the route (an older deploy); the rest are failures.
     if (!response.ok) return { url: null, reason: response.status === 404 ? 'unavailable' : `status_${response.status}` };
     const body = await response.json().catch(() => null);
     const url = typeof body?.url === 'string' && body.url.startsWith('https://') ? body.url : null;

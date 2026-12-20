@@ -155,12 +155,13 @@ describe('POST /api/auth/handoff (the Zoom app mints a link)', () => {
     expect(env.PROFILES.puts).toHaveLength(0);
   });
 
-  it('is a bare 404, storing nothing, while pro is off for the caller', async () => {
+  // Web sign-in is never behind a release flag (worker/auth.js), and this is one.
+  it('mints while pro is off, as web sign-in works then too', async () => {
     const env = makeEnv({ FLAGS_FORCE: '0' });
     const { res, body } = await mint(env);
-    expect(res.status).toBe(404);
-    expect(body).toEqual({ error: 'Not found' });
-    expect(env.PROFILES.puts).toHaveLength(0);
+    expect(res.status).toBe(200);
+    expect(new URL(body.url).pathname).toBe(HANDOFF_PATH);
+    expect(env.PROFILES.puts).toHaveLength(1);
   });
 
   it('answers 405 to anything but POST', async () => {
@@ -413,7 +414,7 @@ describe('through the Worker', () => {
     expect(verifySessionToken(sessionFrom(onWww), SIGNING_KEY).uid).toBe('zoom-user');
   });
 
-  it('is a 404 from the Zoom host while pro is off', async () => {
+  it('mints from the Zoom host while pro is off', async () => {
     const env = routedEnv({ FLAGS_FORCE: '0' });
     const res = await worker.fetch(
       new Request(`https://zoom.timer.toastmusters.com${HANDOFF_PATH}`, {
@@ -424,6 +425,6 @@ describe('through the Worker', () => {
       env,
       ctx
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
   });
 });

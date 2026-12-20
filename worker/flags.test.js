@@ -596,17 +596,6 @@ const GATED = [
     needsSession: true,
     noSession: 401,
   },
-  {
-    flag: 'pro',
-    name: 'POST /api/auth/handoff',
-    env: handoffEnv,
-    run: runHandoffMint,
-    onStatus: 200,
-    off: 'not found',
-    // Only the Zoom app's bearer mints one; the gate is checked before it.
-    needsSession: true,
-    noSession: 404,
-  },
   // Only the doors into a club. The refresh, presets, meetings and the admin
   // routes stay open, and are asserted to below.
   {
@@ -754,7 +743,7 @@ describe('gated endpoints', () => {
   it.each([
     ['off', { FLAGS_FORCE: '0' }],
     ['at its fallback (no override, no PostHog key)', {}],
-  ])('leaves web sign-in ungated while pro is %s: the start and the callback both work', async (_, over) => {
+  ])('leaves web sign-in ungated while pro is %s: the start, the callback and the Zoom app hand-off all work', async (_, over) => {
     const start = await runSignInStart(authEnv(over), { uid: null });
     expect(start.res.status).toBe(302);
     expect(start.didWork).toBe(true);
@@ -764,6 +753,11 @@ describe('gated endpoints', () => {
     expect(callback.didWork).toBe(true);
     expect(callback.res.headers.get('set-cookie')).toMatch(/tt_session=/);
 
+    // The Zoom app's hand-off is a web sign-in too (worker/auth-handoff.js).
+    const handoff = await runHandoffMint(handoffEnv(over), { uid: 'u1' });
+    expect(handoff.res.status).toBe(200);
+    expect(handoff.didWork).toBe(true);
+    expect((await runHandoffMint(handoffEnv(over), { uid: null })).res.status).toBe(401);
   });
 
   // Signing out must always work, including for someone who signed in while
