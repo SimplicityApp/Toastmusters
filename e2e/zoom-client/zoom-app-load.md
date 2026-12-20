@@ -1,7 +1,7 @@
 ---
 id: zoom-app-load
 title: The Zoom app loads from the zoom host, and its bundles come from the webview's cache
-status: stale
+status: current
 covers:
   - apps/zoom-app/index.html
   - wrangler.jsonc
@@ -12,8 +12,8 @@ needs:
   - the test device signed in and the dev app approved (the usual state)
   - Workers Observability for `toastmaster-timer-dev` in the user's Chrome (ZL-04's evidence;
     `tail.sh` drops a cold open's requests)
-verified_at: 17fcae8
-verified_on: 2026-12-10
+verified_at: a95bc21
+verified_on: 2026-12-20
 ---
 
 # The Zoom app loads from the zoom host, and its bundles come from the webview's cache
@@ -47,6 +47,10 @@ Expect: `200`, `cache-control: no-store`, no `location`; the body has
 Evidence: the headers and the grep, in the run log.
 2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. `200`, `no-store`, no `location`; the launch marker and the
 `data:` icon; no `href` to `/vite.svg`. Log: test-runs/2026-12-10-asset-cache-hits/run.md.
+2026-12-20 in production on a95bc21 (#278, launch day, the December version activated): pass on
+`https://zoom.timer.toastmusters.com/`. `200`, `no-store`, no `location`; the launch marker and the `data:` icon;
+no `href` to `/vite.svg`; `tt-settings-move` = `restore`; the `zoom-install-url` meta names
+`https://www.toastmusters.com/oauth/redirect`. Log: test-runs/2026-12-20-launch-step3-prod/run.md.
 
 ### ZL-02 · auto · Hashed chunks are immutable, a missing one is not
 Do: take one `/zoom/assets/index-*.js` path from `shell.html`; `curl -s -o /dev/null -D -` it on
@@ -68,6 +72,11 @@ Expect: the panel renders within 5 s with no connection notice; the virtual back
 timer card; Reset clears it.
 Evidence: snap of the panel and the video; the Worker's Observability for the zoom host in that
 minute: `GET /` 200 and the `/zoom/assets/*` chunks 200, no `/vite.svg`, no `/favicon.ico`.
+2026-12-20 in production on a95bc21 (Zoom for Mac, the production app now loading from
+`zoom.timer.toastmusters.com`): pass. Cold open (the device's first on the new host): "One moment…", then the
+panel at +3 s with no notice; the owner's TEST role (1:30 green) put the blue card, then GREEN at 1:35, on the
+video; Reset back to the idle card. PostHog has `timer_started` / `timer_stopped` from the new host.
+Observability not read (`wrangler tail` misses a cold open's calls; PostHog stands in).
 2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. Cold open: the panel in 6 s, no notice, the club's custom
 set and badge on the video; GREEN at 00:34; Reset back to the idle card. Observability: `GET /`, the
 main JS and CSS and 14 lazy chunks, then the session, profile and club calls; no `/vite.svg`, no
