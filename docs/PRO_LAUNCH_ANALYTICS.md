@@ -1,6 +1,6 @@
 # Pro launch analytics
 
-How to read the Pro launch (Wednesday 2026-12-23) in PostHog, project 295629: which event is
+How to read the Pro launch (Sunday 2026-12-20, moved from Wednesday 2026-12-23) in PostHog, project 295629: which event is
 each step, what the server sends, and which insights to build. Nothing here is built in
 PostHog yet; build the insights in "Insights to build" when `pro` goes up.
 

@@ -38,10 +38,11 @@ import { PRO_URL } from './appLinks.js';
 // promotion code LAUNCH2027 (docs/BILLING.md), so CA$39.99 for the first year
 // on Yearly and the first month free on Monthly. Draft copy, to be fine-tuned;
 // the banner line was measured at two lines in a 360 px Zoom panel, so keep any
-// rewrite about as short. `ends` matches the promotion code's expiry.
+// rewrite about as short. `ends` matches the promotion code's expiry. `starts`
+// is launch day: the owner moved it from Wed 2026-12-23 to Sun 2026-12-20.
 export const PROMOTION = Object.freeze({
   id: 'pro-launch-2026-12',
-  starts: '2026-12-23T00:00:00-05:00',
+  starts: '2026-12-20T00:00:00-05:00',
   ends: '2027-02-28T23:59:00-05:00',
   lead: 'Launch price:',
   text: 'CA$39.99 for your first year of Pro, then CA$59.99.',
