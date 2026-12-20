@@ -1,8 +1,9 @@
 # Announcement email
 
 One email, sent by hand, to every stored Zoom contact who has not opted out. The first
-use is the Pro launch in early January 2027, once the `pro` flag is on in production and
-the December Marketplace version (whose listing discloses Pro pricing) is active.
+use is the Pro launch on Wednesday 2026-12-23, sent the same day once the December
+Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
+in production.
 
 - Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
   `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).

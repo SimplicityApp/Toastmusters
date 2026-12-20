@@ -17,6 +17,7 @@ import {
   sendProblems,
 } from './announce.mjs';
 import { unsubscribeUrl, verifyUnsubscribe } from '../../worker/unsubscribe.js';
+import { PROMOTION } from '../../packages/shared/promotion.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const draft = JSON.parse(readFileSync(join(here, '..', 'announcements', '2027-01-pro-launch.json'), 'utf8'));
@@ -49,11 +50,29 @@ function memoryStore(seed = {}) {
 const contact = (email, firstName = null, updatedAt = 1) => ({ email, firstName, lastName: null, updatedAt });
 
 describe('the campaign file', () => {
-  it('the checked-in Pro launch draft is valid, and a live send refuses it until "draft" is removed', () => {
+  it('the checked-in Pro launch campaign is valid and approved: only the address and the keys stand between it and a live send', () => {
+    const ready = { postalAddress: '1 Main St', signingKey: 'k', apiKey: 'k' };
     expect(campaignProblems(draft)).toEqual([]);
-    expect(sendProblems(draft, { postalAddress: '1 Main St', signingKey: 'k', apiKey: 'k' })).toEqual([
+    expect(sendProblems(draft, ready)).toEqual([]);
+    expect(sendProblems({ ...draft, draft: true }, ready)).toEqual([
       'The campaign is marked "draft": true. Remove it once the copy is final.',
     ]);
+  });
+
+  it('the Pro launch draft states the offer as PROMOTION does, and every link in it names the email', () => {
+    const copy = [draft.subject, draft.preheader, ...draft.paragraphs, draft.cta.label].join('\n');
+    // Every price and the date in the offer's fine print, and the date the offer really ends.
+    const facts = PROMOTION.terms.match(/CA\$\d+(\.\d{2})?|[A-Z][a-z]+ \d{1,2}, \d{4}/g);
+    expect(facts).toEqual(['February 28, 2027', 'CA$39.99', 'CA$59.99', 'CA$7.99']);
+    for (const fact of facts) expect(copy).toContain(fact);
+    const ends = new Date(PROMOTION.ends).toLocaleDateString('en-US', { timeZone: 'America/Toronto', month: 'long', day: 'numeric', year: 'numeric' });
+    expect(copy).toContain(ends);
+    // #258: an introductory price that renews at the regular price, never a saving against one.
+    expect(copy).toMatch(/introductory price/i);
+    expect(copy).not.toMatch(/%|\bwas\b|\boff\b/i);
+    // ?source= on every link, so a checkout on the website names the email (PRO_LAUNCH_ANALYTICS.md).
+    const links = [...draft.paragraphs.join(' ').matchAll(/https:\/\/\S+/g)].map((m) => m[0]).concat(draft.cta.url);
+    for (const link of links) expect(new URL(link).searchParams.get('source')).toBe('email_pro_launch');
   });
 
   it('names every missing piece a message needs', () => {
