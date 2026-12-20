@@ -7,9 +7,9 @@ import AccountMenu from './AccountMenu';
 /**
  * The header's sign-in door, on the landing page and the timer's top bar.
  *
- * Sign-in is behind the pro release flag. The link waits for the flags
- * as well as the identity, so it never appears and then vanishes; a signed-in
- * visitor keeps their account link whatever the flag says.
+ * Sign-in is never behind a release flag (owner, 2026-12-20): the link waits
+ * for the identity only, and a signed-in visitor keeps their account link
+ * whatever the flags say.
  */
 
 function stubMe(body, status = 200) {
@@ -45,23 +45,18 @@ afterEach(() => {
 });
 
 describe('AccountMenu: the pro flag', () => {
-  it('offers no sign-in while the flags are still unknown, and offers it once they land on', async () => {
+  it('offers sign-in as soon as the identity says signed out, before the flags land', async () => {
     stubMe(...SIGNED_OUT);
     await renderMenu();
-    expect(screen.queryByTestId('sign-in-with-zoom')).toBeNull();
-
-    act(() => {
-      setFlags({ pro: true });
-    });
     expect(screen.getByTestId('sign-in-with-zoom')).toBeInTheDocument();
   });
 
-  it('offers no sign-in when the flag is off', async () => {
+  it('offers sign-in when the flag is off', async () => {
     stubMe(...SIGNED_OUT);
     setFlags({ pro: false });
-    await renderMenu();
+    await renderMenu('/club/admin');
 
-    expect(screen.queryByTestId('sign-in-with-zoom')).toBeNull();
+    expect(screen.getByTestId('sign-in-with-zoom')).toHaveAttribute('href', '/api/auth/zoom/start?returnTo=%2Fclub%2Fadmin');
     expect(screen.queryByTestId('account-link')).toBeNull();
   });
 
