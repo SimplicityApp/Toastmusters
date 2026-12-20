@@ -141,9 +141,9 @@ Expect: see MP-13. The native poll's Worker path is covered by `worker/polls-zoo
 Evidence: none needed.
 
 ### MP-15 · human · The open poll is found in the meeting, and "Invite everyone" reaches B
-Do: as A, click "Invite everyone" and answer Zoom's "Toastmasters Timer wants to send an invitation to all meeting participants" with Allow. On B (machine B, or the user on another computer), open the invitation.
-Expect: B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now" on any tab, and A's POLL tab keeps the open poll with its counts and Close (the Worker says whose poll it is from the session, not from A's device). A second click on Invite everyone while Zoom's prompt is still open shows the app's "Could not send the invitation" warning.
-Evidence: `poll_invite_sent` in PostHog; B's `POST /api/polls/current` 200 with `mine: false`, A's with `mine: true`.
+Do: as A, click "Invite everyone". While Zoom's "Toastmasters Timer wants to send an invitation to all meeting participants" prompt is open, wait at least 15 s (longer than the SDK's old 10 s limit, #197) and try the button again; then choose Don't allow. Click "Invite everyone" again, wait at least 15 s, and choose Allow. On B (machine B, or the user on another computer), open the invitation.
+Expect: while the prompt is open, A's panel says "Zoom is asking you to allow the invitation. Look for its prompt in the meeting window and choose Allow." and the button reads "Waiting for Zoom…", greyed out, and does nothing when clicked (no second prompt, no warning). Don't allow: the line goes, the button reads "Invite everyone" again, and the panel shows "Could not send the invitation. Use Zoom's Share button at the top of this panel, or copy the link." Allow: the panel shows "Invitation sent." and Zoom says it invited everyone. B's app opens on LIVE with "A poll is open in this meeting. Vote now", which opens the POLL tab on the ballot; A's own app shows no "Vote now" on any tab, and A's POLL tab keeps the open poll with its counts and Close (the Worker says whose poll it is from the session, not from A's device).
+Evidence: one `poll_invite_failed` (`reason: "error"`, Zoom's `code`, `seconds` ≥ 15) for Don't allow and one `poll_invite_sent` (`seconds` ≥ 15) for Allow in PostHog, with no message or URL in either; B's `POST /api/polls/current` 200 with `mine: false`, A's with `mine: true`.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app, dev 67fc2856 with FLAGS_FORCE "1,new_look=0"): the invitation reached B only after Allow on Zoom's prompt, which opens mid-window; B opened it, saw Vote now on LIVE, and the banner opened the ballot. No `poll_invite_sent` reached PostHog for this run, and the event has never been recorded in this project. Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): passes twice, with A as meeting host and with A a plain attendee after "Make host" gave B the host role. A saw no "Vote now" on any tab, also after its saved copy of the poll was removed and the app reloaded, and its POLL tab picked the poll back up (link, counts, Close). B's current answer, read on B's page, was `mine: false` with no url. A second press while Zoom's prompt was open showed the "Could not send the invitation" warning; Allow then sent the invitation. Dev had no PostHog key (built in a worktree), so `poll_invite_sent` was not checked. Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
@@ -209,6 +209,18 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): MP-01 (B free: POLL🔒, 'Running a poll is a Pro feature. Voting is free…', setup greyed, Upgrade to Pro opens the guest Upgrade dialog; `upgrade_prompt_shown` `polls`; the direct 402 not checked), MP-15 (Invite everyone: a second press while Zoom's prompt was open showed 'Could not send the invitation…'; Allow sent it; B found the poll and LIVE showed 'A poll is open in this meeting. Vote now'), MP-17 (B voted as a guest: A's split 'guest 1'; `poll_vote_cast` `guest`) and MP-08 (Show on Stage → 'The winners are on the Stage…' toast and Hide from Stage; the Full-Screen stage showed the winners over the art; Screenshare → B's screen showed it; back on POLL at setup the 'The poll winners are on the Stage.' bar, and Hide from Stage removed it) passed. `poll_invite_sent` is still never recorded (#197). MP-16 needs B to approve the dev app: not possible on dev. Seen: closing the Full-Screen stage left A in Timer Only, not Timer + Camera.
 
 ## Not covered
+- Invite everyone waits for Zoom's Allow prompt (`fix/197-poll-invite-pending`, 2026-12-20, #197):
+  the SDK gives every call 10 s unless told otherwise, and drops a late answer, so an Allow after
+  10 s sent the invitation while the panel warned it had failed, and `poll_invite_sent` was never
+  recorded. `inviteAllParticipants` in `zoomSdk.js` now calls
+  `callZoomApi('sendAppInvitationToAllParticipants', undefined, 120000)` and answers sent /
+  failed (Zoom's code) / timeout / unavailable; the POLL tab shows "Zoom is asking you to allow
+  the invitation…" with the button off until Zoom answers, and records `poll_invite_sent` or
+  `poll_invite_failed` (reason, code, seconds). MP-15 says so. Stood in for by
+  `e2e/zoom.meeting-polls.spec.js` "Invite everyone inside Zoom (#197)" (Allow and Don't allow,
+  Chromium and WebKit), six `PollTab.test.jsx` tests ("Invite everyone (#197)") and five
+  `zoomSdk.test.js` tests ("inviting everyone into the app (#197)"). What Zoom answers on Don't
+  allow, and how fast after Allow, is MP-15's real run.
 - The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
   after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
   once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks

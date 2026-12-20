@@ -209,6 +209,100 @@ test.describe('a Pro organizer runs a poll', () => {
   });
 });
 
+// #197: Zoom asks the owner "Toastmasters Timer wants to send an invitation to
+// all meeting participants" in the meeting window, and answers the app's call
+// only once they choose. A module stands in for @zoom/appssdk: its invitation
+// stays unanswered until the test answers it, as Allow or as Don't allow.
+const INVITE_SDK = `
+const invites = (window.__e2eInvites = []);
+window.__e2eInviteCalls = 0;
+window.__e2eAnswerInvite = (answer) => {
+  const pending = invites.shift();
+  if (!pending) return false;
+  if (answer === 'allow') pending.resolve({ invitationUUID: 'e2e-invitation' });
+  // The shape of @zoom/appssdk's ZoomApiError; the code is made up.
+  else pending.reject(Object.assign(new Error('The user denied the request'), { code: 10233, requestId: 'e2e-call' }));
+  return true;
+};
+const impl = {
+  config: async () => ({ runningContext: 'inMeeting', unsupportedApis: [], auth: { status: 'authorized' } }),
+  getUserContext: async () => ({ status: 'authorized', role: 'host', screenName: 'E2E Owner' }),
+  getAppContext: async () => ({ context: 'e2e-app-context' }),
+  getRunningContext: async () => ({ context: 'inMeeting' }),
+  getMeetingParticipants: async () => ({ participants: [] }),
+  callZoomApi: (apiName) => {
+    if (apiName !== 'sendAppInvitationToAllParticipants') return Promise.resolve({});
+    window.__e2eInviteCalls += 1;
+    return new Promise((resolve, reject) => invites.push({ resolve, reject }));
+  },
+};
+const sdk = new Proxy(impl, {
+  get(target, prop) {
+    if (prop in target) return target[prop];
+    if (prop === 'then' || typeof prop !== 'string') return undefined;
+    if (prop.startsWith('on') || prop.startsWith('off')) return () => {};
+    return async () => ({});
+  },
+});
+export default sdk;
+`;
+
+test.describe('Invite everyone inside Zoom (#197)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/.vite/deps/@zoom_appssdk.js*', (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: INVITE_SDK })
+    );
+    await session(page);
+    await noCurrentPoll(page);
+    await seed(page, { toastmaster_reports: REPORTS });
+    await page.route('**/api/polls', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 201, json: { id: POLL_ID, url: VOTE_URL } }) : route.fallback()
+    );
+    await page.route(`**/api/polls/${POLL_ID}/results`, (route) =>
+      route.fulfill({ json: { status: 'open', counts: [[0, 0], [0], [0, 0, 0]], byPath: {} } })
+    );
+    await page.goto('/zoom/');
+    await openPollTab(page);
+    await page.getByRole('button', { name: /open poll/i }).click();
+    await expect(page.locator(`input[value="${VOTE_URL}"]`)).toBeVisible();
+  });
+
+  const waitingLine = (page) => page.getByRole('status').filter({ hasText: /zoom is asking you to allow the invitation/i });
+  const answer = (page, choice) => page.evaluate((c) => window.__e2eAnswerInvite(c), choice);
+  const inviteCalls = (page) => page.evaluate(() => window.__e2eInviteCalls);
+
+  test('waits for Allow in Zoom with the button off, then says the invitation went out', async ({ page }) => {
+    await page.getByRole('button', { name: /invite everyone/i }).click();
+
+    await expect(waitingLine(page)).toBeVisible();
+    const waiting = page.getByRole('button', { name: /waiting for zoom/i });
+    await expect(waiting).toBeDisabled();
+    // A second press while Zoom's prompt is open asks Zoom nothing.
+    await waiting.click({ force: true });
+    expect(await inviteCalls(page)).toBe(1);
+    await expect(page.getByText(/could not send the invitation/i)).toHaveCount(0);
+
+    expect(await answer(page, 'allow')).toBe(true);
+
+    await expect(page.getByText('Invitation sent.')).toBeVisible();
+    await expect(waitingLine(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /invite everyone/i })).toBeEnabled();
+  });
+
+  test('Don\'t allow brings back the button and points at Share and Copy link', async ({ page }) => {
+    await page.getByRole('button', { name: /invite everyone/i }).click();
+    await expect(waitingLine(page)).toBeVisible();
+
+    expect(await answer(page, 'deny')).toBe(true);
+
+    await expect(page.getByText(/could not send the invitation.*share.*copy the link/i)).toBeVisible();
+    await expect(page.getByText('Invitation sent.')).toHaveCount(0);
+    await expect(waitingLine(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /invite everyone/i })).toBeEnabled();
+    expect(await inviteCalls(page)).toBe(1);
+  });
+});
+
 // AC-14
 test('a participant on the free plan finds the open poll, votes, and is thanked', async ({ page }) => {
   const VOTE_ID = 'VWXYZ23456789ABC';
