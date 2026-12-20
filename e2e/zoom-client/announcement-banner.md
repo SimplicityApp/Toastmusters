@@ -1,7 +1,7 @@
 ---
 id: announcement-banner
 title: Announcement banner (currently the pre-launch notice)
-status: stale
+status: current
 covers:
   - packages/shared/announcements.js
   - packages/ui/AnnouncementBanner.jsx
@@ -11,14 +11,16 @@ automated:
   - packages/shared/__tests__/announcements.test.js
   - apps/zoom-app/src/components/AnnouncementBanner.test.jsx
   - e2e/zoom.announcement-banner.spec.js
+  - e2e/zoom.promotion.spec.js
+  - packages/shared/__tests__/promotion.test.js
 needs:
   - dev deployed
   - FLAGS_FORCE "1" on dev (`pro` on) for AB-01; "0" (`pro` off) for AB-02 to AB-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel without the "Try the new look" offer, so wherever they say "1", deploy
     "1,new_look=0" ("0" already has it off)
-verified_at: cb49176
-verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
+verified_at: 5e028e6
+verified_on: 2026-12-16 (Zoom for Mac, dev 5e028e6 with the debug panel; FLAGS_FORCE flipped per step with wrangler --var)
 ---
 
 # Announcement banner (currently the pre-launch notice)
@@ -26,8 +28,12 @@ verified_on: 2026-11-14 (Zoom 7.2.5, macOS 26.7.2, dev b5efb7d2 and fcf1ed01)
 A one-line notice above the tabs, picked from `ANNOUNCEMENTS` in
 `packages/shared/announcements.js`: the first entry that applies to the Zoom app, has not
 been closed on this device, is inside its dates and passes its flag condition. Today the
-list holds one entry, `pre-launch-2026-11`: "Coming soon: a fresh new look for the timer,
-and Pro features for your club.", shown only while `pro` is off.
+list holds two entries. First the Pro launch offer, built from `PROMOTION` in
+`packages/shared/promotion.js` (id `pro-launch-2026-12`): shown from 2026-12-23 to
+2027-02-28 while `pro` is on, "Launch price: CA$39.99 for your first year of Pro, then
+CA$59.99." (AB-06; the copy is a draft the owner may fine-tune). Then `pre-launch-2026-11`:
+"Coming soon: a fresh new look for the timer, and Pro features for your club.", shown only
+while `pro` is off.
 
 Adding or changing an entry changes `announcements.js`, which this spec covers. Rerun
 AB-02 to AB-04 with the new entry's text and id, so its wording is seen at the panel's
@@ -44,7 +50,8 @@ still up after its condition has ended.
 Do: with FLAGS_FORCE "1" on dev, open the app from Apps. Run this before AB-04, whose close
 also hides the notice.
 Expect: no announcement banner. The tabs sit directly under Zoom's header (or under the club
-renewal banner, on a club device whose Pro is ending).
+renewal banner, on a club device whose Pro is ending). Once the launch offer's terms are set
+and dev is inside its dates, its banner shows here instead: that is AB-06, not a failure.
 Evidence: screenshot; the footer shows the Pro chip, which proves `pro` reached the app.
 
 ### AB-02 · auto · The current announcement shows above the tabs
@@ -66,6 +73,7 @@ Do: click the × on the banner. Close the app (Apps → Close all) and reopen it
 Expect: the banner disappears at once and is not back after reopening.
 Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostHog
 `announcement_dismissed`.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): AB-01 passes on the Mac. AB-02 and AB-04 pass on machine B (Zoom for Windows, a guest), because the Mac had closed the notice on 12-16; PostHog has announcement_shown and announcement_dismissed for pre-launch-2026-11. AB-03 ran on B but did not reach green (B's rules are 5 minutes). AB-05 not rerun; AB-06 waits for Dec 23.
 
 ### AB-05 · auto · On the new look, no announcement strip: its own banner says it is here
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
@@ -77,7 +85,42 @@ tour, new-look NL-27) sits above the tabs instead; on a device that tried design
 NL-20, NL-25 and NL-26 check it.
 Evidence: screenshot; no `announcement_shown` in PostHog for this open.
 
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): AB-01 to AB-05 passed. AB-01 with '1,new_look=0'; AB-02 to AB-04 with '0' (the device's earlier dismissal was gone, so the notice showed: two lines, tabs and timer visible, `announcement_shown` `pre-launch-2026-11`; stayed put through a speech at green; × hid it at once and it stayed hidden after Close current app and reopen, `announcement_dismissed`); AB-05 with '1,pro=0' on a device whose saved choice is the new look (design B's own banner, no strip, no `announcement_shown`).
+
+### AB-06 · auto · The launch offer, once its terms are set
+Do: with dev deployed and the run inside `PROMOTION`'s dates (`packages/shared/promotion.js`:
+2026-12-23 to 2027-02-28; set 2026-12-17). With FLAGS_FORCE "1,new_look=0" on dev, open the app from Apps on a device where
+`toastmaster_announcements_dismissed` does not hold `PROMOTION.id`. Press "See the offer".
+Then set FLAGS_FORCE "0" and reopen.
+Expect: a light-blue line between Zoom's header and the tabs: the bold `lead`, the `text`,
+then "See the offer" and an ×. Two lines at most at the panel's default width (the copy is the
+owner's; if it wraps to three, say so in the run). "See the offer" opens the system browser at
+toastmusters.com/pro#offer, which the site sends on to www.toastmusters.com/pro, where "How to
+get Pro" shows the same offer. With "0" (`pro` off) no offer shows, and the pre-launch notice
+does (AB-02).
+Evidence: screenshot of the panel and of the browser tab; PostHog `announcement_shown` and
+`announcement_link_opened` with `announcement_id` = `PROMOTION.id`.
+
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
+  `announcements.js` gains a first entry built from `PROMOTION` (`packages/shared/promotion.js`),
+  for the `zoom` and `web` surfaces, gated on `pro` and on the owner's terms being set. It ships
+  dark: no dates, placeholder copy. AB-01 gains a sentence for when it is live, and AB-06 is new
+  (not run: it can only run once the terms are set, and a dev deploy is a production build, so
+  the dev-server preview that drives the Playwright tests is not there). Its link goes through
+  the same `openExternalUrl` and apex rewrite to the same host and path as [pro-help](pro-help.md)
+  PH-04; only `#offer` is new. Panel UI otherwise, not the Zoom-only surface:
+  `e2e/zoom.promotion.spec.js` ("the offer is announced above the tabs while pro is on", "no line
+  and no announcement for the shipped offer until its terms are set", Chromium and WebKit) and
+  `packages/shared/__tests__/promotion.test.js` / `announcements.test.js` ("the shipped launch
+  offer") stand in. AB-02 to AB-05 do not move. Run AB-06 in the release check after the terms
+  are set. The 2026-12-16 run (AB-01 to AB-05 on 5e028e6) came before this branch; it still holds
+  while the offer is dark, which the same tests check.
+  Reviewed again 2026-12-17: the owner set the terms (2026-12-23 to 2027-02-28, draft copy,
+  id renamed `pro-launch-2026-12` before it ever showed). From 2026-12-23, with `pro` on, the
+  offer takes the place above the tabs; the pre-launch notice (AB-02 to AB-04) only ever shows
+  with `pro` off, so those steps do not move. AB-06 can run from 2026-12-23 on a dev deploy.
+  `e2e/zoom.promotion.spec.js` ("the shipped offer: …", at a pinned date) stands in until then.
 - Reviewed against the POLL tab for everyone (`feat/polls-locked`, 2026-12-08): `App.jsx` always
   renders the POLL tab, locked until `polls` and Pro are the user's. The tab row gains POLL for
   everyone, and the announcement banner above it does not move; no step moves.
@@ -107,10 +150,11 @@ Evidence: screenshot; no `announcement_shown` in PostHog for this open.
   surface changed: `packages/shared/__tests__/announcements.test.js` ("leaves design B to its own
   banner…"), `e2e/zoom.new-look.spec.js` ("the top banner says the new look is in; no
   announcement strip says it too") and `e2e/zoom.announcement-banner.spec.js` stand in.
-- The web app (`apps/web`). The shared banner and the list support `surfaces: ['web']`, but
-  only the Zoom app renders it so far.
-- An announcement's `link`, `starts` / `ends` and `tone`. The list has no entry using them
-  yet; unit and e2e tests cover them. Run AB-02 against the first entry that does.
+- The website (`apps/web`): since `feat/pro-launch-promotion` it renders the `web` surface
+  (`components/SiteAnnouncement.jsx`) on the landing page, the account page and the web timer's
+  panel. A browser, not the Zoom client: `e2e/web.promotion.spec.js` covers it.
+- An announcement's `link`, `starts` / `ends`: the launch offer is the first entry with them,
+  and AB-06 runs it once its terms are set; until then unit and e2e tests cover them.
 - What replaces the pre-launch notice at launch: the one-time Pro announcement, on its own
   branch (`feat/pro-launch-announcement`) with its own spec.
 - Design B's panel (`new_look` on, plan 13): AB-05 covers its note. AB-01 to AB-04 describe
@@ -133,3 +177,4 @@ would give one). Log: test-runs/2026-11-19-design-b-stack-final/run.md.
   banner keeps its place above the tabs. Reviewed: no step moves. See
   [meeting-polls](meeting-polls.md).
 - Meeting polls review fixes (#80): `App.jsx` only gained a comment. No step moves.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): the Zoom app's banner now puts the move's own notices ahead of `ANNOUNCEMENTS` (`settingsMoveNotices` in `utils/settingsMove.js`), shown only on the old or new Zoom host and decided by device state, not flags. On every other host, and with no move notice due, the list and the pick are as before, so no step moves. The move's notices are steps of [settings-move](settings-move.md); `AnnouncementBanner.test.jsx` ("says first, on the new address…") and `e2e/zoom.settings-move.spec.js` stand in for them here. Not rerun.

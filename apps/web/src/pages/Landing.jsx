@@ -11,8 +11,9 @@ import {
   Play,
 } from 'lucide-react'
 import { trackEvent } from '../utils/posthog'
-import { PATRON_URL, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
+import { PATRON_URL, RECONNECT_SOURCE, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
 import DemoDialog from '../components/DemoDialog'
+import ReconnectBanner from '../components/ReconnectBanner'
 import AccountMenu from '../components/AccountMenu'
 
 /**
@@ -287,6 +288,22 @@ const FAQS = [
   {
     q: "What happens if a Toastmasters speaker goes over time?",
     a: "After the red signal, speakers have a 30-second grace period. If they exceed the maximum time plus 30 seconds, they may be disqualified from winning the Best Speaker, Best Table Topics, or Best Evaluator award for that meeting. Toastmusters Timer tracks the exact overage so the Timer can report precise times.",
+  },
+  {
+    q: "Can I use my own background between speeches?",
+    a: "Yes. In the new look of the Zoom app, open Look & sound, then Between speeches, and choose My video. A My background box appears under it: upload your picture there, and after each speech your video goes back to it. This is free for everyone. In the old look, the same setting is in Card Images.",
+  },
+  {
+    q: "How do I go back to the old look of the timer?",
+    a: "Open the ⋯ menu at the top right of the timer and choose Back to the old look. The old look stays available until January 30, 2027, when the new look becomes everyone's timer.",
+  },
+  {
+    q: "Why does Zoom ask me to allow a background change?",
+    a: "Zoom checks with you before an app changes or removes your virtual background. Click Allow. If Zoom asks at every color change, it is treating the timer as a guest: approve the app again in Zoom and the questions stop.",
+  },
+  {
+    q: "Zoom asks me to approve the timer again. Is something wrong?",
+    a: "No. Zoom asks again when an app update changes what the app needs from Zoom. Your agendas, roles and reports are safe. Open toastmusters.com/reconnect and click Approve in Zoom.",
   },
 ]
 
@@ -674,6 +691,9 @@ export default function Landing() {
             }}
           />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 text-center">
+            {/* Only while a Zoom scope update's campaign runs (#246): first
+                thing on the page for whoever Zoom sent here to approve it. */}
+            <ReconnectBanner />
             {/* Live adoption where a static tagline used to be: real numbers
                 are the stronger opener, and unlike a pricing promise they
                 can't go stale. */}
@@ -716,7 +736,7 @@ export default function Landing() {
               {' · '}Already use the Zoom app?{' '}
               {/* To the reconnect page, which still has "Open in Zoom" for a
                   healthy app, and explains "Approve in Zoom" for a lapsed one. */}
-              <Link to="/reconnect" onClick={trackCta('reconnect', 'hero')} className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">Reconnect it</Link>
+              <Link to={`/reconnect?source=${RECONNECT_SOURCE.HOMEPAGE_LINK}`} onClick={trackCta('reconnect', 'hero')} className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">Reconnect it</Link>
             </p>
 
             <HeroDemo onOpen={() => openDemo('hero_video')} />
@@ -949,6 +969,10 @@ export default function Landing() {
               </div>
             ))}
           </div>
+          <p className="mt-10 text-stone-600">
+            Using the new look of the timer in Zoom? See{' '}
+            <a href="/new-look" className="font-semibold text-ink underline underline-offset-4 hover:text-emerald-700">where everything is in the new look</a>.
+          </p>
         </section>
 
         {/* ——— Closing CTA ——— */}
@@ -1003,6 +1027,7 @@ export default function Landing() {
               <li><a href="/toastmasters-zoom-timer-backgrounds" className="text-sm text-stone-500 hover:text-ink transition-colors">Free Zoom Backgrounds</a></li>
               <li><a href="/best-toastmasters-timer-apps" className="text-sm text-stone-500 hover:text-ink transition-colors">Timer Apps Compared</a></li>
               <li><a href="/tutorials" className="text-sm text-stone-500 hover:text-ink transition-colors">Video Tutorials</a></li>
+              <li><a href="/new-look" className="text-sm text-stone-500 hover:text-ink transition-colors">New Look Guide</a></li>
               <li><a href="/toastmasters-timer-demo" className="text-sm text-stone-500 hover:text-ink transition-colors">Product Demo</a></li>
               <li><a href="/toastmasters-timer-zoom-demo" className="text-sm text-stone-500 hover:text-ink transition-colors">Zoom Demo</a></li>
             </ul>

@@ -276,6 +276,10 @@ come back from the server.
   change its `redirect_uri` to `https://www.toastmusters.com/oauth/redirect`.
   The old value keeps working (it stays on the allow list), but it lands
   installs on the old host.
+- Start the reauthorization campaign: set `approvedOn` in
+  `packages/shared/reconnectCampaign.js` and fill in the campaign log
+  ([ZOOM_SCOPE_UPDATE_RUNBOOK.md](ZOOM_SCOPE_UPDATE_RUNBOOK.md#on-the-day-zoom-approves-the-update)).
+  The homepage banner goes up; existing grants lapse 90 days later.
 - Check in a real meeting: the app loads from the new host, web sign-in, a
   Stripe return, the invite link and Manage club open with no warning, and an
   uninstall reaches the Worker (`zoom_app_uninstalled` in PostHog). Then run

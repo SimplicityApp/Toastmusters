@@ -68,6 +68,9 @@ Expect: no amber renewal line. Club features are off until Pro is released (see
 [club-pro-gate](club-pro-gate.md)).
 Evidence: screenshot.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CR-01 passed (no amber line; club cancelAtPeriodEnd true, ends 2027-09-26) and CR-04 in part (no line with pro off). CR-02 and CR-03 not run: GET /api/club returns the caller's combined entitlement and the test account also has its own subscription ending 2027-09-25, so an edit to the club record cannot show on it; they need a club-only member (B, or a second account on the web).
+
 ## Not covered
 - Reviewed against the #167 implementation: the club is re-read on every open once the
   session exists (`syncClubWithIdentity` → `GET /api/club`), which is what CR-02/CR-03's

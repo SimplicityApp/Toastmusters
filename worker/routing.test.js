@@ -1340,7 +1340,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer-dev.simple-tech.app/', { cookie: MARK }), env, ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer-dev.simple-tech.app/reconnect?source=marked_root');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
@@ -1354,7 +1354,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie }), makeEnv(['/index.html']), ctx);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // The apex canonicalizes first, in one hop; www then asks about the mark.
@@ -1428,7 +1428,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
 
     const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), makeEnv(['/index.html']), ctx);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+    expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
   });
 
   // Marketing links carry ?utm_…: any other query string reaches the homepage.
@@ -1450,7 +1450,7 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
       const res = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: MARK }), env(), ctx);
 
       expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect');
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
     });
 
     it('301s an unmarked / to the main site, uncached', async () => {
@@ -1608,6 +1608,36 @@ describe('zoom launch marker', () => {
     );
   });
 
+  // The move to the new address (worker/settings-move.js): the old Zoom host
+  // saves the user's settings, the new one restores them.
+  it('stamps the settings-move role on the old and new Zoom hosts', async () => {
+    const oldShell = await (await worker.fetch(zoomRequest(), htmlEnv(), ctx)).text();
+    expect(oldShell).toContain('<meta name="tt-settings-move" content="save">');
+
+    const newShell = await (
+      await worker.fetch(
+        new Request('https://zoom.timer.toastmusters.com/', { headers: { host: 'zoom.timer.toastmusters.com' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(newShell).toContain('<meta name="tt-settings-move" content="restore">');
+  });
+
+  it('leaves the settings-move role out on the /zoom path shell and when the move is off', async () => {
+    const pathShell = await (
+      await worker.fetch(
+        new Request('https://www.timer.simple-tech.app/zoom/', { headers: { host: 'www.timer.simple-tech.app' } }),
+        htmlEnv(),
+        ctx
+      )
+    ).text();
+    expect(pathShell).not.toContain('tt-settings-move');
+
+    const off = await (await worker.fetch(zoomRequest(), { ...htmlEnv(), ZOOM_SETTINGS_MOVE: '0' }, ctx)).text();
+    expect(off).not.toContain('tt-settings-move');
+  });
+
   // No link is better than a wrong one: the app falls back to its build-time
   // value, which is what it always used.
   it('leaves the install link out when the Worker has no OAuth configuration', async () => {
@@ -1681,5 +1711,45 @@ describe('/vote/<id>', () => {
     // No session: the poll handler's own answer, not the sidebar app's shell.
     expect(res.status).toBe(401);
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('/unsubscribe', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const SECRET = 'routing-unsubscribe-key';
+  const withKv = async (paths = ['/index.html']) => {
+    const { makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    return { ...makeEnv(paths), PROFILES: makeFullKv(), UNSUBSCRIBE_SIGNING_KEY: SECRET };
+  };
+  const link = async (origin, uid) => (await import('./unsubscribe.js')).unsubscribeUrl(origin, SECRET, uid);
+
+  it('is a Worker-rendered page with the security headers, never the SPA shell', async () => {
+    const env = await withKv();
+    const res = await worker.fetch(get(await link('https://www.toastmusters.com', 'u1')), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Unsubscribe from Toastmusters Timer emails?');
+    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  it("answers a mail client's one-click POST where it lands: no apex or http redirect drops it", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const env = await withKv();
+    const url = await link('https://toastmusters.com', 'u1');
+    const res = await worker.fetch(
+      new Request(url, {
+        method: 'POST',
+        headers: { host: 'toastmusters.com', 'cf-visitor': JSON.stringify({ scheme: 'https' }), 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      env,
+      ctx
+    );
+
+    expect(res.status).toBe(200);
+    expect(env.PROFILES.store.has('optout:zoom:u1')).toBe(true);
   });
 });

@@ -148,6 +148,12 @@ CC-09 passed — the republish pruned both old images (404) and the club set was
 Claude Test Club keeps its CLUB BLUE / CLUB RED set. CC-03, CC-04, CC-06, CC-07 and CC-08 need account B and
 were not run. Use fresh images: re-uploading the fixtures already in the club set hashes the same. Log: test-runs/2026-11-24-167-zoom-pass-2/run.md.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CC-05 (the club's set and the device's own Custom 2 each reach the real video) and CC-09 (republished with the existing Custom 2 instead of uploading: toast, KV `club-cards:<club>` names only the new hash, club ver +1; then Custom 1 shared again so the club's set is CLUB BLUE/CLUB RED as before) passed. CC-01/CC-02 not redone (the account already has two sets). CC-03, CC-04, CC-06 to CC-08 and CC-10 need B or a free account: not run.
+
+
+Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): CC-10 not run: it needs a custom card set saved on B, and B is a free guest of the dev app, where custom sets are Pro.
+
 ## Not covered
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. A card set change still re-pushes the card as before, and that push carries the badge; no step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Custom card sets made Pro (`feat/pro-list-club`, 2026-12-09) (owner: "make it a pro feature"; the own background
@@ -225,3 +231,4 @@ earlier that day saw GET /api/club → 401 and POST /api/club/leave at start-up 
 was past 24 h; `refreshClub` calls `leaveClub()` on a 401), and the app offers a personal-Pro
 device no code field to rejoin. Rerun once the device is back in the club (or after #167).
 Log: test-runs/2026-11-19-design-b-stack-final/run.md.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `main.jsx` renders through a shared `root`, holds the first paint only on a device's first open at the new Zoom address (until the settings copy is read, then reloads), and starts the copy's saving on the old address once the session answers. The card-set sync and its order after the club sync are unchanged; no step moves. [settings-move](settings-move.md) covers the new parts. Not rerun.

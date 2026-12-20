@@ -7,12 +7,16 @@ covers:
   - worker/old-web-host.js
   - apps/web/src/pages/Reconnect.jsx
   - apps/web/src/pages/OAuthRedirect.jsx
+  - apps/web/src/components/ReconnectBanner.jsx
+  - packages/shared/reconnectCampaign.js
 automated:
   - worker/reconnect.test.js
   - worker/routing.test.js
   - e2e/web.reconnect.spec.js
   - apps/web/src/pages/Reconnect.test.jsx
   - apps/web/src/pages/OAuthRedirect.test.jsx
+  - apps/web/src/components/ReconnectBanner.test.jsx
+  - packages/shared/__tests__/reconnectCampaign.test.js
 needs:
   - dev deployed (npm run cf:deploy:dev)
   - a browser profile with no cookies for www.timer-dev.simple-tech.app, signed in to zoom.us (human, before the run)
@@ -20,6 +24,7 @@ needs:
   - the Zoom desktop client signed in to the same account
   - for RL-03, a second browser profile with no cookies for www.timer-dev.simple-tech.app
   - for RL-04, a second Zoom account (B) in the authenticated state, in a meeting with the owner (docs/ZOOM_AUTH_AND_REDIRECTS.md, "Reaching the authenticated state deliberately"), and npx wrangler tail --env dev open
+  - for RL-05, a scope-update campaign running (`approvedOn` set in packages/shared/reconnectCampaign.js, deployed), and a browser profile with no cookies for www.timer-dev.toastmusters.com
 verified_at: 3955a0a
 verified_on: 2026-11-25
 ---
@@ -38,8 +43,9 @@ successfully" page. The cookie is `HttpOnly`, so `document.cookie` never shows i
 DevTools (Application → Cookies → `https://www.timer-dev.simple-tech.app`) or on the Network
 entry for the `/oauth/redirect?code=…` request. To start over, delete the cookie there.
 
-A bare `/` on the web host from a browser that carries the mark gets a `302` to `/reconnect`,
-the page that explains why Zoom sent the user here. Any query string (marketing links carry
+A bare `/` on the web host from a browser that carries the mark gets a `302` to
+`/reconnect?source=marked_root`, the page that explains why Zoom sent the user here. The source
+tells the page's analytics the browser carried the mark, which the page cannot read itself (#246). Any query string (marketing links carry
 `?utm_…`), any other path, an unmarked browser and the `zoom.` host are left alone.
 
 The reconnect page has three ways home, all a full page load to `/?home`: the header logo, the
@@ -52,6 +58,12 @@ With it, a bare `/` is the homepage again, so a healthy user is not sent back to
 page on every visit. The next install landing clears it (`Max-Age=0`). The design assumes Zoom lands a user whose
 approval lapsed on that bare `/` of the dev web host (`WEB_ORIGIN`). RL-04 checks that
 assumption.
+
+The mark is host-only, so it is missing in another browser, after cleared cookies, and on
+`www.toastmusters.com` for a mark set on the old host. For the months after a Zoom scope update,
+the homepage therefore shows every visitor a reconnect banner (`ReconnectBanner.jsx`), from the
+day Zoom approves the update until 30 days after existing grants lapse
+(`packages/shared/reconnectCampaign.js`, docs/ZOOM_SCOPE_UPDATE_RUNBOOK.md). RL-05 checks it.
 
 ## Purpose
 Catches an install landing that leaves Zoom's one-time code in the address bar, a browser that
@@ -109,7 +121,7 @@ it lands on, check the header, then click **Go to the homepage**, then reload. T
 `https://zoom.timer-dev.simple-tech.app/`. Last, in the second (unmarked) profile, open
 `https://www.timer-dev.simple-tech.app/`.
 Expect: the marked profile's address bar settles on
-`https://www.timer-dev.simple-tech.app/reconnect`, and the page shows "Welcome back", "Reconnect
+`https://www.timer-dev.simple-tech.app/reconnect?source=marked_root`, and the page shows "Welcome back", "Reconnect
 Toastmusters Timer to Zoom" and an **Approve in Zoom** button. The homepage never paints first:
 the Worker answers `/` with a redirect, not a document. The header shows the logo and a
 **Homepage** link, both pointing at `/?home`. **Go to the homepage** shows the homepage, and the
@@ -120,13 +132,13 @@ profile's `/` 301s to `https://www.timer-dev.toastmusters.com/`. The `zoom.` hos
 timer app, not the reconnect page.
 Evidence: final URLs (`osascript`, see gotchas.md). In the marked profile, the Network entry for
 the first `/` sends `tt_approved=1` and gets a `302` with
-`Location: https://www.timer-dev.simple-tech.app/reconnect` and `Cache-Control: no-store`, and
+`Location: https://www.timer-dev.simple-tech.app/reconnect?source=marked_root` and `Cache-Control: no-store`, and
 no `text/html` response for `/`, never a `301` to the main site. The `/?home` entry gets a `302`
 to `/` with `Set-Cookie: tt_reconnect_dismissed=1; … Max-Age=31536000 …`; the second `/` sends
 both cookies and gets a `301` to the main site. PostHog `$pageview` for `/reconnect`, and
-`cta_clicked` with `cta: home`, `page: /reconnect`. Cross-check without a browser:
-`curl -sI -H 'Cookie: tt_approved=1' https://www.timer-dev.simple-tech.app/` gives the `302` to
-`/reconnect`; the same against `/?home` gives the `302` to `/` with the dismissal cookie; with
+`cta_clicked` with `cta: home`, `page: /reconnect`, `source: marked_root`. Cross-check without a
+browser: `curl -sI -H 'Cookie: tt_approved=1' https://www.timer-dev.simple-tech.app/` gives the
+`302` to `/reconnect?source=marked_root`; the same against `/?home` gives the `302` to `/` with the dismissal cookie; with
 `Cookie: tt_approved=1; tt_reconnect_dismissed=1`, `/` gives a `301` to the main site; against
 `https://zoom.timer-dev.simple-tech.app/` a `200`. Without the cookie, `/` gives a `301` with
 `Cache-Control: no-store` (a cached one would hide the reconnect page once the browser is marked).
@@ -146,6 +158,7 @@ bare `/` stayed there. A re-add (`?welcome=back`) brought `/reconnect` back. The
 cross-check matched every line above, plus the landing's `tt_reconnect_dismissed=; Max-Age=0`.
 PostHog `cta_clicked` `cta: home` with `location` `hero`, `header` and `logo`. Unmarked `/`
 by curl only.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): the curl cross-check passes line for line, and the old host 301s /new-look and /about to the main site (#265). The browser half was not rerun.
 
 ### RL-04 · human · Record where Zoom opens the browser after a guest approves the app
 Do: start `npx wrangler tail --env dev`. As account B, in the `authenticated` state, open the dev
@@ -156,7 +169,7 @@ step again, remove the app from B's account (Marketplace → Manage → Added Ap
 Expect: the result is a record, not a pass on the page. Write down the exact host, path and
 query Zoom opened, or "no browser". The design assumes `https://www.timer-dev.simple-tech.app/`
 with no query: a bare `/` on the dev web host. In a browser marked in RL-01, that URL settles on
-`/reconnect` as in RL-03. Any other landing breaks that assumption, and must be raised before
+`/reconnect?source=marked_root` as in RL-03. Any other landing breaks that assumption, and must be raised before
 release. Examples: the production host `https://www.timer.simple-tech.app/` (seen once, on
 2026-09-25, see docs/ZOOM_AUTH_AND_REDIRECTS.md), a path other than `/`, or a query string. In
 those cases the dev mark is never sent, and the reconnect page cannot appear. If the modal
@@ -171,15 +184,46 @@ On dev this step cannot show the reconnect page: Zoom finishes an in-meeting add
 development credentials on the production web host's root, not on `timer-dev` (one Marketplace
 app, two credential sets; nothing on the Development tab changes it). Accepted as a dev-only
 limit. The real check is one production run after release: a guest or lapsed account approves
-in a meeting, in a browser that installed the app on production before, and lands on `/reconnect`.
+in a meeting, in a browser that installed the app on production before, and lands on
+`/reconnect?source=marked_root`.
 
 Last run (2026-11-01, dev f30c40a): as expected on dev. B approved from the Apps panel; the
 browser opened `https://www.timer.simple-tech.app` and no request reached `timer-dev`
 (same as 2026-09-25, docs/ZOOM_AUTH_AND_REDIRECTS.md).
 
+### RL-05 · auto · While a scope-update campaign runs, the homepage shows every visitor the reconnect banner
+Do: only while a campaign runs (from the day `approvedOn` is set, for 120 days). In the profile
+with no cookies, open `https://www.timer-dev.toastmusters.com/`. Read the banner, then click
+**Why is Zoom asking?**. Back on the homepage, check where **Approve in Zoom** points (do not
+click it unless Zoom's consent can be finished, which is human).
+Expect: above the usage numbers, a banner titled "Already use Toastmusters Timer in Zoom?",
+saying "If Zoom sent you here instead of opening the timer, approve our update once, then go back
+to your meeting. Your agendas, roles and reports are safe." It is there in the first paint, with
+no jump of the hero after load. **Approve in Zoom** points at Zoom's install screen for the dev
+app (`client_id=kgpoX2A6TY2BvdctzK9iw`, `redirect_uri` on `www.timer-dev.simple-tech.app`), in
+the same tab. **Why is Zoom asking?** opens `/reconnect?source=homepage_banner`.
+Evidence: final URLs (`osascript`); the `href` of **Approve in Zoom**; PostHog `cta_clicked` with
+`location: reconnect_banner`, `cta: reconnect`, `campaign` set to the campaign id, then the
+reconnect page's own clicks with `source: homepage_banner`.
+
 ## Notes
 - Reviewed after merging dev (2026-11-01): dev only swapped the demo video on the landing and
   install pages; no step changes.
+- Reviewed for #246 (2026-12-15): a marked `/` now redirects to `/reconnect?source=marked_root`,
+  every click on the reconnect page reports its `source`, and the homepage gained the campaign
+  banner (RL-05, new). RL-03 and RL-04 updated to the new URL. No real run needed: this is the
+  website on the `www.` hosts, not the Zoom-only surface in CLAUDE.md. Standing in:
+  `worker/reconnect.test.js` and `worker/routing.test.js` (the redirect URL),
+  `apps/web/src/pages/Reconnect.test.jsx` (source on every click),
+  `apps/web/src/components/ReconnectBanner.test.jsx` (window, copy, links, events),
+  `packages/shared/__tests__/reconnectCampaign.test.js` (dates), and `e2e/web.reconnect.spec.js`
+  (the homepage link, `/reconnect?source=marked_root`, no banner without a campaign). RL-05
+  cannot run before Zoom approves the December 2026 update: `approvedOn` is null until then.
+- Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
+  new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
+  pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark
+  and the reconnect page are unchanged; no step moves and no real run needed (website hosts
+  only). `worker/routing.test.js` ("moves every page the sitemap lists") stands in.
 
 ## Not covered
 - The redirect rules (back or new, the `zoom.` host left alone, cookie attributes, the code
@@ -188,14 +232,18 @@ browser opened `https://www.timer.simple-tech.app` and no request reached `timer
 - The dismissal rules (only a marked `/?home` writes it, no loop once written, a re-add clears
   it): `worker/reconnect.test.js` and `worker/routing.test.js`.
 - What each `?welcome=` value renders in a plain browser, the reconnect page's copy and links
-  (header logo and **Homepage** included), and homepage → "Reconnect it" → `/reconnect` →
+  (header logo and **Homepage** included), and homepage → "Reconnect it" →
+  `/reconnect?source=homepage_link` →
   "Go to the homepage" → `/?home`:
   `e2e/web.reconnect.spec.js`, `apps/web/src/pages/Reconnect.test.jsx`.
 - Web sign-in never writing the mark (a signed `state` goes to the sign-in callback):
   `worker/routing.test.js`.
 - Browsers that added the app before the mark existed, or a different browser: they get
   "installed successfully" on their next re-add, and the plain homepage at `/`, by design. The
-  homepage's "Already use the Zoom app? Reconnect it" line is their way to the reconnect page.
+  homepage's "Already use the Zoom app? Reconnect it" line is their way to the reconnect page,
+  and while a scope-update campaign runs, the homepage banner (RL-05).
+- The banner in a real browser outside a campaign window: it renders nothing, which
+  `ReconnectBanner.test.jsx` and `e2e/web.reconnect.spec.js` prove.
 - What the Zoom client does with a lapsed user's click on the app itself (as opposed to the
   guest-mode approve in RL-04): Zoom offers no way to force a lapsed grant on demand. A scope
   change takes 90 days to lapse (docs/ZOOM_AUTH_AND_REDIRECTS.md).

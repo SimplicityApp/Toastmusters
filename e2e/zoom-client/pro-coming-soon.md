@@ -14,8 +14,8 @@ needs:
   - FLAGS_FORCE "0" on dev (`pro` off) for PC-01 to PC-03; "1" for PC-04
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: c5fe7f9
-verified_on: 2026-11-28 (Zoom on macOS, factory/160 c5fe7f9: dev ee876d2d with FLAGS_FORCE "0" for PC-01 to PC-03, 1a4bf9e9 with "1,new_look=0" for PC-04)
+verified_at: d9df4e7
+verified_on: 2026-12-17 (Zoom for Mac, d9df4e7: FLAGS_FORCE "0" for PC-01 to PC-03, the committed "1,new_look=0,polls_zoom=0" for PC-04)
 ---
 
 # Footer Pro button before the launch (locked, "Pro is coming soon")
@@ -62,6 +62,7 @@ device shows "Upgrade to Pro" in full, with a small red dot on it until the Pro 
 been looked at (see [pro-launch](pro-launch.md); reviewed 2026-11-14 when #144 merged dev, not
 rerun for it). Feedback stays on its left and Buy me a coffee on its right.
 Evidence: screenshot of the footer.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): in Zoom for Mac, PC-01 to PC-03 pass with FLAGS_FORCE "0", and PC-04 passes after the restore to "1,new_look=0,polls_zoom=0".
 
 ## Not covered
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `Footer.jsx`'s Pro button gains `data-tour="pro-footer"`, where the Pro tour ends. Before the release the slot is still "Pro coming soon", locked; no step moves.

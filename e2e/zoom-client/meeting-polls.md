@@ -171,7 +171,7 @@ Evidence: the `/r/<token>` HTML; the PNG from `/api/club-assets/<clubId>/r-<toke
 
 ### MP-20 · auto · Design B has the same POLL tab and vote banner
 Do: with FLAGS_FORCE "1" (so `new_look` is on), reopen the app as A and as B and press "Try the new look" on each (today's panel is the default until January 30); open a poll as A.
-Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it.
+Expect: the top row reads Agenda, Timer, Report, Poll on one line at the sidebar's width; A's Poll tab is the same setup as MP-02; B sees "Vote now" under the top row and votes from it. When A closes that poll and opens another, B, left on Poll, gets the new ballot there within about 15 s.
 Evidence: screenshot of both panels; `tab_viewed` with `tab_name: "poll"` and `look: "b"`; B's `poll_vote_cast`.
 Run 2026-11-28 (factory/160 c5fe7f9, dev 337875ad with FLAGS_FORCE "1", A only): the top row read Agenda,
 Timer, Report, Poll on one line with no Pro chip, and A's Poll tab showed the setup above the three-column
@@ -187,8 +187,8 @@ Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom a
 Run 2026-12-07 (fix/poll-owner ec9081b; machine B = Windows Zoom as account B, a guest of the dev app; dev eecab05e with FLAGS_FORCE "1,new_look=0"): B, on POLL, showed the winners about 4 s after each Close; the `/vote/<id>` page of the second poll read "This poll is closed — Winners". Log: test-runs/2026-12-07-poll-owner-hosts-guests/run.md.
 
 ### MP-22 · human · Live and private visibility
-Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both.
-Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll.
+Do: A opens a poll with "Everyone, live while voting"; B votes; then A opens another with "Only you"; B votes; A closes both. B stays on the POLL tab from the first ballot to the last.
+Expect: live: B sees "Live results" with counts updating, then the winners. Private: B only sees "Thanks, your vote is in", before and after Close; the link page says the results are with whoever ran the poll. Each new poll's ballot replaces the last one's view on B's POLL tab within about 15 s of A opening it, without B leaving the tab (#196).
 Evidence: `GET /api/polls/<id>/outcome` bodies: `counts` for live, neither `counts` nor `winners` for private.
 Run 2026-12-06 (d75bfe4 = dev ffe8224 + test tooling; machine B = Windows Zoom as account B, a guest of the dev app): passes, live counts on B followed a link vote without a reload. Each new poll was found only after B left the POLL tab: a voter who stays on POLL after a close is not told about the next poll (the 15 s check runs only on other tabs). Log: test-runs/2026-12-06-machine-b-guest-steps/run.md.
 
@@ -202,7 +202,23 @@ Do: with FLAGS_FORCE "1,polls=0" (and again with "1,pro=0"), open the app as a P
 Expect: the POLL / Poll tab sits after REPORT anyway, greyed with a small lock (hover: "Hold tight! Polls are coming soon."). It reads "Hold tight! Polls are coming soon.", with no Upgrade to Pro, and the setup shows greyed out and takes no clicks. No "Vote now" banner shows: until polls are out the panel does not ask the Worker for an open poll. The guided tour still rings the tab ("Poll, at the end").
 Evidence: screenshots; a direct `POST /api/polls` with this session answers 404 while `polls` is off.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): MP-03 (in part), MP-04 (the chat box unticked: nothing posted, link and Copy link shown), MP-05 through the in-app browser pane as the second device (vote 200, then 'You already voted from this device.' 409), MP-06 (A's counts within 5 s with the in Zoom / guest / link split; no session → 401), MP-07, MP-09 (A's half: Report card, `poll:<club>:20261216:<id>` in KV), MP-10 (A's half: `club-poll-template` written, club ver +1), MP-13, MP-20 (A's half), MP-23 and MP-24 (both looks, pro off) passed. MP-02: the dev club has a published one-category template (ChairToast3) and no Table Topics/Standard Speech roles, so the ballot opened from the template; switching the category to Tech Tip filled Bob, Carol once each in timing order, so the fill logic holds. MP-19 passed with a finding: the /r/ page lists both of the meeting's polls, the share image only the last one. MP-08 inconclusive on one machine. B's steps (MP-01, MP-06 B's 403, MP-11, MP-15 to MP-17, MP-21, MP-22) and MP-04's chat half (sends a message) not run.
+
+
+Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): MP-01 (B free: POLL🔒, 'Running a poll is a Pro feature. Voting is free…', setup greyed, Upgrade to Pro opens the guest Upgrade dialog; `upgrade_prompt_shown` `polls`; the direct 402 not checked), MP-15 (Invite everyone: a second press while Zoom's prompt was open showed 'Could not send the invitation…'; Allow sent it; B found the poll and LIVE showed 'A poll is open in this meeting. Vote now'), MP-17 (B voted as a guest: A's split 'guest 1'; `poll_vote_cast` `guest`) and MP-08 (Show on Stage → 'The winners are on the Stage…' toast and Hide from Stage; the Full-Screen stage showed the winners over the art; Screenshare → B's screen showed it; back on POLL at setup the 'The poll winners are on the Stage.' bar, and Hide from Stage removed it) passed. `poll_invite_sent` is still never recorded (#197). MP-16 needs B to approve the dev app: not possible on dev. Seen: closing the Full-Screen stage left A in Timer Only, not Timer + Camera.
+
 ## Not covered
+- The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
+  after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
+  once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks
+  on mount and every 15 s while the tab is open. A different poll replaces the view (ballot,
+  "voted" or winners); the same poll leaves it as it is, choices included; a vote being sent
+  finishes first. MP-20 and MP-22 say so. Panel logic only: the request and its `getAppContext`
+  read are the ones the banner already makes every 15 s off the tab, so not run in Zoom. Stood in
+  for by `e2e/zoom.meeting-polls.spec.js` "a voter left on the POLL tab gets the next poll without
+  leaving it" (both looks, Chromium and WebKit) and five `PollTab.test.jsx` tests ("a voter who
+  stays on the POLL tab (#196)").
 - Reviewed against `fix/in-client-code-exchange` (2026-12-10): `requestZoomAuthorizeCode` now also
   returns `redirectUri` (Zoom's `onAuthorized` echo, else the page address) and contact capture
   posts it. The native Zoom poll (MP-13, MP-14) ignores the extra field and is retired and dark

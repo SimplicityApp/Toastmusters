@@ -1,24 +1,30 @@
 import { contactKey } from './contact.js';
+import { moveKey } from './settings-move.js';
+import { mailLogKey, optOutKey } from './unsubscribe.js';
 
 /**
  * Removing everything we hold for one Zoom user.
  *
  * Called when a user uninstalls the app and Zoom tells us not to retain their
- * data. The synced settings and the card artwork are theirs, and the Zoom
- * account email and name (worker/contact.js) came from Zoom, which requires
- * deleting it after deauthorization; all three go. The Stripe customer link
- * and any subscription record are ours (billing history we are obliged to
- * keep), so those stay.
+ * data. The synced settings, the copy of their settings kept for the move to
+ * the new address (worker/settings-move.js) and the card artwork are theirs,
+ * and the Zoom account email and name (worker/contact.js) came from Zoom,
+ * which requires deleting it after deauthorization; all four go. So do the
+ * email opt-out and the log of which announcements were sent to the user
+ * (worker/unsubscribe.js): they describe that same contact and go with it, so
+ * a user who adds the app again is a new contact with no opt-out on record
+ * (docs/EMAIL_ANNOUNCEMENTS.md). The Stripe customer link and any subscription
+ * record are ours (billing history we are obliged to keep), so those stay.
  *
  * Every step is best-effort and independent: a failed R2 delete must not stop
  * the KV deletes, and vice versa.
  *
  * @param {Object} env - PROFILES, CARD_ASSETS
  * @param {string} uid
- * @returns {Promise<{profileDeleted: boolean, assetsDeleted: number, contactDeleted: boolean}>}
+ * @returns {Promise<{profileDeleted: boolean, assetsDeleted: number, contactDeleted: boolean, moveDeleted: boolean, mailingDeleted: boolean}>}
  */
 export async function purgeUserData(env, uid) {
-  const result = { profileDeleted: false, assetsDeleted: 0, contactDeleted: false };
+  const result = { profileDeleted: false, assetsDeleted: 0, contactDeleted: false, moveDeleted: false, mailingDeleted: false };
   if (!uid) return result;
 
   if (env.PROFILES) {
@@ -53,6 +59,25 @@ export async function purgeUserData(env, uid) {
       result.contactDeleted = true;
     } catch (error) {
       console.error('Failed to delete contact for', uid, error?.message || error);
+    }
+
+    try {
+      await env.PROFILES.delete(moveKey(uid));
+      result.moveDeleted = true;
+    } catch (error) {
+      console.error('Failed to delete the settings-move copy for', uid, error?.message || error);
+    }
+
+    // Two keys, each tried whatever happens to the other.
+    const mailing = await Promise.allSettled([
+      env.PROFILES.delete(optOutKey(uid)),
+      env.PROFILES.delete(mailLogKey(uid)),
+    ]);
+    const failed = mailing.find((outcome) => outcome.status === 'rejected');
+    if (failed) {
+      console.error('Failed to delete the email opt-out or send log for', uid, failed.reason?.message || failed.reason);
+    } else {
+      result.mailingDeleted = true;
     }
   }
 

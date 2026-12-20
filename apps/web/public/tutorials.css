@@ -55,6 +55,14 @@
   font-size: 1.125rem;
   line-height: 1.55;
 }
+.tut-hero p.tut-note {
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  border-radius: 0.625rem;
+  background: rgba(59, 130, 246, 0.07);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+}
 
 .tut-layout {
   display: grid;

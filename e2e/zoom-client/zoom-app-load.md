@@ -86,6 +86,7 @@ the REPORT tab and never loaded before on this build (a stray click opened REPOR
 cold-open chunks was asked for again, so none was revalidated. With REPORT open right after the
 reload the video showed the Classic idle card until LIVE was opened, which is the LIVE tab's doing,
 not this spec's.
+2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): ZL-01 and ZL-02 (curl) pass. ZL-03 passes: a cold open, GREEN at 00:37, then Reset. ZL-04 is not settled: after Refresh app the Worker tail shows GET / and no chunk, but the tail showed no chunk requests on the cold open either, and Observability was not read.
 
 ## Not covered
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
@@ -97,6 +98,15 @@ not this spec's.
   so the spec is `stale` until ZL-01 (on `https://zoom.timer.toastmusters.com/`, plus the
   `zoom-install-url` meta) and ZL-03 run against production on the day the cutover is released.
   `worker/production-hosts.test.js` stands in for the values until then.
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
+  `wrangler.jsonc` adds one var, `CHECKOUT_PROMOTION_CODE`, empty in both environments, read
+  only by Checkout (`worker/billing.js`). `worker/index.js` gains one API path,
+  `/api/promotion`, placed beside `/api/me`, for the static Pro page. How the app loads is
+  untouched (host, routing, headers, the shell and its chunks); no step moves.
+  `worker/billing.test.js` and `worker/promotion.test.js` cover the new parts.
+  Reviewed again 2026-12-17: the var now holds the launch offer's Stripe promotion code id,
+  test mode on dev (active) and live on prod (archived until launch day). Still read only by
+  Checkout; how the app loads is untouched and no step moves.
 - Reviewed against `chore/dev-entitlement-open` (2026-12-10): `wrangler.jsonc` sets dev's
   `ENTITLEMENT_ENFORCE` back to "0", so the dev Worker treats every account as entitled. How the
   app loads is untouched (host, routing, headers, assets); no step moves.
@@ -106,6 +116,29 @@ not this spec's.
   (`worker/routing.test.js`, "asset requests" and "video byte ranges"); the Zoom app shows no
   video (`/zoom/use-app-demo.mp4` plays on the web OAuth landing page). No step moves; Chromium
   seeking stands in `e2e/web.video-seek.spec.js`.
+- Reviewed against #241 (2026-12-12): `wrangler.jsonc` changes comments only. The `AI` binding
+  and `AGENDA_AI_LIMITER` now also serve Bulk edit roles' reads (`worker/roles-import.js`,
+  through `worker/ai-read.js`), and the OpenRouter key, vars and daily count are shared; no
+  binding, var, route or limit changed. `worker/index.js` gains one API path,
+  `/api/roles/import`, placed as `/api/agenda/import` is. How the app loads is untouched (host,
+  routing, headers, the shell and its chunks); no step moves. The new path is
+  `worker/roles-import.test.js`'s, and its run from the `zoom.` host is
+  [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09.
+- Reviewed against `feat/announcement-email` (2026-12-16): `wrangler.jsonc` changes comments
+  only, naming the new `UNSUBSCRIBE_SIGNING_KEY` secret; no binding, var or route changed.
+  `worker/index.js` gains `/unsubscribe`, a Worker-rendered page placed ahead of the redirects
+  like the API routes, on every host. How the app loads is untouched (host, routing, headers,
+  the shell and its chunks); no step moves. The page is `worker/routing.test.js` ("/unsubscribe"),
+  `worker/unsubscribe.test.js` and `e2e/web.unsubscribe.spec.js`. Not rerun. Later in the
+  same branch (2026-12-17) the route also hands the Worker's `ctx` to the page, so a new
+  opt-out's `email_unsubscribed` PostHog event is sent in the background; routing, hosts and
+  headers are unchanged. `worker/unsubscribe.test.js` ("the email_unsubscribed event") stands
+  in. Not rerun.
+- Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
+  `wrangler.jsonc` changes one comment only (what `POSTHOG_API_KEY` is used for: the Stripe
+  webhook's subscription events and the `plan` person property). No binding, var, route or
+  header changed; `worker/index.js` passes `ctx` to the Stripe webhook and nothing else. How the
+  app loads is untouched; no step moves. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

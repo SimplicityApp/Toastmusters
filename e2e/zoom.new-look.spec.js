@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { skipProTour } from './support/proTour.js';
 import { chooseNewLook } from './support/newLook.js';
+import { closeSheetWithEscape } from './support/sheet.js';
 
 // A Pro device here is not about the Pro tour: it never starts over these steps.
 test.beforeEach(async ({ page }) => {
@@ -212,8 +213,7 @@ test('each Look & sound row opens only its own sheet', async ({ page }) => {
   ]) {
     await page.getByRole('button', { name: new RegExp(`^${row}`) }).click();
     await expect(page.getByRole('dialog')).toHaveCount(1);
-    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await closeSheetWithEscape(page, page.getByRole('dialog', { name: title }));
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   // Sounds stay locked with the pre-launch line while pro is off.
@@ -556,8 +556,7 @@ test('the footer\'s Upgrade to Pro opens Upgrade as a sheet once Pro is released
   const sheet = page.getByRole('dialog', { name: 'One Pro account for your whole club' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText('Already on Pro with your club?')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
+  await closeSheetWithEscape(page, sheet);
 });
 
 test('the full-screen timer opens from its sheet and names the share', async ({ page }) => {

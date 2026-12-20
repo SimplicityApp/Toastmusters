@@ -15,6 +15,8 @@ import {
   getEntitlement,
   loadPromptState,
   PRO_LAUNCH_PROMPT,
+  PROMOTION,
+  PROMOTION_PREVIEW_KEY,
 } from '@toastmaster-timer/shared';
 
 // Stubbed rather than imported: the real module pulls in @zoom/appssdk, which
@@ -180,6 +182,26 @@ describe('the club-framed pitch', () => {
     else expect(line).not.toBeInTheDocument();
   });
 
+  // Each AI read is sold only once its own flag is on: the roles read (#241)
+  // can ship before or after the agenda's.
+  it.each([
+    ['lists both AI reads while agenda_ai and roles_ai are on', { agenda_ai: true, roles_ai: true }],
+    ['lists the roles read alone while only roles_ai is on', { agenda_ai: false, roles_ai: true }],
+    ['lists the agenda read alone while only agenda_ai is on', { agenda_ai: true, roles_ai: false }],
+    ['lists neither AI read while both flags are off', { agenda_ai: false, roles_ai: false }],
+  ])('%s', async (_label, flags) => {
+    setFlags({ pro: true, ...flags });
+    renderModal();
+
+    expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
+    const agendaLine = screen.queryByText('AI reads any agenda: paste it, or upload a photo or a file');
+    const rolesLine = screen.queryByText('AI turns a meeting guide or timing card into your roles');
+    if (flags.agenda_ai) expect(agendaLine).toBeInTheDocument();
+    else expect(agendaLine).not.toBeInTheDocument();
+    if (flags.roles_ai) expect(rolesLine).toBeInTheDocument();
+    else expect(rolesLine).not.toBeInTheDocument();
+  });
+
   // A buyer stopped at a required field is a sale lost; the club is minted with
   // a placeholder instead.
   it('checks out with the field left empty and sends no key at all', async () => {
@@ -191,6 +213,71 @@ describe('the club-framed pitch', () => {
 
     const [, init] = global.fetch.mock.calls.find(([p]) => p === '/api/billing/checkout');
     expect(JSON.parse(init.body)).toEqual({ interval: 'yearly' });
+  });
+});
+
+// The launch offer (packages/shared/promotion.js), through its dev preview,
+// and the shipped PROMOTION at a pinned date: dark before it starts, its own
+// line while it runs.
+describe('the launch offer beside the prices', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const offer = (over = {}) => ({
+    id: 'offer-test',
+    starts: new Date(Date.now() - day).toISOString(),
+    ends: new Date(Date.now() + day).toISOString(),
+    lead: 'Launch price:',
+    text: 'Pro for your club at an introductory price.',
+    checkoutLine: 'Launch price applied at checkout.',
+    terms: 'Renews at the regular price.',
+    link: { label: 'See the offer', url: 'https://www.toastmusters.com/pro#offer' },
+    ...over,
+  });
+
+  it('shows its line while it runs and pro is on', async () => {
+    localStorage.setItem(PROMOTION_PREVIEW_KEY, JSON.stringify(offer()));
+    setFlags({ pro: true });
+    renderModal();
+
+    expect(await screen.findByTestId('promotion-line')).toHaveTextContent('Launch price applied at checkout.');
+    expect(screen.getByRole('button', { name: /monthly/i })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['pro is off', offer(), { pro: false }],
+    ['the offer has ended', offer({ ends: new Date(Date.now() - 1000).toISOString() }), { pro: true }],
+    ['its copy is still a placeholder', offer({ checkoutLine: '[OWNER: write me]' }), { pro: true }],
+  ])('shows nothing while %s', async (_label, promotion, flags) => {
+    localStorage.setItem(PROMOTION_PREVIEW_KEY, JSON.stringify(promotion));
+    setFlags(flags);
+    renderModal();
+
+    expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('promotion-line')).not.toBeInTheDocument();
+  });
+
+  describe('the shipped offer', () => {
+    afterEach(() => vi.useRealTimers());
+    const at = (ms) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(ms);
+    };
+
+    it('shows nothing before it starts', async () => {
+      at(PROMOTION.starts ? Date.parse(PROMOTION.starts) - 60_000 : Date.now());
+      setFlags({ pro: true });
+      renderModal();
+
+      expect(await screen.findByText(/One Pro account for your whole club/i)).toBeInTheDocument();
+      expect(screen.queryByTestId('promotion-line')).not.toBeInTheDocument();
+    });
+
+    it.runIf(PROMOTION.starts)('shows its own line while it runs', async () => {
+      at(Date.parse(PROMOTION.starts) + day);
+      setFlags({ pro: true });
+      renderModal();
+
+      expect(await screen.findByTestId('promotion-line')).toHaveTextContent(PROMOTION.checkoutLine);
+    });
   });
 });
 

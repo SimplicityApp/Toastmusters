@@ -231,7 +231,23 @@ signed in as A rebuilt the club copy from GET /api/club, no clubToken). CM-07 �
 Zoom; Do line fixed), CM-06's and CM-15's halves that need a second real account ⏭, human
 steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 
+
+Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CM-12 passed (POST /api/zoom/session before GET /api/club on every open) and CM-16 was observed on the test account, which owns Claude Test Club through its Stripe customer: no Leave in the Pro sheet, and '0 of 3 places used' with it in the club. Every other step needs a non-owner account or a second club and was not run.
+
 ## Not covered
+- Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
+  `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
+  is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
+  checkout…", the owner's `checkoutLine`). It ships dark, and no SDK call is new or moved: panel
+  text only. The code field below the prices and everything club-shaped are unchanged;
+  no CM step moves. `UpgradeModal.test.jsx` ("the launch offer beside the prices") and
+  `e2e/zoom.promotion.spec.js` stand in for the line.
+- Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
+  `worker/club.js` (join, leave) and `worker/club-admin-routes.js` (Remove, Block) now also set
+  the account's `plan` person property in PostHog after the change, through `ctx.waitUntil`, so
+  the answer is not held for it (`worker/plan-property.js`). Server-side analytics only: what
+  each route answers and stores is unchanged, and no CM step moves.
+  `worker/club-plan-property.test.js` stands in. Not rerun.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): The Pro panel for someone on Pro now leads with "What's in your Pro" ([pro-help](pro-help.md)). For a club member it still reads "You're on Pro through <club>", with the club's three ticks under "Your club: <club>", the admin's code and places, and "Leave <club>" behind its confirm. It adds a line saying the club pays. CM-01's code field for a free device is unchanged. A Pro device with no club now gets "Join your club with a code" too. No CM step moves. Reviewed again after the review fixes: the Pro tour also counts a start from the sheet, waits for any full-panel overlay or open menu, and a refused code alerts once. Still no step moves.
 - Reviewed against the Pro list rework (`feat/polls-locked`, 2026-12-09, `UpgradeModal.jsx`): the club's three ticks under "Your club: <club>" are gone; "What's in your Pro" now opens with a "Your club" row that names the same three things. The admin's code and places, the club-pays line and "Leave <club>" are unchanged. Panel UI only; `UpgradeModal.pro.test.jsx` ("shows the club, and says the club pays") stands in. No CM step moves.
 - Reviewed against the guided tour's auto-start (2026-12-08): `main.jsx` now imports
@@ -256,8 +272,16 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
   the code field, the join, Leave and the places line are untouched, and no step here reads
   the list. A club member's Pro unlocks the AI read like every other Pro feature (the Worker
   asks `memberClub`); that is [agenda-import](agenda-import.md) IM-09 on a club device.
+- Reviewed against #241 (2026-12-12, `UpgradeModal.jsx`): the Upgrade dialog's benefit list
+  gains "AI turns a meeting guide or timing card into your roles", after the agenda's line,
+  while `roles_ai` is on. The code field, the join, Leave and the places line are untouched,
+  and no step here reads the list; no CM step moves. `UpgradeModal.test.jsx` ("lists the roles
+  read alone while only roles_ai is on" and the three cases beside it) stands in. A club
+  member's Pro unlocks the roles read too (`worker/roles-import.js` asks `memberClub`); that is
+  [roles-bulk-edit](roles-bulk-edit.md) RB-06 to RB-09 on the club device.
 - Copy in Zoom (`fix/zoom-copy-native`): the Club code and Invite link Copy buttons
   (`ClubSetupCard.jsx`) take their copy function from the app, and the Zoom app passes
   `copyText`, which copies the way Ctrl+C does because Zoom refuses `navigator.clipboard`. No step
   copies them; the helper runs in the real client in [new-look](new-look.md) NL-14 and is
   unit-tested in `packages/shared/__tests__/copyText.test.js`. No step moves.
+- Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `main.jsx` renders through a shared `root`, holds the first paint only on a device's first open at the new Zoom address (until the settings copy is read, then reloads), and starts the copy's saving on the old address once the session answers. The club sync, the pending code and the outbox run as before, from the same identity promise; no CM step moves. [settings-move](settings-move.md) covers the new parts. Not rerun.
