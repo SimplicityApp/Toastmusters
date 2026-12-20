@@ -50,9 +50,11 @@ function memoryStore(seed = {}) {
 const contact = (email, firstName = null, updatedAt = 1) => ({ email, firstName, lastName: null, updatedAt });
 
 describe('the campaign file', () => {
-  it('the checked-in Pro launch draft is valid, and a live send refuses it until "draft" is removed', () => {
+  it('the checked-in Pro launch campaign is valid and approved: only the address and the keys stand between it and a live send', () => {
+    const ready = { postalAddress: '1 Main St', signingKey: 'k', apiKey: 'k' };
     expect(campaignProblems(draft)).toEqual([]);
-    expect(sendProblems(draft, { postalAddress: '1 Main St', signingKey: 'k', apiKey: 'k' })).toEqual([
+    expect(sendProblems(draft, ready)).toEqual([]);
+    expect(sendProblems({ ...draft, draft: true }, ready)).toEqual([
       'The campaign is marked "draft": true. Remove it once the copy is final.',
     ]);
   });
