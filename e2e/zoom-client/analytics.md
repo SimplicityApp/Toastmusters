@@ -16,8 +16,8 @@ needs:
     `VITE_PUBLIC_POSTHOG_KEY` is passed; check `grep -l phc_ dist/zoom/assets/*.js`)
   - machine B (Zoom for Windows), its Zoom started by the agent (`b.sh zoom-start`), which
     keeps `navigator.webdriver` false
-verified_at: af3ac4c
-verified_on: 2026-12-11
+verified_at: d9df4e7
+verified_on: 2026-12-17 (machine B, Zoom for Windows, and Zoom for Mac; dev f96b9c69 = d9df4e7)
 ---
 
 # The Zoom app's analytics reach PostHog from Zoom for Windows and Zoom for Mac
@@ -78,6 +78,7 @@ person of AN-02 with `$os` Windows whose `$exception_list[0].value` is
 `AN-05 probe for "[redacted]" at [email]`: no name, no address. No new host appears.
 Evidence: `b.sh js` on `performance.getEntriesByType('resource')` filtered on `/api/relay`;
 PostHog, `$exception` events of the last 30 minutes with `$os = 'Windows'` on the dev host.
+2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): AN-01 to AN-05 pass, AN-01 to AN-03 and AN-05 on machine B (Zoom for Windows, a guest) and AN-04 on the Mac. This was AN-05's first real run. The value arrived as `AN-05 probe for "[redacted]" at [email]`, exception-autocapture.js came from /api/relay/static/ with 200, and no new host appeared.
 
 ## Not covered
 - Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
