@@ -312,12 +312,13 @@
         { "tag": "v1", "new_sqlite_classes": ["ClubPlaces"] },
         { "tag": "v2", "new_sqlite_classes": ["PollRoom"] }
       ],
-      // FLAGS_FORCE "1" keeps dev working with every feature on, and makes no
-      // flag requests. "0" exercises the dark path; clear it to test the real
+      // FLAGS_FORCE "0" (the dev default) runs dev with every release flag off,
+      // the dark path, and makes no flag requests. A spec's `needs` says which
+      // value its run deploys ("1" for every flag on, "1,new_look=0" for today's
+      // panel with Pro on); put "0" back after the run. Clear it to test the real
       // PostHog round trip. During the Zoom Marketplace review (December 2026)
-      // dev runs as the reviewer must see it: every Pro feature on, the new look
-      // opt-in as in production, and no native Zoom poll (its scopes are not
-      // submitted). Back to "0" once the review is approved.
+      // dev ran "1,new_look=0,polls_zoom=0", as the reviewer had to see it; back
+      // to "0" on 2026-12-21, after the approved version went live on 2026-12-20.
       // ENTITLEMENT_ENFORCE "0" (the dev default) treats every account as
       // entitled, as the reviewer test plan says (docs/ZOOM_TEST_PLAN.md, "Pro,
       // clubs and web sign-in"); Upgrade to Pro and Checkout are still offered.
@@ -329,7 +330,7 @@
         "STRIPE_AUTOMATIC_TAX": "0",
         "CHECKOUT_PROMOTION_CODE": "promo_1UnfxAFw6qlsQBsUGdseY1rq",
         "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
-        "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
+        "FLAGS_FORCE": "0",
         "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.toastmusters.com"
       }
     }
