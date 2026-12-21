@@ -5,10 +5,11 @@
     "Send only while the December Marketplace version is active, the live LAUNCH2027 code is unarchived and the pro flag is on in production (all true since 2026-12-20, docs/RELEASE_2026-12-23.md step 9).",
     "The copy names no price. It mentions the launch price and the date it ends, which must be PROMOTION's in packages/shared/promotion.js. If a price comes back into the copy, name every price in PROMOTION.terms and call it an introductory price that renews at the regular price (#258: no was/now, no % off, no 'CA$20 off'); scripts/lib/announce.test.js checks both cases.",
     "Every link in the copy ends in ?source=email_pro_launch, so a checkout on the website names this email (docs/PRO_LAUNCH_ANALYTICS.md, Attribution). The footer's privacy and unsubscribe links are added by the send command and carry none.",
-    "\"from\" must be an address on a domain verified in Resend (docs/EMAIL_ANNOUNCEMENTS.md, one-time setup)."
+    "\"from\" must be an address on a domain verified in Resend (docs/EMAIL_ANNOUNCEMENTS.md, one-time setup).",
+    "Replies and the footer's contact go to hello@toastmusters.com (owner, 2026-12-21). Cloudflare Email Routing on toastmusters.com forwards it to the owner's inbox; nothing else on toastmusters.com receives mail, and the From address (hello@updates.toastmusters.com) can't."
   ],
   "from": "Toastmusters Timer <hello@updates.toastmusters.com>",
-  "replyTo": "shuhao@starwatchlabs.com",
+  "replyTo": "hello@toastmusters.com",
   "subject": "Thank you, and Pro for your whole club",
   "preheader": "The timer stays free. See what Pro adds for your club, with a launch price until February 28, 2027.",
   "paragraphs": [
@@ -27,6 +28,6 @@
   ],
   "sender": {
     "name": "Toastmusters Timer",
-    "contactEmail": "shuhao@starwatchlabs.com"
+    "contactEmail": "hello@toastmusters.com"
   }
 }
