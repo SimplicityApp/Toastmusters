@@ -1,24 +1,30 @@
 {
   "id": "2027-01-pro-launch",
-  "draft": true,
   "draftNotes": [
-    "A live send refuses this file until \"draft\" is removed. Dry runs work as it is.",
-    "Send only once the pro flag is on in production (first week of January 2027) and the December Marketplace version, whose listing discloses Pro pricing, is active.",
-    "Check the copy against what Pro does on the day. The listing says 'Prices at checkout'; add the price here if you want it in the email.",
+    "The owner approved the first copy on 2026-12-20 (#260, PR #272) and asked on 2026-12-21 for this shorter one: thank current users first, name no prices or feature list, and send people to the Pro page to learn more. Who gets it: every stored contact with a usable address that has not opted out (#260, decision 1, option A: implied consent from adding the app, all contacts under 3 months old).",
+    "Send only while the December Marketplace version is active, the live LAUNCH2027 code is unarchived and the pro flag is on in production (all true since 2026-12-20, docs/RELEASE_2026-12-23.md step 9).",
+    "The copy names no price. It mentions the launch price and the date it ends, which must be PROMOTION's in packages/shared/promotion.js. If a price comes back into the copy, name every price in PROMOTION.terms and call it an introductory price that renews at the regular price (#258: no was/now, no % off, no 'CA$20 off'); scripts/lib/announce.test.js checks both cases.",
+    "Every link in the copy ends in ?source=email_pro_launch, so a checkout on the website names this email (docs/PRO_LAUNCH_ANALYTICS.md, Attribution). The footer's privacy and unsubscribe links are added by the send command and carry none.",
     "\"from\" must be an address on a domain verified in Resend (docs/EMAIL_ANNOUNCEMENTS.md, one-time setup)."
   ],
   "from": "Toastmusters Timer <hello@updates.toastmusters.com>",
   "replyTo": "shuhao@starwatchlabs.com",
-  "subject": "Toastmusters Timer Pro: one plan for your whole club",
-  "preheader": "The timer stays free. Pro adds club presets, club branding and a meeting archive.",
+  "subject": "Thank you, and Pro for your whole club",
+  "preheader": "The timer stays free. See what Pro adds for your club, with a launch price until February 28, 2027.",
   "paragraphs": [
-    "Toastmusters Timer now has a Pro plan for clubs. The timer itself stays free, with everything it does today.",
-    "Pro is one account for your whole club. Share a short club code with up to 3 other Zoom accounts, and your club's timing presets, name, logo and colour follow each of them to every computer they use. Every meeting is saved to your club's archive and can be shared as a branded image or link.",
-    "To try it, open Toastmusters Timer in your next Zoom meeting and choose Upgrade to Pro. Prices are shown at checkout, and you can cancel any time.",
+    "Thank you for using and supporting Toastmusters Timer. Your clubs, and every suggestion you've sent, are what keep it getting better.",
+    "We've just launched Toastmusters Timer Pro: one plan for your whole club. The timer itself stays free, with everything it does today.",
+    "Pro has a launch price for subscriptions started by February 28, 2027. See what Pro adds for your club, and the price, on our website.",
     "Questions or ideas? Just reply to this email."
   ],
-  "cta": { "label": "See what Pro includes", "url": "https://www.toastmusters.com/pro" },
-  "signoff": ["Thanks for timing with us,", "Shuhao, who makes Toastmusters Timer"],
+  "cta": {
+    "label": "See what Pro adds",
+    "url": "https://www.toastmusters.com/pro?source=email_pro_launch#offer"
+  },
+  "signoff": [
+    "Thanks again,",
+    "Shuhao, who makes Toastmusters Timer"
+  ],
   "sender": {
     "name": "Toastmusters Timer",
     "contactEmail": "shuhao@starwatchlabs.com"

@@ -50,6 +50,25 @@ describe('parseCookies / sanitizeReturnTo', () => {
     expect(sanitizeReturnTo('/a\\b')).toBe('/timer/app');
     expect(sanitizeReturnTo(undefined)).toBe('/timer/app');
   });
+
+  // The URL parser drops tabs and line breaks, so these start with one slash
+  // and resolve to //evil.test in the browser: a returnTo of "/%09/evil.test"
+  // used to send a finished sign-in off the site.
+  it('refuses a path the browser would read as another host', () => {
+    for (const value of ['/\t/evil.test', '/\n/evil.test', '/\r/evil.test', '/\t\t/evil.test', '/ /x', '/a\u0000b']) {
+      expect(sanitizeReturnTo(value)).toBe('/timer/app');
+    }
+    // Encoded, they are only characters in a path on this host.
+    expect(sanitizeReturnTo('/%09/evil.test')).toBe('/%09/evil.test');
+    expect(sanitizeReturnTo('/club/admin#members')).toBe('/club/admin#members');
+  });
+
+  it('never lets a sign-in started with a tab in returnTo leave the site', async () => {
+    const url = new URL('https://www.example.test/api/auth/zoom/start?returnTo=%2F%09%2Fevil.test');
+    const res = await handleAuthStart(new Request(url), url, env, { now: NOW });
+    const state = new URL(res.headers.get('location')).searchParams.get('state');
+    expect(verifyState(state, SIGNING_KEY, NOW).returnTo).toBe('/timer/app');
+  });
 });
 
 describe('withoutSigninParams', () => {

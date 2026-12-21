@@ -63,17 +63,33 @@ describe('Landing', () => {
     expect(screen.getByText('reconnect page')).toBeInTheDocument();
   });
 
-  // The banner waits for the day Zoom approves the scope update
-  // (packages/shared/reconnectCampaign.js); ReconnectBanner.test.jsx shows it on.
-  it('shows no reconnect banner while no scope-update campaign runs', () => {
-    render(
-      <MemoryRouter>
-        <Landing />
-      </MemoryRouter>
-    );
+  // The December 2026 campaign (packages/shared/reconnectCampaign.js) runs from
+  // 2026-12-20 until 2027-04-19; ReconnectBanner.test.jsx covers its copy and links.
+  describe('the reconnect banner', () => {
+    afterEach(() => vi.useRealTimers());
 
-    expect(screen.queryByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Approve in Zoom' })).not.toBeInTheDocument();
+    const renderOn = (ms) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(ms);
+      render(
+        <MemoryRouter>
+          <Landing />
+        </MemoryRouter>
+      );
+    };
+
+    it('shows while the scope-update campaign runs', () => {
+      renderOn(Date.UTC(2027, 0, 10));
+
+      expect(screen.getByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).toBeInTheDocument();
+    });
+
+    it('is gone once the campaign is over', () => {
+      renderOn(Date.UTC(2027, 4, 1));
+
+      expect(screen.queryByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Approve in Zoom' })).not.toBeInTheDocument();
+    });
   });
 
   it('shows the clubs in the "Trusted by" strip, with the loop copy hidden from screen readers', () => {

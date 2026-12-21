@@ -105,13 +105,15 @@ export const ZOOM_AUTHORIZE_URL = 'https://zoom.us/oauth/authorize';
 
 /**
  * OAuth client id of the production Zoom app, and the redirect URI registered
- * against it in the Marketplace. The redirect URI must match the registered
- * value byte for byte, which is why it is still on the old host: the new
- * toastmusters.com redirect is added during the domain migration
- * (docs/DOMAIN_MIGRATION.md), not before.
+ * against it in the Marketplace. The redirect URI must match a registered
+ * value byte for byte. It is production's WEB_ORIGIN plus /oauth/redirect
+ * (worker/production-hosts.test.js checks that the two agree), the Marketplace
+ * OAuth redirect URL since Zoom approved the toastmusters.com Home URL (#81).
+ * The old www.timer.simple-tech.app/oauth/redirect stays on the allow list,
+ * so install links already out there keep working.
  */
 export const ZOOM_CLIENT_ID = 'DsFHK5sNQs2_VFyeQky2sg';
-export const ZOOM_OAUTH_REDIRECT_URL = 'https://www.timer.simple-tech.app/oauth/redirect';
+export const ZOOM_OAUTH_REDIRECT_URL = 'https://www.toastmusters.com/oauth/redirect';
 
 /**
  * Where a user goes to add — or re-add — the Zoom app. Zoom drops an app's
@@ -148,7 +150,7 @@ export function zoomAppDeeplink(installUrl) {
 
 /** Support page section explaining why Zoom drops an app's access. */
 export const ZOOM_RECONNECT_HELP_URL =
-  'https://www.timer.simple-tech.app/support#lost-access';
+  'https://www.toastmusters.com/support#lost-access';
 
 /**
  * The user's own list of added apps in the Zoom App Marketplace
@@ -169,7 +171,7 @@ export const ZOOM_MANAGE_APPS_URL = 'https://marketplace.zoom.us/user/installed'
  * shows us, why "Sign in with Zoom" needs it, and how to grant it. Linked as
  * "Why does Zoom ask?" from the scope-not-granted sign-in notice, for users who
  * declined on purpose and want to know before they allow it. Same host as
- * ZOOM_RECONNECT_HELP_URL so the two move together in the domain migration.
+ * ZOOM_RECONNECT_HELP_URL, so the two always move together.
  */
 export const ZOOM_SIGNIN_PERMISSION_HELP_URL =
-  'https://www.timer.simple-tech.app/support#zoom-permission';
+  'https://www.toastmusters.com/support#zoom-permission';

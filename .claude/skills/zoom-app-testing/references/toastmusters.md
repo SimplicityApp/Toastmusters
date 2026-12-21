@@ -6,8 +6,9 @@ Verify anything here against the repo before relying on it — ids and hosts cha
 | | Dev | Prod |
 |---|---|---|
 | Worker | `toastmaster-timer-dev` (`wrangler … --env dev`) | `toastmaster-timer` |
-| Web origin (`WEB_ORIGIN`) | `https://www.timer-dev.simple-tech.app` | `https://www.timer.simple-tech.app` |
+| Web origin (`WEB_ORIGIN`) | `https://www.timer-dev.simple-tech.app` | `https://www.toastmusters.com` |
 | Zoom sidebar host | `zoom.timer-dev.<domain>` | `zoom.timer.<domain>` |
+| Zoom Home URL (Marketplace) | `https://zoom.timer-dev.toastmusters.com` | `https://zoom.timer.toastmusters.com` |
 | Zoom app client id | `kgpoX2A6TY2BvdctzK9iw` | `DsFHK5sNQs2_VFyeQky2sg` |
 | KV `PROFILES` | `4e1f8e3bbef340ee9d7a5d14fbdeeb26` | see `wrangler.jsonc` top level |
 

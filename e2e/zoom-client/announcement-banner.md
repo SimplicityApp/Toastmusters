@@ -29,7 +29,7 @@ A one-line notice above the tabs, picked from `ANNOUNCEMENTS` in
 `packages/shared/announcements.js`: the first entry that applies to the Zoom app, has not
 been closed on this device, is inside its dates and passes its flag condition. Today the
 list holds two entries. First the Pro launch offer, built from `PROMOTION` in
-`packages/shared/promotion.js` (id `pro-launch-2026-12`): shown from 2026-12-23 to
+`packages/shared/promotion.js` (id `pro-launch-2026-12`): shown from 2026-12-20 to
 2027-02-28 while `pro` is on, "Launch price: CA$39.99 for your first year of Pro, then
 CA$59.99." (AB-06; the copy is a draft the owner may fine-tune). Then `pre-launch-2026-11`:
 "Coming soon: a fresh new look for the timer, and Pro features for your club.", shown only
@@ -73,6 +73,7 @@ Do: click the × on the banner. Close the app (Apps → Close all) and reopen it
 Expect: the banner disappears at once and is not back after reopening.
 Evidence: `localStorage.toastmaster_announcements_dismissed` holds its id; PostHog
 `announcement_dismissed`.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): AB-01 passes on the Mac. AB-02 and AB-04 pass on machine B (Zoom for Windows, a guest), because the Mac had closed the notice on 12-16; PostHog has announcement_shown and announcement_dismissed for pre-launch-2026-11. AB-03 ran on B but did not reach green (B's rules are 5 minutes). AB-05 not rerun; AB-06 waits for Dec 23.
 
 ### AB-05 · auto · On the new look, no announcement strip: its own banner says it is here
 Do: with FLAGS_FORCE "1,pro=0" on dev (`new_look` on, `pro` off), open the app on a device that
@@ -88,7 +89,7 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 
 ### AB-06 · auto · The launch offer, once its terms are set
 Do: with dev deployed and the run inside `PROMOTION`'s dates (`packages/shared/promotion.js`:
-2026-12-23 to 2027-02-28; set 2026-12-17). With FLAGS_FORCE "1,new_look=0" on dev, open the app from Apps on a device where
+2026-12-20 to 2027-02-28; set 2026-12-17, start moved from 12-23 on 2026-12-20). With FLAGS_FORCE "1,new_look=0" on dev, open the app from Apps on a device where
 `toastmaster_announcements_dismissed` does not hold `PROMOTION.id`. Press "See the offer".
 Then set FLAGS_FORCE "0" and reopen.
 Expect: a light-blue line between Zoom's header and the tabs: the bold `lead`, the `text`,
@@ -120,6 +121,10 @@ Evidence: screenshot of the panel and of the browser tab; PostHog `announcement_
   offer takes the place above the tabs; the pre-launch notice (AB-02 to AB-04) only ever shows
   with `pro` off, so those steps do not move. AB-06 can run from 2026-12-23 on a dev deploy.
   `e2e/zoom.promotion.spec.js` ("the shipped offer: …", at a pinned date) stands in until then.
+  Reviewed again 2026-12-20: the owner moved launch day to Sun 2026-12-20, so `starts` is
+  2026-12-20T00:00 EST. Only the date moved; the copy, the `pro` gate and the steps do not.
+  `e2e/zoom.promotion.spec.js` and `UpgradeModal.test.jsx` pin their clocks to `PROMOTION.starts`,
+  so they follow it. AB-06 can run in production once `pro` is on.
 - Reviewed against the POLL tab for everyone (`feat/polls-locked`, 2026-12-08): `App.jsx` always
   renders the POLL tab, locked until `polls` and Pro are the user's. The tab row gains POLL for
   everyone, and the announcement banner above it does not move; no step moves.
