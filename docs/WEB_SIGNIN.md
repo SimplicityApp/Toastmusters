@@ -124,6 +124,7 @@ stays one click away (constants in `packages/shared/appLinks.js`):
 | `reason` | Cause |
 |---|---|
 | `expired` | The state we signed expired before Zoom sent the browser back (more than an hour); checked before the nonce cookie, which expires with it. The button says **Sign in with Zoom** |
+| `handoff_expired` | Not from this callback: the Zoom app's one-time sign-in link (`/api/auth/handoff`, `worker/auth-handoff.js`) was spent, older than a minute, or not ours. The button says **Sign in with Zoom** |
 | `state_mismatch` | The `tt_oauth` nonce cookie is missing or differs (another sign-in in a later tab, other host) |
 | `denied` | The user declined Zoom's consent screen (`error=access_denied`) |
 | `no_code` | Zoom came back with no `code` for any other reason |
