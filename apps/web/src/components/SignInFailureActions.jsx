@@ -27,7 +27,7 @@ import { signInUrl } from '../utils/webIdentity'
  * declined it on purpose.
  *
  * @param {Object} props
- * @param {{reason: string, message: string, scopeIssue: boolean}} props.failure - from readSigninFailure
+ * @param {{reason: string, message: string, scopeIssue: boolean, retryLabel?: string}} props.failure - from readSigninFailure
  * @param {'banner'|'account'} props.surface - which notice, for analytics
  * @param {'light'|'dark'} [props.tone] - light for the amber strip, dark for the /account card
  */
@@ -49,7 +49,7 @@ const BUTTON = 'inline-flex items-center rounded-md px-3 py-1.5 text-xs font-sem
 
 export default function SignInFailureActions({ failure, surface, tone = 'light' }) {
   const location = useLocation()
-  const { reason, scopeIssue, fromZoomApp } = failure
+  const { reason, scopeIssue, retryLabel = 'Sign in again' } = failure
   const palette = TONES[tone] || TONES.light
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export default function SignInFailureActions({ failure, surface, tone = 'light' 
         className={`${BUTTON} ${palette.primary}`}
         data-testid="signin-retry"
       >
-        {fromZoomApp ? 'Sign in with Zoom' : 'Sign in again'}
+        {retryLabel}
       </a>
       {scopeIssue && (
         <>

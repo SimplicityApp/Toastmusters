@@ -23,8 +23,22 @@ export const SIGNIN_ERRORS = {
   // The one-time link the Zoom app opened (worker/auth-handoff.js) was spent
   // or had expired. Nothing went wrong with the account: one sign-in fixes it.
   handoff_expired: 'The sign-in link from the Zoom app has expired. Sign in with Zoom to continue.',
+  // The sign-in came back from Zoom after its state expired: Zoom's consent
+  // screen sat open for more than an hour (worker/auth.js, STATE_TTL_MS).
+  // Nothing is wrong with the account, and Zoom keeps the Allow, so a fresh
+  // sign-in usually goes straight through.
+  expired: 'Your sign-in timed out: it was open for more than an hour. Sign in with Zoom to try again.',
   failed: 'Sign-in did not finish. Please try again.',
 }
+
+/**
+ * Reasons whose retry button says what it does, "Sign in with Zoom", rather
+ * than "Sign in again": nothing went wrong, the sign-in simply ran out of time.
+ * `expired`: Zoom's consent screen sat open for more than an hour.
+ * `handoff_expired`: the Zoom app's one-time link was spent or too old, and
+ * someone sent here from the Zoom app may never have signed in on the web.
+ */
+const SIGN_IN_WITH_ZOOM_REASONS = new Set(['expired', 'handoff_expired'])
 
 /** Query params the Worker adds to a failed sign-in's return URL. */
 const SIGNIN_PARAMS = ['signin', 'reason']
@@ -36,7 +50,7 @@ const SIGNIN_PARAMS = ['signin', 'reason']
  * shows the generic message, but reports what the Worker actually sent.
  *
  * @param {URLSearchParams} searchParams
- * @returns {{reason: string, message: string, scopeIssue: boolean, fromZoomApp: boolean}|null}
+ * @returns {{reason: string, message: string, scopeIssue: boolean, retryLabel: string}|null}
  *   null when this is not a failure
  */
 export function readSigninFailure(searchParams) {
@@ -48,9 +62,7 @@ export function readSigninFailure(searchParams) {
     reason,
     message,
     scopeIssue: reason === 'scope_not_granted',
-    // Someone sent here from the Zoom app has not signed in on the web before,
-    // so the button says what it does rather than "again".
-    fromZoomApp: reason === 'handoff_expired',
+    retryLabel: SIGN_IN_WITH_ZOOM_REASONS.has(reason) ? 'Sign in with Zoom' : 'Sign in again',
   }
 }
 

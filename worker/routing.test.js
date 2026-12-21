@@ -1252,6 +1252,35 @@ describe('/oauth/redirect: sign-in callback vs Marketplace install', () => {
     expect(backgroundCtx.pending()).toBe(0);
   });
 
+  // Production, 2026-12-20: Allow clicked five hours after the start landed on
+  // the install page, signed out. A signed sign-in state that has expired now
+  // goes back to its page and says so; it is neither a session nor an install.
+  it('sends an expired sign-in back to its page with reason=expired, not to the install page', async () => {
+    const env = { ...authEnv(), PROFILES: makeKv() };
+    const started = await worker.fetch(get('https://www.timer.simple-tech.app/api/auth/zoom/start?returnTo=%2Fclub%2Fadmin'), env, ctx);
+    const state = new URL(started.headers.get('location')).searchParams.get('state');
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 60 * 1000);
+    try {
+      const backgroundCtx = createCtx();
+      const res = await worker.fetch(
+        get(`https://www.timer.simple-tech.app/oauth/redirect?code=c&state=${encodeURIComponent(state)}`),
+        env,
+        backgroundCtx
+      );
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/club/admin?signin=failed&reason=expired');
+      expect(res.headers.get('set-cookie')).not.toMatch(/tt_session=/);
+      await backgroundCtx._settle();
+      expect(globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('zoom.us'))).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+      globalThis.fetch = realFetch;
+    }
+  });
+
   // A sign-in spends its code once, in the callback, and saves the contact
   // there; the background install capture never runs for it.
   it('starts sign-in from /api/auth/zoom/start and completes it on the callback', async () => {
