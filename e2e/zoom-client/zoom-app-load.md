@@ -12,8 +12,8 @@ needs:
   - the test device signed in and the dev app approved (the usual state)
   - Workers Observability for `toastmaster-timer-dev` in the user's Chrome (ZL-04's evidence;
     `tail.sh` drops a cold open's requests)
-verified_at: 17fcae8
-verified_on: 2026-12-10
+verified_at: a95bc21
+verified_on: 2026-12-20
 ---
 
 # The Zoom app loads from the zoom host, and its bundles come from the webview's cache
@@ -47,6 +47,10 @@ Expect: `200`, `cache-control: no-store`, no `location`; the body has
 Evidence: the headers and the grep, in the run log.
 2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. `200`, `no-store`, no `location`; the launch marker and the
 `data:` icon; no `href` to `/vite.svg`. Log: test-runs/2026-12-10-asset-cache-hits/run.md.
+2026-12-20 in production on a95bc21 (#278, launch day, the December version activated): pass on
+`https://zoom.timer.toastmusters.com/`. `200`, `no-store`, no `location`; the launch marker and the `data:` icon;
+no `href` to `/vite.svg`; `tt-settings-move` = `restore`; the `zoom-install-url` meta names
+`https://www.toastmusters.com/oauth/redirect`. Log: test-runs/2026-12-20-launch-step3-prod/run.md.
 
 ### ZL-02 · auto · Hashed chunks are immutable, a missing one is not
 Do: take one `/zoom/assets/index-*.js` path from `shell.html`; `curl -s -o /dev/null -D -` it on
@@ -68,6 +72,11 @@ Expect: the panel renders within 5 s with no connection notice; the virtual back
 timer card; Reset clears it.
 Evidence: snap of the panel and the video; the Worker's Observability for the zoom host in that
 minute: `GET /` 200 and the `/zoom/assets/*` chunks 200, no `/vite.svg`, no `/favicon.ico`.
+2026-12-20 in production on a95bc21 (Zoom for Mac, the production app now loading from
+`zoom.timer.toastmusters.com`): pass. Cold open (the device's first on the new host): "One moment…", then the
+panel at +3 s with no notice; the owner's TEST role (1:30 green) put the blue card, then GREEN at 1:35, on the
+video; Reset back to the idle card. PostHog has `timer_started` / `timer_stopped` from the new host.
+Observability not read (`wrangler tail` misses a cold open's calls; PostHog stands in).
 2026-12-10 on 17fcae8 (dev 7bf75fb8): pass. Cold open: the panel in 6 s, no notice, the club's custom
 set and badge on the video; GREEN at 00:34; Reset back to the idle card. Observability: `GET /`, the
 main JS and CSS and 14 lazy chunks, then the session, profile and club calls; no `/vite.svg`, no
@@ -89,6 +98,15 @@ not this spec's.
 2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): ZL-01 and ZL-02 (curl) pass. ZL-03 passes: a cold open, GREEN at 00:37, then Reset. ZL-04 is not settled: after Refresh app the Worker tail shows GET / and no chunk, but the tail showed no chunk requests on the cold open either, and Observability was not read.
 
 ## Not covered
+- Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
+  production `WEB_ORIGIN` becomes `https://www.toastmusters.com` and `ZOOM_APP_HOME_URL`
+  `https://zoom.timer.toastmusters.com`, the values Zoom's approval makes live. Dev's vars do not
+  change, so ZL-01 to ZL-04 on dev read as before. What moves is production: the app loads from
+  `zoom.timer.toastmusters.com`, and the shell's install link names
+  `https://www.toastmusters.com/oauth/redirect`. That cannot run before Zoom approves the Home URL,
+  so the spec is `stale` until ZL-01 (on `https://zoom.timer.toastmusters.com/`, plus the
+  `zoom-install-url` meta) and ZL-03 run against production on the day the cutover is released.
+  `worker/production-hosts.test.js` stands in for the values until then.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
   `wrangler.jsonc` adds one var, `CHECKOUT_PROMOTION_CODE`, empty in both environments, read
   only by Checkout (`worker/billing.js`). `worker/index.js` gains one API path,

@@ -219,6 +219,11 @@ reconnect page's own clicks with `source: homepage_banner`.
   `packages/shared/__tests__/reconnectCampaign.test.js` (dates), and `e2e/web.reconnect.spec.js`
   (the homepage link, `/reconnect?source=marked_root`, no banner without a campaign). RL-05
   cannot run before Zoom approves the December 2026 update: `approvedOn` is null until then.
+- Reviewed for launch day (2026-12-20): `approvedOn` is set to '2026-12-20', the day the owner
+  activated the December update, so the campaign runs until 2027-04-19 and RL-05 can now run in
+  production. Only the date moved; no step changes. `reconnectCampaign.test.js` (the dates) and
+  `e2e/web.reconnect.spec.js` ("the homepage shows the reconnect banner while the scope-update
+  campaign runs", and no banner once it is over) stand in until RL-05 runs.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
   new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
   pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark

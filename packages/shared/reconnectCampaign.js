@@ -18,8 +18,9 @@ export const RECONNECT_CAMPAIGN = Object.freeze({
   // The update this campaign follows. The next scope update gets a new id, so
   // analytics can tell one cohort from the next.
   id: 'scopes-2026-12',
-  // 'YYYY-MM-DD', the day Zoom approved the update (read as UTC midnight).
-  approvedOn: null,
+  // 'YYYY-MM-DD', the day the update went live (read as UTC midnight). Zoom
+  // approved it on 2026-12-15; the owner activated it on 2026-12-20, launch day.
+  approvedOn: '2026-12-20',
 });
 
 /** How long Zoom keeps a grant made before the update. */
