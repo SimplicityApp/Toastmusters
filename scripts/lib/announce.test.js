@@ -59,16 +59,24 @@ describe('the campaign file', () => {
     ]);
   });
 
-  it('the Pro launch draft states the offer as PROMOTION does, and every link in it names the email', () => {
+  it('the Pro launch draft states the offer only as PROMOTION does, and every link in it names the email', () => {
     const copy = [draft.subject, draft.preheader, ...draft.paragraphs, draft.cta.label].join('\n');
     // Every price and the date in the offer's fine print, and the date the offer really ends.
     const facts = PROMOTION.terms.match(/CA\$\d+(\.\d{2})?|[A-Z][a-z]+ \d{1,2}, \d{4}/g);
     expect(facts).toEqual(['February 28, 2027', 'CA$39.99', 'CA$59.99', 'CA$7.99']);
-    for (const fact of facts) expect(copy).toContain(fact);
     const ends = new Date(PROMOTION.ends).toLocaleDateString('en-US', { timeZone: 'America/Toronto', month: 'long', day: 'numeric', year: 'numeric' });
-    expect(copy).toContain(ends);
-    // #258: an introductory price that renews at the regular price, never a saving against one.
-    expect(copy).toMatch(/introductory price/i);
+    // The owner's copy (2026-12-21) names no price and sends people to the Pro page. A launch
+    // price it mentions ends when the offer does.
+    if (/launch price/i.test(copy)) expect(copy).toContain(ends);
+    // A price in the copy is one of the offer's, and then all of them are there: #258, an
+    // introductory price that renews at the regular price it names.
+    const prices = copy.match(/CA\$\d+(\.\d{2})?/g) ?? [];
+    for (const price of prices) expect(facts).toContain(price);
+    if (prices.length) {
+      for (const fact of facts) expect(copy).toContain(fact);
+      expect(copy).toMatch(/introductory price/i);
+    }
+    // Never a saving against a price.
     expect(copy).not.toMatch(/%|\bwas\b|\boff\b/i);
     // ?source= on every link, so a checkout on the website names the email (PRO_LAUNCH_ANALYTICS.md).
     const links = [...draft.paragraphs.join(' ').matchAll(/https:\/\/\S+/g)].map((m) => m[0]).concat(draft.cta.url);
