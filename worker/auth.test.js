@@ -16,6 +16,7 @@ import {
   inClientRedirectUri,
   exchangeZoomCode,
 } from './auth.js';
+import crypto from 'node:crypto';
 import { mintSessionToken, verifySessionToken } from './session-token.js';
 import { POSTHOG_CAPTURE_URL } from './posthog.js';
 
@@ -289,6 +290,7 @@ describe('handleOAuthCallback', () => {
     callbackEnv = env,
     ctx,
     returnTo = '/account',
+    callbackNow = NOW + 1000,
   } = {}) {
     const startEnv = { ...env, WEB_ORIGIN: callbackEnv.WEB_ORIGIN };
     const startUrl = new URL('/api/auth/zoom/start', callbackEnv.WEB_ORIGIN);
@@ -303,7 +305,7 @@ describe('handleOAuthCallback', () => {
     cb.searchParams.set('state', state);
     if (code) cb.searchParams.set('code', code);
     const req = new Request(cb, { headers: withNonce ? { cookie: `tt_oauth=${nonce}` } : {} });
-    return { promise: handleOAuthCallback(req, cb, callbackEnv, { fetchImpl, now: NOW + 1000, ctx }), fetchImpl, nonce };
+    return { promise: handleOAuthCallback(req, cb, callbackEnv, { fetchImpl, now: callbackNow, ctx }), fetchImpl, nonce };
   }
 
   it('exchanges the code, reads the Zoom user id and sets a 30-day session cookie', async () => {
@@ -491,12 +493,108 @@ describe('handleOAuthCallback', () => {
     });
   });
 
-  it('rejects an expired state', async () => {
-    const startUrl = new URL('https://www.example.test/api/auth/zoom/start');
-    const started = await handleAuthStart(new Request(startUrl), startUrl, env, { now: NOW - 11 * 60 * 1000 });
-    const state = new URL(started.headers.get('location')).searchParams.get('state');
-    const cb = new URL(`https://www.example.test/oauth/redirect?code=x&state=${encodeURIComponent(state)}`);
-    expect(await handleOAuthCallback(new Request(cb, { headers: { cookie: `tt_oauth=${cookieValue(started, 'tt_oauth')}` } }), cb, env, { now: NOW })).toBeNull();
+  // Zoom's consent screen can sit open. On 2026-12-20 the owner clicked Allow
+  // five hours after starting, and an expired state fell through to the
+  // install page: signed out, nothing said, nothing recorded.
+  describe('a sign-in that comes back after its state expired', () => {
+    const HOUR = 60 * 60 * 1000;
+    const FIVE_HOURS_LATER = NOW + 5 * HOUR;
+    const trackedEnv = { ...env, POSTHOG_API_KEY: 'phc_test' };
+
+    // A state signed the way handleAuthStart signs one, with any payload.
+    const signed = (payload, key = SIGNING_KEY) => {
+      const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+      return `${encoded}.${crypto.createHmac('sha256', key).update(encoded).digest('base64url')}`;
+    };
+    const callbackWith = (state, { now = FIVE_HOURS_LATER, fetchImpl = zoomFetch(), callbackEnv = env } = {}) => {
+      const cb = new URL('https://www.example.test/oauth/redirect');
+      cb.searchParams.set('code', 'the-code');
+      cb.searchParams.set('state', state);
+      return handleOAuthCallback(new Request(cb), cb, callbackEnv, { fetchImpl, now });
+    };
+
+    it('goes back to its returnTo with reason=expired, without a session or spending the code', async () => {
+      const { promise, fetchImpl } = await startAndCallback({ returnTo: '/club/admin', callbackNow: FIVE_HOURS_LATER });
+      const res = await promise;
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://www.example.test/club/admin?signin=failed&reason=expired');
+      expect(cookieValue(res, SESSION_COOKIE)).toBeNull();
+      expect(cookieValue(res, 'tt_oauth')).toBe('');
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    // The nonce cookie has expired by now too, which must not turn it into a
+    // state mismatch.
+    it('says expired, not state_mismatch, when the nonce cookie is gone', async () => {
+      const { promise } = await startAndCallback({ withNonce: false, returnTo: '/club/admin', callbackNow: FIVE_HOURS_LATER });
+      expect((await promise).headers.get('location')).toBe('https://www.example.test/club/admin?signin=failed&reason=expired');
+    });
+
+    it('records web_signin_failed with reason expired and how long the sign-in took', async () => {
+      const { promise, fetchImpl, nonce } = await startAndCallback({ callbackEnv: trackedEnv, callbackNow: FIVE_HOURS_LATER });
+      await promise;
+
+      const events = captures(fetchImpl);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        event: 'web_signin_failed',
+        properties: {
+          distinct_id: `signin:${nonce}`,
+          $process_person_profile: false,
+          surface: 'web',
+          reason: 'expired',
+          age_seconds: 5 * 60 * 60,
+        },
+      });
+    });
+
+    it('still passes the expired state\'s returnTo through sanitizeReturnTo', async () => {
+      for (const returnTo of ['https://evil.test/', '//evil.test/x', '/a\\b']) {
+        const state = signed({ nonce: 'n', purpose: 'signin', returnTo, iat: NOW, exp: NOW + HOUR });
+        const res = await callbackWith(state);
+        expect(res.headers.get('location')).toBe('https://www.example.test/timer/app?signin=failed&reason=expired');
+      }
+    });
+
+    // Only the signature lets the Worker trust anything in a state, so an
+    // expired one it cannot verify stays an install (the Marketplace Add flow).
+    it('falls through (null) for an expired state that is not ours or not a sign-in', async () => {
+      const fetchImpl = zoomFetch();
+      const payload = { nonce: 'n', purpose: 'signin', returnTo: '/club/admin', iat: NOW, exp: NOW + HOUR };
+      expect(await callbackWith(signed(payload, 'another-key'), { fetchImpl, callbackEnv: trackedEnv })).toBeNull();
+      expect(await callbackWith(signed({ ...payload, purpose: 'install' }), { fetchImpl, callbackEnv: trackedEnv })).toBeNull();
+      expect(await callbackWith(signed({ ...payload, exp: undefined }), { fetchImpl, callbackEnv: trackedEnv })).toBeNull();
+      expect(await callbackWith(signed({ ...payload, nonce: '' }), { fetchImpl, callbackEnv: trackedEnv })).toBeNull();
+      const { promise } = await startAndCallback({ tamperState: true, callbackEnv: trackedEnv, fetchImpl, callbackNow: FIVE_HOURS_LATER });
+      expect(await promise).toBeNull();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('verifyState still refuses it, so no other caller can sign in with one', async () => {
+      const state = signed({ nonce: 'n', purpose: 'signin', returnTo: '/account', iat: NOW, exp: NOW + HOUR });
+      expect(verifyState(state, SIGNING_KEY, NOW + HOUR - 1)).toMatchObject({ purpose: 'signin' });
+      expect(verifyState(state, SIGNING_KEY, NOW + HOUR)).toBeNull();
+    });
+
+    // The state and its nonce cookie live an hour, so a consent screen left
+    // open for most of one still signs in.
+    it('lives an hour: signs in at 59 minutes, expires at 61', async () => {
+      const late = await (await startAndCallback({ callbackNow: NOW + 59 * 60 * 1000 })).promise;
+      expect(late.headers.get('location')).toBe('https://www.example.test/account');
+      expect(cookieValue(late, SESSION_COOKIE)).toBeTruthy();
+
+      const expired = await (await startAndCallback({ callbackNow: NOW + 61 * 60 * 1000 })).promise;
+      expect(expired.headers.get('location')).toBe('https://www.example.test/account?signin=failed&reason=expired');
+    });
+
+    it('sets the nonce cookie for the same hour as the state', async () => {
+      const startUrl = new URL('https://www.example.test/api/auth/zoom/start');
+      const started = await handleAuthStart(new Request(startUrl), startUrl, env, { now: NOW });
+      const state = verifyState(new URL(started.headers.get('location')).searchParams.get('state'), SIGNING_KEY, NOW);
+      expect(state.exp - state.iat).toBe(HOUR);
+      expect(setCookies(started).find((c) => c.startsWith('tt_oauth='))).toMatch(/Max-Age=3600;/);
+    });
   });
 
   describe('a missing permission is told apart from a bad token', () => {
