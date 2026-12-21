@@ -153,8 +153,36 @@ export function readAdminSession(request, env, now = Date.now()) {
 // Sending
 // ---------------------------------------------------------------------------
 
-/** The address the mail comes from. Per-environment: dev has its own domain. */
-const fromAddress = (env) => env.MAGIC_LINK_FROM || 'no-reply@toastmusters.com';
+/**
+ * Resend's send endpoint (https://resend.com/docs/api-reference/emails/send-email).
+ *
+ * Resend rather than the Cloudflare `send_email` binding: on the Workers Free
+ * plan that binding reaches only the account's verified destination addresses,
+ * never a club's treasurer (Cloudflare docs, Email Service, Limits). The same
+ * Resend account sends the announcement email (scripts/lib/resend.mjs), so the
+ * two share its quota and the reputation of updates.toastmusters.com:
+ * docs/EMAIL_ANNOUNCEMENTS.md, "Sending path".
+ */
+export const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
+
+/** Long enough for a slow API, short enough that the request still answers. */
+const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * The address the mail comes from: on the domain verified in Resend. Resend's
+ * free plan holds one toastmusters domain, so dev sends from it too.
+ */
+const fromAddress = (env) => env.MAGIC_LINK_FROM || 'hello@updates.toastmusters.com';
+
+/**
+ * Where a reply goes. updates.toastmusters.com receives no mail, so a reply to
+ * the From address would bounce; hello@ is forwarded to the owner (Cloudflare
+ * Email Routing).
+ */
+export const MAGIC_LINK_REPLY_TO = 'hello@toastmusters.com';
+
+/** Resend's names for "out of sends until the quota resets". */
+const QUOTA_ERRORS = new Set(['daily_quota_exceeded', 'monthly_quota_exceeded']);
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -195,48 +223,76 @@ export function magicLinkBodies({ clubName, url }) {
 /**
  * Put the link in the post.
  *
- * Never throws. Two failure modes are handled here rather than discovered:
+ * Never throws, and the requester never learns the outcome: the route answers
+ * 200 whatever happens here, so a failure lives only in the Worker log. Every
+ * failure is logged as "Club magic link send failed" (or "not sent" for the two
+ * states that are configuration rather than incident), so a log search for
+ * "Club magic link" finds them all.
  *
- *  - A billing address that hard-bounces once is **permanently suppressed** on
- *    the account, and every later send returns `E_RECIPIENT_SUPPRESSED`. So a
- *    magic link can fail silently forever, and the person who would report it
- *    is the one locked out. The console's "we've sent you a link" state is
- *    therefore never proof of delivery, and this logs loudly enough to act on.
- *  - No binding at all (local `wrangler dev` without `send_email`) is a
+ *  - No RESEND_API_KEY (local `wrangler dev`, or a secret not yet set) is a
  *    configuration fact, not an incident, and says so separately.
+ *  - Out of quota: Resend's free plan sends 100 a day and 3,000 a month across
+ *    this link and the announcement email together. Nobody gets a link until
+ *    the quota resets (midnight UTC for the daily one).
+ *  - A suppressed address (one that hard-bounced or complained before) is NOT
+ *    an error here: Resend accepts the call and skips the send, and only its
+ *    dashboard shows the email as `suppressed`. The console's "we've sent you a
+ *    link" is therefore never proof of delivery.
  *
+ * @param {Object} env
+ * @param {{email: string, clubName?: string, url: string}} message
+ * @param {{fetchImpl?: typeof fetch}} [deps]
  * @returns {Promise<{ok: boolean, error?: string}>}
  */
-export async function sendMagicLink(env, { email, clubName, url }) {
-  if (!env.EMAIL?.send) {
-    console.error('Club magic link not sent: no EMAIL binding is configured');
+export async function sendMagicLink(env, { email, clubName, url }, { fetchImpl = fetch } = {}) {
+  if (!env.RESEND_API_KEY) {
+    console.error('Club magic link not sent: RESEND_API_KEY is not set');
     return { ok: false, error: 'not_configured' };
   }
 
   const { text, html } = magicLinkBodies({ clubName, url });
+  let response;
   try {
-    await env.EMAIL.send({
-      to: email,
-      from: { email: fromAddress(env), name: 'Toastmusters Timer' },
-      subject: `Your ${clubName || 'club'} admin link`,
-      html,
-      text,
+    response = await fetchImpl(RESEND_EMAILS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `Toastmusters Timer <${fromAddress(env)}>`,
+        to: [email],
+        reply_to: MAGIC_LINK_REPLY_TO,
+        subject: `Your ${clubName || 'club'} admin link`,
+        html,
+        text,
+        // Tells these apart from the announcements in Resend's dashboard.
+        tags: [{ name: 'category', value: 'club_admin_link' }],
+      }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
-    return { ok: true };
   } catch (error) {
-    const reason = error?.code || error?.name || 'send_failed';
-    if (String(error?.message || error?.code || '').includes('E_RECIPIENT_SUPPRESSED')) {
-      // A permanent state, not a blip: this address will never receive another
-      // message until it is taken off the account's suppression list by hand.
-      console.error(
-        `Club magic link suppressed for ${email}: the address is on the account suppression list ` +
-          'after an earlier hard bounce. It must be removed by hand; retrying will not help.'
-      );
-      return { ok: false, error: 'suppressed' };
-    }
-    console.error('Club magic link send failed:', reason, error?.message || error);
+    // Network failure or the timeout: nothing reached Resend, or no answer came back.
+    console.error('Club magic link send failed:', error?.name || 'network_error', error?.message || error);
     return { ok: false, error: 'send_failed' };
   }
+
+  if (response.ok) return { ok: true };
+
+  const payload = await response.json().catch(() => null);
+  const name = typeof payload?.name === 'string' ? payload.name : `http_${response.status}`;
+  const detail = typeof payload?.message === 'string' ? payload.message : '';
+
+  if (QUOTA_ERRORS.has(name)) {
+    console.error(
+      `Club magic link not sent: Resend's ${name === 'daily_quota_exceeded' ? 'daily' : 'monthly'} quota is used up ` +
+        '(shared with the announcement email). No admin link goes out until it resets.'
+    );
+    return { ok: false, error: 'quota' };
+  }
+
+  console.error('Club magic link send failed:', name, response.status, detail);
+  return { ok: false, error: 'send_failed' };
 }
 
 // ---------------------------------------------------------------------------
