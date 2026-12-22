@@ -199,6 +199,24 @@ describe('importBulkSpeakers', () => {
   });
 });
 
+describe('addRoleRules: a built-in role the user had removed (#241)', () => {
+  it('comes back for good, in its own place', () => {
+    const rules = { green: 200, yellow: 260, red: 320, graceAfterRed: 30 };
+    const first = renderHook(() => useTimer(), { wrapper });
+    const order = first.result.current.roleOptions;
+    act(() => first.result.current.removeRoleRules('Ice Breaker'));
+    expect(first.result.current.roleOptions).not.toContain('Ice Breaker');
+    act(() => first.result.current.addRoleRules('Ice Breaker', rules));
+    expect(first.result.current.roleOptions).toEqual(order);
+    first.unmount();
+
+    // The next open reads the saved list.
+    const second = renderHook(() => useTimer(), { wrapper });
+    expect(second.result.current.roleOptions).toEqual(order);
+    expect(second.result.current.roleRules['Ice Breaker']).toEqual(rules);
+  });
+});
+
 describe('importAgendaText: a table of roles and the roles the user has', () => {
   // The Toastmaster is a role the timer does not time. No default role is
   // named as this agenda names its roles.

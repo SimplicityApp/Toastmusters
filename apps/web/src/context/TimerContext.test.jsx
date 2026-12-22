@@ -940,3 +940,23 @@ describe('agenda calls for on-the-spot speakers (#168)', () => {
     expect(result.current.currentSpeaker).toMatchObject({ name: 'Dana', role: 'Ice Breaker' });
   });
 });
+
+describe('addRoleRules: a built-in role the user had removed (#241)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('comes back for good, in its own place', () => {
+    const rules = { green: 200, yellow: 260, red: 320, graceAfterRed: 30 };
+    const first = renderHook(() => useAllTimer(), { wrapper });
+    const order = first.result.current.roleOptions;
+    act(() => first.result.current.removeRoleRules('Ice Breaker'));
+    expect(first.result.current.roleOptions).not.toContain('Ice Breaker');
+    act(() => first.result.current.addRoleRules('Ice Breaker', rules));
+    expect(first.result.current.roleOptions).toEqual(order);
+    first.unmount();
+
+    // The next open reads the saved list.
+    const second = renderHook(() => useAllTimer(), { wrapper });
+    expect(second.result.current.roleOptions).toEqual(order);
+    expect(second.result.current.roleRules['Ice Breaker']).toEqual(rules);
+  });
+});

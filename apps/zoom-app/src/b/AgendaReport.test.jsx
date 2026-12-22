@@ -190,6 +190,48 @@ describe('the new-look Agenda tab', () => {
     expect(screen.queryByText(/row needs a role/)).toBeNull();
   });
 
+  it('creates the roles a paste names that the user lacks, in the sheet, before adding (#241)', () => {
+    wrap(<AgendaTabB />);
+    fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), {
+      target: { value: 'Ana (Ice Breaker)\nPriya (Grammarian, 2-3 min)' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create this role' }));
+
+    const sheet = screen.getByRole('dialog', { name: 'Create roles' });
+    expect(within(sheet).getByRole('textbox', { name: 'Green for Grammarian' })).toHaveValue('2:00');
+    // The sheet look: Back first.
+    expect(within(sheet).getAllByRole('button').map((button) => button.textContent).slice(-2)).toEqual(['Back', 'Create roles']);
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Create Grammarian' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create 1 role' }));
+
+    return screen.findByRole('dialog', { name: 'Paste agenda' }).then(() => {
+      expect(screen.getByText('Found 2 speakers.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Add 2 speakers' }));
+      expect(screen.queryByText(/row needs a role/)).toBeNull();
+    });
+  });
+
+  it('creates them from the "rows need a role" banner too (#241)', async () => {
+    wrap(<AgendaTabB />);
+    fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Agenda text' }), {
+      target: { value: 'Ana (Ice Breaker)\nPriya (Grammarian)\nLi (Grammarian)' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 speakers' }));
+    expect(screen.getByText(/2 rows need a role/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create this role' }));
+    const sheet = screen.getByRole('dialog', { name: 'Create roles' });
+    expect(within(sheet).getByText('2 rows')).toBeInTheDocument();
+    expect(within(sheet).getByText('Check the times: the agenda gives no length')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Create Grammarian' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create 1 role' }));
+
+    expect(await screen.findByText('Created Grammarian')).toBeInTheDocument();
+    expect(screen.queryByText(/row needs a role/)).toBeNull();
+  });
+
   it('adds a speaker from the sheet with the role\'s times shown', () => {
     wrap(<AgendaTabB />);
     fireEvent.click(screen.getByRole('button', { name: 'Add a speaker' }));
