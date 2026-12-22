@@ -113,7 +113,7 @@ In the week before the deadline and the month after it, watch for a rise in
 
 | Campaign id | Adds | Approved | Deadline | Banner until | Notes |
 |---|---|---|---|---|---|
-| `scopes-2026-12` | `user:read:user` | not yet | approval + 90 days | approval + 120 days | Website moves to `www.toastmusters.com` the same day, so every existing `tt_approved` mark stops working |
+| `scopes-2026-12` | `user:read:user` | 2026-12-20 (Zoom approved 12-15; activated on launch day) | 2027-03-20 | 2027-04-19 | Website moves to `www.toastmusters.com` the same day, so every existing `tt_approved` mark stops working |
 
 ## Not built yet
 

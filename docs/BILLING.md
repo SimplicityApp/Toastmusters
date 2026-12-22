@@ -60,11 +60,10 @@ Do this in **test mode** first, then repeat in live mode.
    `customer.subscription.updated`, `customer.subscription.deleted`,
    `invoice.payment_failed`, `invoice.paid`, `charge.refunded`. Copy its signing
    secret (`whsec_…`).
-   **Owner to-do (December 2026):** add `invoice.paid` and `charge.refunded` to the
-   existing endpoints, test mode and live mode. They change no state; they are how
-   renewals (`subscription_renewed`) and refunds (`subscription_refunded`) reach
-   PostHog. Until they are added, neither is sent. See
-   [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
+   `invoice.paid` and `charge.refunded` change no state; they are how renewals
+   (`subscription_renewed`) and refunds (`subscription_refunded`) reach PostHog. Both
+   were added to the existing live and test endpoints on 2026-12-21 (7 events each).
+   See [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 4. Optional: enable Stripe Tax, then set var `STRIPE_AUTOMATIC_TAX` to `"1"`.
 
 ## Secrets and vars
@@ -126,7 +125,7 @@ A later offer gets a new `id`: the id is what a dismissed banner remembers.
 the first invoice (`duration: once`), limited to the Pro product, with the
 promotion code `LAUNCH2027` expiring 2027-02-28 23:59 EST. On Yearly that is
 CA$39.99 for the first year; on Monthly, Stripe caps the discount at the invoice,
-so the first month is free. `PROMOTION` runs from 2026-12-23 to 2027-02-28 (the
+so the first month is free. `PROMOTION` runs from 2026-12-20 (launch day) to 2027-02-28 (the
 code's expiry) with draft copy that says both; fine-tune it there, keeping the
 banner line about as short (it was measured at two lines in a 360 px Zoom panel).
 

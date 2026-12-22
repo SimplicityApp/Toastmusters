@@ -372,7 +372,25 @@ dashboard's Deployments tab). A browser that has already seen a 301 holds it
 for up to a day (`max-age=86400`). The Search Console steps are not undone by
 a rollback: withdraw the Change of Address there if you roll back for good.
 
-## Step 2b: app routes and `WEB_ORIGIN` (not built)
+## Step 2b: app routes and `WEB_ORIGIN` (`WEB_ORIGIN` on Zoom's approval; app routes not built)
+
+**`WEB_ORIGIN` moves with the Zoom Home URL.** The December 2026 submission
+saved `https://www.toastmusters.com/oauth/redirect` as the production app's
+OAuth redirect URL, with the old one kept on the allow list
+([ZOOM_SUBMISSION_2026-12.md](ZOOM_SUBMISSION_2026-12.md), section 2). The
+cutover PR, merged the day Zoom approves, sets production `WEB_ORIGIN` to
+`https://www.toastmusters.com` and `ZOOM_APP_HOME_URL` to
+`https://zoom.timer.toastmusters.com`, and moves the install links and help
+links that named the old host. What it does to users:
+
+- Every new web sign-in, from either host, finishes on `www.toastmusters.com`.
+  A browser already signed in on the old host stays signed in there, and only
+  there. Links the Worker builds (club links, Manage club, poll links, Stripe
+  returns) now open on the new host, so a club admin opening Manage club signs
+  in again there.
+- The old host's app routes, `/api/*` and `/oauth/*` keep being served, so
+  install links already out there, the Stripe webhook and bookmarks keep
+  working. Redirecting the app routes is still open (below).
 
 What is left of the move. Step 2a deliberately leaves every app route on
 `timer.simple-tech.app`, so the old host stays alive as the app host. Finishing

@@ -115,6 +115,12 @@ export async function handleZoomWebhook(request, env, ctx) {
     // name go; the Stripe customer link and any subscription record stay
     // (billing history).
     const retain = String(payload?.user_data_retention ?? 'true') !== 'false';
+    const purgeRequested = !retain && Boolean(userId);
+    // The id both apps identify as (`zoom:<uid>`), so the uninstall lands on
+    // the user's own person: it joins their history, and the test-account
+    // cohort leaves it out like their other events. Until 2026-12-21 this was
+    // the bare uid, a person of its own.
+    const distinctId = userId ? `zoom:${userId}` : 'unknown';
     // A native meeting poll's refresh token goes whatever the retention
     // choice: it is a credential, not user data, and the app is gone.
     if (userId) {
@@ -122,18 +128,34 @@ export async function handleZoomWebhook(request, env, ctx) {
         forgetZoomPolls(env, userId).catch((err) => console.error('Poll token cleanup error:', err?.message || err))
       );
     }
-    if (!retain && userId) {
+    if (purgeRequested) {
+      // What the purge removed, as counts and flags (never the data itself),
+      // so PostHog shows that a forget request was carried out.
       ctx.waitUntil(
         purgeUserData(env, userId)
-          .then((r) => console.log('Purged user data on deauthorization:', userId, JSON.stringify(r)))
+          .then((r) => {
+            console.log('Purged user data on deauthorization:', userId, JSON.stringify(r));
+            return capturePostHogEvent(env, 'zoom_user_data_purged', {
+              distinct_id: distinctId,
+              profile_deleted: r.profileDeleted,
+              assets_deleted: r.assetsDeleted,
+              contact_deleted: r.contactDeleted,
+              move_deleted: r.moveDeleted,
+              mailing_deleted: r.mailingDeleted,
+            });
+          })
           .catch((err) => console.error('User data purge error:', err.message))
       );
     }
 
     await capturePostHogEvent(env, 'zoom_app_uninstalled', {
-      distinct_id: userId || 'unknown',
+      distinct_id: distinctId,
       user_id: userId,
       account_id: accountId,
+      // Zoom's answer to "keep my data?", and whether that started a purge
+      // (its outcome follows as zoom_user_data_purged).
+      user_data_retention: retain,
+      purge_requested: purgeRequested,
     });
 
     // Fire-and-forget compliance call (don't block the 3s response window).

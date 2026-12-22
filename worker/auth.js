@@ -179,9 +179,26 @@ export function verifyState(state, secret, now = Date.now()) {
   return payload && payload.exp > now ? payload : null;
 }
 
-/** Only same-site paths: "/timer/app", "/account?x=1". Never a full URL or "//host". */
+const RETURN_BASE = 'https://return.invalid';
+
+/**
+ * Only same-site paths: "/timer/app", "/account?x=1". Never a full URL or "//host".
+ *
+ * Checked the way a browser will read it, not only by its first characters:
+ * the URL parser drops tabs and line breaks, so "/\t/evil.test" (a returnTo of
+ * "/%09/evil.test") starts with one slash here and resolves to //evil.test
+ * there. Any control character or space refuses the value, and so does
+ * anything that does not resolve on the same origin.
+ */
 export function sanitizeReturnTo(value, fallback = '/timer/app') {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return fallback;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0020\u007f]/.test(value)) return fallback;
+  try {
+    if (new URL(value, RETURN_BASE).origin !== RETURN_BASE) return fallback;
+  } catch {
     return fallback;
   }
   return value;
