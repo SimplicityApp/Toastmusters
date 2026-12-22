@@ -94,6 +94,11 @@ the first new colour. Run the same strip with the frame off to compare: the card
 that colour too. The card's arrival is `bg_reply_ms`, which the baseline runs showed to match
 the video.
 
+Switch the camera off and on once after opening or refreshing the app. Zoom reports the camera
+size only when it changes; until then the colour is a bar across the top (the strip still sees
+it), and the count-up may sit in the wrong place at the wrong size, which moves the `readout`
+region. Seen on 2026-12-22: 640x360 saved, 1280x720 on the video.
+
 ## Reading the result
 
 - Compare variants in the same sitting and on the same machine. Zoom's own speed moves between

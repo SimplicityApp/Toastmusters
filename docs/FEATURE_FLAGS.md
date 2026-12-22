@@ -115,6 +115,10 @@ Camera over one of our cards; Timer Only and an organizer whose own background
 is a video are unchanged. It turns the readout lane on as well, whatever
 `readout_lane` says, because the frame rides that lane. While a frame is up,
 each per-second push is the full camera frame rather than the cropped readout.
+Zoom places that layer 1:1 on the camera picture but reports the camera size
+only when it changes, so until it has done so since the app opened
+(`camera_reported` on `card_color_applied`), the colour is a bar across the top
+edge instead, which is right at any size.
 Turn it on for the Windows test account first, then compare `color_frame_ms`
 with `total_ms` on `card_color_applied`: the colour was on the video after the
 smaller of the two.

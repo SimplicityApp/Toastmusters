@@ -6034,7 +6034,8 @@ describe('the color frame ahead of the card', () => {
   const GREEN_FRAME = 'rgb(2, 159, 37)';
   const YELLOW_FRAME = 'rgb(251, 240, 109)';
   const threshold = (status) => ({ trigger: 'threshold', status, detectLagMs: 0, detectedAt: 1_700_000_000_000 });
-  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // The frame starts a task later (a MessageChannel's), so more than one turn.
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 10));
   const events = (reporter) =>
     reporter.mock.calls.filter(([name]) => name === 'card_color_applied').map(([, properties]) => properties);
 
@@ -6119,6 +6120,10 @@ describe('the color frame ahead of the card', () => {
     await drain();
     // One push for both, not the time alone and then the color.
     expect(pushes).toEqual([{ frame: GREEN_FRAME, label: '01:00', full: true }]);
+    // The card's call goes out first: encoding the frame would hold it up.
+    expect(sdkMock.setVirtualBackground.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      sdkMock.setVirtualForeground.mock.invocationCallOrder.at(-1)
+    );
 
     tick(mod, '01:01');
     await drain();

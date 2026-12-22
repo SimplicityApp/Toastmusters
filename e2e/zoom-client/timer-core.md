@@ -357,20 +357,26 @@ Evidence: machine B screenshots across a change, and its `card_color_applied` ev
 ### TC-18 · auto · The new colour shows as a frame until its card lands
 Needs `color_frame` on (dev's FLAGS_FORCE "1,new_look=0" turns it on). Timer + Camera, camera
 on, count-up shown, an ordinary background (not a video).
-Do: start a role with a green threshold under a minute and take a `capture-timeline.sh` from
-2 s before green to 4 s after it, then again around yellow and red. Then hide the count-up
+Do: first ⋯ → Refresh app, so Zoom has not reported the camera size to this webview. Start a
+role with a green threshold under a minute and record the Zoom window at 30 fps from 2 s before
+green to 4 s after it (a `capture-timeline.sh` is too slow for a Mac). Then switch the camera
+off and on, which makes Zoom report its size, and record yellow and red. Then hide the count-up
 (⚙ on the readout) and let one more colour change pass. Then start again, and press Finish
 within a second of a colour change.
 Expect:
-- At each threshold a frame in the new colour appears around the whole video, with the old card
-  still inside it, together with that second's digits. When the card lands the frame goes, and
-  the card and its logo look exactly as they do with the flag off. Zoom for Mac often applies the
-  card in under 0.2 s, so the frame may show in one shot or none.
+- Before the camera was switched off and on: at green, a bar in the new colour spans the whole
+  top edge of the video, with the old card still under it, together with that second's digits.
+- After it: at yellow and red, a frame in the new colour runs along all four edges. A frame
+  around part of the video (seen 2026-12-22 on 111f1d6: the top-left quarter) is a failure.
+- When the card lands the bar or frame goes, and the card and its logo look exactly as they do
+  with the flag off. Zoom for Mac applies the card within about 0.2 s, so it is up for only a few
+  recorded frames.
 - The digits keep going up once a second throughout.
 - With the count-up hidden the frame still shows, and nothing is left on the video after it.
 - After Finish, no frame or digits stay on the video.
 Evidence: the timeline shots with timestamps. PostHog `card_color_applied` for each change:
-`color_frame: true`, and `color_frame_ms` below `total_ms`, or null when the card landed first.
+`color_frame: true`, `camera_reported` false then true, and `color_frame_ms` below `total_ms`, or
+null when the card landed first.
 One `setVirtualBackground` per colour in the debug log, and no "Could not push the count-up
 readout" warning.
 
@@ -386,7 +392,7 @@ Evidence: machine B screenshots across a change with the frame up and after it h
 frame" off and on (the skill's `references/bench.md`, "Measuring the colour frame").
 
 ## Not covered
-- Reviewed against the colour frame (`feat/color-frame`, 2026-12-22, #266): with the `color_frame` flag on, `zoomSdk.js` draws the new colour as a frame on the foreground layer from the threshold until Zoom has applied the card, and turns the count-up's lane on with it. Off (the default), nothing changes. It changes what a foreground call is given and adds one at each threshold when the count-up is hidden, so it needs the real client: TC-18 (Mac) and TC-19 (Windows) are new. `zoomSdk.test.js` ("the color frame ahead of the card") covers: one push for the digits and the colour, the frame gone when the card lands, the count-up hidden, a second threshold before the card lands, a refused card, the card going back to blue, FINISH with a frame up, a failed removal, Timer Only, a video background, and the flag off. The dev-only benchmark panel gains a "Colour frame" switch (`ColorBenchPanel.test.jsx`).
+- Reviewed against the colour frame (`feat/color-frame`, 2026-12-22, #266): with the `color_frame` flag on, `zoomSdk.js` draws the new colour on the foreground layer from the threshold until Zoom has applied the card: a frame around the video, or a bar across its top until Zoom has reported the camera size. It also turns the count-up's lane on. Off (the default), nothing changes. It changes what a foreground call is given and adds one at each threshold when the count-up is hidden, so it needs the real client: TC-18 (Mac) and TC-19 (Windows) are new. `zoomSdk.test.js` ("the color frame ahead of the card") covers: one push for the digits and the colour, the frame gone when the card lands, the bar while the camera size is a guess and the switch to the frame, the count-up hidden, a second threshold before the card lands, a refused card, the card going back to blue, FINISH with a frame up, a failed removal, Timer Only, a video background, and the flag off. The dev-only benchmark panel gains a "Colour frame" switch (`ColorBenchPanel.test.jsx`).
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): `zoomSdk.js` sends the per-second count-up push to Zoom on a lane of its own, beside the card change, when the `readout_lane` flag is on. Off, nothing changes. Every foreground call takes turns on that lane; FINISH, RESET, the eraser, a mode switch and an own-background push wait for a count-up push already on its way, and no count-up push starts while one of them is pending. This changes when two SDK calls run, so it needs the real client: TC-16 (Mac) and TC-17 (Windows) are new, and TC-02 to TC-04 are the ones to rerun with the flag on. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering: the count-up during a held card push, the threshold second before the card, a card waiting behind a slow one, a removal waiting for a push on its way, no push during a removal, a declined removal, a mode switch mid-change, the band over a video background, and the flag off.

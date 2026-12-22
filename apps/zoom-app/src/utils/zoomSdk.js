@@ -1023,8 +1023,9 @@ let cameraBandColor = null;
 //
 // The card is a virtual background, and Zoom for Windows takes about 2 s to
 // apply one; the foreground layer takes a small part of that. So the color goes
-// on the foreground first, on the same push as that second's time, and the
-// push a card change makes anyway once its background is up takes it off.
+// on the foreground too, on the same push as that second's time, right after
+// the card's own call, and the push a card change makes anyway once its
+// background is up takes it off.
 //
 // Only until the card lands, not for the whole speech: a layer with a band is
 // the full camera frame, 3.7-8.3 MB, where the time alone is cropped to a small
@@ -3799,6 +3800,21 @@ function pushReadoutLayer() {
 }
 
 /**
+ * A new task: what this turn started, promises included, has run by then. Not
+ * setTimeout, which browsers slow to once a second while the panel is hidden.
+ */
+function nextTask() {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+/**
  * Ask for a per-second readout push on the lane. At most one waits at a time,
  * and none starts while a removal is pending (see foregroundLane).
  */
@@ -3811,9 +3827,11 @@ function requestReadoutPush() {
   readoutPushQueued = true;
   onForegroundLane(async () => {
     // The tick sets the time first and reaches the threshold after it, in the
-    // same turn. Starting a turn later puts both on one push, rather than the
-    // color waiting for a push of the time alone.
-    if (colorFrameOn()) await Promise.resolve();
+    // same turn. Starting a task later puts both on one push, and lets the
+    // card's call out first: that is a short message, while a frame takes
+    // 75 ms and more to encode on this thread, and the card would land that
+    // much later for it (294 ms rather than 180 on a Mac, 2026-12-22).
+    if (colorFrameOn()) await nextTask();
     readoutPushQueued = false;
     // A removal was enqueued while this push waited its turn.
     if (pipelineChangesPending > 0) {
