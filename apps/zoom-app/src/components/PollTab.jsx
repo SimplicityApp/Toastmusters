@@ -103,6 +103,57 @@ const templateFrom = (ballot, options) => ({
   options,
 });
 
+// "Invite everyone" waits on Zoom's Allow prompt, which opens in the meeting
+// window and can stay open for a while (#197). One invitation at a time, kept
+// here rather than in the tab's state, so leaving POLL and coming back while
+// the prompt is open still shows it waiting and cannot ask Zoom a second time.
+let invitePending = false;
+const inviteListeners = new Set();
+const setInvitePending = (value) => {
+  invitePending = value;
+  inviteListeners.forEach((listener) => listener());
+};
+const subscribeInvite = (listener) => {
+  inviteListeners.add(listener);
+  return () => inviteListeners.delete(listener);
+};
+const getInvitePending = () => invitePending;
+
+const INVITE_FALLBACK = 'Could not send the invitation. Use Zoom\'s Share button at the top of this panel, or copy the link.';
+const INVITE_TIMEOUT_MESSAGE = 'Zoom didn\'t answer. If you chose Allow, the invitation went out. If not, use Zoom\'s Share button at the top of this panel, or copy the link.';
+
+/**
+ * Ask Zoom to invite everyone, then say how it went and record it once.
+ * Analytics get Zoom's error code only, never its message.
+ */
+async function inviteEveryone(showToast) {
+  if (invitePending) return;
+  setInvitePending(true);
+  const startedAt = Date.now();
+  let outcome;
+  try {
+    outcome = await inviteAllParticipants();
+  } catch {
+    outcome = { status: 'failed', code: 'none' };
+  } finally {
+    setInvitePending(false);
+  }
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  if (outcome?.status === 'sent') {
+    showToast('Invitation sent.', 'success');
+    trackEvent('poll_invite_sent', { seconds });
+  } else if (outcome?.status === 'timeout') {
+    showToast(INVITE_TIMEOUT_MESSAGE, 'warning', 8000);
+    trackEvent('poll_invite_failed', { reason: 'timeout', seconds });
+  } else if (outcome?.status === 'unavailable') {
+    showToast(INVITE_FALLBACK, 'warning', 6000);
+    trackEvent('poll_invite_failed', { reason: 'unavailable' });
+  } else {
+    showToast(INVITE_FALLBACK, 'warning', 6000);
+    trackEvent('poll_invite_failed', { reason: 'error', code: outcome?.code ?? 'none', seconds });
+  }
+}
+
 function PathSplit({ byPath, cat }) {
   const sum = (path) => (byPath?.[path]?.[cat] ?? []).reduce((a, b) => a + Number(b || 0), 0);
   return (
@@ -141,6 +192,7 @@ export default function PollTab() {
 
   const poll = draft.poll ?? null;
   const onStage = useSyncExternalStore(subscribeStageWinners, getStageWinners, getStageWinners);
+  const inviting = useSyncExternalStore(subscribeInvite, getInvitePending, getInvitePending);
 
   // The room is gone (expired): back to setup, so the owner is never left
   // with a Close button that can only fail.
@@ -298,15 +350,7 @@ export default function PollTab() {
     else showToast('Select the link and copy it.', 'warning');
   };
 
-  const invite = async () => {
-    const sent = await inviteAllParticipants().catch(() => false);
-    if (sent) {
-      showToast('Invitation sent.', 'success');
-      trackEvent('poll_invite_sent', {});
-    } else {
-      showToast('Could not send the invitation. Use Zoom\'s Share button at the top of this panel, or copy the link.', 'warning', 6000);
-    }
-  };
+  const invite = () => inviteEveryone(showToast);
 
   const closePoll = async () => {
     setBusy(true);
@@ -500,8 +544,8 @@ export default function PollTab() {
         <input type="text" readOnly value={poll.url} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" onFocus={(e) => e.target.select()} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={invite} className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
-          Invite everyone
+        <button type="button" onClick={invite} disabled={inviting} className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
+          {inviting ? 'Waiting for Zoom…' : 'Invite everyone'}
         </button>
         <button type="button" onClick={copyLink} className="px-3 py-2 rounded-lg text-sm border border-gray-300 hover:bg-gray-50">
           Copy link
@@ -510,6 +554,11 @@ export default function PollTab() {
           Close poll
         </button>
       </div>
+      {inviting && (
+        <p role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          Zoom is asking you to allow the invitation. Look for its prompt in the meeting window and choose Allow.
+        </p>
+      )}
       <p className="text-xs text-gray-600" data-testid="share-hint">
         People who don&apos;t see the poll can open it from Zoom&apos;s <strong>Share</strong> button at the top of
         this panel → <strong>All participants</strong>. Anyone else can vote with the link.

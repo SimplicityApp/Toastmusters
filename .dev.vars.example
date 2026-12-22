@@ -39,3 +39,7 @@ OPENROUTER_API_KEY=
 # docs/EMAIL_ANNOUNCEMENTS.md). Generate with `openssl rand -base64 32`. Empty:
 # /unsubscribe answers 503.
 UNSUBSCRIBE_SIGNING_KEY=
+# Resend key (re_…) for the club admin link (worker/club-magic.js). Empty: no
+# link is sent and the Worker logs "Club magic link not sent". A real key sends
+# REAL mail from `wrangler dev`: test only with addresses you own.
+RESEND_API_KEY=

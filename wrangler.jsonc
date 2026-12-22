@@ -37,11 +37,11 @@
   //    The launch offer (LAUNCH2027, CA$20 off the first invoice, until
   //    2027-02-28): prod's live code is archived until launch day; unarchive
   //    it in Stripe to switch it on, no deploy needed (docs/BILLING.md).
-  //  - MAGIC_LINK_FROM: the From address on the club admin link. Its domain has
-  //    to be onboarded for sending first (`npx wrangler email sending enable
-  //    toastmusters.com`, which auto-provisions SPF and DKIM; DMARC is not
-  //    auto-added and should be set alongside it). Dev needs its own onboarded
-  //    domain, since env.dev serves the *-dev hosts.
+  //  - MAGIC_LINK_FROM: the From address on the club admin link, which is sent
+  //    through Resend with the RESEND_API_KEY secret (worker/club-magic.js). It
+  //    must be on a domain verified in Resend: updates.toastmusters.com, the one
+  //    the announcement email uses. Resend's free plan holds one such domain,
+  //    so dev sends from it too. Replies go to hello@toastmusters.com.
   //  - ROOT_ORIGIN: the main site of this deployment (www.toastmusters.com on
   //    prod, www.timer-dev.toastmusters.com on dev). The old toastmusters.com
   //    subdomains (timer.*, tabletopics.*) 301 there, path for path, and so do
@@ -65,23 +65,15 @@
     "ENTITLEMENT_ENFORCE": "1",
     "STRIPE_AUTOMATIC_TAX": "0",
     "CHECKOUT_PROMOTION_CODE": "promo_1UnfziFw6qlsQBsUR7XAnTzg",
-    "MAGIC_LINK_FROM": "no-reply@toastmusters.com",
+    "MAGIC_LINK_FROM": "hello@updates.toastmusters.com",
     "FLAGS_FORCE": "",
     "ZOOM_APP_HOME_URL": "https://zoom.timer.toastmusters.com"
   },
 
-  // The club admin link, mailed to the club's billing address. A binding rather
-  // than an API key: nothing to store, rotate or leak, and no outbound HTTP
-  // call to wrap the way worker/stripe.js wraps Stripe.
-  //
-  // ⚠️ `"remote": true` on this binding makes `wrangler dev` send REAL mail. It
-  // is the only way to exercise delivery locally, and it belongs in a local
-  // override (wrangler.local.jsonc / --config) — never in this file.
-  //
-  // ⚠️ A hard bounce permanently suppresses the address on the account, and
-  // later sends fail with E_RECIPIENT_SUPPRESSED. The console never claims
-  // delivery; worker/club-magic.js logs suppression loudly instead.
-  "send_email": [{ "name": "EMAIL" }],
+  // No `send_email` binding. The club admin link goes through Resend (secret
+  // RESEND_API_KEY, below): on the Workers Free plan Cloudflare Email Sending
+  // reaches only the account's verified destination addresses, never a club's
+  // treasurer. docs/EMAIL_ANNOUNCEMENTS.md, "Sending path".
 
   // Workers AI, for the Pro agenda import (worker/agenda-import.js, #111): its
   // toMarkdown converter turns an uploaded PDF, Word or Excel file into text
@@ -265,11 +257,6 @@
       "r2_buckets": [
         { "binding": "CARD_ASSETS", "bucket_name": "toastmaster-timer-card-assets-dev" }
       ],
-      // `send_email` is not inherited by environments either. Dev sends from
-      // its own onboarded domain; the magic link is answered with 200 whether
-      // or not the send succeeds, so an un-onboarded dev domain shows up only
-      // in the Worker log.
-      "send_email": [{ "name": "EMAIL" }],
       // `unsafe` is not inherited by environments; repeated here so dev throttles too.
       "unsafe": {
         "bindings": [
@@ -312,12 +299,13 @@
         { "tag": "v1", "new_sqlite_classes": ["ClubPlaces"] },
         { "tag": "v2", "new_sqlite_classes": ["PollRoom"] }
       ],
-      // FLAGS_FORCE "1" keeps dev working with every feature on, and makes no
-      // flag requests. "0" exercises the dark path; clear it to test the real
+      // FLAGS_FORCE "0" (the dev default) runs dev with every release flag off,
+      // the dark path, and makes no flag requests. A spec's `needs` says which
+      // value its run deploys ("1" for every flag on, "1,new_look=0" for today's
+      // panel with Pro on); put "0" back after the run. Clear it to test the real
       // PostHog round trip. During the Zoom Marketplace review (December 2026)
-      // dev runs as the reviewer must see it: every Pro feature on, the new look
-      // opt-in as in production, and no native Zoom poll (its scopes are not
-      // submitted). Back to "0" once the review is approved.
+      // dev ran "1,new_look=0,polls_zoom=0", as the reviewer had to see it; back
+      // to "0" on 2026-12-21, after the approved version went live on 2026-12-20.
       // ENTITLEMENT_ENFORCE "0" (the dev default) treats every account as
       // entitled, as the reviewer test plan says (docs/ZOOM_TEST_PLAN.md, "Pro,
       // clubs and web sign-in"); Upgrade to Pro and Checkout are still offered.
@@ -328,8 +316,8 @@
         "ENTITLEMENT_ENFORCE": "0",
         "STRIPE_AUTOMATIC_TAX": "0",
         "CHECKOUT_PROMOTION_CODE": "promo_1UnfxAFw6qlsQBsUGdseY1rq",
-        "MAGIC_LINK_FROM": "no-reply@dev.toastmusters.com",
-        "FLAGS_FORCE": "1,new_look=0,polls_zoom=0",
+        "MAGIC_LINK_FROM": "hello@updates.toastmusters.com",
+        "FLAGS_FORCE": "0",
         "ZOOM_APP_HOME_URL": "https://zoom.timer-dev.toastmusters.com"
       }
     }
@@ -355,6 +343,11 @@
   //     worker/unsubscribe.js; `openssl rand -base64 32`, a different value per environment.
   //     The owner keeps a copy to run scripts/announce.mjs. Missing, /unsubscribe answers
   //     503. Rotating it breaks every link already sent: docs/EMAIL_ANNOUNCEMENTS.md.)
+  //   RESEND_API_KEY (re_…, a Resend key with sending access only, limited to
+  //     updates.toastmusters.com: the club admin link, worker/club-magic.js. Missing,
+  //     no link is sent and the Worker logs "Club magic link not sent". The admin
+  //     link and the announcement email share Resend's quota: 100 a day and 3,000 a
+  //     month on the free plan. docs/EMAIL_ANNOUNCEMENTS.md, "Sending path".)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
   //     falls back to its offline quick match. The models can be changed with an
