@@ -10,6 +10,11 @@
 // max(0, min(r,g,b) - 160), which white digits have and card colours don't).
 // Both sides of each comparison come from the same frame, so no clock needs
 // syncing: the delay is just how many frames the video trails the swatch.
+//
+// That holds only while the page can repaint the swatch at once. Encoding a
+// colour frame (color_frame) keeps it busy, and the swatch then shows up with
+// the video or after it. Given the app's records, sendEvents() starts each
+// change from the moment the app sent it instead.
 
 /** Nearest-rank percentile of the finite numbers, or null. */
 export function percentile(values, p) {
@@ -118,6 +123,37 @@ export function matchChanges(swatchEvents, videoEvents, { earlyMs = 50 } = {}) {
 }
 
 /**
+ * The colour changes at the moment the app sent them, in the capture's time,
+ * or null when the records can't be lined up with the capture. The two clocks
+ * are tied by the reference readout at the seconds with no colour change,
+ * where every variant does the same small push. The first swatch says which
+ * second is which; it can only be late, so the readout is looked for before it.
+ * @param {number[]} labelInstants - Capture times the reference readout changed
+ * @param {Array<{t: number, to: string|null}>} swatchEvents
+ * @param {Array<Object>} records - The app's records, with sent_at or sentAt
+ * @returns {Array<{t: number, to: string}>|null}
+ */
+export function sendEvents(labelInstants, swatchEvents, records) {
+  const sent = (records ?? []).map((r) => ({ to: r.color, at: Number(r.sent_at ?? r.sentAt) }));
+  if (sent.length === 0 || sent.some((s) => !s.to || !(s.at > 0))) return null;
+  const first = swatchEvents.find((e) => e.to === sent[0].to);
+  if (!first) return null;
+  const rough = first.t - sent[0].at;
+  const quiet = [];
+  sent.forEach((s, i) => {
+    const next = sent[i + 1]?.at ?? s.at + 3000;
+    for (let at = s.at + 1000; at < next - 500; at += 1000) quiet.push(at);
+  });
+  const offsets = quiet
+    .map((at) => labelInstants.find((t) => t - at > rough - 850 && t - at < rough + 150))
+    .map((t, i) => (t == null ? null : t - quiet[i]))
+    .filter((d) => d != null);
+  if (offsets.length === 0 || offsets.length < quiet.length / 2) return null;
+  const offset = percentile(offsets, 50);
+  return sent.map((s) => ({ t: s.at + offset, to: s.to }));
+}
+
+/**
  * Mark the changes whose video patch showed no card colour for a while between
  * the ask and the change showing: something covered it (a person, or Zoom's
  * person detection taking the whole frame for foreground, which it does with
@@ -205,7 +241,8 @@ export function readoutStats(labelInstants, readoutInstants, matches) {
 /**
  * The whole analysis of one capture.
  * @param {Array<Object>} frames
- * @param {{minStable?: number}} [options]
+ * @param {{minStable?: number, records?: Array<Object>}} [options] - With the
+ *   app's records, delays run from its send times (see sendEvents)
  */
 export function analyzeCapture(frames, options = {}) {
   const ordered = [...frames].filter((f) => Number.isFinite(f.t)).sort((a, b) => a.t - b.t);
@@ -213,14 +250,16 @@ export function analyzeCapture(frames, options = {}) {
   for (let i = 1; i < ordered.length; i += 1) dts.push(ordered[i].t - ordered[i - 1].t);
   const swatchEvents = colorEvents(ordered, 'swatch', options);
   const videoEvents = colorEvents(ordered, 'video', options);
-  const matches = markObscured(matchChanges(swatchEvents, videoEvents), ordered);
+  const labelInstants = changeInstants(ordered, 'ld');
+  const sent = sendEvents(labelInstants, swatchEvents, options.records);
+  const matches = markObscured(matchChanges(sent ?? swatchEvents, videoEvents), ordered);
   const clear = matches.filter((m) => !m.obscured);
   const hasReadout = ordered.some((f) => Number.isFinite(f.rd));
   let readout = null;
   if (hasReadout) {
     // Only while the run counts: after its last second the readout is taken
     // down, and the silence that follows is not a stall.
-    const labels = changeInstants(ordered, 'ld');
+    const labels = labelInstants;
     const from = labels.length ? labels[0] - 500 : -Infinity;
     const to = labels.length ? labels.at(-1) + 1500 : Infinity;
     readout = readoutStats(labels, changeInstants(ordered, 'rd').filter((t) => t >= from && t <= to), matches);
@@ -230,6 +269,7 @@ export function analyzeCapture(frames, options = {}) {
     frames: ordered.length,
     durationMs: ordered.length ? ordered.at(-1).t - ordered[0].t : 0,
     frameMs: stats(dts),
+    reference: sent ? 'send' : 'swatch',
     changes: matches,
     obscured: matches.filter((m) => m.obscured).length,
     unmatched: clear.filter((m) => m.delayMs == null).length,
@@ -252,7 +292,7 @@ export function formatAnalysis(analysis, { title = 'Colour benchmark', records =
   lines.push('');
   lines.push('| On the video | n | p50 | p90 | max |');
   lines.push('|---|---|---|---|---|');
-  lines.push(`| Colour change delay (ms) | ${a.colorDelayMs.n} | ${fmt(a.colorDelayMs.p50)} | ${fmt(a.colorDelayMs.p90)} | ${fmt(a.colorDelayMs.max)} |`);
+  lines.push(`| Colour change delay${a.reference === 'send' ? " from the app's send" : ''} (ms) | ${a.colorDelayMs.n} | ${fmt(a.colorDelayMs.p50)} | ${fmt(a.colorDelayMs.p90)} | ${fmt(a.colorDelayMs.max)} |`);
   if (a.readout) {
     lines.push(`| Readout: gap between updates (ms) | ${a.readout.gapMs.n} | ${fmt(a.readout.gapMs.p50)} | ${fmt(a.readout.gapMs.p90)} | ${fmt(a.readout.gapMs.max)} |`);
     lines.push(`| Readout: lag, lower bound (ms) | ${a.readout.lagLowerBoundMs.n} | ${fmt(a.readout.lagLowerBoundMs.p50)} | ${fmt(a.readout.lagLowerBoundMs.p90)} | ${fmt(a.readout.lagLowerBoundMs.max)} |`);

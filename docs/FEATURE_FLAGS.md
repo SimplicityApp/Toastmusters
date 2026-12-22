@@ -119,6 +119,10 @@ Zoom places that layer 1:1 on the camera picture but reports the camera size
 only when it changes, so until it has done so since the app opened
 (`camera_reported` on `card_color_applied`), the colour is a bar across the top
 edge instead, which is right at any size.
+On a Mac it gains little, since Zoom applies a card there in about 0.2 s: the
+colour shows after 134 ms (p50) rather than 168, but the whole card lands about
+0.1 s later, because encoding the frame holds up the card's own call. Windows,
+where a card takes seconds, is what it is for, and is not measured yet.
 Turn it on for the Windows test account first, then compare `color_frame_ms`
 with `total_ms` on `card_color_applied`: the colour was on the video after the
 smaller of the two.

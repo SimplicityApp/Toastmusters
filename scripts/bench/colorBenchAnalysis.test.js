@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { colorName, colorEvents, matchChanges, changeInstants, analyzeCapture, formatAnalysis, parseCapture } from './colorBenchAnalysis.mjs';
+import { colorName, colorEvents, matchChanges, analyzeCapture, formatAnalysis, parseCapture } from './colorBenchAnalysis.mjs';
 
 // The panel's swatch colours and the built-in cards' corners, as captured.
 const SWATCH = { green: [22, 163, 74], yellow: [234, 179, 8], red: [220, 38, 38], blue: [37, 99, 235], idle: [17, 24, 39] };
@@ -10,20 +10,23 @@ const FRAME_MS = 1000 / 30;
  * A synthetic capture: the swatch changes colour at each ask; the video shows
  * the card `delay(ask)` ms later, with one blended frame on the way; the app's
  * readout changes every second and the video's follows `readoutLag` ms later,
- * except during `stalls` ([from, to] ms), when it freezes.
+ * except during `stalls` ([from, to] ms), when it freezes. With `heldUp`, the
+ * page is busy at each ask, so its swatch and readout repaint that much later.
  */
-function capture({ asks, delay, readoutLag = 80, stalls = [], durationMs }) {
+function capture({ asks, delay, readoutLag = 80, stalls = [], heldUp = 0, durationMs }) {
   const frames = [];
   for (let n = 0; n * FRAME_MS <= durationMs; n += 1) {
     const t = n * FRAME_MS;
-    const lastAsk = [...asks].reverse().find((a) => a.at <= t);
+    const lastAsk = [...asks].reverse().find((a) => a.at + heldUp <= t);
     const swatch = lastAsk ? SWATCH[lastAsk.color] : SWATCH.idle;
     const shown = [...asks].reverse().find((a) => a.at + delay(a) <= t);
     const blending = asks.find((a) => t >= a.at + delay(a) - FRAME_MS && t < a.at + delay(a));
     let video = shown ? CARD[shown.color] : CARD.blue;
     if (blending) video = video.map((v, i) => Math.round((v + CARD[blending.color][i]) / 2));
     const second = Math.floor(t / 1000);
-    const ld = second > 0 && Math.floor((t - FRAME_MS) / 1000) < second ? 40 : 0.5;
+    const late = (s) => (asks.some((a) => a.at === s * 1000) ? heldUp : 0);
+    const painted = second * 1000 + late(second);
+    const ld = second > 0 && painted <= t && painted > t - FRAME_MS ? 40 : 0.5;
     const tr = t - readoutLag;
     const rSecond = Math.floor(tr / 1000);
     const stalled = stalls.some(([a, b]) => tr >= a && tr < b);
@@ -85,6 +88,31 @@ describe('analyzeCapture', () => {
     expect(a.changes[1].readoutStallMs).toBeLessThanOrEqual(1100);
     expect(a.readout.lagLowerBoundMs.p50).toBeLessThanOrEqual(120);
     expect(a.readout.videoUpdates).toBeLessThan(a.readout.labelUpdates);
+  });
+
+  it("times a change from the app's send when the page was too busy to repaint its swatch", () => {
+    // A colour frame: on the video after 130 ms, while encoding it holds the panel up for 200.
+    const frames = capture({ asks, delay: () => 130, heldUp: 200, durationMs: 40000 });
+    const records = asks.map((x, i) => ({ i, color: x.color, sent_at: 1797959306516 + x.at }));
+    const fromSend = analyzeCapture(frames, { records });
+    expect(fromSend.reference).toBe('send');
+    expect(fromSend.colorDelayMs.n).toBe(6);
+    expect(Math.abs(fromSend.colorDelayMs.p50 - 130)).toBeLessThanOrEqual(2 * FRAME_MS);
+    expect(Math.abs(fromSend.colorDelayMs.max - 130)).toBeLessThanOrEqual(2 * FRAME_MS);
+    expect(formatAnalysis(fromSend, { records })).toMatch(/Colour change delay from the app's send \(ms\) \| 6 \|/);
+    // The swatch alone gets it wrong: 24 s, the same colour's next round, or nothing.
+    const fromSwatch = analyzeCapture(frames);
+    expect(fromSwatch.reference).toBe('swatch');
+    expect(fromSwatch.changes.every((m) => m.delayMs == null || m.delayMs < 34 || m.delayMs > 10000)).toBe(true);
+  });
+
+  it('goes by the swatch when the records do not carry send times or do not fit the capture', () => {
+    const frames = capture({ asks, delay: () => 500, durationMs: 40000 });
+    const plain = asks.map((x, i) => ({ i, color: x.color, settle_ms: 480 }));
+    expect(analyzeCapture(frames, { records: plain }).reference).toBe('swatch');
+    const noLabel = frames.map((f) => ({ ...f, ld: 0.5 }));
+    const records = asks.map((x, i) => ({ i, color: x.color, sent_at: 5000 + x.at }));
+    expect(analyzeCapture(noLabel, { records }).reference).toBe('swatch');
   });
 
   it('works without readout regions', () => {

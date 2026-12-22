@@ -372,7 +372,10 @@ Expect:
   with the flag off. Zoom for Mac applies the card within about 0.2 s, so it is up for only a few
   recorded frames.
 - The digits keep going up once a second throughout.
-- With the count-up hidden the frame still shows, and nothing is left on the video after it.
+- With the count-up hidden nothing is left on the video after the change. On a Mac the frame may
+  miss the card there: with no layer up Zoom builds one from nothing, and the frame then shows
+  for one recorded frame after the card, in the card's own colour (2026-12-22: 430 ms against
+  326). On Windows it should still come first.
 - After Finish, no frame or digits stay on the video.
 Evidence: the timeline shots with timestamps. PostHog `card_color_applied` for each change:
 `color_frame: true`, `camera_reported` false then true, and `color_frame_ms` below `total_ms`, or
@@ -392,6 +395,7 @@ Evidence: machine B screenshots across a change with the frame up and after it h
 frame" off and on (the skill's `references/bench.md`, "Measuring the colour frame").
 
 ## Not covered
+- TC-18 ran on the Mac on 2026-12-22 (`feat/color-frame` at 66585b1, dev 5028480f with FLAGS_FORCE "0,color_frame=1"): it passed, with the count-up-hidden case as its step now says. The rest of this spec was not rerun, so `verified_at` stays. TC-19 has not run: machine B was off.
 - Reviewed against the colour frame (`feat/color-frame`, 2026-12-22, #266): with the `color_frame` flag on, `zoomSdk.js` draws the new colour on the foreground layer from the threshold until Zoom has applied the card: a frame around the video, or a bar across its top until Zoom has reported the camera size. It also turns the count-up's lane on. Off (the default), nothing changes. It changes what a foreground call is given and adds one at each threshold when the count-up is hidden, so it needs the real client: TC-18 (Mac) and TC-19 (Windows) are new. `zoomSdk.test.js` ("the color frame ahead of the card") covers: one push for the digits and the colour, the frame gone when the card lands, the bar while the camera size is a guess and the switch to the frame, the count-up hidden, a second threshold before the card lands, a refused card, the card going back to blue, FINISH with a frame up, a failed removal, Timer Only, a video background, and the flag off. The dev-only benchmark panel gains a "Colour frame" switch (`ColorBenchPanel.test.jsx`).
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.

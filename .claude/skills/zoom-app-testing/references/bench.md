@@ -17,11 +17,15 @@ In the same turn as each push it repaints a **reference swatch** and **readout**
 A screen capture takes the swatch and a patch of the video from **the same frames**, so the delay
 is just how many frames the video trails the swatch. No clock has to be synced.
 
+With the app's records (`--records`, step 5), each delay runs from the moment the app sent the
+change instead. That is some 80 ms earlier than the swatch, so compare only runs measured the same
+way; the report's first row says which one it used.
+
 Per change it reports:
 
 | | Where from |
 |---|---|
-| Colour delay on the video | capture: swatch change → video change to that colour |
+| Colour delay on the video | capture: the app's send (or the swatch change, without records) → video change to that colour |
 | Readout stall during the change | capture: longest gap between readout updates on the video (#266 AC-1: ≤ 1200 ms) |
 | `settle`, `total_ms`, `bg_reply_ms`, `fg_reply_ms`, `color_frame_ms`, `readout_lag_ms_max` | the app (`card_color_applied`, the same fields as the dashboard) |
 
@@ -90,7 +94,14 @@ With the frame on, the new colour is first on the video at its **edge**, and the
 Put `video` inside the frame: a thin strip along the top edge of the self-view, no taller than
 5 % of it, clear of the card's logo (the frame is 7.5 % of the height). The strip turns the new
 colour when the frame lands and keeps it when the card does, so the colour delay is the time to
-the first new colour. Run the same strip with the frame off to compare: the card's own edge is
+the first new colour.
+
+Always pass `--records` here. Encoding a full frame keeps the page busy, so the swatch repaints
+with the video or after it, and against the swatch the delays come out as 0 or as a whole round
+(12 s, on 2026-12-22). Zoom for Mac that day, 18 changes each, p50 / p90 from the app's send:
+168 / 208 ms with the frame off, 134 / 167 with it on.
+
+Run the same strip with the frame off to compare: the card's own edge is
 that colour too. The card's arrival is `bg_reply_ms`, which the baseline runs showed to match
 the video.
 
