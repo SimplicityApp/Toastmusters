@@ -108,8 +108,8 @@ class Base:
     # Each region is shrunk to a small tile by the system (grab_tiles), so this
     # loop only ever touches a few hundred pixels a frame. Same rows as the Mac's
     # bench-capture.mjs: {t, swatch, video, ld, rd}.
-    BENCH_TILES = {"swatch": 8, "video": 8, "label": 48, "readout": 48}
-    BENCH_TILE_H = 16
+    BENCH_TILES = {"swatch": 8, "video": 8, "label": 96, "readout": 96}
+    BENCH_TILE_H = 32
 
     def bench_start(self, regions, secs, fps):
         cur = getattr(self, "_bench", None)
@@ -142,7 +142,9 @@ class Base:
                         if name in ("swatch", "video"):
                             row[name] = tile_mean(rgb, w * h)
                             continue
-                        grey = [0.299 * rgb[i] + 0.587 * rgb[i + 1] + 0.114 * rgb[i + 2] for i in range(0, len(rgb), 3)]
+                        # Whiteness: the readout's white digits have it, no card colour does,
+                        # so a card change behind the digits is not a readout update.
+                        grey = [max(0, min(rgb[i], rgb[i + 1], rgb[i + 2]) - 160) for i in range(0, len(rgb), 3)]
                         before = prev.get(name)
                         prev[name] = grey
                         row["ld" if name == "label" else "rd"] = (

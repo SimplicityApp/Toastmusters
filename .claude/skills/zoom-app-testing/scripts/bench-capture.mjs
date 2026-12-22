@@ -9,8 +9,10 @@
 //   label   - the bench panel's readout digits
 //   readout - the readout digits on the video
 // Writes one JSON line per frame: {t, swatch:[r,g,b], video:[r,g,b], ld, rd},
-// t from the capture clock (ms), ld/rd the mean grey change of the two readouts
-// since the previous frame. Analyse with scripts/bench/analyze-color-bench.mjs.
+// t from the capture clock (ms), ld/rd how much the two readouts' digits changed
+// since the previous frame: the mean change in "whiteness", max(0, min(r,g,b) -
+// 160), which the white digits have and no card colour reaches, so a card
+// change behind the readout doesn't count as a readout update. Analyse with scripts/bench/analyze-color-bench.mjs.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 
@@ -66,11 +68,12 @@ const device = screenDevice();
 const screen = screenScale(device);
 
 // Each region becomes a small tile, side by side in one frame: colour regions
-// 8x16 (only their mean matters), readouts 48x16 grey-ish signatures.
-const TILE_H = 16;
+// 8 wide (only their mean matters), readouts 96x32 whiteness signatures, fine
+// enough that thin digits stay white after the shrink.
+const TILE_H = 32;
 const tiles = [
   ['swatch', 8], ['video', 8],
-  ...(regions.label ? [['label', 48], ['readout', 48]] : []),
+  ...(regions.label ? [['label', 96], ['readout', 96]] : []),
 ];
 const totalW = tiles.reduce((sum, [, w]) => sum + w, 0);
 const parts = [`[0:v]split=${tiles.length}${tiles.map((_, i) => `[s${i}]`).join('')}`];
@@ -109,7 +112,7 @@ function tileStats(frame, offset, w) {
     for (let x = 0; x < w; x += 1) {
       const i = (y * totalW + offset + x) * 3;
       r += frame[i]; g += frame[i + 1]; b += frame[i + 2];
-      grey[y * w + x] = 0.299 * frame[i] + 0.587 * frame[i + 1] + 0.114 * frame[i + 2];
+      grey[y * w + x] = Math.max(0, Math.min(frame[i], frame[i + 1], frame[i + 2]) - 160);
     }
   }
   const n = w * TILE_H;

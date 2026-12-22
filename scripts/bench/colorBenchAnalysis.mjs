@@ -5,8 +5,9 @@
 //
 // t is the frame's time in ms; swatch and video are the mean colours of the
 // app's reference swatch and of a patch of card background on the video; ld and
-// rd are how much the app's reference readout and the readout on the video
-// changed since the previous frame (mean absolute grey difference, 0-255).
+// rd are how much the digits of the app's reference readout and of the readout
+// on the video changed since the previous frame (mean change in whiteness,
+// max(0, min(r,g,b) - 160), which white digits have and card colours don't).
 // Both sides of each comparison come from the same frame, so no clock needs
 // syncing: the delay is just how many frames the video trails the swatch.
 
@@ -117,15 +118,38 @@ export function matchChanges(swatchEvents, videoEvents, { earlyMs = 50 } = {}) {
 }
 
 /**
+ * Mark the changes whose video patch showed no card colour for a while between
+ * the ask and the change showing: something covered it (a person, or Zoom's
+ * person detection taking the whole frame for foreground, which it does with
+ * nobody in the chair). Their time says when the patch came back, not when the
+ * card arrived, so the stats leave them out. A frame or two of no colour is
+ * just the switch itself.
+ */
+export function markObscured(matches, frames, { maxHiddenMs = 100 } = {}) {
+  for (const m of matches) {
+    const end = m.videoAt ?? m.swatchAt + 3000;
+    let hidden = 0;
+    for (let i = 1; i < frames.length; i += 1) {
+      const f = frames[i];
+      if (f.t <= m.swatchAt || f.t > end) continue;
+      if (colorName(frames[i - 1].video) == null) hidden += f.t - Math.max(frames[i - 1].t, m.swatchAt);
+    }
+    m.obscured = hidden > maxHiddenMs;
+  }
+  return matches;
+}
+
+/**
  * The frames where a readout changed: a diff score well above the region's
  * own noise, counted once per run of frames above it.
  * @returns {number[]} times
  */
 export function changeInstants(frames, key, { threshold } = {}) {
+  // Most frames change nothing at all, so the median is the noise floor; a
+  // digit change moves the whiteness score by 1 or more.
   const scores = frames.map((f) => f[key]).filter((s) => Number.isFinite(s));
-  const nonZero = scores.filter((s) => s > 0);
-  const noise = percentile(nonZero, 50) ?? 0;
-  const limit = threshold ?? Math.max(3, noise * 6);
+  const noise = percentile(scores, 50) ?? 0;
+  const limit = threshold ?? Math.max(0.5, noise * 6);
   const instants = [];
   let above = false;
   for (const frame of frames) {
@@ -189,20 +213,28 @@ export function analyzeCapture(frames, options = {}) {
   for (let i = 1; i < ordered.length; i += 1) dts.push(ordered[i].t - ordered[i - 1].t);
   const swatchEvents = colorEvents(ordered, 'swatch', options);
   const videoEvents = colorEvents(ordered, 'video', options);
-  const matches = matchChanges(swatchEvents, videoEvents);
+  const matches = markObscured(matchChanges(swatchEvents, videoEvents), ordered);
+  const clear = matches.filter((m) => !m.obscured);
   const hasReadout = ordered.some((f) => Number.isFinite(f.rd));
-  const readout = hasReadout
-    ? readoutStats(changeInstants(ordered, 'ld'), changeInstants(ordered, 'rd'), matches)
-    : null;
+  let readout = null;
+  if (hasReadout) {
+    // Only while the run counts: after its last second the readout is taken
+    // down, and the silence that follows is not a stall.
+    const labels = changeInstants(ordered, 'ld');
+    const from = labels.length ? labels[0] - 500 : -Infinity;
+    const to = labels.length ? labels.at(-1) + 1500 : Infinity;
+    readout = readoutStats(labels, changeInstants(ordered, 'rd').filter((t) => t >= from && t <= to), matches);
+  }
   if (readout) matches.forEach((m, i) => { m.readoutStallMs = readout.stallPerChange[i]; });
   return {
     frames: ordered.length,
     durationMs: ordered.length ? ordered.at(-1).t - ordered[0].t : 0,
     frameMs: stats(dts),
     changes: matches,
-    unmatched: matches.filter((m) => m.delayMs == null).length,
-    colorDelayMs: stats(matches.map((m) => m.delayMs)),
-    byColor: Object.fromEntries(['green', 'yellow', 'red', 'blue'].map((c) => [c, stats(matches.filter((m) => m.color === c).map((m) => m.delayMs))])),
+    obscured: matches.filter((m) => m.obscured).length,
+    unmatched: clear.filter((m) => m.delayMs == null).length,
+    colorDelayMs: stats(clear.map((m) => m.delayMs)),
+    byColor: Object.fromEntries(['green', 'yellow', 'red', 'blue'].map((c) => [c, stats(clear.filter((m) => m.color === c).map((m) => m.delayMs))])),
     readout,
   };
 }
@@ -226,6 +258,7 @@ export function formatAnalysis(analysis, { title = 'Colour benchmark', records =
     lines.push(`| Readout: lag, lower bound (ms) | ${a.readout.lagLowerBoundMs.n} | ${fmt(a.readout.lagLowerBoundMs.p50)} | ${fmt(a.readout.lagLowerBoundMs.p90)} | ${fmt(a.readout.lagLowerBoundMs.max)} |`);
   }
   lines.push('');
+  if (a.obscured) lines.push(`${a.obscured} of ${a.changes.length} change(s) left out: the video patch showed no card colour around them (covered, or Zoom took the whole frame for the person), so their time says when it came back, not when the card arrived. Marked "covered" below.`, '');
   if (a.unmatched) lines.push(`${a.unmatched} change(s) never showed on the video in their own colour before it was asked for again.`, '');
   if (a.readout) lines.push(`Readout updates: ${a.readout.labelUpdates} in the app, ${a.readout.videoUpdates} on the video.`, '');
   const withApp = Array.isArray(records) && records.length > 0;
@@ -234,7 +267,7 @@ export function formatAnalysis(analysis, { title = 'Colour benchmark', records =
     : '| # | colour | on video (ms) | readout stall (ms) |');
   lines.push(withApp ? '|---|---|---|---|---|---|---|---|---|' : '|---|---|---|---|');
   a.changes.forEach((m, i) => {
-    const row = [i, m.color, fmt(m.delayMs), fmt(m.readoutStallMs)];
+    const row = [i, m.color, m.obscured ? `covered (${fmt(m.delayMs)})` : fmt(m.delayMs), fmt(m.readoutStallMs)];
     if (withApp) {
       const r = records.find((x) => (x.i ?? x.index) === i && x.color === m.color) ?? null;
       const t = r?.timing ?? r ?? {};

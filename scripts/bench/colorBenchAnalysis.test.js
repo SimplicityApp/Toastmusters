@@ -107,3 +107,17 @@ describe('formatAnalysis and parseCapture', () => {
     expect(report).toMatch(/\| 0 \| green \| (9[6-9]\d|10[0-3]\d) \| .* \| 950 \| – \| 930 \|/);
   });
 });
+
+describe('markObscured', () => {
+  it('leaves out a change whose video patch showed the room around it, and keeps the clear ones', () => {
+    const asks = ['green', 'yellow', 'red'].map((color, i) => ({ color, at: 2000 + i * 6000 }));
+    const frames = capture({ asks, delay: () => 500, durationMs: 20000 }).map((f) =>
+      // Zoom shows the raw room over the patch from 7.8 s to 9.0 s: yellow (asked at 8 s) is hidden.
+      (f.t >= 7800 && f.t < 9000 ? { ...f, video: [82, 80, 78] } : f));
+    const a = analyzeCapture(frames);
+    expect(a.changes.map((m) => m.obscured)).toEqual([false, true, false]);
+    expect(a.obscured).toBe(1);
+    expect(a.colorDelayMs.n).toBe(2);
+    expect(formatAnalysis(a)).toMatch(/\| 1 \| yellow \| covered \(/);
+  });
+});
