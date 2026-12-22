@@ -20,8 +20,19 @@ export const SIGNIN_ERRORS = {
   scope_not_granted:
     "Zoom signed you in but didn't give Toastmusters Timer permission to see your account. " +
     "Sign in again and click Allow on Zoom's screen. If Zoom doesn't ask, remove and re-add the app in Zoom.",
+  // The sign-in came back from Zoom after its state expired: Zoom's consent
+  // screen sat open for more than an hour (worker/auth.js, STATE_TTL_MS).
+  // Nothing is wrong with the account, and Zoom keeps the Allow, so a fresh
+  // sign-in usually goes straight through.
+  expired: 'Your sign-in timed out: it was open for more than an hour. Sign in with Zoom to try again.',
   failed: 'Sign-in did not finish. Please try again.',
 }
+
+/**
+ * Reasons whose retry button says what it does, "Sign in with Zoom", rather
+ * than "Sign in again": nothing went wrong, the sign-in simply ran out of time.
+ */
+const SIGN_IN_WITH_ZOOM_REASONS = new Set(['expired'])
 
 /** Query params the Worker adds to a failed sign-in's return URL. */
 const SIGNIN_PARAMS = ['signin', 'reason']
@@ -33,7 +44,7 @@ const SIGNIN_PARAMS = ['signin', 'reason']
  * shows the generic message, but reports what the Worker actually sent.
  *
  * @param {URLSearchParams} searchParams
- * @returns {{reason: string, message: string, scopeIssue: boolean}|null}
+ * @returns {{reason: string, message: string, scopeIssue: boolean, retryLabel: string}|null}
  *   null when this is not a failure
  */
 export function readSigninFailure(searchParams) {
@@ -41,7 +52,12 @@ export function readSigninFailure(searchParams) {
   const reason = searchParams.get('reason') || 'failed'
   // Own keys only: `?reason=toString` must not hand back a function.
   const message = (Object.hasOwn(SIGNIN_ERRORS, reason) && SIGNIN_ERRORS[reason]) || SIGNIN_ERRORS.failed
-  return { reason, message, scopeIssue: reason === 'scope_not_granted' }
+  return {
+    reason,
+    message,
+    scopeIssue: reason === 'scope_not_granted',
+    retryLabel: SIGN_IN_WITH_ZOOM_REASONS.has(reason) ? 'Sign in with Zoom' : 'Sign in again',
+  }
 }
 
 /**
