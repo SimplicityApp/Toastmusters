@@ -1914,6 +1914,13 @@ async function configureZoomSdk() {
 
 // Told when the user's standing with Zoom changes, with the new status string.
 let userStatusChangeCallback = null;
+// Whether onMyUserContextChange took our handler. Without it the page cannot
+// hear an approval until Zoom reloads it, which promptZoomAuthorize reports.
+let userContextSubscribed = false;
+
+// An SDK error code that is safe to send to analytics: Zoom's numeric codes and
+// short tokens. Anything else, like a message in the code field, is dropped.
+const SAFE_ERROR_CODE = /^[A-Za-z0-9_]{1,40}$/;
 
 /**
  * Register a callback for the user's authorization status changing, so the
@@ -1961,6 +1968,7 @@ function subscribeToUserContext() {
   }
   try {
     zoomSdk.onMyUserContextChange(handleMyUserContextChange);
+    userContextSubscribed = true;
     log('Subscribed to onMyUserContextChange', 'info');
   } catch (error) {
     log(`Failed to subscribe to onMyUserContextChange: ${error.message || error.name}`, 'warn');
@@ -1981,26 +1989,41 @@ function subscribeToUserContext() {
  * arrives through onMyUserContextChange.
  *
  * The prompt is non-blocking and the promise settles when it has been shown,
- * not when the user has answered, so the return value says only whether Zoom
- * took the request. False means the client refused the capability (or the
- * SDK is not here at all), and the caller should fall back to the browser
- * install flow.
+ * not when the user has answered, so `prompted` says only whether Zoom took the
+ * request. When it did not, the caller should fall back to the browser install
+ * flow, and `reason` says why, for analytics (#247):
+ * - `sdk_unavailable`: not inside a Zoom client that shook hands.
+ * - `not_supported`: the client refused promptAuthorize (basic mode, Android).
+ * - `prompt_failed`: the client took the call and rejected it. `errorCode` is
+ *   Zoom's code when it is a plain token; the message never leaves, since an
+ *   error message can carry a URL.
  *
- * @returns {Promise<boolean>}
+ * `listening` says whether this page subscribed to onMyUserContextChange, the
+ * only way it can hear that the user approved.
+ *
+ * @returns {Promise<{prompted: true, listening: boolean} |
+ *   {prompted: false, reason: 'sdk_unavailable'|'not_supported'|'prompt_failed', errorCode?: string}>}
  */
 export async function promptZoomAuthorize() {
   await initializeZoomSdk();
-  if (!sdkAvailable || !zoomSdk || !isApiAvailable('promptAuthorize')) {
+  if (!sdkAvailable || !zoomSdk) {
+    log('Not in a Zoom client; falling back to the browser install flow', 'warn');
+    return { prompted: false, reason: 'sdk_unavailable' };
+  }
+  if (!isApiAvailable('promptAuthorize')) {
     log('promptAuthorize not granted by this client; falling back to the browser install flow', 'warn');
-    return false;
+    return { prompted: false, reason: 'not_supported' };
   }
   try {
     await zoomSdk.promptAuthorize();
     log('Asked Zoom to prompt the user to add the app', 'info');
-    return true;
+    return { prompted: true, listening: userContextSubscribed };
   } catch (error) {
     log(`promptAuthorize failed: ${error.message || error.name}`, 'warn');
-    return false;
+    const code = error?.code == null ? '' : String(error.code);
+    return SAFE_ERROR_CODE.test(code)
+      ? { prompted: false, reason: 'prompt_failed', errorCode: code }
+      : { prompted: false, reason: 'prompt_failed' };
   }
 }
 
