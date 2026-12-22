@@ -333,3 +333,4 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   Stood in for by `e2e/zoom.meeting-polls.spec.js` "this meeting's choices survive a reload of the
   app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
   is given are unchanged; only the stored setting moved.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about polls or the chat calls changes, so no step moves. Not rerun.

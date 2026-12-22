@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { verifySessionToken, readBearerToken, mintSessionToken } from './session-token.js';
-import { json, notFound, notConfigured, methodNotAllowed } from './http.js';
+import { json, notConfigured, methodNotAllowed } from './http.js';
 import { flagEnabled } from './flags.js';
 // contact.js imports the Zoom round trips from here; the cycle is safe because
 // neither module touches the other's exports until a request is handled.
@@ -24,9 +24,12 @@ import { oldWebHostTarget } from './old-web-host.js';
  * One identity namespace, two doors. A subscription bought in Zoom is therefore
  * the same subscription on the web with nothing to link.
  *
- * The web door sits behind the `pro` release flag (worker/flags.js):
- * while it is off, the start answers a bare 404 and the callback falls through
- * to the install page. Logout is never gated, so signing out always works.
+ * Neither door sits behind a release flag (owner, 2026-12-20). Sign-in only
+ * says who someone is; what they may then see is decided by the flags for
+ * that uid. Gating sign-in itself on `pro` made a feature dark for everyone
+ * not yet signed in, and so stopped them from signing in to be let in: on
+ * launch day "Manage your club" from the Zoom app showed "Page not found".
+ * Logout is never gated either, so signing out always works.
  */
 
 export const SESSION_COOKIE = 'tt_session';
@@ -36,7 +39,16 @@ const OAUTH_COOKIE = 'tt_oauth';
 export const WEB_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** A cookie older than this is re-issued on /api/me, so an active user never expires. */
 export const REISSUE_AFTER_MS = 24 * 60 * 60 * 1000;
-const STATE_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a sign-in may take between leaving for Zoom and coming back. An hour,
+ * up from ten minutes: Zoom's sign-in and consent screens can sit open in a tab,
+ * and the limit adds little security. The state works only with the matching
+ * tt_oauth cookie, which is HttpOnly and host-only, and anyone can start a fresh
+ * sign-in at any time. A sign-in that comes back later still is not lost: it
+ * lands where it was going and says it timed out (handleOAuthCallback). The
+ * nonce cookie lives exactly as long as the state.
+ */
+const STATE_TTL_MS = 60 * 60 * 1000;
 
 const ZOOM_TOKEN_URL = 'https://zoom.us/oauth/token';
 const ZOOM_ME_URL = 'https://api.zoom.us/v2/users/me';
@@ -132,7 +144,12 @@ function signState(payload, secret) {
   return `${encoded}.${hmac(encoded, secret)}`;
 }
 
-export function verifyState(state, secret, now = Date.now()) {
+/**
+ * The payload of a state this Worker signed, whether or not it has expired;
+ * null for anything else. Only the callback reads an expired one, and only to
+ * say the sign-in timed out (handleOAuthCallback): use verifyState otherwise.
+ */
+function readSignedState(state, secret) {
   if (!state || typeof state !== 'string' || !secret) return null;
   const dot = state.indexOf('.');
   if (dot <= 0 || dot === state.length - 1) return null;
@@ -151,9 +168,15 @@ export function verifyState(state, secret, now = Date.now()) {
   } catch {
     return null;
   }
-  if (!payload || typeof payload.exp !== 'number' || payload.exp <= now) return null;
+  if (!payload || typeof payload.exp !== 'number') return null;
   if (typeof payload.nonce !== 'string' || !payload.nonce) return null;
   return payload;
+}
+
+/** A state this Worker signed that has not expired, or null. */
+export function verifyState(state, secret, now = Date.now()) {
+  const payload = readSignedState(state, secret);
+  return payload && payload.exp > now ? payload : null;
 }
 
 const RETURN_BASE = 'https://return.invalid';
@@ -332,7 +355,8 @@ function canonicalStartUrl(url, env, returnTo) {
 
 /**
  * Whether Pro is released for this caller, for a gate that may run before
- * anyone has signed in (web sign-in, the doors into a club).
+ * anyone has signed in (the doors into a club, worker/club.js; never sign-in
+ * itself).
  *
  * By uid when a session rides along (a Zoom app bearer, or a web cookie), the
  * same way /api/me?flags=1 asked when it decided what to show; otherwise the
@@ -356,14 +380,7 @@ export async function proReleased(request, env, ctx) {
  *
  * @returns {Promise<Response>}
  */
-export async function handleAuthStart(request, url, env, { now = Date.now(), ctx } = {}) {
-  // Ahead of every other answer, so a dark sign-in cannot be told apart from a
-  // mistyped URL — not even by a 405 or a "not configured" 503.
-  if (!(await proReleased(request, env, ctx))) {
-    console.log('flag off: pro', 'signin start');
-    return notFound();
-  }
-
+export async function handleAuthStart(request, url, env, { now = Date.now() } = {}) {
   if (request.method !== 'GET') return methodNotAllowed();
   if (!env.ZOOM_CLIENT_ID || !env.WEB_ORIGIN) return notConfigured('Sign in with Zoom');
   if (!env.SESSION_SIGNING_KEY) return notConfigured('Sign in with Zoom (signing key)');
@@ -579,10 +596,15 @@ export async function fetchZoomMe(accessToken, fetchImpl = fetch) {
  * set without a valid state; otherwise an attacker could complete an install
  * with their own code and log the victim's browser in as them.
  *
- * While pro is off this is null too, rather than a 404: the install flow
- * shares the URL, and a real install redirect has to keep working while
- * sign-in is dark. Checked after the state, so an install never costs a flag
- * lookup.
+ * A sign-in state that we signed but that has expired is still a sign-in: the
+ * user left Zoom's consent screen open too long (on 2026-12-20 the owner
+ * clicked Allow five hours later and landed, signed out and told nothing, on
+ * the install page). It goes back to where it was going with
+ * `reason=expired`, and the page offers Sign in with Zoom again, which skips
+ * the consent Zoom already has. It never signs in: its nonce cookie expired
+ * with it, so nothing proves this browser started it, and the code is never
+ * spent. The return path is read only after the signature checks out, and is
+ * sanitized like any other.
  *
  * Every callback that gets past those checks records exactly one outcome to
  * PostHog — `web_signin_succeeded` or `web_signin_failed` with its reason — so
@@ -596,13 +618,8 @@ export async function fetchZoomMe(accessToken, fetchImpl = fetch) {
 export async function handleOAuthCallback(request, url, env, { fetchImpl = fetch, now = Date.now(), ctx } = {}) {
   const state = url.searchParams.get('state');
   if (!state) return null;
-  const payload = verifyState(state, env.SESSION_SIGNING_KEY, now);
+  const payload = readSignedState(state, env.SESSION_SIGNING_KEY);
   if (!payload || payload.purpose !== 'signin') return null;
-
-  if (!(await proReleased(request, env, ctx))) {
-    console.log('flag off: pro', 'signin callback');
-    return null;
-  }
 
   let returnTo = sanitizeReturnTo(payload.returnTo);
   const origin = env.WEB_ORIGIN || url.origin;
@@ -642,6 +659,13 @@ export async function handleOAuthCallback(request, url, env, { fetchImpl = fetch
       clearOauthCookie(),
     ]);
   };
+
+  // Before the nonce check: the nonce cookie expires with the state, so an
+  // expired sign-in would otherwise read as a mismatch.
+  if (payload.exp <= now) {
+    const startedAt = typeof payload.iat === 'number' ? payload.iat : null;
+    return failed('expired', startedAt === null ? {} : { age_seconds: Math.max(0, Math.round((now - startedAt) / 1000)) });
+  }
 
   const nonce = parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE];
   if (!nonce || nonce !== payload.nonce) return failed('state_mismatch');

@@ -296,7 +296,7 @@ export default {
     // Sign in with Zoom (web). The callback shares /oauth/redirect with the
     // Marketplace install flow: only a request carrying a state we signed is a
     // sign-in; everything else falls through to the SPA's install-success page.
-    // Both sit behind the pro flag; logout never does.
+    // None of the three sits behind a release flag (worker/auth.js).
     if (pathname === '/api/auth/zoom/start') {
       return handleAuthStart(request, url, env, { ctx });
     }
