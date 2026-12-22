@@ -2457,7 +2457,9 @@ export function handleMyMediaChange(event) {
     return;
   }
 
+  const budgetBefore = getOverlayBudget();
   cameraResolution = { width, height };
+  const budgetNow = getOverlayBudget();
   try {
     localStorage.setItem(CAMERA_RESOLUTION_KEY, JSON.stringify(cameraResolution));
   } catch {
@@ -2465,14 +2467,24 @@ export function handleMyMediaChange(event) {
   }
   log(`Camera resolution reported: ${width}x${height}`, 'info');
 
-  // Anything decoded for the previous resolution is the wrong size now.
-  imageDataCache.clear();
+  // Anything decoded for the previous resolution is the wrong size now, unless
+  // both are over the ceiling: then the next card is ready as it is, and
+  // dropping it would have the next color wait for a download and a decode.
+  if (budgetBefore.width !== budgetNow.width || budgetBefore.height !== budgetNow.height) {
+    imageDataCache.clear();
+  }
 
   // Re-push so what participants see matches the new resolution, but only if
   // pixels were actually rendered for the old one. A fileUrl push carries no
   // pixels — Zoom scales the file itself — so resolution has no bearing on it,
   // and a null budget is what marks that case.
-  if (activeOverlay?.budget) {
+  // The size a card is sent at is capped, so most changes leave it as it was and
+  // the same picture need not go again; the band is drawn at the camera's own size.
+  const pushedSize = activeOverlay?.budget;
+  if (
+    pushedSize &&
+    (activeOverlay.pipeline === 'band' || pushedSize.width !== budgetNow.width || pushedSize.height !== budgetNow.height)
+  ) {
     applyOverlay(activeOverlay.url);
   } else if (backgroundPipelineActive() && virtualForegroundApplied) {
     // The background needed nothing, but the readout layer is pixels rendered
@@ -4182,10 +4194,10 @@ function canJoinTailApply(imageUrl) {
  * rest of a meeting.
  *
  * So it never speaks for camera mode: Background & Effects is a panel the user
- * visits, and a virtual background is pushed by fileUrl, costing no pixels across
- * the bridge — there is nothing worth protecting there. Card mode keeps the guard
- * because a video filter ships megabytes of ImageData, and the record is dropped
- * there too whenever the app comes back to the front.
+ * visits, and a background goes over only when the color changes, by address or
+ * as one small frame — there is nothing worth protecting there. Card mode keeps
+ * the guard because a video filter ships its ImageData every second, and the
+ * record is dropped there too whenever the app comes back to the front.
  *
  * Two call sites pushing the same color for one change are collapsed before
  * this is ever asked, so that is not this function's job either: applyOverlay
@@ -4221,6 +4233,24 @@ function isAlreadyShowing(imageUrl) {
   if (!activeOverlay.budget) return true;
   const budget = getOverlayBudget();
   return activeOverlay.budget.width === budget.width && activeOverlay.budget.height === budget.height;
+}
+
+/**
+ * Whether a built-in card goes to Zoom as pixels first, rather than by address,
+ * in Timer + Camera.
+ *
+ * On a computer, yes (#266). By address, Zoom for Windows scales whatever it
+ * fetches to 1280x720 and shows it about 0.9 s after the call, at any file size;
+ * the same card as 640x360 pixels shows in about 0.14 s. Zoom for Mac takes the
+ * pixels at least as fast. On phones and tablets, no: the address takes about
+ * 0.9 s on an iPad, while the pixels phones and tablets are sent for Timer Only
+ * take about 10 s at the median. So only the two systems measured get pixels,
+ * and an iPad that calls itself a Mac is told apart by its touch screen.
+ */
+function sendsCardsAsPixels() {
+  if (typeof navigator === 'undefined') return false;
+  const agent = navigator.userAgent ?? '';
+  return /Windows NT/.test(agent) || (/Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1));
 }
 
 /**
@@ -4321,47 +4351,54 @@ async function applyOverlayInternal(imageUrl, timing) {
         // background, so baking the readout in here — a new image every
         // second — is what once filled organizers' machines with thousands of
         // one-second background files. Label-free, the frame is one of four
-        // fixed files, and the fileUrl shortcut can serve a running speech.
+        // fixed pictures, which Zoom keeps once each.
         if (effectiveTimeLabel() && !isApiAvailable('setVirtualForeground')) {
           log('Client did not grant setVirtualForeground; showing Timer + Camera without the count-up', 'warn');
         }
-        // Only a real http(s) URL takes the fileUrl shortcut. A custom card is
-        // a data: URL — there is no file for the native client to fetch, and
-        // handing it the whole payload as a "URL" is untested territory — so it
-        // ships as pixels below, the path the fallback has always exercised.
-        if (/^https?:/i.test(imageUrl)) {
-          try {
-            log(`Applying virtual background by fileUrl: ${imageUrl}`, 'info');
-            timing.pipeline = 'background_fileurl';
-            const result = await timedSdkCall(timing, 'bg', () =>
-              zoomSdk.setVirtualBackground({ fileUrl: imageUrl })
-            );
-            log(`Successfully applied virtual background by fileUrl. Result: ${JSON.stringify(result)}`, 'info');
-            // No pixels pushed, so no budget to go stale.
-            activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget: null, pipeline: 'background' };
-            markVirtualBackgroundApplied(true);
-            lastError = null;
-            await syncForegroundReadout(timing);
-            return;
-          } catch (fileUrlError) {
-            // The native client may not be able to reach the URL (restricted
-            // network, proxy, TLS inspection). Fall back to shipping the pixels.
-            log(`fileUrl virtual background failed: ${fileUrlError.message || fileUrlError.name}. Falling back to imageData.`, 'warn');
-          }
-        }
+        // A built-in card can go to Zoom as the address of its file or as
+        // pixels; sendsCardsAsPixels says which goes first, and the other stands
+        // in when that fails: the native client may not reach the address
+        // (restricted network, proxy, TLS inspection), and the app may not get
+        // the pixels. A custom card is a data: or blob: URL, with no file for
+        // the native client to fetch, so pixels are its only way.
+        const byAddress = async () => {
+          log(`Applying virtual background by fileUrl: ${imageUrl}`, 'info');
+          timing.pipeline = 'background_fileurl';
+          const result = await timedSdkCall(timing, 'bg', () =>
+            zoomSdk.setVirtualBackground({ fileUrl: imageUrl })
+          );
+          log(`Successfully applied virtual background by fileUrl. Result: ${JSON.stringify(result)}`, 'info');
+          // No pixels pushed, so no budget to go stale.
+          return null;
+        };
+        const asPixels = async () => {
+          log(`Loading image for overlay (mode: ${currentOverlayMode}): ${describeUrl(imageUrl)}`, 'info');
+          const budget = getOverlayBudget();
+          const imageData = await loadImageAsImageData(imageUrl);
+          log(`Loaded ImageData: ${imageData.width}x${imageData.height}`, 'info');
+          timing.pipeline = 'background_imagedata';
+          const result = await timedSdkCall(
+            timing,
+            'bg',
+            () => zoomSdk.setVirtualBackground({ imageData }),
+            imageData
+          );
+          log(`Successfully applied virtual background. Result: ${JSON.stringify(result)}`, 'info');
+          return budget;
+        };
 
-        log(`Loading image for overlay (mode: ${currentOverlayMode}): ${describeUrl(imageUrl)}`, 'info');
-        const budget = getOverlayBudget();
-        const imageData = await loadImageAsImageData(imageUrl);
-        log(`Loaded ImageData: ${imageData.width}x${imageData.height}`, 'info');
-        timing.pipeline = 'background_imagedata';
-        const result = await timedSdkCall(
-          timing,
-          'bg',
-          () => zoomSdk.setVirtualBackground({ imageData }),
-          imageData
-        );
-        log(`Successfully applied virtual background. Result: ${JSON.stringify(result)}`, 'info');
+        let budget;
+        if (/^https?:/i.test(imageUrl)) {
+          const [first, second] = sendsCardsAsPixels() ? [asPixels, byAddress] : [byAddress, asPixels];
+          try {
+            budget = await first();
+          } catch (error) {
+            log(`Virtual background failed ${first === byAddress ? 'by fileUrl' : 'as imageData'}: ${error.message || error.name}. Falling back to ${first === byAddress ? 'imageData' : 'fileUrl'}.`, 'warn');
+            budget = await second();
+          }
+        } else {
+          budget = await asPixels();
+        }
         activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget, pipeline: 'background' };
         markVirtualBackgroundApplied(true);
         lastError = null;
