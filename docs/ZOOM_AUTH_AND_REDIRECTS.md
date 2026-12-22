@@ -52,6 +52,16 @@ second drop in the same meeting brings back only the banner. The banner goes
 up at once, but the modal never covers a running timer: while a speech is
 being timed it stays queued, and it opens when the timer stops.
 
+Between **Approve in Zoom** and the approval (#247), the notice records:
+`zoom_reauthorize_clicked` on the click; `zoom_authorize_prompted` when Zoom
+took the prompt (`attempt`, and `context_listener`: whether the page can hear
+the approval at all); `zoom_reconnect_clicked` with `fallback: true`, `reason`
+(`sdk_unavailable`, `not_supported` or `prompt_failed`) and, for a rejection,
+Zoom's `error_code` when the prompt went nowhere; one
+`zoom_reauthorize_abandoned` 2 minutes after the latest prompt with no
+approval; and `zoom_reauthorized` with `after_prompt`, `seconds_since_prompt`
+and `after_abandoned`. A panel closed during the wait sends only `$pageleave`.
+
 ## `promptAuthorize` is contextual, not a capability grant
 
 Every other API in `USED_SDK_APIS` is granted or refused by the Marketplace
