@@ -140,6 +140,10 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
 
 ## Not covered
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
+- Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
+  Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
+  prompt no count-up push held back behind it is left standing on the video. Nothing here
+  switches modes; no step moves.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): the `zoomSdk.js` change is when the count-up's foreground push runs beside a card change, behind the `readout_lane` flag. The authorize code and contact capture are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` change is overlay timing only (card and reset events, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version from `config()`). The authorize code and contact capture are untouched; no step moves.
 - 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the

@@ -234,6 +234,10 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   10017 and Allow at once, so the 120 s limit only matters for a prompt left open. B's half
   ran on 2026-12-21 (Zoom for Windows): B got the invitation after Allow, opened the app on
   Vote now and voted.
+- Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
+  Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
+  prompt no count-up push held back behind it is left standing on the video. Nothing here
+  switches modes; no step moves.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): the `zoomSdk.js` change is when the count-up's foreground push runs beside a card change, behind the `readout_lane` flag. Polls and their authorize code are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` and `useLiveTimer.js` changes are overlay timing only (FINISH/RESET/eraser timing, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version). Polls and their authorize code are untouched; no step moves.
 - The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
