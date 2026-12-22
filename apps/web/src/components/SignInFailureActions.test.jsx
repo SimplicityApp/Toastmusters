@@ -28,6 +28,16 @@ describe('SignInFailureActions', () => {
     );
   });
 
+  it('offers Sign in with Zoom after a sign-in that timed out, back to the same page', () => {
+    at('/club/admin?signin=failed&reason=expired');
+    expect(screen.queryByText('Sign in again')).toBeNull();
+    expect(screen.getByTestId('signin-retry')).toHaveTextContent('Sign in with Zoom');
+    expect(screen.getByTestId('signin-retry')).toHaveAttribute(
+      'href',
+      `/api/auth/zoom/start?returnTo=${encodeURIComponent('/club/admin')}`
+    );
+  });
+
   it('keeps the hash on the way back', () => {
     at('/club/admin?signin=failed&reason=profile#members');
     expect(screen.getByText('Sign in again')).toHaveAttribute(

@@ -239,24 +239,24 @@ describe('Account: the pro flag, signing in', () => {
       </MemoryRouter>
     );
 
-  it('offers no sign-in while the flags are still unknown', async () => {
+  // Sign-in is never behind a release flag (owner, 2026-12-20): the flags are
+  // asked for an account only once it has signed in.
+  it('offers Sign in with Zoom while the flags are still unknown', async () => {
     stubMe({ error: 'Unauthorized' }, 401);
     renderAccount();
 
-    // The club section is there, so the page has rendered past "Loading…".
-    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
-    expect(screen.queryByTestId('account-sign-in')).toBeNull();
-    expect(screen.queryByTestId('sign-in-with-zoom')).toBeNull();
+    expect(await screen.findByTestId('sign-in-with-zoom')).toHaveAttribute('href', '/api/auth/zoom/start?returnTo=%2Faccount');
   });
 
-  it('offers no sign-in when the flag is off', async () => {
+  it('offers Sign in with Zoom when the flag is off, without promising a plan', async () => {
     stubMe({ uid: null, flags: { pro: false } });
     setFlags({ pro: false });
     renderAccount();
 
-    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
-    expect(screen.queryByTestId('account-sign-in')).toBeNull();
-    expect(screen.queryByTestId('sign-in-with-zoom')).toBeNull();
+    expect(await screen.findByTestId('sign-in-with-zoom')).toHaveAttribute('href', '/api/auth/zoom/start?returnTo=%2Faccount');
+    expect(screen.getByTestId('account-sign-in')).toHaveTextContent('Sign in with the Zoom account you use for the timer.');
+    expect(screen.getByTestId('account-sign-in')).not.toHaveTextContent(/your plan/);
+    expect(screen.queryByTestId('account-plan')).toBeNull();
   });
 
   it('offers Sign in with Zoom once the flag is on', async () => {
