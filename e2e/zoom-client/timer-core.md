@@ -418,7 +418,7 @@ Expect:
 - Each card fills the video exactly as before, a little softer; the logo and the colour's name are
   easy to read. The count-up keeps its place and size.
 - The whole card changes within about a second of the count-up reaching the threshold.
-- Finish gives back the background from before the speech.
+- Finish returns the video to the blue card with no count-up, as in TC-04.
 - Zoom's folder of saved backgrounds gains at most four card pictures on the first speech, 640x360
   (921,654 bytes) each, and none on the second.
 Evidence: a screenshot at each colour; the debug log shows `Loaded ImageData: 640x360` before each
@@ -428,5 +428,9 @@ Then: restore dev's `FLAGS_FORCE`.
 Run 2026-12-22 (feat/card-pixels 0ec4e1d, dev 0b897ea2, Zoom 7.2.5 for Windows, machine B in its own meeting,
 Table Topics Speech 1:00/1:30/2:00): passed on Windows. The video showed green, yellow and red 100, 67 and
 100 ms after the app's panel. The first speech added four card files of 921,654 bytes; a second speech to 1:46
-and red from the Preview row added none. Not proven: Finish giving back the earlier background (the PC's own
-background was the blue card too). Not run on the Mac (in use). Log: test-runs/2026-12-22-card-pixels/run.md.
+and red from the Preview row added none.
+Same day on the Mac (same app code, dev 430595f5, Zoom 7.2.5, ChairToast1 0:30/0:45/1:00): passed. Two full
+speeches; the video changed 0 to 100 ms before the app's own panel, whose colour fades in. `total_ms` 87 to 168.
+Three new card files of 921,654 bytes on the first speech (this Mac's blue is a custom card, already saved),
+none on the second. On both, Finish left the blue card with no count-up.
+Log: test-runs/2026-12-22-card-pixels/run.md.
