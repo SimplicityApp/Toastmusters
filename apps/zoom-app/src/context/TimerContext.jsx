@@ -359,12 +359,14 @@ export function TimerProvider({ children }) {
   }, []);
 
   /**
-   * @param {{skipVideo?: boolean}} [options] - skipVideo leaves the pipelines
-   *   completely alone because the caller is clearing them itself. Pressing RESET
-   *   strips the tile outright rather than following the reveal-when-idle
-   *   preference, and two removals in flight at once — one queued here, one
-   *   bypassing the queue — is a confirmation dialog for a background that has
-   *   already gone.
+   * @param {{skipVideo?: boolean, trigger?: 'finish'}} [options] - skipVideo
+   *   leaves the pipelines completely alone because the caller is clearing them
+   *   itself. Pressing RESET strips the tile outright rather than following the
+   *   reveal-when-idle preference, and two removals in flight at once — one
+   *   queued here, one bypassing the queue — is a confirmation dialog for a
+   *   background that has already gone. trigger says a button ended the speech,
+   *   so the overlay layer times how long the video took to go idle
+   *   (card_reset_applied); a speaker or role change passes none.
    */
   const resetTimer = useCallback((options) => {
     setIsRunning(false);
@@ -397,7 +399,10 @@ export function TimerProvider({ children }) {
       // Opted out, so the color stays up and simply returns to blue — but only
       // if something is already showing, since pushing an overlay nothing is
       // displaying costs a multi-MB bridge transfer for no visible effect.
-      if (isOverlayActive()) applyOverlay(getBackgroundUrl('blue'));
+      if (isOverlayActive()) {
+        if (options?.trigger) applyOverlay(getBackgroundUrl('blue'), { trigger: options.trigger });
+        else applyOverlay(getBackgroundUrl('blue'));
+      }
       return;
     }
 
@@ -408,7 +413,8 @@ export function TimerProvider({ children }) {
     // at an empty pipeline costs a confirmation dialog in camera mode and reaches
     // into the user's own Video Filters setting in card mode.
     if (isOverlayActive()) {
-      removeOverlay();
+      if (options?.trigger) removeOverlay({ trigger: options.trigger });
+      else removeOverlay();
     }
   }, []);
 
@@ -695,7 +701,7 @@ export function TimerProvider({ children }) {
       // design B also counts towards the new look's question.
       recordSpeechFinished({ newLook: isNewLookDrawn() });
       if (activeSpeakerId) markCompleted(activeSpeakerId);
-      resetTimer();
+      resetTimer({ trigger: 'finish' });
       // A next agenda speaker loaded right after this replaces it outright.
       releaseSpeaker();
     }

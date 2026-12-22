@@ -182,6 +182,7 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `useLiveTimer.js` tags RESET and the eraser so the overlay layer can time them. Sounds and when they play are untouched; no step moves.
 - Reviewed against the badge repaint (`fix/badge-after-reload`, 2026-12-10): `useLiveTimer.js` now watches the club badge (the `pro` flag, the club and its logo) and, when it changes under a card already on the video, calls `repaintClubBadge` in `zoomSdk.js`, which waits for any push in flight and repaints only a stale badge: the filter frame in Timer Only, the foreground layer in Timer + Camera, never the background. No sound step touches the video, so no step moves. The badge's own steps, the reload included, are in [club-badge-video](club-badge-video.md).
 - Reviewed against the custom-card hold (`feat/pro-gating` c9adb3c, 2026-12-09): `useLiveTimer.js` also re-pushes the card when the load-time hold on a custom set ends (`customCardSetsPending`, at most 4 s). Only a device with a custom card set chosen sees a difference (Classic for about a second at load); no step here uses one, so no step moves. `cardImages.test.js` and club-card-sets CC-10 cover it.
 - Reviewed (`feat/pro-list-club`, 2026-12-09): `useLiveTimer.js` now also tells the card subscribers when custom card
@@ -274,4 +275,5 @@ Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.
   `e2e/web.timer-sounds.spec.js` (the same at each card during a real speech) and
   `packages/shared/__tests__/timerSounds.test.js` (the 500 ms, the 2.5 s fallback, a cut-off cue
   saying no more words).
+- Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). A cue follows the threshold, not the card's arrival, so no step moves; on a computer the card now lands closer to the cue. Not rerun.

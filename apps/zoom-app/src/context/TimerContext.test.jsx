@@ -536,6 +536,44 @@ describe('the speaker the timer sits on once a speech is over', () => {
     act(() => { result.current.timer.finishCurrentSpeech(); });
   }
 
+  it('FINISH asks for the video back as a timed FINISH, and a speaker change does not', () => {
+    // card_reset_applied times only what a button asked for; resetTimer also
+    // runs on every speaker and role change, which must stay untimed.
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'true');
+    isOverlayActive.mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+      act(() => {
+        result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Table Topics Speech' });
+      });
+      expect(removeOverlay).toHaveBeenLastCalledWith();
+
+      speak(result);
+
+      expect(removeOverlay).toHaveBeenCalledWith({ trigger: 'finish' });
+    } finally {
+      localStorage.removeItem('toastmaster_reveal_face_when_idle');
+      isOverlayActive.mockReturnValue(false);
+    }
+  });
+
+  it('FINISH with reveals off times the card going back to blue', () => {
+    isOverlayActive.mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+      act(() => {
+        result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Table Topics Speech' });
+      });
+      expect(applyOverlay).toHaveBeenLastCalledWith('/backgrounds/blue.png');
+
+      speak(result);
+
+      expect(applyOverlay).toHaveBeenCalledWith('/backgrounds/blue.png', { trigger: 'finish' });
+    } finally {
+      isOverlayActive.mockReturnValue(false);
+    }
+  });
+
   it('FINISH keeps the role and drops the name, so nobody is timed twice', () => {
     // The Live tab seeds its name field from this speaker when it remounts
     // after a tab switch. A name left here put Ann back on the card, and the
