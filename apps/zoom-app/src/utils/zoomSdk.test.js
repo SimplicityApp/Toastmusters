@@ -4452,6 +4452,129 @@ describe("the club's badge", () => {
 // Issue #79: on slow machines the card reached the video seconds late, and
 // nothing said where the time went. Each threshold color change reports one
 // event, timed from the moment the tick noticed it to Zoom's last reply.
+describe('built-in cards as pixels (card_pixels, #266)', () => {
+  const card = (color) => `https://zoom.example/backgrounds/${color}.png`;
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Timer + Camera with the flag as given and a 1280x720 card behind every address. */
+  async function loadWithFlag(on = true) {
+    stubCanvas();
+    const loads = stubImage(1280, 720);
+    saveOverlayMode('camera');
+    const mod = await loadModule();
+    const shared = await import('@toastmaster-timer/shared');
+    shared.setFlags({ card_pixels: on });
+    await mod.initializeZoomSdk();
+    return { ...mod, loads };
+  }
+
+  beforeEach(() => {
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.setVirtualBackground.mockResolvedValue({});
+    sdkMock.setVirtualForeground.mockResolvedValue({});
+  });
+
+  it('sends the card itself at 640x360, never its address', async () => {
+    const { applyOverlay } = await loadWithFlag();
+    await applyOverlay(card('green'));
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    const [options] = sdkMock.setVirtualBackground.mock.calls[0];
+    expect(options.imageData).toMatchObject({ width: 640, height: 360 });
+    expect(options).not.toHaveProperty('fileUrl');
+  });
+
+  it('sends the address while the flag is off', async () => {
+    const { applyOverlay, loads } = await loadWithFlag(false);
+    await applyOverlay(card('green'));
+
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: card('green') }]]);
+    expect(loads).toEqual([]);
+  });
+
+  it('falls back to the address when Zoom refuses the pixels', async () => {
+    const { applyOverlay, isOverlayActive } = await loadWithFlag();
+    sdkMock.setVirtualBackground.mockRejectedValueOnce(new Error('too large'));
+    await applyOverlay(card('green'));
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(2);
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: card('green') });
+    expect(isOverlayActive()).toBe(true);
+  });
+
+  it('falls back to the address when the app cannot load the card', async () => {
+    const { applyOverlay } = await loadWithFlag();
+    vi.stubGlobal('Image', class { set src(_) { setTimeout(() => this.onerror?.(new Error('offline')), 0); } });
+    await applyOverlay(card('green'));
+
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: card('green') }]]);
+  });
+
+  it('never hands Zoom the address of a custom card, which is no file', async () => {
+    const { applyOverlay } = await loadWithFlag();
+    sdkMock.setVirtualBackground.mockRejectedValue(new Error('refused'));
+    await applyOverlay('blob:https://zoom.example/custom').catch(() => {});
+
+    for (const [options] of sdkMock.setVirtualBackground.mock.calls) expect(options).not.toHaveProperty('fileUrl');
+  });
+
+  it('sends the same four pictures however long the speech and however often they come back', async () => {
+    const { applyOverlay, setOverlayTimeLabel } = await loadWithFlag();
+    for (let round = 0; round < 3; round += 1) {
+      for (const color of ['blue', 'green', 'yellow', 'red']) {
+        setOverlayTimeLabel(`0${round}:0${['blue', 'green', 'yellow', 'red'].indexOf(color)}`);
+        await applyOverlay(card(color));
+      }
+    }
+
+    // Zoom keeps every new picture it is handed on the user's disk, so a
+    // speech must never draw a new one.
+    const pictures = sdkMock.setVirtualBackground.mock.calls.map(([options]) => options.imageData);
+    expect(pictures).toHaveLength(12);
+    expect(new Set(pictures).size).toBe(4);
+  });
+
+  it('keeps the cards ready, and sends nothing again, when the camera reports a size over the cap', async () => {
+    const { applyOverlay, handleMyMediaChange, setOverlayTimeLabel, loads } = await loadWithFlag();
+    setOverlayTimeLabel('00:05');
+    await applyOverlay(card('green'));
+    const readouts = sdkMock.setVirtualForeground.mock.calls.length;
+
+    handleMyMediaChange({ media: { video: { width: 1920, height: 1080 } }, timestamp: 2 });
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    // The count-up is drawn at the camera's own size, so it does go again.
+    expect(sdkMock.setVirtualForeground.mock.calls.length).toBe(readouts + 1);
+
+    await applyOverlay(card('green'));
+    expect(loads).toEqual([card('green')]);
+  });
+
+  it('sends the card again at the size of a smaller camera', async () => {
+    const { applyOverlay, handleMyMediaChange } = await loadWithFlag();
+    await applyOverlay(card('green'));
+    handleMyMediaChange({ media: { video: { width: 480, height: 270 } }, timestamp: 2 });
+    await drain();
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(2);
+    expect(sdkMock.setVirtualBackground.mock.calls[1][0].imageData).toMatchObject({ width: 480, height: 270 });
+  });
+
+  it.each([[true, 'background_imagedata'], [false, 'background_fileurl']])(
+    'reports card_pixels %s with the way the card went',
+    async (on, pipeline) => {
+      const { applyOverlay, setOverlayTimingReporter } = await loadWithFlag(on);
+      const reporter = vi.fn();
+      setOverlayTimingReporter(reporter);
+      await applyOverlay(card('red'), { trigger: 'threshold', status: 'red', detectLagMs: 3, detectedAt: 1 });
+      await drain();
+
+      expect(reporter).toHaveBeenCalledWith('card_color_applied', expect.objectContaining({ card_pixels: on, pipeline }));
+    }
+  );
+});
+
 describe('card_color_applied', () => {
   const GREEN = 'https://zoom.example/backgrounds/green.png';
   const YELLOW = 'https://zoom.example/backgrounds/yellow.png';

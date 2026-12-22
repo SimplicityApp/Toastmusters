@@ -408,3 +408,20 @@ the merge, so `status: stale` until it is.
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+
+### TC-20 · auto · Built-in cards go as pixels (`card_pixels`, #266)
+Numbered past TC-16…TC-19, which open branches use.
+Do: deploy dev with `FLAGS_FORCE "0,card_pixels=1"`. Timer + Camera, camera on, a built-in card set,
+any short role. Start, and let it run through green, yellow and red; Finish. Then once more. On
+Windows too (machine B) where it is available: that is where it matters.
+Expect:
+- Each card fills the video exactly as before, a little softer; the logo and the colour's name are
+  easy to read. The count-up keeps its place and size.
+- The whole card changes within about a second of the count-up reaching the threshold.
+- Finish gives back the background from before the speech.
+- Zoom's folder of saved backgrounds gains at most four card pictures on the first speech, 640x360
+  (921,654 bytes) each, and none on the second.
+Evidence: a screenshot at each colour; the debug log shows `Loaded ImageData: 640x360` before each
+`setVirtualBackground`; `card_color_applied` in PostHog has `card_pixels: true` and
+`pipeline: background_imagedata`; the folder's listing before and after.
+Then: restore dev's `FLAGS_FORCE`.
