@@ -5974,6 +5974,52 @@ describe("the readout's own lane (#266)", () => {
     expect(sdkMock.setVirtualForeground.mock.calls.length).toBe(pushes + 1);
     yellow.release();
   });
+
+  // The colour benchmark (utils/colorBench.js) compares the lane on and off in
+  // one session, and reads each change's timings as it settles.
+  it("runs with the lane on or off whatever the flag says while the bench overrides it", async () => {
+    const { mod, reporter } = await speech({ lane: false });
+    mod.setReadoutLaneOverride(true);
+    const pushedBefore = renderedLabels(operations).length;
+    const yellow = hold(sdkMock.setVirtualBackground);
+
+    const card = tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    await drain();
+    tick(mod, '01:01');
+    await drain();
+    // On its own lane, as with the flag on.
+    expect(renderedLabels(operations).slice(pushedBefore)).toEqual(['01:00', '01:01']);
+    yellow.release();
+    await card;
+    await drain();
+
+    mod.setReadoutLaneOverride(null);
+    await tick(mod, '01:02', { url: RED, status: 'red' });
+    await drain();
+    expect(sent(reporter, 'card_color_applied').map((e) => e.readout_lane)).toEqual([true, false]);
+  });
+
+  it('tells a timing listener what it tells the reporter, until it stops listening', async () => {
+    const { mod, reporter } = await speech();
+    const listener = vi.fn();
+    const stop = mod.addOverlayTimingListener(listener);
+
+    await tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    await drain();
+    expect(listener).toHaveBeenCalledWith('card_color_applied', expect.objectContaining({ status: 'yellow' }));
+    expect(listener.mock.calls[0][1]).toBe(sent(reporter, 'card_color_applied')[0]);
+
+    // With no reporter wired, the listener still hears it.
+    mod.setOverlayTimingReporter(null);
+    await tick(mod, '01:01', { url: RED, status: 'red' });
+    await drain();
+    expect(listener.mock.calls.map(([, p]) => p.status)).toEqual(['yellow', 'red']);
+
+    stop();
+    await tick(mod, '01:02', { url: GREEN, status: 'green' });
+    await drain();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('inviting everyone into the app (#197)', () => {
