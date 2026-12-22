@@ -5930,6 +5930,34 @@ describe("the readout's own lane (#266)", () => {
     expect(renderedLabels(operations).at(-1)).toBe('01:02');
   });
 
+  it.each([
+    ['Timer Only', 'card', true],
+    ['the stage', 'stage', true],
+    ['Timer Only, flag off', 'card', false],
+    ['the stage, flag off', 'stage', false],
+  ])('leaves no frozen time behind when the removal is declined on a switch to %s', async (_name, mode, lane) => {
+    const { mod } = await speech({ lane });
+    let decline;
+    sdkMock.removeVirtualBackground.mockImplementationOnce(
+      () => new Promise((resolve, reject) => {
+        decline = () => reject(Object.assign(new Error('declined'), { code: 10017 }));
+      })
+    );
+    const switched = mod.setOverlayMode(mode, null);
+    await drain();
+    // The clock keeps running behind Zoom's dialog.
+    tick(mod, '01:00');
+    await drain();
+    decline();
+    await switched;
+    await drain();
+
+    // The card stayed, but the new mode draws no count-up on this layer: one
+    // pushed now would stand still over the video, with nothing to take it off.
+    expect(sdkMock.removeVirtualForeground).toHaveBeenCalled();
+    expect(lastCall(sdkMock.removeVirtualForeground)).toBeGreaterThan(lastCall(sdkMock.setVirtualForeground));
+  });
+
   it('lands a band color after the readout push already on its way', async () => {
     // Over a video background the foreground carries the color band itself,
     // so the two foreground pushes must not overtake each other.

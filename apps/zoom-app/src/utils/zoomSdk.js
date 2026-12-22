@@ -4091,12 +4091,18 @@ export async function setOverlayMode(mode, currentImageUrl) {
   } else if (!isVideoOverlayMode(mode)) {
     // Entering the stage: clear both pipelines rather than just unwinding the
     // previous one, and do it outside the queue so no concurrent push can drop it.
-    await clearVideoPipelines();
+    await clearPipelinesQueued({ nextMode: mode });
   } else {
     // Only the outgoing mode's pipeline: the incoming one is about to overwrite
     // its own, and setVirtualBackground replaces without a removal first.
     await enqueueOverlayOp(
-      () => removeOverlayInternal(pipelinesForMode(previousMode), previousMode),
+      async () => {
+        await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
+        // Within the removal's turn: a count-up push held back behind it goes
+        // out as soon as it settles, and when the user declined the removal it
+        // would still find a card up, and leave the time standing on the video.
+        currentOverlayMode = mode;
+      },
       { supersedable: false, kind: 'removal' }
     );
   }
@@ -4297,6 +4303,15 @@ const ERROR_REMOVAL_DECLINED = 10017;
  *   is true when the user's own image could not be put back.
  */
 export async function clearVideoPipelines(meta) {
+  return clearPipelinesQueued({ meta });
+}
+
+/**
+ * clearVideoPipelines, and for a switch to the stage also the mode change:
+ * `nextMode` takes over within the removal's turn, before anything queued
+ * behind it reads the mode (see setOverlayMode).
+ */
+async function clearPipelinesQueued({ meta, nextMode = null }) {
   await initializeZoomSdk();
   // Dropped now rather than inside the queued turn: a push that lands between
   // this call and its turn must not be treated as still showing.
@@ -4312,6 +4327,7 @@ export async function clearVideoPipelines(meta) {
       try {
         outcome = await clearVideoPipelinesInternal(timing);
       } finally {
+        if (nextMode) currentOverlayMode = nextMode;
         if (report) reportCardReset(report, timing, 'remove');
       }
     },
