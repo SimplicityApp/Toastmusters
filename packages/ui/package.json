@@ -12,6 +12,7 @@
     "./ClubBadge": "./ClubBadge.jsx",
     "./ClubGraceBanner": "./ClubGraceBanner.jsx",
     "./ClubSetupCard": "./ClubSetupCard.jsx",
+    "./CreateRolesPanel": "./CreateRolesPanel.jsx",
     "./ReportHistoryList": "./ReportHistoryList.jsx",
     "./RolesBulkEdit": "./RolesBulkEdit.jsx",
     "./ShareStep": "./ShareStep.jsx",

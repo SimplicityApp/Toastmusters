@@ -1,7 +1,16 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { resetEntitlementForTests, resetFlagsForTests, setEntitlement, setFlags } from '@toastmaster-timer/shared';
+import {
+  CLUB_PRESETS_STORAGE_KEY,
+  CLUB_STORAGE_KEY,
+  loadRoleRules,
+  resetClubForTests,
+  resetEntitlementForTests,
+  resetFlagsForTests,
+  setEntitlement,
+  setFlags,
+} from '@toastmaster-timer/shared';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider } from '../context/TimerContext';
 import AgendaTab from './AgendaTab';
@@ -200,6 +209,116 @@ describe('AgendaTab', () => {
       expect(trackEvent).toHaveBeenCalledWith('agenda_role_picked', { is_custom: false });
     });
   });
+  describe('Create these roles (#241)', () => {
+    const AGENDA = ['Sarah Chen (Standard Speech)', 'Priya Sharma (Grammarian, 2-3 min)', 'Jordan Blake (Ah Counter)', 'Ana Costa (Ah Counter)'].join('\n');
+    const panel = () => screen.getByTestId('create-roles-panel');
+
+    /** A device running its club's role list, as PollTab.test.jsx sets one up. */
+    function joinClub() {
+      setFlags({ pro: true });
+      localStorage.setItem(
+        CLUB_STORAGE_KEY,
+        JSON.stringify({
+          uid: 'member-uid',
+          lastRefreshAt: Date.now(),
+          ver: 3,
+          club: { id: 'club-1', name: 'Downtown Speakers' },
+          kit: null,
+          badge: null,
+          timezone: null,
+          role: null,
+          plan: 'pro',
+          entitled: true,
+          status: 'active',
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          source: 'club',
+        })
+      );
+      localStorage.setItem(
+        CLUB_PRESETS_STORAGE_KEY,
+        JSON.stringify({ rules: { 'Contest Speech': { green: 111, yellow: 222, red: 333, graceAfterRed: 30 } }, order: ['Contest Speech'], hiddenBuiltins: [], publishedBy: 'admin', publishedAt: 1 })
+      );
+      resetClubForTests();
+    }
+    afterEach(() => {
+      localStorage.clear();
+      resetClubForTests();
+    });
+
+    it('creates roles from the import, then imports the rows with them', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await pasteAgenda(user, AGENDA);
+      expect(screen.getByTestId('create-roles-offer')).toHaveTextContent("2 roles aren't in your list: Grammarian, Ah Counter.");
+
+      await user.click(screen.getByRole('button', { name: 'Create these roles (2)' }));
+      expect(screen.getByRole('dialog', { name: 'Create roles' })).toBeInTheDocument();
+      await user.click(within(panel()).getByRole('button', { name: 'Select all' }));
+      await user.click(within(panel()).getByRole('button', { name: 'Create 2 roles' }));
+
+      expect(await screen.findByText('Created 2 roles: Grammarian, Ah Counter')).toBeInTheDocument();
+      expect(loadRoleRules()).toMatchObject({ Grammarian: { green: 120, yellow: 150, red: 180 }, 'Ah Counter': { green: 30, yellow: 45, red: 60 } });
+      expect(trackEvent).toHaveBeenCalledWith('agenda_roles_created', { offered: 2, ticked: 2, names_edited: 0, times_edited: 0, created: 2, step: 'paste' });
+      expect(trackEvent).toHaveBeenCalledWith('role_added', expect.objectContaining({ role: 'Grammarian', surface: 'agenda' }));
+      // Nothing was added to the agenda yet; the import now finds every role.
+      expect(savedAgenda()).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent('Found 4 speakers.');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+      expect(savedAgenda().map((item) => [item.name, item.role])).toEqual([
+        ['Sarah Chen', 'Standard Speech'],
+        ['Priya Sharma', 'Grammarian'],
+        ['Jordan Blake', 'Ah Counter'],
+        ['Ana Costa', 'Ah Counter'],
+      ]);
+      expect(screen.queryByText(/rows? needs? a role/)).toBeNull();
+    });
+
+    it('creates roles from the "rows need a role" banner and gives them to those rows', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await importPaste(user, AGENDA);
+      expect(savedAgenda()[1]).toMatchObject({ name: 'Priya Sharma', role: 'Grammarian', slotLength: { min: 120, max: 180 } });
+
+      await user.click(screen.getByRole('button', { name: 'Create these roles (2)' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Create Ah Counter' }));
+      await user.clear(screen.getByRole('textbox', { name: 'Name for Ah Counter' }));
+      await user.type(screen.getByRole('textbox', { name: 'Name for Ah Counter' }), 'Ah-Counter Report');
+      await user.click(within(panel()).getByRole('button', { name: 'Create 1 role' }));
+
+      expect(await screen.findByText('Created Ah-Counter Report')).toBeInTheDocument();
+      const rows = savedAgenda();
+      expect(rows.map((item) => item.role)).toEqual(['Standard Speech', 'Grammarian', 'Ah-Counter Report', 'Ah-Counter Report']);
+      expect(rows[2].rules).toMatchObject({ green: 30, yellow: 45, red: 60 });
+      expect(trackEvent).toHaveBeenCalledWith('agenda_roles_created', expect.objectContaining({ step: 'agenda', names_edited: 1, created: 1 }));
+      // Grammarian, left unticked, still asks for its role.
+      expect(screen.getByText('1 row needs a role', { exact: false })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Create this role' })).toBeInTheDocument();
+    });
+
+    it('asks first on a device running its club\'s list, and creates nothing when cancelled', async () => {
+      joinClub();
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await pasteAgenda(user, AGENDA);
+      // The club's list is the one role the club published, so Standard Speech is missing too.
+      await user.click(screen.getByRole('button', { name: /^Create these roles/ }));
+      await user.click(screen.getByRole('checkbox', { name: 'Create Grammarian' }));
+      await user.click(within(panel()).getByRole('button', { name: 'Create 1 role' }));
+
+      expect(await screen.findByText('Make your own copy?')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('checkbox', { name: 'Create Grammarian' })).toBeChecked();
+      expect(loadRoleRules()?.Grammarian).toBeUndefined();
+
+      await user.click(within(panel()).getByRole('button', { name: 'Create 1 role' }));
+      await user.click(await screen.findByRole('button', { name: 'Make my copy' }));
+      expect(await screen.findByText('Created Grammarian')).toBeInTheDocument();
+      expect(loadRoleRules()).toMatchObject({ 'Contest Speech': { green: 111 }, Grammarian: { green: 120 } });
+      expect(trackEvent).toHaveBeenCalledWith('club_presets_forked', { surface: 'zoom', club_id: 'club-1' });
+    });
+  });
+
   describe('one paste box, one reader (#111)', () => {
     it('has one text box and no format tabs', async () => {
       const user = userEvent.setup();

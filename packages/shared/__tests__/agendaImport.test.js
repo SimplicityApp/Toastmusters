@@ -62,6 +62,20 @@ describe('normalizeAgendaItems', () => {
     ]);
   });
 
+  it('keeps a slot length only on a row with no role, and only a sound one (#241)', () => {
+    expect(
+      normalizeAgendaItems([
+        { name: 'Cy', role: null, roleText: 'Grammarian', slotLength: { min: 120, max: 180 } },
+        { name: 'Di', role: null, roleText: 'Toast', slotLength: { min: 180, max: 120 } },
+        { name: 'Ed', role: 'Ice Breaker', roleText: 'Speech 1', slotLength: { min: 240, max: 360 } },
+      ])
+    ).toEqual([
+      { name: 'Cy', role: null, roleText: 'Grammarian', slotLength: { min: 120, max: 180 } },
+      { name: 'Di', role: null, roleText: 'Toast' },
+      { name: 'Ed', role: 'Ice Breaker', roleText: 'Speech 1' },
+    ]);
+  });
+
   it('caps the rows and the lengths, and takes nothing from a non-array', () => {
     const many = Array.from({ length: AGENDA_ITEMS_MAX + 10 }, (_, i) => ({ name: `Speaker ${i}`, role: 'A' }));
     expect(normalizeAgendaItems(many)).toHaveLength(AGENDA_ITEMS_MAX);
