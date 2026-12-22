@@ -556,6 +556,14 @@ banner…" for IM-19's create half, "the Create roles panel fits a 360px / 400px
 `AgendaTab.test.jsx` "asks first on a device running its club's list…" for IM-18. IM-19's video
 colours are what only the client shows; the release check gives these steps their real run.
 `verified_at` unchanged.
+Reviewed 2026-12-22 against two fixes to Create on the same branch: a person whose name stands
+below a length or a blank line under the role is still read after Create (roles the reader knows
+read the same whether or not the device has them), and a built-in role the device had removed comes
+back for good, in its own place in Edit timing rules rather than at the end. No step moves: IM-17
+creates roles that are not built-ins, from rows with the role in brackets. Stand-ins:
+`agendaRoles.test.js` "creating the roles an agenda names never loses anyone it named" and
+`TimerContext.test.jsx` "addRoleRules: a built-in role the user had removed". Not run in the real
+client: no Zoom-only surface.
 
 ## Not covered
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
