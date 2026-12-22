@@ -1444,36 +1444,66 @@ describe('guest mode: re-approving the app from inside Zoom', () => {
   it('asks Zoom to prompt the user, and says the request was taken', async () => {
     sdkMock.config.mockResolvedValue({});
     sdkMock.promptAuthorize = vi.fn().mockResolvedValue({ message: 'Success' });
+    sdkMock.onMyUserContextChange = vi.fn();
     const { promptZoomAuthorize } = await loadModule();
 
-    await expect(promptZoomAuthorize()).resolves.toBe(true);
+    await expect(promptZoomAuthorize()).resolves.toEqual({ prompted: true, listening: true });
     expect(sdkMock.promptAuthorize).toHaveBeenCalledTimes(1);
   });
 
+  // Without the context event the page cannot hear the approval, so a prompt
+  // that seems to go nowhere may simply have gone unheard (#247).
+  it('says when the page cannot hear the approval', async () => {
+    sdkMock.config.mockResolvedValue({ unsupportedApis: ['onMyUserContextChange'] });
+    sdkMock.promptAuthorize = vi.fn().mockResolvedValue({ message: 'Success' });
+    sdkMock.onMyUserContextChange = vi.fn();
+    const { promptZoomAuthorize } = await loadModule();
+
+    await expect(promptZoomAuthorize()).resolves.toEqual({ prompted: true, listening: false });
+  });
+
   // Refused means the caller should fall back to the browser install flow; a
-  // rejection at the bridge means the same thing. Neither may throw into the UI.
-  it('reports false when the client refused promptAuthorize, without calling it', async () => {
+  // rejection at the bridge means the same thing. Neither may throw into the UI,
+  // and each says why, for the funnel.
+  it('reports not_supported when the client refused promptAuthorize, without calling it', async () => {
     sdkMock.config.mockResolvedValue({ unsupportedApis: ['promptAuthorize'] });
     sdkMock.promptAuthorize = vi.fn();
     const { promptZoomAuthorize } = await loadModule();
 
-    await expect(promptZoomAuthorize()).resolves.toBe(false);
+    await expect(promptZoomAuthorize()).resolves.toEqual({ prompted: false, reason: 'not_supported' });
     expect(sdkMock.promptAuthorize).not.toHaveBeenCalled();
   });
 
-  it('reports false when promptAuthorize rejects', async () => {
+  it('reports prompt_failed with Zoom\'s code when promptAuthorize rejects', async () => {
     sdkMock.config.mockResolvedValue({});
-    sdkMock.promptAuthorize = vi.fn().mockRejectedValue(new Error('not now'));
+    sdkMock.promptAuthorize = vi.fn().mockRejectedValue(Object.assign(new Error('not now'), { code: 10024 }));
     const { promptZoomAuthorize } = await loadModule();
 
-    await expect(promptZoomAuthorize()).resolves.toBe(false);
+    await expect(promptZoomAuthorize()).resolves.toEqual({
+      prompted: false,
+      reason: 'prompt_failed',
+      errorCode: '10024',
+    });
   });
 
-  it('reports false outside Zoom', async () => {
+  // An error message can carry a URL or a name; only a plain code may leave.
+  it.each([
+    ['no code', undefined],
+    ['a message in the code field', 'see https://zoom.us/oauth?user=ana'],
+    ['an overlong code', 'X'.repeat(41)],
+  ])('leaves the code out when the rejection has %s', async (_case, code) => {
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.promptAuthorize = vi.fn().mockRejectedValue(Object.assign(new Error('https://zoom.us/x'), { code }));
+    const { promptZoomAuthorize } = await loadModule();
+
+    await expect(promptZoomAuthorize()).resolves.toEqual({ prompted: false, reason: 'prompt_failed' });
+  });
+
+  it('reports sdk_unavailable outside Zoom', async () => {
     sdkMock.config.mockRejectedValue(new Error('not in zoom'));
     const { promptZoomAuthorize } = await loadModule();
 
-    await expect(promptZoomAuthorize()).resolves.toBe(false);
+    await expect(promptZoomAuthorize()).resolves.toEqual({ prompted: false, reason: 'sdk_unavailable' });
   });
 
   it('subscribes to user-context changes when the client offers the event', async () => {

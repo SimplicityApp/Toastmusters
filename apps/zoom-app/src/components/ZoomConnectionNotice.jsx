@@ -53,6 +53,28 @@ function markModalSeen() {
 }
 
 /**
+ * How long after Zoom took the latest approval prompt, with no approval
+ * reported, the attempt counts as abandoned. The same 2 minutes the in-client
+ * authorize() flow waits for its code. A late approval still counts: it
+ * arrives as zoom_reauthorized with after_abandoned. Exported for testing.
+ */
+export const REAUTHORIZE_ABANDON_MS = 2 * 60 * 1000;
+
+/**
+ * The approval prompts of the notice that is up, for the funnel between the
+ * click and the approval (#247). `attempts` counts every prompt Zoom took
+ * since the notice came up; `prompts` counts those since the last abandoned
+ * event, so each one reports its own window.
+ */
+const noPrompts = () => ({
+  attempts: 0,
+  prompts: 0,
+  promptedAt: null,
+  abandoned: false,
+  timer: null,
+});
+
+/**
  * What to say, given how we lost Zoom and whether this organizer has used the
  * app before. Returning users get the reassurance that matters most to them —
  * their agendas and reports are origin-scoped browser storage and survive a
@@ -134,6 +156,9 @@ export default function ZoomConnectionNotice() {
   // and count the drop a second time. The mount is authoritative for that
   // window; reports arriving before it are ignored.
   const resolvedRef = useRef(false);
+  // Zoom's approval prompts since the notice last stood down. A ref, because
+  // the status callback that ends them is registered once, like stateRef.
+  const promptsRef = useRef(noPrompts());
 
   useEffect(() => {
     let cancelled = false;
@@ -168,11 +193,21 @@ export default function ZoomConnectionNotice() {
     // the button's promise: stand the notice down the moment Zoom says the
     // user is authorized again, and say so, since the dialog they clicked
     // through gave them no other confirmation that the popups will stop.
+    // The properties say whether our prompt led here and how long it took, so
+    // an approval that came after the abandoned event still counts.
     const standDown = () => {
+      const prompts = promptsRef.current;
+      clearTimeout(prompts.timer);
+      promptsRef.current = noPrompts();
       stateRef.current = CONNECTION_CONNECTED;
       setState(CONNECTION_CONNECTED);
       setModalOpen(false);
-      trackEvent('zoom_reauthorized');
+      trackEvent('zoom_reauthorized', {
+        after_prompt: prompts.promptedAt !== null,
+        seconds_since_prompt:
+          prompts.promptedAt === null ? null : Math.round((Date.now() - prompts.promptedAt) / 1000),
+        after_abandoned: prompts.abandoned,
+      });
       showToast('Approved. Zoom will stop asking permission for background changes.', 'success', 5000);
     };
 
@@ -220,6 +255,8 @@ export default function ZoomConnectionNotice() {
     return () => {
       cancelled = true;
       setUserStatusChangeCallback(null);
+      // A panel closed mid-prompt is marked by $pageleave, not by this event.
+      clearTimeout(promptsRef.current.timer);
     };
   }, []);
 
@@ -244,17 +281,48 @@ export default function ZoomConnectionNotice() {
   };
 
   /**
+   * Zoom took the approval prompt. Its promise settles before the user
+   * answers, so this starts the wait for the approval: if Zoom has not reported
+   * it within REAUTHORIZE_ABANDON_MS of the latest prompt, the attempt is
+   * abandoned. Clicking again restarts the wait rather than sending a second
+   * abandoned event.
+   */
+  const notePrompt = (listening) => {
+    const prompts = promptsRef.current;
+    prompts.attempts += 1;
+    prompts.prompts += 1;
+    prompts.promptedAt = Date.now();
+    const properties = { connection_state: state, returning_user: returning, context_listener: listening };
+    trackEvent('zoom_authorize_prompted', { ...properties, attempt: prompts.attempts });
+
+    clearTimeout(prompts.timer);
+    prompts.timer = setTimeout(() => {
+      trackEvent('zoom_reauthorize_abandoned', { ...properties, prompts: prompts.prompts });
+      prompts.timer = null;
+      prompts.prompts = 0;
+      prompts.abandoned = true;
+    }, REAUTHORIZE_ABANDON_MS);
+  };
+
+  /**
    * Guest mode's fix is inside the client: Zoom's own add-the-app prompt, no
    * browser involved. The install URL stays as the fallback for a client that
    * refused promptAuthorize, where the browser flow still restores the grant.
    */
   const approveInZoom = async () => {
     trackEvent('zoom_reauthorize_clicked', { connection_state: state, returning_user: returning });
-    if (await promptZoomAuthorize()) {
+    const result = await promptZoomAuthorize();
+    if (result.prompted) {
+      notePrompt(result.listening);
       closeModal();
       return;
     }
-    await handOff(installUrl(), 'zoom_reconnect_clicked', { returning_user: returning, fallback: true });
+    await handOff(installUrl(), 'zoom_reconnect_clicked', {
+      returning_user: returning,
+      fallback: true,
+      reason: result.reason,
+      ...(result.errorCode ? { error_code: result.errorCode } : {}),
+    });
   };
 
   const reAdd = () =>
