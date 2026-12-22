@@ -726,6 +726,24 @@ export function TimerProvider({ children }) {
       saveRoleRules(updated);
       return updated;
     });
+    // A built-in the user had removed comes back as itself: off the hidden
+    // list, or the next load would drop it again (withoutHidden), and in its
+    // own place rather than among the custom roles.
+    if (role in DEFAULT_ROLE_RULES) {
+      setHiddenBuiltinRoles(prev => {
+        if (!prev.includes(role)) return prev;
+        const next = prev.filter((r) => r !== role);
+        saveHiddenBuiltinRoles(next);
+        return next;
+      });
+      setCustomRoleOrder(prev => {
+        if (!prev.includes(role)) return prev;
+        const next = prev.filter((r) => r !== role);
+        saveRoleOrder(next);
+        return next;
+      });
+      return;
+    }
     setCustomRoleOrder(prev => {
       if (prev.includes(role)) return prev;
       const next = [...prev, role];

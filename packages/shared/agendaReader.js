@@ -216,7 +216,10 @@ function roleBook(roleNames, aliases = null) {
   const named = (text) => byKey.get(roleKey(text)) ?? null;
   /**
    * What says a text is a role and nothing else, or null:
-   *  - 'named': one of the user's roles (not the break: that is nobody's role);
+   *  - 'named': one of the user's roles (not the break: that is nobody's role),
+   *    unless it is a 'known' one: those read the same whether or not the user
+   *    has them, so creating one from an agenda (Create these roles) cannot
+   *    lose the person under it when the text is read again;
    *  - 'untimed': a role the timer does not time, with or without a number;
    *  - 'known': another role the reader knows, with or without a number;
    *  - 'signature': "1st Speaker", "2nd Evaluator", as a meeting-roles table
@@ -228,7 +231,10 @@ function roleBook(roleNames, aliases = null) {
   const evidence = (text) => {
     if (!text || text.length > ROLE_TEXT_MAX) return null;
     const whole = byKey.get(roleKey(text));
-    if (whole) return whole === BREAK_ROLE ? null : 'named';
+    if (whole) {
+      if (whole === BREAK_ROLE) return null;
+      return KNOWN_KEYS.has(roleKey(text)) ? 'known' : 'named';
+    }
     const rest = text.replace(ORDINAL, '');
     const key = rest === text ? roleKey(text) : roleKey(rest);
     if (UNTIMED_KEYS.has(key)) return 'untimed';
@@ -466,7 +472,14 @@ function readTable(shapes, book, table) {
     }
 
     if (shape.whole) {
-      const next = shapes[i + 1];
+      // The slot's length may stand between the role and its name.
+      let at = i + 1;
+      let lengthNext = null;
+      while (at < shapes.length && !shapes[at].gapBefore && lengthLine(shapes[at])) {
+        lengthNext = lengthLine(shapes[at]);
+        at += 1;
+      }
+      const next = shapes[at];
       const nameNext = next && !next.gapBefore && canBeName(next, table) ? next : null;
       // One of the user's roles is a role line only with a name right under
       // it: alone, it can be the title of a speech ("Opening"). And then it is
@@ -480,9 +493,9 @@ function readTable(shapes, book, table) {
       pending = shape.text;
       pendingLength = null;
       if (nameNext) {
-        add(pending, nameNext.text);
+        add(pending, nameNext.text, lengthNext);
         pending = null;
-        i += 1;
+        i = at;
       }
       continue;
     }

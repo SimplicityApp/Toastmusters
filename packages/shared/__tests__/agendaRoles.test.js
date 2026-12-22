@@ -114,6 +114,35 @@ describe('the agenda reader reads a renamed role through an alias', () => {
   });
 });
 
+describe('creating the roles an agenda names never loses anyone it named', () => {
+  const people = (text, roles) => readAgendaText(text, roles).items.map((item) => item.name);
+  /** The agenda read again with the roles it asked for, as after Create. */
+  const afterCreate = (text) => {
+    const rows = readAgendaText(text, ['Evaluator']).items.map((item) => (item.role ? {} : item));
+    const created = rolesToCreate(rows, ['Evaluator']).map((role) => role.name);
+    return { created, items: readAgendaText(text, ['Evaluator', ...created]).items };
+  };
+
+  it.each([
+    ['a length between the role and its name', '1st Speaker\n5-7 min\nAlice\nGrammarian\n2-3 min\nBob', ['Alice', 'Bob'], ['Grammarian']],
+    ['a blank line between the role and its name', '1st Speaker\nAlice\n\nGrammarian\n\nBob Li\n\nAh Counter\n\nCara Ng', ['Alice', 'Bob Li', 'Cara Ng'], ['Grammarian', 'Ah Counter']],
+    ['the name right under the role', '1st Speaker\nAlice\nGrammarian\nBob\nAh Counter\nCara', ['Alice', 'Bob', 'Cara'], ['Grammarian', 'Ah Counter']],
+    ['roles and names in columns', '1st Speaker\tAlice\nGrammarian\tBob\nAh Counter\tCara', ['Alice', 'Bob', 'Cara'], ['Grammarian', 'Ah Counter']],
+    ['roles in brackets', 'Alice (Evaluator)\nBob (Grammarian, 2-3 min)\nCara (Word of the Day)', ['Alice', 'Bob', 'Cara'], ['Grammarian', 'Word of the Day']],
+  ])('with %s', (_layout, text, names, roles) => {
+    expect(people(text, ['Evaluator'])).toEqual(names);
+    const { created, items } = afterCreate(text);
+    expect(created).toEqual(roles);
+    expect(items.map((item) => item.name)).toEqual(names);
+    expect(items.filter((item) => roles.includes(item.role)).length).toBe(roles.length);
+  });
+
+  it("still takes no name for a user's own role that stands alone, like the title of a speech", () => {
+    const text = '1st Speaker\nAlice\nOpening\n\nBob Li';
+    expect(readAgendaText(text, ['Opening']).items).toEqual([expect.objectContaining({ name: 'Alice' })]);
+  });
+});
+
 describe('isCountedSlot', () => {
   it('knows a slot by its count', () => {
     for (const text of ['1st Speaker', '2nd Evaluator', 'Speaker 1', 'Evaluator #2', '3rd Table Topics Speaker']) expect(isCountedSlot(text)).toBe(true);
