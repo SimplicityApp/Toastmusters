@@ -605,6 +605,12 @@ read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "
 "rows need a role" banner too") stand in.
 
 ## Not covered
+- Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
+  `appLinks.js`'s install fallback (`ZOOM_INSTALL_URL`) and the two support help links move from
+  `www.timer.simple-tech.app` to `www.toastmusters.com`. No NL step opens them: the help links
+  belong to the connection notice and the web sign-in failure, and the install fallback is used
+  only when the shell carries no stamped link. The links NL-11 and NL-23 open are unchanged. No
+  step moves; `worker/production-hosts.test.js` checks the new values.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
   `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
   is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at

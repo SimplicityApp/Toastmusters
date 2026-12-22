@@ -158,6 +158,7 @@ bare `/` stayed there. A re-add (`?welcome=back`) brought `/reconnect` back. The
 cross-check matched every line above, plus the landing's `tt_reconnect_dismissed=; Max-Age=0`.
 PostHog `cta_clicked` `cta: home` with `location` `hero`, `header` and `logo`. Unmarked `/`
 by curl only.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): the curl cross-check passes line for line, and the old host 301s /new-look and /about to the main site (#265). The browser half was not rerun.
 
 ### RL-04 · human · Record where Zoom opens the browser after a guest approves the app
 Do: start `npx wrangler tail --env dev`. As account B, in the `authenticated` state, open the dev
@@ -218,6 +219,11 @@ reconnect page's own clicks with `source: homepage_banner`.
   `packages/shared/__tests__/reconnectCampaign.test.js` (dates), and `e2e/web.reconnect.spec.js`
   (the homepage link, `/reconnect?source=marked_root`, no banner without a campaign). RL-05
   cannot run before Zoom approves the December 2026 update: `approvedOn` is null until then.
+- Reviewed for launch day (2026-12-20): `approvedOn` is set to '2026-12-20', the day the owner
+  activated the December update, so the campaign runs until 2027-04-19 and RL-05 can now run in
+  production. Only the date moved; no step changes. `reconnectCampaign.test.js` (the dates) and
+  `e2e/web.reconnect.spec.js` ("the homepage shows the reconnect banner while the scope-update
+  campaign runs", and no banner once it is over) stand in until RL-05 runs.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
   new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
   pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark
