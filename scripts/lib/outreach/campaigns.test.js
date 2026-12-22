@@ -1,0 +1,401 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect } from 'vitest';
+import {
+  approveDrafts, campaignReport, closeCampaign, coldPause, coldRoom, createCampaign, draftsToReview, dueMessages, editMessage, getCampaign,
+  logTouch, markSent, pickClub, purgeOldContacts, recordOutcome, recordStop, resumeCold, senderProblems, unpickClub,
+} from './campaigns.mjs';
+import { addContact, getClub, getSetting, listContacts, setBasis, setSetting, suppress, suppressedAddresses, updateClub, upsertClub } from './ledger.mjs';
+import { LIMITS } from './rules.mjs';
+import { HOOK, NOW, STEPS, coldClub, dateOf, daysAgo, referenceClub, testLedger } from './test-ledger.mjs';
+
+const inDays = (days) => daysAgo(-days);
+
+/** A ledger with an open cold campaign from an approved reference club. */
+function coldCampaign(id = 'pilot') {
+  const db = testLedger();
+  const reference = referenceClub(db);
+  createCampaign(db, { id, kind: 'cold', steps: STEPS, referenceClubId: reference }, NOW);
+  return db;
+}
+
+const pick = (db, clubId, campaign = 'pilot', now = NOW) => pickClub(db, campaign, clubId, { hook: HOOK }, now);
+const approveAll = (db, campaign = 'pilot', now = NOW) =>
+  approveDrafts(db, campaign, { ids: draftsToReview(db, campaign, now).map((draft) => draft.id), by: 'Sam' }, now);
+
+/** Pick, approve and send the first message to a club; returns its message ids. */
+function send(db, clubId, campaign = 'pilot', now = NOW) {
+  const ids = pick(db, clubId, campaign, now);
+  approveDrafts(db, campaign, { ids, by: 'Sam' }, now);
+  markSent(db, ids[0], now);
+  return ids;
+}
+
+describe('createCampaign', () => {
+  it('names a reference club only with its permission to be named', () => {
+    const db = testLedger();
+    const asked = referenceClub(db, { name: 'Shown On The Globe', reference_status: 'not_asked', display_status: 'approved' });
+    expect(() => createCampaign(db, { id: 'pilot', kind: 'cold', steps: STEPS, referenceClubId: asked })).toThrow('has not agreed to be named');
+    expect(() => createCampaign(db, { id: 'pilot', kind: 'cold', steps: STEPS })).toThrow('this campaign has none');
+    // The same club may still anchor a campaign that keeps its name out.
+    expect(createCampaign(db, { id: 'pilot', kind: 'cold', steps: [STEPS[1]], referenceClubId: asked }).steps).toHaveLength(1);
+  });
+
+  it('keeps sequences short and ids fit for a link', () => {
+    const db = testLedger();
+    const steps = Array(LIMITS.maxSteps + 1).fill(STEPS[1]);
+    expect(() => createCampaign(db, { id: 'pilot', kind: 'cold', steps })).toThrow('1 to 3 messages');
+    expect(() => createCampaign(db, { id: 'Pilot One', kind: 'cold', steps: [STEPS[1]] })).toThrow('campaign id');
+    createCampaign(db, { id: 'once', kind: 'cold', steps: [STEPS[1]] });
+    expect(() => createCampaign(db, { id: 'once', kind: 'cold', steps: [STEPS[1]] })).toThrow('already a campaign "once"');
+    expect(() => createCampaign(db, { id: 'x'.repeat(40), kind: 'cold', steps: [STEPS[1]] })).toThrow('campaign id');
+  });
+});
+
+describe('the sender', () => {
+  it('must say who it is, and never sends cold mail from the product domain', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    for (const address of ['hello@mail.toastmusters.com', 'hello@Toastmusters.com']) {
+      setSetting(db, 'sender_address', address);
+      expect(() => pick(db, club)).toThrow("cold messages can't come from");
+      expect(senderProblems(db, 'warm')).toEqual([]);
+    }
+    setSetting(db, 'sender_address', 'Sam <sam@toastmusters.com>');
+    expect(senderProblems(db, 'warm')).toEqual([expect.stringContaining('must be an address alone')]);
+    setSetting(db, 'sender_address', 'sam@outreach.example');
+    db.prepare("DELETE FROM settings WHERE name = 'postal_address'").run();
+    expect(senderProblems(db, 'warm')).toEqual([expect.stringContaining('postal_address is missing')]);
+  });
+});
+
+describe('pickClub', () => {
+  it('writes every message, says who it is from, why them and how to stop', () => {
+    const db = coldCampaign();
+    pick(db, coldClub(db, 'River Speakers'));
+    const [first, second] = draftsToReview(db, 'pilot', NOW);
+    expect(first).toMatchObject({ step: 1, status: 'draft', address: 'info@river-speakers.example', problems: [] });
+    expect(first.body).toContain(HOOK);
+    expect(first.body).toContain('Harbour Lights Toastmasters uses the timer.');
+    expect(first.body).toContain('https://www.toastmusters.com/?source=outreach_pilot');
+    expect(second.step).toBe(2);
+    for (const { body } of [first, second]) {
+      expect(body).toContain('Sam Sender, Example Inc., 1 Main St, Montreal QC H1H 1H1, Canada, sam@outreach.example');
+      expect(body).toContain('not affiliated with or endorsed by Toastmasters International');
+      expect(body).toContain('Your club publishes this address at https://river-speakers.example/contact.');
+      expect(body).toContain('Reply "stop"');
+    }
+  });
+
+  it('wants a real reason to write', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    expect(() => pickClub(db, 'pilot', club, { hook: 'Hi' }, NOW)).toThrow('Write a hook');
+    pick(db, club);
+    expect(() => pick(db, club)).toThrow('already in pilot');
+  });
+
+  it('refuses a club with no address it may use, one that uses the timer, one nobody checked', () => {
+    const db = coldCampaign();
+    expect(() => pick(db, coldClub(db, 'No Basis', {}, { basis: null }))).toThrow('nothing is recorded that lets us write to it');
+    expect(() => pick(db, coldClub(db, 'In Germany', { country: 'DE' }))).toThrow('in DE a published address is not enough');
+    expect(() => pick(db, coldClub(db, 'Users Already', { usage: 'known' }))).toThrow('already uses the timer');
+    expect(() => pick(db, coldClub(db, 'Not Checked', { verified_on: null }))).toThrow('nobody has checked');
+    expect(draftsToReview(db, 'pilot', NOW)).toEqual([]);
+  });
+
+  it('refuses a club when any of its addresses asked to stop', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    addContact(db, club, { kind: 'personal', address: 'pat@example.com', source: 'given' }, NOW);
+    db.prepare("INSERT INTO suppressions (address, reason, created_at) VALUES ('pat@example.com', 'asked', ?)").run(NOW.toISOString());
+    expect(() => pick(db, club)).toThrow('another address of this club');
+  });
+
+  it('leaves an address that bounced alone, and not the rest of the club', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    addContact(db, club, { kind: 'club_inbox', address: 'old@river.example', source: 'given' }, NOW);
+    suppress(db, 'old@river.example', { reason: 'bounced' }, NOW);
+    expect(pick(db, club)).toHaveLength(2);
+  });
+
+  it('writes once to one inbox, however many clubs have it', () => {
+    const db = coldCampaign();
+    const [a, b] = ['River Speakers', 'Hill Speakers'].map((name) => coldClub(db, name));
+    for (const id of [a, b]) {
+      const { id: contact } = addContact(db, id, { kind: 'club_inbox', address: 'both@example.org', source: 'https://both.example/contact' }, NOW);
+      setBasis(db, contact, { basis: 'published', note: 'on the page', on: dateOf(NOW) });
+    }
+    send(db, a);
+    expect(() => pick(db, b)).toThrow('River Speakers, which has the same address, is in this campaign too');
+    createCampaign(db, { id: 'later', kind: 'cold', steps: [STEPS[1]] }, NOW);
+    expect(() => pick(db, b, 'later', inDays(20))).toThrow('less than 180 days ago');
+  });
+
+  it("keeps clubs that don't know us out of a warm campaign", () => {
+    const db = testLedger();
+    createCampaign(db, { id: 'friends', kind: 'warm', steps: [STEPS[1]] }, NOW);
+    expect(() => pick(db, coldClub(db, 'River Speakers'), 'friends')).toThrow('belongs in a cold campaign');
+  });
+
+  it('can be undone until something is sent', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    pick(db, club);
+    unpickClub(db, 'pilot', club);
+    expect(draftsToReview(db, 'pilot', NOW)).toEqual([]);
+    send(db, club);
+    expect(() => unpickClub(db, 'pilot', club)).toThrow('already been written to');
+  });
+});
+
+describe('approval', () => {
+  it('covers the exact words and address, and an edit takes it back', () => {
+    const db = coldCampaign();
+    const ids = pick(db, coldClub(db, 'River Speakers'));
+    expect(dueMessages(db, 'pilot', NOW).ready).toEqual([]);
+    approveAll(db);
+    expect(dueMessages(db, 'pilot', NOW).ready.map((message) => message.id)).toEqual([ids[0]]);
+
+    editMessage(db, ids[0], { subject: 'Another subject' });
+    expect(dueMessages(db, 'pilot', NOW).ready).toEqual([]);
+    approveAll(db);
+    // Changed behind the tool's back: the hash no longer matches.
+    db.prepare("UPDATE messages SET body = body || ' PS' WHERE id = ?").run(ids[0]);
+    expect(dueMessages(db, 'pilot', NOW).waiting[0].why).toContain('it changed after it was approved');
+    db.prepare('UPDATE messages SET body = substr(body, 1, length(body) - 3) WHERE id = ?').run(ids[0]);
+    expect(dueMessages(db, 'pilot', NOW).ready).toHaveLength(1);
+    db.prepare("UPDATE contacts SET address = 'other@river-speakers.example'").run();
+    expect(dueMessages(db, 'pilot', NOW).ready).toEqual([]);
+  });
+
+  it('is all or nothing, and names its approver', () => {
+    const db = coldCampaign();
+    const good = pick(db, coldClub(db, 'River Speakers'));
+    const bad = pick(db, coldClub(db, 'Hill Speakers'));
+    editMessage(db, bad[0], { body: 'Recommended by Toastmasters International. {link}' });
+    expect(() => approveAll(db)).toThrow(/Hill Speakers: unfilled: \{link\}; "Recommended by Toastmasters"/);
+    expect(() => approveDrafts(db, 'pilot', { ids: good, by: ' ' }, NOW)).toThrow('needs the name');
+    expect(dueMessages(db, 'pilot', NOW)).toMatchObject({ ready: [], waiting: [] });
+  });
+
+  it('stops at a club that uses the timer and never agreed to be named', () => {
+    const db = coldCampaign();
+    upsertClub(db, { name: 'Quiet Users Toastmasters', usage: 'active' });
+    const [id] = pick(db, coldClub(db, 'River Speakers'));
+    editMessage(db, id, { body: 'Even Quiet Users use it.' });
+    expect(draftsToReview(db, 'pilot', NOW)[0].problems).toEqual(['it seems to name Quiet Users Toastmasters, which has not agreed to be named']);
+    // A name with "the" or "club" inside it, and one that is only a town.
+    upsertClub(db, { name: 'Speak The Truth Toastmasters', usage: 'active' });
+    upsertClub(db, { name: 'Montreal Toastmasters', city: 'Montreal', usage: 'active' });
+    editMessage(db, id, { body: 'Speak the Truth Toastmasters in Montreal use it.' });
+    expect(draftsToReview(db, 'pilot', NOW)[0].problems).toEqual(['it seems to name Speak The Truth Toastmasters, which has not agreed to be named']);
+  });
+
+  it('keeps the lines that say who sends it and how to stop', () => {
+    const db = coldCampaign();
+    const [id] = pick(db, coldClub(db, 'River Speakers'));
+    editMessage(db, id, { body: 'Shorter.' });
+    const [draft] = draftsToReview(db, 'pilot', NOW);
+    expect(draft.body).toMatch(/^Shorter\.\n\n--\nSam Sender, /);
+    expect(draft.problems).toEqual([]);
+    db.prepare("UPDATE messages SET body = 'Shorter.' WHERE id = ?").run(id);
+    expect(draftsToReview(db, 'pilot', NOW)[0].problems).toEqual([expect.stringContaining('how to stop) are missing')]);
+    expect(() => editMessage(db, id, {})).toThrow('new subject, a new body');
+  });
+
+  it('ends when the reference club takes its permission back', () => {
+    const db = coldCampaign();
+    pick(db, coldClub(db, 'River Speakers'));
+    approveAll(db);
+    updateClub(db, getCampaign(db, 'pilot').reference_club_id, { reference_status: 'declined' });
+    expect(dueMessages(db, 'pilot', NOW).waiting[0].why).toContain('the campaign names Harbour Lights Toastmasters, which no longer agrees to be named');
+  });
+});
+
+describe('what may go today', () => {
+  it('sends follow-ups in order, a week apart', () => {
+    const db = coldCampaign();
+    const [, second] = send(db, coldClub(db, 'River Speakers'));
+    const due = (days) => dueMessages(db, 'pilot', inDays(days));
+    expect(due(6).waiting[0].why).toEqual(['follow-ups wait 7 days']);
+    expect(due(7).ready.map((message) => message.id)).toEqual([second]);
+  });
+
+  it('stays under the daily and weekly limits, across campaigns', () => {
+    const db = coldCampaign();
+    createCampaign(db, { id: 'second', kind: 'cold', steps: [STEPS[1]] }, NOW);
+    const clubs = Array.from({ length: 7 }, (_, n) => coldClub(db, `Club ${'abcdefg'[n]}x`));
+    clubs.slice(0, 4).forEach((club) => send(db, club));
+    clubs.slice(4).forEach((club) => pick(db, club, 'second'));
+    approveAll(db, 'second');
+    const { ready, waiting } = dueMessages(db, 'second', NOW);
+    expect(ready).toHaveLength(1);
+    expect(waiting.map((message) => message.why)).toEqual(Array(2).fill([expect.stringContaining('limit of 5 cold messages a day')]));
+    markSent(db, ready[0].id, NOW);
+    expect(coldRoom(db, NOW)).toBe(0);
+    expect(() => markSent(db, waiting[0].id, NOW)).toThrow('was not due');
+    expect(coldRoom(db, inDays(2))).toBe(LIMITS.coldPerDay);
+  });
+
+  it('leaves a club alone for half a year after another campaign or a message by hand', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    logTouch(db, club, { channel: 'email', note: 'an older email', at: daysAgo(100) }, NOW);
+    expect(() => pick(db, club)).toThrow('less than 180 days ago');
+    const visited = coldClub(db, 'Hill Speakers');
+    logTouch(db, visited, { channel: 'visit', note: 'guest at their meeting', at: daysAgo(3) }, NOW);
+    expect(pick(db, visited)).toHaveLength(2);
+  });
+
+  it('checks again at the last moment: a stop since the approval wins', () => {
+    const db = coldCampaign();
+    const [id] = pick(db, coldClub(db, 'River Speakers'));
+    approveAll(db);
+    suppress(db, 'info@river-speakers.example', { reason: 'opted_out' }, NOW);
+    expect(dueMessages(db, 'pilot', NOW).ready).toEqual([]);
+    expect(() => markSent(db, id, NOW)).toThrow('do-not-write list');
+  });
+
+  it('sends nothing more once the campaign is closed', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    expect(closeCampaign(db, 'pilot')).toBe(1);
+    expect(dueMessages(db, 'pilot', inDays(8))).toMatchObject({ ready: [], stopped: 'the campaign is closed' });
+    expect(() => pick(db, coldClub(db, 'Hill Speakers'))).toThrow('is closed');
+  });
+});
+
+describe('what came back', () => {
+  it('drops the follow-ups at any answer', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    recordOutcome(db, club, { kind: 'replied', note: 'asks for a demo' }, NOW);
+    expect(dueMessages(db, 'pilot', inDays(8))).toMatchObject({ ready: [], waiting: [] });
+    expect(getClub(db, club).status).toBe('replied');
+  });
+
+  it('honours a stop for good, for the club and the address', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    expect(recordOutcome(db, club, { kind: 'opted_out' }, NOW)).toEqual({ paused: null });
+    expect(getClub(db, club).status).toBe('do_not_contact');
+    expect(suppressedAddresses(db)).toEqual(new Map([['info@river-speakers.example', 'opted_out']]));
+  });
+
+  it('carries a stop to every club with the same address, also after a message by hand', () => {
+    const db = coldCampaign();
+    const [a, b] = ['River Speakers', 'Hill Speakers'].map((name) => coldClub(db, name));
+    for (const id of [a, b]) addContact(db, id, { kind: 'personal', address: 'pat@example.com', source: 'given' }, NOW);
+    logTouch(db, a, { channel: 'email', note: 'by hand', at: daysAgo(3) }, NOW);
+    recordOutcome(db, a, { kind: 'opted_out' }, NOW);
+    expect(getClub(db, b).status).toBe('do_not_contact');
+    expect(suppressedAddresses(db).get('pat@example.com')).toBe('opted_out');
+  });
+
+  it('counts a stop that came another way towards the pause', () => {
+    const db = coldCampaign();
+    const clubs = ['One', 'Two', 'Three'].map((name) => coldClub(db, `${name} Speakers`));
+    clubs.forEach((club) => send(db, club));
+    recordStop(db, { address: 'info@one-speakers.example', note: 'by phone' }, NOW);
+    expect(recordStop(db, { address: 'info@one-speakers.example', note: 'again' }, NOW).paused).toBeNull();
+    recordStop(db, { clubId: clubs[1], note: 'told us at a contest' }, NOW);
+    expect(recordStop(db, { address: 'info@three-speakers.example', note: 'by reply' }, NOW)).toEqual({ clubs: ['Three Speakers'], paused: '3 asked to stop' });
+    expect(clubs.map((club) => getClub(db, club).status)).toEqual(Array(3).fill('do_not_contact'));
+  });
+
+  it('wants to know which address bounced when it was not one of ours', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    expect(() => recordOutcome(db, club, { kind: 'bounced' }, NOW)).toThrow('Say which address bounced');
+    recordOutcome(db, club, { kind: 'bounced', address: 'info@river-speakers.example' }, NOW);
+    expect(getClub(db, club).do_not_contact_on).toBeNull();
+  });
+
+  it('takes a decline as a stop', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    recordOutcome(db, club, { kind: 'declined' }, NOW);
+    expect(getClub(db, club).do_not_contact_reason).toBe('declined');
+    expect(suppressedAddresses(db).get('info@river-speakers.example')).toBe('asked');
+  });
+
+  it('pauses all cold campaigns at one spam report, until a person says what changed', () => {
+    const db = coldCampaign();
+    createCampaign(db, { id: 'second', kind: 'cold', steps: [STEPS[1]] }, NOW);
+    createCampaign(db, { id: 'friends', kind: 'warm', steps: [STEPS[1]] }, NOW);
+    pick(db, coldClub(db, 'Hill Speakers'), 'second');
+    approveAll(db, 'second');
+    const friend = referenceClub(db, { name: 'Our Friends' });
+    setBasis(db, addContact(db, friend, { kind: 'club_inbox', address: 'us@friends.example', source: 'they wrote' }, NOW).id, { basis: 'express', note: 'asked for news', on: dateOf(NOW) });
+    pick(db, friend, 'friends');
+    approveAll(db, 'friends');
+
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    expect(recordOutcome(db, club, { kind: 'complained' }, NOW).paused).toBe('1 marked as spam');
+    expect(dueMessages(db, 'second', NOW).stopped).toBe('cold outreach is paused: 1 marked as spam');
+    expect(dueMessages(db, 'friends', NOW).ready).toHaveLength(1);
+
+    expect(() => resumeCold(db, '', NOW)).toThrow('Say what was wrong');
+    resumeCold(db, 'wrong kind of club, removed the rest', inDays(1));
+    expect(coldPause(db)).toBeNull();
+    expect(getSetting(db, 'cold_pause_log')).toBe('2026-12-23 1 marked as spam. Resumed: wrong kind of club, removed the rest');
+    expect(dueMessages(db, 'second', inDays(1)).ready).toHaveLength(1);
+    expect(() => resumeCold(db, 'again', inDays(1))).toThrow('not paused');
+  });
+
+  it('counts clubs, not messages, and learns who uses the timer now', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers');
+    send(db, club);
+    for (const kind of ['replied', 'replied', 'demo_booked', 'first_timer_start']) recordOutcome(db, club, { kind }, NOW);
+    expect(campaignReport(db, 'pilot')).toMatchObject({ clubsWrittenTo: 1, outcomes: { replied: 1, demo_booked: 1, first_timer_start: 1 } });
+    expect(getClub(db, club).status).toBe('active_user');
+  });
+});
+
+describe('purgeOldContacts', () => {
+  it('forgets contacts that led nowhere, and keeps the do-not-write list', () => {
+    const db = testLedger();
+    const silent = coldClub(db, 'Never Answered');
+    const answered = coldClub(db, 'Answered');
+    recordOutcome(db, answered, { kind: 'replied' }, NOW);
+    const stopped = coldClub(db, 'Stopped');
+    suppress(db, 'info@stopped.example', { reason: 'opted_out' }, NOW);
+    const later = inDays(400);
+    const asked = coldClub(db, 'Asked Later');
+    setBasis(db, listContacts(db, asked)[0].id, { basis: 'inquiry', note: 'wrote to us', on: dateOf(inDays(390)) });
+    expect(purgeOldContacts(db, { now: inDays(300) })).toEqual([]);
+    expect(purgeOldContacts(db, { now: later }).map((row) => row.club_name).sort()).toEqual(['Never Answered', 'Stopped']);
+    expect(listContacts(db, silent)).toHaveLength(1);
+    purgeOldContacts(db, { apply: true, now: later });
+    expect(listContacts(db, silent)).toEqual([]);
+    expect(listContacts(db, stopped)).toEqual([]);
+    expect(listContacts(db, answered)).toHaveLength(1);
+    expect(suppressedAddresses(db).has('info@stopped.example')).toBe(true);
+  });
+});
+
+describe('the templates we ship', () => {
+  const templates = JSON.parse(readFileSync(fileURLToPath(new URL('../../outreach/templates.json', import.meta.url)), 'utf8'));
+
+  it('make messages with nothing standing against them', () => {
+    const db = testLedger();
+    const reference = referenceClub(db);
+    createCampaign(db, { id: 'near', referenceClubId: reference, ...templates['nearby-club'] }, NOW);
+    pick(db, coldClub(db, 'River Speakers'), 'near');
+    expect(draftsToReview(db, 'near', NOW).map((draft) => draft.problems)).toEqual([[], []]);
+
+    const user = upsertClub(db, { name: 'Quiet Users', usage: 'active' }).id;
+    setBasis(db, addContact(db, user, { kind: 'club_inbox', address: 'us@quiet.example', source: 'they wrote' }, NOW).id, { basis: 'inquiry', note: 'wrote to us', on: dateOf(NOW) });
+    createCampaign(db, { id: 'ask', ...templates['reference-ask'] }, NOW);
+    pick(db, user, 'ask');
+    expect(draftsToReview(db, 'ask', NOW)[0].problems).toEqual([]);
+  });
+});

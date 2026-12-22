@@ -1,0 +1,142 @@
+/**
+ * Whether a club may be written to, and when to stop. Pure functions: each
+ * returns the reasons against, in words a person can act on, so the shortlist,
+ * the approval and the moment of sending all give the same answer.
+ *
+ * Refusing is the default. Where these rules come from, with links, is in
+ * docs/OUTREACH.md; they are a careful reading, not legal advice.
+ */
+
+import { hostOf } from './normalize.mjs';
+
+export const LIMITS = Object.freeze({
+  // Cold messages, all campaigns together.
+  coldPerDay: 5,
+  coldPerWeek: 15,
+  // One first message and at most two follow-ups, then silence.
+  maxSteps: 3,
+  followUpAfterDays: 7,
+  // From the last message of any other campaign.
+  coldCooldownDays: 180,
+  warmCooldownDays: 30,
+  // How long "I looked at their page" stays true.
+  checkedWithinDays: 90,
+  // Canada's law counts two years from a purchase and six months from an
+  // inquiry; these stop a little short of both.
+  customerDays: 720,
+  inquiryDays: 180,
+  // Contacts of clubs that never answered are deleted after this.
+  retentionMonths: 12,
+});
+
+/** How many of each stop all cold sending until a person has looked. */
+export const PAUSE_AT = Object.freeze({ complained: 1, bounced: 2, opted_out: 3 });
+
+const DAY_MS = 86_400_000;
+
+/** Whole days from an ISO date or time to `now`. */
+export const daysSince = (iso, now) => Math.floor((now.getTime() - new Date(iso).getTime()) / DAY_MS);
+
+// Where an address a club publishes may be written to without asking first.
+// A country that is not here needs a yes: either its law wants one (Germany,
+// and the UK for unincorporated clubs) or nobody has checked.
+const PUBLISHED_ALLOWED = new Map([
+  ['CA', 'any'],
+  ['US', 'any'],
+  // Generic inboxes on the organisation's own domain only.
+  ['FR', 'own_domain'],
+]);
+
+const SHARED_MAIL_HOSTS = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|web|proton|protonmail|laposte|orange|free|wanadoo|sfr|bbox|videotron|bell|sympatico)\./;
+
+const DIRECTORY = /(^|\.)toastmasters\.org$/;
+
+function publishedProblems(contact, club, now) {
+  if (contact.kind === 'personal' || contact.kind === 'event') {
+    return ["it is a person's own address, not one the club publishes for itself; it needs that person's yes"];
+  }
+  const problems = [];
+  const mailHost = contact.kind === 'form' ? null : contact.address.split('@')[1];
+  if ([hostOf(contact.source), hostOf(contact.address), mailHost].some((host) => DIRECTORY.test(host ?? ''))) {
+    problems.push('it comes from toastmasters.org, whose terms refuse solicitation and commercial use');
+  }
+  if (daysSince(contact.basis_on, now) > LIMITS.checkedWithinDays) {
+    problems.push(`the page was last checked on ${contact.basis_on}; look again (every ${LIMITS.checkedWithinDays} days)`);
+  }
+  const allowed = PUBLISHED_ALLOWED.get(club.country);
+  if (!club.country) problems.push("the club's country is not recorded, so the rules that apply are unknown");
+  else if (!allowed) problems.push(`in ${club.country} a published address is not enough (or not checked yet); it needs the club's yes`);
+  else if (allowed === 'own_domain' && contact.kind !== 'form' && SHARED_MAIL_HOSTS.test(mailHost)) {
+    problems.push(`in ${club.country} only a general inbox on the club's own domain may be written to unasked`);
+  }
+  return problems;
+}
+
+/** Why this contact may not be written to. Empty when it may. */
+export function contactProblems(contact, club, { suppressed = new Map(), now = new Date() } = {}) {
+  if (suppressed.has(contact.address)) return ['it is on the do-not-write list'];
+  switch (contact.basis) {
+    case 'express':
+      return [];
+    case 'customer':
+      return daysSince(contact.basis_on, now) > LIMITS.customerDays ? [`the purchase of ${contact.basis_on} is too long ago to rely on`] : [];
+    case 'inquiry':
+      return daysSince(contact.basis_on, now) > LIMITS.inquiryDays ? [`the inquiry of ${contact.basis_on} is too long ago to rely on`] : [];
+    case 'published':
+      return publishedProblems(contact, club, now);
+    default:
+      return ['nothing is recorded that lets us write to it'];
+  }
+}
+
+const USES_THE_TIMER = new Set(['active', 'known', 'lapsed']);
+export const usesTheTimer = (club) => USES_THE_TIMER.has(club.usage);
+
+/** Why this club may not be approached at all, whatever the route. */
+export function clubProblems(club, { kind, lastOtherOutreachAt = null, now = new Date() }) {
+  const problems = [];
+  if (club.do_not_contact_on) problems.push(`do not contact (${club.do_not_contact_reason}, ${club.do_not_contact_on})`);
+  if (club.closed_on) problems.push(`closed (${club.closed_on})`);
+  if (kind === 'cold' && usesTheTimer(club)) problems.push('already uses the timer, so it is not a cold club');
+  const cooldown = kind === 'cold' ? LIMITS.coldCooldownDays : LIMITS.warmCooldownDays;
+  if (lastOtherOutreachAt && daysSince(lastOtherOutreachAt, now) < cooldown) {
+    problems.push(`written to on ${lastOtherOutreachAt.slice(0, 10)}, less than ${cooldown} days ago`);
+  }
+  return problems;
+}
+
+/** Whether a person has checked lately that the club still meets as recorded. */
+export function verificationProblems(club, now = new Date()) {
+  if (!club.verified_on) return ['nobody has checked that the club still exists and meets as recorded'];
+  return daysSince(club.verified_on, now) > LIMITS.checkedWithinDays
+    ? [`its details were last checked on ${club.verified_on}; look again (every ${LIMITS.checkedWithinDays} days)`]
+    : [];
+}
+
+/** The line every message carries about Toastmasters International. */
+export const DISCLAIMER = 'Toastmusters Timer is an independent tool, not affiliated with or endorsed by Toastmasters International.';
+
+const ENDORSEMENT =
+  /\b(endorsed|approved|recommended|sponsored|certified|authori[sz]ed)\s+by\s+(toastmasters|district|division|area)\b|\bofficial\s+(\w+\s+)?(timer|partner|app|tool)\b|\bon behalf of\s+(toastmasters|district|division|area)\b|\bpartner(s|ed|ship)?\s+(of|with)\s+(toastmasters|district)\b/i;
+
+/** What is wrong with the words, whoever they go to. */
+export function wordingProblems(text) {
+  const problems = [];
+  const left = text.match(/\{[a-z_]+\}/gi);
+  if (left) problems.push(`unfilled: ${[...new Set(left)].join(', ')}`);
+  const claim = text.replaceAll(DISCLAIMER, '').match(ENDORSEMENT);
+  if (claim) problems.push(`"${claim[0]}" reads as an endorsement nobody gave`);
+  return problems;
+}
+
+/**
+ * Whether what came back since the last look is bad enough to stop.
+ *
+ * @param {{complained?: number, bounced?: number, opted_out?: number}} counts
+ * @returns {string|null} the reason, or null
+ */
+export function pauseReason(counts) {
+  const words = { complained: 'marked as spam', bounced: 'bounced', opted_out: 'asked to stop' };
+  const over = Object.entries(PAUSE_AT).filter(([kind, limit]) => (counts[kind] ?? 0) >= limit);
+  return over.length ? over.map(([kind]) => `${counts[kind]} ${words[kind]}`).join(', ') : null;
+}

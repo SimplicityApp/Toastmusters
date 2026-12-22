@@ -1,0 +1,26 @@
+{
+  "nearby-club": {
+    "about": "Cold: a club near one that agreed to be named. One message and one follow-up.",
+    "kind": "cold",
+    "steps": [
+      {
+        "subject": "Timing for one of your meetings",
+        "body": "Hello,\n\n{hook}\n\n{reference} in {reference_place} times its meetings with a small app I make, Toastmusters Timer. It shows green, yellow and red to the speaker and keeps the times for the report.\n\nWould you like me to be your guest timer for one meeting, so your club can see it in use? It costs nothing and there is nothing to set up.\n\n{link}\n\n{sender}"
+      },
+      {
+        "subject": "Re: Timing for one of your meetings",
+        "body": "Hello,\n\nA short follow-up to my note about timing one of your meetings. If a guest timer would help, tell me a date and I'll be there. If not, no need to answer: I won't write again.\n\n{sender}"
+      }
+    ]
+  },
+  "reference-ask": {
+    "about": "Warm: ask a club that uses the timer whether we may name it to clubs nearby.",
+    "kind": "warm",
+    "steps": [
+      {
+        "subject": "May I mention your club?",
+        "body": "Hello,\n\nThank you for timing your meetings with Toastmusters Timer.\n\n{hook}\n\nI'd like to tell a few clubs near you about the timer. May I say that {club} uses it? I would give your club's name and city, and nothing about your meetings or members. A yes or no by reply is all I need, and you can change your mind at any time.\n\n{sender}"
+      }
+    ]
+  }
+}
