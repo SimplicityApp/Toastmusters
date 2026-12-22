@@ -17,6 +17,12 @@ const mockFetch = vi.fn(() =>
 );
 vi.stubGlobal('fetch', mockFetch);
 
+// The PostHog events this run sent, parsed from the capture calls.
+const captured = () =>
+  mockFetch.mock.calls
+    .filter(([url]) => url === 'https://us.i.posthog.com/capture/')
+    .map(([, init]) => JSON.parse(init.body));
+
 // Minimal ExecutionContext stub — run waitUntil promises so we can await them.
 function createCtx() {
   const promises = [];
@@ -125,6 +131,26 @@ describe('handleZoomWebhook', () => {
     expect(urls).toContain('https://api.zoom.us/oauth/data/compliance');
   });
 
+  it('records the uninstall on the user\'s own person, with Zoom\'s retention answer', async () => {
+    const body = { event: 'app_deauthorized', payload: { user_id: 'u1', account_id: 'a1' } };
+    const ctx = createCtx();
+    await handleZoomWebhook(makeRequest(body, { signed: true }), env, ctx);
+    await ctx._settle();
+
+    const [uninstall, ...rest] = captured().filter((e) => e.event === 'zoom_app_uninstalled');
+    expect(rest).toEqual([]);
+    // zoom:<uid>, as both apps identify, not the bare uid.
+    expect(uninstall.properties).toMatchObject({
+      distinct_id: 'zoom:u1',
+      user_id: 'u1',
+      account_id: 'a1',
+      user_data_retention: true,
+      purge_requested: false,
+    });
+    // Nothing was purged, so no purge event.
+    expect(captured().some((e) => e.event === 'zoom_user_data_purged')).toBe(false);
+  });
+
   it('purges the profile, contact and card artwork when the user asked not to retain data', async () => {
     const purgeEnv = userDataEnv();
     const body = {
@@ -138,6 +164,21 @@ describe('handleZoomWebhook', () => {
 
     const keys = [...purgeEnv.PROFILES.store.keys()];
     expect(keys).not.toContain('profile:zoom:u1');
+    // PostHog hears the request and what the purge removed, as counts only.
+    const events = captured();
+    expect(events.find((e) => e.event === 'zoom_app_uninstalled').properties).toMatchObject({
+      distinct_id: 'zoom:u1',
+      user_data_retention: false,
+      purge_requested: true,
+    });
+    const purged = events.find((e) => e.event === 'zoom_user_data_purged');
+    expect(purged.properties).toMatchObject({
+      distinct_id: 'zoom:u1',
+      profile_deleted: true,
+      assets_deleted: 2,
+      contact_deleted: true,
+    });
+    expect(JSON.stringify(purged.properties)).not.toContain('a@b.c');
     expect(keys).not.toContain('contact:zoom:u1');
     expect([...purgeEnv.CARD_ASSETS.objects]).toEqual(['card/u2/ccc']);
     // Billing records are ours and stay; other users are untouched.
