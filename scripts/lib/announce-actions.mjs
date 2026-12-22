@@ -7,8 +7,9 @@
  */
 
 import { UNSUBSCRIBE_PATH, unsubscribeUrl } from '../../worker/unsubscribe.js';
-import { MAX_BATCH, loadAudience, renderMessage, scheduledSends, selectRecipients } from './announce.mjs';
+import { DEFAULT_MIN_DAYS_SINCE_LAST, MAX_BATCH, loadAudience, renderMessage, scheduledSends, selectRecipients } from './announce.mjs';
 import { CANCELLED_EVENT, SENT_EVENT } from './posthog-events.mjs';
+import { readSegment } from './segments.mjs';
 
 /** A made-up recipient, so a preview or a dry run never shows a real person. */
 export const SAMPLE_RECIPIENT = Object.freeze({ uid: 'sample-recipient', email: 'someone@example.com', firstName: 'Alex' });
@@ -19,11 +20,17 @@ export const maskEmail = (email) => String(email).replace(/^(.)[^@]*@/, '$1***@'
 /**
  * Who this campaign reaches now, from KV: the counts the dry run prints, a
  * row per contact, the recipients of this run (after --only and --limit), and
- * what is scheduled. Pass `audience` to reuse a recent read.
+ * what is scheduled. Pass `audience` to reuse a recent read. Throws when the
+ * campaign names a segment whose list can't be read.
  */
 export async function survey(store, campaign, { only, limit = Infinity, now = Date.now(), audience: loaded } = {}) {
   const audience = loaded ?? (await loadAudience(store));
-  const { recipients, counts, rows } = selectRecipients(audience, campaign.id, { only });
+  const { recipients, counts, rows } = selectRecipients(audience, campaign.id, {
+    only,
+    segment: campaign.segment ? readSegment(campaign.segment) : null,
+    minDaysSinceLast: campaign.minDaysSinceLast ?? DEFAULT_MIN_DAYS_SINCE_LAST,
+    now,
+  });
   const thisRun = recipients.slice(0, limit);
   return {
     audience,
@@ -86,7 +93,7 @@ export function stoppedAdvice(summary) {
   return (
     {
       quota: 'The provider quota is used up. Run it again after the reset (midnight UTC on Resend Free); the log skips everyone already sent to.',
-      log: `Those messages went out but are not logged. Run it again within 24 hours to log them without sending twice. Uids: ${summary.logFailures
+      log: `Those messages went out but are not logged. Run it again now, with the same campaign and segment, to log them without sending twice (Resend remembers the batch for 24 hours). Uids: ${summary.logFailures
         .flatMap((f) => f.uids)
         .join(' ')}`,
       fatal: 'Fix the cause and run it again; the log skips everyone already sent to.',

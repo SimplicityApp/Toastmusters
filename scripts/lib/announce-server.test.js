@@ -226,6 +226,37 @@ describe('sending', () => {
     expect(provider.sendBatch.mock.calls[0][0].map((m) => m.to)).toEqual(['one@example.com']);
   });
 
+  it('leaves out who had another campaign lately, for the days the campaign says', async () => {
+    store.data.set('maillog:zoom:u2', JSON.stringify({ older: { at: NOW - 13 * 86_400_000, to: 'two@example.com', id: 'x' } }));
+    await start({ settings: keys });
+    const byDefault = await json('POST', '/api/audience', { file: 'launch.json' });
+    expect(byDefault.body.counts).toMatchObject({ tooSoon: 1, recipients: 1 });
+    expect(byDefault.body.contacts.find((c) => c.uid === 'u2').status).toBe('too-soon');
+    expect((await json('POST', '/api/send', { file: 'launch.json', expectCount: 2 })).status).toBe(409);
+
+    writeFileSync(join(dir, 'launch.json'), JSON.stringify({ ...campaign, minDaysSinceLast: 7 }));
+    expect((await json('POST', '/api/audience', { file: 'launch.json' })).body.counts).toMatchObject({ tooSoon: 0, recipients: 2 });
+  });
+
+  it('sends a segment to its list only, to nobody without the list, and can still call it back', async () => {
+    vi.stubEnv('ANNOUNCE_SEGMENTS_DIR', dir);
+    writeFileSync(join(dir, 'launch.json'), JSON.stringify({ ...campaign, segment: 'early' }));
+    await start({ settings: keys });
+    const missing = await json('POST', '/api/send', { file: 'launch.json', expectCount: 2 });
+    expect(missing).toMatchObject({ status: 500, body: { message: expect.stringContaining('The segment "early" has no list') } });
+    expect(provider.sendBatch).not.toHaveBeenCalled();
+
+    writeFileSync(join(dir, 'early.txt'), 'zoom:u2\n');
+    expect((await json('POST', '/api/audience', { file: 'launch.json' })).body.counts).toMatchObject({ notInSegment: 1, recipients: 1 });
+    await json('POST', '/api/send', { file: 'launch.json', at: '2027-01-05T14:00:00.000Z', expectCount: 1 });
+    expect(provider.sendBatch.mock.calls[0][0].map((m) => m.to)).toEqual(['two@example.com']);
+
+    rmSync(join(dir, 'early.txt'));
+    expect((await json('POST', '/api/scheduled', { file: 'launch.json' })).body).toEqual({ pending: 1, past: 0, times: ['2027-01-05T14:00:00.000Z'] });
+    expect((await json('POST', '/api/cancel', { file: 'launch.json', expectCount: 1 })).body.summary).toMatchObject({ cancelled: 1 });
+    vi.unstubAllEnvs();
+  });
+
   it('refuses to send without the keys and the mailing address, naming each', async () => {
     await start();
     const { status, body } = await json('POST', '/api/send', { file: 'launch.json', expectCount: 2 });

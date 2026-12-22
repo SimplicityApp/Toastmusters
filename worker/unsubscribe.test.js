@@ -125,6 +125,17 @@ describe('GET /unsubscribe', () => {
 describe('POST /unsubscribe', () => {
   const env = () => ({ PROFILES: makeKv(), UNSUBSCRIBE_SIGNING_KEY: SECRET });
 
+  it("puts the person's own unsubscribe in place of one Resend reported, and never the other way round", async () => {
+    const store = makeKv();
+    expect(await recordOptOut(store, 'u1', 5, 'complained')).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await recordOptOut(store, 'u1', 6, 'bounced')).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await recordOptOut(store, 'u1', 7)).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await store.get('optout:zoom:u1', 'json')).toEqual({ optedOutAt: 5 });
+    expect(await recordOptOut(store, 'u1', 8)).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await recordOptOut(store, 'u1', 9, 'complained')).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await store.get('optout:zoom:u1', 'json')).toEqual({ optedOutAt: 5 });
+  });
+
   it("records the opt-out from the page's button", async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const e = env();

@@ -34,7 +34,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { MAX_BATCH, campaignProblems, cancelScheduled, parseScheduleTime, sendAnnouncement, sendProblems } from './lib/announce.mjs';
+import {
+  DEFAULT_MIN_DAYS_SINCE_LAST, MAX_BATCH, campaignProblems, cancelScheduled, loadAudience, parseScheduleTime, scheduledSends, sendAnnouncement, sendProblems,
+} from './lib/announce.mjs';
 import { checkUnsubscribeLink, maskEmail, recordCancels, recordSends, renderAll, sampleMessage, stoppedAdvice, survey } from './lib/announce-actions.mjs';
 import { keysFor } from './lib/keychain.mjs';
 import { posthogKeyFromEnv, posthogRecorder } from './lib/posthog-events.mjs';
@@ -120,7 +122,7 @@ async function main() {
 
   const campaign = JSON.parse(readFileSync(resolve(flags.campaign), 'utf8'));
   const problems = campaignProblems(campaign);
-  if (problems.length) {
+  if (problems.length && !cancelling) {
     console.error(`The campaign file has problems:\n- ${problems.join('\n- ')}`);
     process.exit(1);
   }
@@ -138,10 +140,12 @@ async function main() {
   console.log(`Campaign ${campaign.id} on ${env} (${origin}) — ${mode}`);
   if (scheduledAt) console.log(`Delivery at:                  ${describeTime(scheduledAt)}`);
   const store = wranglerKv({ env });
-  const { audience, counts, thisRun, batches, scheduled } = await survey(store, campaign, { only, limit });
   const recorder = posthogRecorder({ apiKey: posthogKeyFromEnv(), host: new URL(origin).host, environment: env });
 
   if (cancelling) {
+    // Not through survey: calling a send back must work without its segment's list.
+    const audience = await loadAudience(store);
+    const scheduled = scheduledSends(audience.mailLogs, campaign.id);
     console.log(`Scheduled, not yet delivered: ${scheduled.pending.length}`);
     console.log(`Scheduled, time already past: ${scheduled.past} (gone out; these can't be cancelled)`);
     if (!scheduled.pending.length) {
@@ -179,12 +183,15 @@ async function main() {
     if (result.failed.length || result.logFailure) process.exit(1);
     return;
   }
+  const { audience, counts, thisRun, batches, scheduled } = await survey(store, campaign, { only, limit });
   console.log(`Contacts stored:              ${counts.contacts}`);
   console.log(`  no usable email:            ${counts.noEmail}`);
   if (counts.badId) console.log(`  uid a link can't be signed for: ${counts.badId}`);
   console.log(`  opted out:                  ${counts.optedOut}`);
   console.log(`  already sent this campaign: ${counts.alreadySent}`);
   if (scheduled.pending.length) console.log(`    of them scheduled, not yet delivered: ${scheduled.pending.length}`);
+  if (campaign.segment) console.log(`  not in the segment "${campaign.segment}": ${counts.notInSegment}`);
+  if (counts.tooSoon) console.log(`  had another campaign in the last ${campaign.minDaysSinceLast ?? DEFAULT_MIN_DAYS_SINCE_LAST} days: ${counts.tooSoon}`);
   console.log(`  same address as another:    ${counts.duplicate}`);
   if (only) console.log(`  left out by --only:         ${counts.notSelected}`);
   console.log(`Recipients:                   ${counts.recipients}`);

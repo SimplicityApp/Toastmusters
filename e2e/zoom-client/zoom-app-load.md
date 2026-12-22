@@ -155,6 +155,11 @@ not this spec's.
   route, host, header or asset binding changed; how the app loads is untouched and no step
   moves. `worker/club-magic.test.js` and `worker/flags.test.js` ("gated endpoints") stand in.
   Not rerun.
+- Reviewed against `feat/296-campaign-safety` (2026-12-22): `wrangler.jsonc` changes a comment
+  only, naming the new `RESEND_WEBHOOK_SECRET` secret. `worker/index.js` gains
+  `/api/resend/webhook`, a signed POST beside Stripe's. No binding, var, host or header changed;
+  how the app loads is untouched and no step moves. `worker/routing.test.js`
+  ("/api/resend/webhook") and `worker/resend-webhook.test.js` stand in. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

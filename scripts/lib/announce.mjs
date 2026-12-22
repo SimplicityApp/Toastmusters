@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { contactKey } from '../../worker/contact.js';
 import { isEmailish, normalizeEmail } from '../../worker/email.js';
 import { MAIL_LOG_PREFIX, OPT_OUT_PREFIX, isLinkableUid, mailLogKey } from '../../worker/unsubscribe.js';
+import { SEGMENT_NAME } from './segments.mjs';
 
 export const CONTACT_PREFIX = contactKey('');
 
@@ -21,6 +22,13 @@ export const MAX_BATCH = 100;
 
 /** How far ahead Resend schedules an email. */
 export const MAX_SCHEDULE_DAYS = 30;
+
+/**
+ * Days a person is left alone after any other campaign, unless the campaign
+ * file says otherwise in "minDaysSinceLast".
+ */
+export const DEFAULT_MIN_DAYS_SINCE_LAST = 14;
+
 // Room for the run itself: a batch handed over after its time goes out at once.
 const MIN_SCHEDULE_LEAD_MS = 10 * 60 * 1000;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -40,6 +48,10 @@ export function addressOf(value) {
   return (match ? match[1] : value).trim();
 }
 
+const CAMPAIGN_FIELDS = [
+  'id', 'draft', 'draftNotes', 'from', 'replyTo', 'subject', 'preheader', 'paragraphs', 'minDaysSinceLast', 'segment', 'cta', 'signoff', 'sender',
+];
+
 /**
  * What is wrong with a campaign file, as sentences. Empty when it can be
  * rendered. Problems that only stop a live send are in sendProblems.
@@ -49,6 +61,9 @@ export function campaignProblems(campaign) {
   if (!campaign || typeof campaign !== 'object') return ['The campaign file is not a JSON object.'];
   const nonEmpty = (value) => typeof value === 'string' && value.trim().length > 0;
 
+  // A misspelled "segment" would otherwise mean everyone.
+  const unknown = Object.keys(campaign).filter((name) => !CAMPAIGN_FIELDS.includes(name));
+  if (unknown.length) problems.push(`Not a campaign field: ${unknown.map((name) => `"${name}"`).join(', ')}.`);
   if (!CAMPAIGN_ID_PATTERN.test(String(campaign.id ?? ''))) {
     problems.push('"id" must be 1 to 64 letters, digits, "-" or "_" (it names the send in the log).');
   }
@@ -62,6 +77,11 @@ export function campaignProblems(campaign) {
     if (!nonEmpty(campaign.cta?.label) || !/^https:\/\//.test(String(campaign.cta?.url ?? ''))) {
       problems.push('"cta" needs a "label" and an https "url".');
     }
+  }
+  const days = campaign.minDaysSinceLast;
+  if (days !== undefined && !(Number.isInteger(days) && days >= 0 && days <= 365)) problems.push('"minDaysSinceLast" must be a whole number of days, 0 to 365.');
+  if (campaign.segment !== undefined && !(typeof campaign.segment === 'string' && SEGMENT_NAME.test(campaign.segment))) {
+    problems.push('"segment" must be the name of a list: small letters, digits and "-".');
   }
   if (!nonEmpty(campaign.sender?.name)) problems.push('"sender.name" must name who sends the email (CASL).');
   if (!isEmailish(campaign.sender?.contactEmail)) problems.push('"sender.contactEmail" must be an address people can write to (CASL).');
@@ -145,6 +165,16 @@ function cleanFirstName(value) {
   return cleaned && cleaned.length <= 50 ? cleaned : null;
 }
 
+/** When any other campaign last wrote, or will write, to one of these uids; 0 for never. */
+function lastWrittenAt(uids, mailLogs, campaignId) {
+  const times = uids.flatMap((uid) =>
+    Object.entries(mailLogs.get(uid) ?? {})
+      .filter(([id]) => id !== campaignId)
+      .map(([, entry]) => Date.parse(entry?.scheduledFor) || Number(entry?.at) || 0)
+  );
+  return Math.max(0, ...times);
+}
+
 /**
  * Pick the recipients of one campaign.
  *
@@ -154,11 +184,19 @@ function cleanFirstName(value) {
  *
  * @param {{contacts: Array<{uid: string, record: any}>, optOuts: Set<string>, mailLogs: Map<string, Object>}} audience
  * @param {string} campaignId
- * @param {{only?: string}} [options] - one uid or address, for a test send
+ * @param {Object} [options]
+ * @param {string} [options.only] - one uid or address, for a test send. The
+ *   owner names that person, so neither the segment nor the pause applies.
+ * @param {Set<string>|null} [options.segment] - only these uids (readSegment)
+ * @param {number} [options.minDaysSinceLast] - leave out anyone another
+ *   campaign wrote to in the last so many days, or is scheduled to; 0 for off
+ * @param {number} [options.now]
  * @returns {{recipients: Array<{uid: string, uids: string[], email: string, firstName: string|null}>, counts: Object}}
  */
-export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { only } = {}) {
-  const counts = { contacts: contacts.length, noEmail: 0, badId: 0, optedOut: 0, alreadySent: 0, duplicate: 0, notSelected: 0, recipients: 0 };
+export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { only, segment = null, minDaysSinceLast = 0, now = Date.now() } = {}) {
+  const counts = {
+    contacts: contacts.length, noEmail: 0, badId: 0, optedOut: 0, alreadySent: 0, notInSegment: 0, tooSoon: 0, duplicate: 0, notSelected: 0, recipients: 0,
+  };
 
   // One row per contact, saying what this campaign does with it: the control
   // page's list. Built beside the counts so the two always agree.
@@ -214,6 +252,17 @@ export function selectRecipients({ contacts, optOuts, mailLogs }, campaignId, { 
         const entry = mailLogs.get(c.uid)?.[campaignId];
         row(c, 'already-sent', entry ? { sentAt: entry.at ?? null, scheduledFor: entry.scheduledFor ?? null } : {});
       }
+      continue;
+    }
+    if (!only && segment && !group.some((c) => segment.has(c.uid))) {
+      counts.notInSegment += group.length;
+      for (const c of group) row(c, 'not-in-segment');
+      continue;
+    }
+    const lastAt = lastWrittenAt(group.map((c) => c.uid), mailLogs, campaignId);
+    if (!only && minDaysSinceLast > 0 && lastAt > now - minDaysSinceLast * 86_400_000) {
+      counts.tooSoon += group.length;
+      for (const c of group) row(c, 'too-soon', { lastAt });
       continue;
     }
     group.sort((a, b) => b.updatedAt - a.updatedAt || a.uid.localeCompare(b.uid));
@@ -321,7 +370,11 @@ ${signoff.length ? `<p style="margin:0">${signoff.map(escapeHtml).join('<br>')}<
       'List-Unsubscribe': `<${unsubscribeUrl}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
-    tags: [{ name: 'campaign', value: campaign.id }],
+    // Resend hands these back with a bounce or a complaint (worker/resend-webhook.js).
+    tags: [
+      { name: 'campaign', value: campaign.id },
+      { name: 'uid', value: recipient.uid },
+    ],
   };
 }
 
