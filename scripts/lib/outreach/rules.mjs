@@ -91,13 +91,17 @@ export function contactProblems(contact, club, { suppressed = new Map(), now = n
 
 const USES_THE_TIMER = new Set(['active', 'known', 'lapsed']);
 export const usesTheTimer = (club) => USES_THE_TIMER.has(club.usage);
+/** Uses it, or at least added it: not a stranger, and not ours to name. */
+export const knowsTheTimer = (club) => usesTheTimer(club) || club.usage === 'signed_up';
 
 /** Why this club may not be approached at all, whatever the route. */
 export function clubProblems(club, { kind, lastOtherOutreachAt = null, now = new Date() }) {
   const problems = [];
   if (club.do_not_contact_on) problems.push(`do not contact (${club.do_not_contact_reason}, ${club.do_not_contact_on})`);
   if (club.closed_on) problems.push(`closed (${club.closed_on})`);
-  if (kind === 'cold' && usesTheTimer(club)) problems.push('already uses the timer, so it is not a cold club');
+  if (kind === 'cold' && knowsTheTimer(club)) {
+    problems.push(`${usesTheTimer(club) ? 'already uses the timer' : 'someone from it added the timer'}, so it is not a cold club`);
+  }
   const cooldown = kind === 'cold' ? LIMITS.coldCooldownDays : LIMITS.warmCooldownDays;
   if (lastOtherOutreachAt && daysSince(lastOtherOutreachAt, now) < cooldown) {
     problems.push(`written to on ${lastOtherOutreachAt.slice(0, 10)}, less than ${cooldown} days ago`);

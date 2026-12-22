@@ -100,6 +100,7 @@ describe('pickClub', () => {
     expect(() => pick(db, coldClub(db, 'No Basis', {}, { basis: null }))).toThrow('nothing is recorded that lets us write to it');
     expect(() => pick(db, coldClub(db, 'In Germany', { country: 'DE' }))).toThrow('in DE a published address is not enough');
     expect(() => pick(db, coldClub(db, 'Users Already', { usage: 'known' }))).toThrow('already uses the timer');
+    expect(() => pick(db, coldClub(db, 'Just Added', { usage: 'signed_up' }))).toThrow('someone from it added the timer');
     expect(() => pick(db, coldClub(db, 'Not Checked', { verified_on: null }))).toThrow('nobody has checked');
     expect(draftsToReview(db, 'pilot', NOW)).toEqual([]);
   });
@@ -178,6 +179,14 @@ describe('approval', () => {
     expect(() => approveAll(db)).toThrow(/Hill Speakers: unfilled: \{link\}; "Recommended by Toastmasters"/);
     expect(() => approveDrafts(db, 'pilot', { ids: good, by: ' ' }, NOW)).toThrow('needs the name');
     expect(dueMessages(db, 'pilot', NOW)).toMatchObject({ ready: [], waiting: [] });
+  });
+
+  it("stops at naming a club that only added the app, as at one that uses it", () => {
+    const db = coldCampaign();
+    upsertClub(db, { name: 'Newly Added Toastmasters', usage: 'signed_up' });
+    const [id] = pick(db, coldClub(db, 'River Speakers'));
+    editMessage(db, id, { body: 'Newly Added has it too.' });
+    expect(draftsToReview(db, 'pilot', NOW)[0].problems).toEqual(['it seems to name Newly Added Toastmasters, which has not agreed to be named']);
   });
 
   it('stops at a club that uses the timer and never agreed to be named', () => {
@@ -397,5 +406,20 @@ describe('the templates we ship', () => {
     createCampaign(db, { id: 'ask', ...templates['reference-ask'] }, NOW);
     pick(db, user, 'ask');
     expect(draftsToReview(db, 'ask', NOW)[0].problems).toEqual([]);
+  });
+});
+
+describe('what an outcome says about use', () => {
+  it('adding the app is not using it, and says nothing new about a club that does', () => {
+    const db = coldCampaign();
+    const after = (id, kind) => {
+      recordOutcome(db, id, { kind }, NOW);
+      return getClub(db, id).usage;
+    };
+    const fresh = coldClub(db, 'River Speakers');
+    expect(after(fresh, 'installed')).toBe('signed_up');
+    expect(after(fresh, 'first_timer_start')).toBe('active');
+    expect(after(fresh, 'installed')).toBe('active');
+    expect(after(coldClub(db, 'Came Back', { usage: 'lapsed' }), 'installed')).toBe('lapsed');
   });
 });

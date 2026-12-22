@@ -135,7 +135,7 @@ async function typed(question, expected) {
 /** Who unsubscribed from the announcement email, read fresh from the app's records. */
 async function syncAppRecords(db, env = 'production') {
   const result = applyAppRecords(db, await loadAudience(wranglerKv({ env })));
-  say(`Checked the app's records: ${result.suppressed} newly unsubscribed, ${result.users} club(s) found to use the timer already.`);
+  say(`Checked the app's records: ${result.suppressed} newly unsubscribed, ${result.users} club(s) found to have added the app already.`);
 }
 
 const pairs = (args) =>

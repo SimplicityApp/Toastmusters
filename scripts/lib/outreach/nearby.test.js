@@ -96,5 +96,7 @@ describe('nearbyClubs', () => {
   it('wants a reference club that uses the timer', () => {
     const db = testLedger();
     expect(() => near(db, coldClub(db, 'Just A Club'))).toThrow('not known to use the timer');
+    // Added the app, and no use on record: "they use it" would not be true.
+    expect(() => near(db, referenceClub(db, { name: 'Only Signed Up', usage: 'signed_up' }))).toThrow('not known to use the timer');
   });
 });

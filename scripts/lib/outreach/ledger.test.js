@@ -177,7 +177,7 @@ describe('contacts', () => {
 });
 
 describe("the app's own records", () => {
-  it('carry an unsubscribe over, and show which clubs already use the timer', () => {
+  it('carry an unsubscribe over, and show which clubs already have the app', () => {
     const db = testLedger();
     const gone = coldClub(db, 'Gone Quiet');
     const user = coldClub(db, 'Already Users');
@@ -193,7 +193,7 @@ describe("the app's own records", () => {
     };
     expect(applyAppRecords(db, audience, NOW)).toEqual({ suppressed: 1, users: 2 });
     expect(getClub(db, gone).status).toBe('do_not_contact');
-    expect(getClub(db, user).status).toBe('known_user');
+    expect(getClub(db, user).status).toBe('signed_up');
     expect(getClub(db, other).usage).toBe('unknown');
     // Nothing about people outside the ledger is copied into it.
     expect([...suppressedAddresses(db).keys()]).toEqual(['info@gone-quiet.example']);

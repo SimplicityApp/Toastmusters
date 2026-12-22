@@ -295,7 +295,7 @@ export function setSetting(db, name, value) {
 /**
  * What the announcement email's own records say about the addresses we hold:
  * someone who unsubscribed there is suppressed here, and a club whose address
- * is a stored app contact already uses the timer. Only addresses already in
+ * is a stored app contact is one where someone added the app. Only addresses already in
  * the ledger are looked at; nothing is copied out of the app's records.
  *
  * @param {{contacts: Array<{uid: string, record: any}>, optOuts: Set<string>}} audience - loadAudience
@@ -318,7 +318,7 @@ export function applyAppRecords(db, { contacts, optOuts }, now = new Date()) {
       if (!users.has(address)) continue;
       const club = getClub(db, clubId);
       if (club.usage !== 'unknown') continue;
-      updateClub(db, clubId, { usage: 'known' }, { now });
+      updateClub(db, clubId, { usage: 'signed_up' }, { now });
       addEvidence(db, clubId, { kind: 'product_record', note: 'the address we hold is a stored app contact', observedOn: now.toISOString() });
       result.users += 1;
     }

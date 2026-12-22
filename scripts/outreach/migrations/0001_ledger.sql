@@ -30,7 +30,8 @@ CREATE TABLE clubs (
   verified_on TEXT,
   -- What we know of their use of the timer. Whether we have written to them is
   -- not here: the club_status view works that out from what was sent.
-  usage TEXT NOT NULL DEFAULT 'unknown' CHECK (usage IN ('active', 'known', 'lapsed', 'unknown')),
+  -- signed_up: someone from the club added the app, and no use is recorded.
+  usage TEXT NOT NULL DEFAULT 'unknown' CHECK (usage IN ('active', 'known', 'lapsed', 'signed_up', 'unknown')),
   first_used_on TEXT,
   last_active_on TEXT,
   -- May we name this club to other clubs? Not the same question as showing it
@@ -169,6 +170,7 @@ SELECT
     WHEN c.usage = 'active' THEN 'active_user'
     WHEN c.usage = 'known' THEN 'known_user'
     WHEN c.usage = 'lapsed' THEN 'lapsed'
+    WHEN c.usage = 'signed_up' THEN 'signed_up'
     WHEN EXISTS (SELECT 1 FROM evidence e WHERE e.club_id = c.id AND e.kind = 'demo') THEN 'demoed'
     WHEN EXISTS (SELECT 1 FROM outcomes o WHERE o.club_id = c.id AND o.kind = 'replied') THEN 'replied'
     WHEN EXISTS (SELECT 1 FROM messages m WHERE m.club_id = c.id AND m.status = 'sent') THEN 'contacted'

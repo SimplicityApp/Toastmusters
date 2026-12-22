@@ -9,10 +9,10 @@ import crypto from 'node:crypto';
 import { isEmailish } from '../../../worker/email.js';
 import { inTransaction } from './db.mjs';
 import {
-  clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, setSetting, stopClub, suppress, suppressedAddresses,
+  clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, setSetting, stopClub, suppress, suppressedAddresses, updateClub,
 } from './ledger.mjs';
 import { foldText } from './normalize.mjs';
-import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, pauseReason, usesTheTimer, verificationProblems, wordingProblems } from './rules.mjs';
+import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, verificationProblems, wordingProblems } from './rules.mjs';
 
 /** What every message says about its sender. All four are required (CASL, CAN-SPAM). */
 export const SENDER_SETTINGS = Object.freeze({
@@ -116,7 +116,7 @@ function render(db, campaign, step, club, contact, hook) {
 /** What was approved, exactly: change the address or a word and it no longer matches. */
 export const messageHash = (address, subject, body) => crypto.createHash('sha256').update(JSON.stringify([address, subject, body])).digest('hex');
 
-// Clubs a message may not name: they use the timer and never agreed to it. The
+// Clubs a message may not name: they use or added the timer and never agreed to it. The
 // full name always counts. The short one ("Harbour Lights") does too, unless it
 // is a common word: a few letters ("Up Club") or the club's own town.
 function namesWithoutPermission(db, text, recipientId) {
@@ -124,7 +124,7 @@ function namesWithoutPermission(db, text, recipientId) {
   const says = (name) => words.includes(` ${name} `);
   const isCommon = (club) => club.name_key.length <= 3 || ` ${foldText(place(club))} `.includes(` ${club.name_key} `);
   return listClubs(db)
-    .filter((club) => usesTheTimer(club) && club.reference_status !== 'approved' && club.id !== recipientId)
+    .filter((club) => knowsTheTimer(club) && club.reference_status !== 'approved' && club.id !== recipientId)
     .filter((club) => says(foldText(club.name)) || (!isCommon(club) && says(club.name_key)))
     .map((club) => `it seems to name ${club.name}, which has not agreed to be named`);
 }
@@ -156,7 +156,7 @@ export function messageProblems(db, message, campaign, { suppressed = suppressed
     else problems.push('its last lines (who sends it, why them, how to stop) are missing or out of date; take the club out and pick it again');
     problems.push(...contactProblems(contact, club, { suppressed, now }));
     // Or the cold limits could be walked around by calling a campaign warm.
-    if (campaign.kind === 'warm' && contact.basis === 'published' && !usesTheTimer(club)) problems.push('this club does not know us, so it belongs in a cold campaign');
+    if (campaign.kind === 'warm' && contact.basis === 'published' && !knowsTheTimer(club)) problems.push('this club does not know us, so it belongs in a cold campaign');
   }
   // Our own last lines are left out: they hold a postal address and a disclaimer.
   const text = `${message.subject}\n${written}`;
@@ -340,7 +340,7 @@ export function logTouch(db, clubId, { channel, note, at }, now = new Date()) {
 // How each ending is kept on the do-not-write list.
 const STOPPED_AS = { complained: 'complained', opted_out: 'opted_out', declined: 'asked' };
 
-const USAGE_AFTER = { installed: 'known', first_timer_start: 'active', activated: 'active', pro_started: 'active' };
+const USAGE_AFTER = { installed: 'signed_up', first_timer_start: 'active', activated: 'active', pro_started: 'active' };
 
 /**
  * Why all cold outreach is stopped, or null. Worked out from what came back
@@ -384,7 +384,9 @@ export function recordOutcome(db, clubId, { kind, note = null, messageId = null,
       if (address) suppress(db, address, { reason: STOPPED_AS[kind], note }, now);
       stopClub(db, clubId, { reason: kind, suppressAs: STOPPED_AS[kind], note }, now);
     }
-    if (USAGE_AFTER[kind] && club.usage !== 'active') db.prepare('UPDATE clubs SET usage = ?, updated_at = ? WHERE id = ?').run(USAGE_AFTER[kind], now.toISOString(), clubId);
+    // Adding the app says nothing new about a club that already used it.
+    const usage = USAGE_AFTER[kind];
+    if (usage && usage !== club.usage && (usage === 'active' || club.usage === 'unknown')) updateClub(db, clubId, { usage }, { now });
 
     return { paused: coldPause(db) };
   });

@@ -53,14 +53,33 @@ describe('importClubs', () => {
     const db = testLedger();
     const registry = `club_name,club_number,city,country,lat,lon,status,display_status,last_active_on,evidence
 Harbour Lights,123456,Montreal,Canada,45.5,-73.57,confirmed_active,not_asked,2026-12-18,in-app club survey 2026-12-17; timer events
+Newly Added,,Laval,Canada,,,signed_up,owner_decision,,a stored contact address names the club
 Old Friends,,Accra,Ghana,,,historical,unknown,2026-08-01,
 Our Test Club,,,,,,test_excluded,,,
 `;
-    expect(importClubs(db, parseCsv(registry), { ...options, overwrite: true })).toMatchObject({ created: 2, skipped: 1 });
+    expect(importClubs(db, parseCsv(registry), { ...options, overwrite: true })).toMatchObject({ created: 3, skipped: 1, problems: [] });
+    expect(findClub(db, 'Newly Added')).toMatchObject({ status: 'signed_up', display_status: 'not_asked', reference_status: 'unknown' });
     expect(findClub(db, 'Harbour Lights')).toMatchObject({ status: 'active_user', display_status: 'not_asked', reference_status: 'unknown', last_active_on: '2026-12-18' });
     expect(findClub(db, 'Old Friends').status).toBe('lapsed');
     expect(listEvidence(db, findClub(db, 'Harbour Lights').id).map((item) => `${item.observed_on} ${item.kind}: ${item.note}`)).toEqual(
       expect.arrayContaining(['2026-12-17 survey: named their club in the in-app survey', '2026-08-31 other: listed in list.csv: in-app club survey 2026-12-17; timer events'])
     );
+  });
+
+  it("takes a guessed match as a guess: nothing about use, and a word when the ledger believed it", () => {
+    const db = testLedger();
+    const list = (status) => parseCsv(`club_name,club_number,city,country,status,first_used_on,last_active_on,verified_on,evidence
+Sunrise Speakers,123457,Laval,Canada,${status},2026-09-01,2026-09-08,2026-12-22,in-app club survey 2026-09-08
+`);
+    expect(importClubs(db, list('unverified'), options).problems).toEqual([]);
+    const { id } = findClub(db, 'Sunrise Speakers');
+    expect(findClub(db, 'Sunrise Speakers')).toMatchObject({ status: 'unknown', first_used_on: null, last_active_on: null, verified_on: null });
+    expect(listEvidence(db, id).map((item) => item.note)).toEqual(['listed in list.csv, not sure it is this club: in-app club survey 2026-09-08']);
+
+    importClubs(db, list('known_user'), options);
+    expect(findClub(db, 'Sunrise Speakers').status).toBe('known_user');
+    expect(importClubs(db, list('unverified'), { ...options, overwrite: true }).problems).toEqual([
+      `row 2, Sunrise Speakers: the list is no longer sure this is the club, and the ledger still says it uses the timer. If nothing else shows that, run: set ${id} usage=unknown`,
+    ]);
   });
 });

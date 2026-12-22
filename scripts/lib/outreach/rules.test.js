@@ -63,7 +63,7 @@ describe('clubProblems', () => {
   });
 
   it('never calls a club cold that uses the timer', () => {
-    for (const usage of ['active', 'known', 'lapsed']) expect(problems({ usage })).toHaveLength(1);
+    for (const usage of ['active', 'known', 'lapsed', 'signed_up']) expect(problems({ usage })).toHaveLength(1);
     expect(problems({ usage: 'active' }, { kind: 'warm' })).toEqual([]);
   });
 

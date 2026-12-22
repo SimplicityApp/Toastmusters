@@ -140,6 +140,10 @@ the toastmasters.org directory, by hand or by script.
 A club that uses the timer has to agree before anything names it. Ask in person, or with the
 `reference-ask` template. Then record that it uses the timer, and its answer:
 
+A club shown as `signed_up` is not one of these: someone from it added the app, and no use is
+on record. It gets no cold message, no message may name it, and it can't be a reference until
+it has used the timer.
+
 ```bash
 npm run outreach -- set "Harbour Lights" usage=active
 npm run outreach -- reference "Harbour Lights" --yes --note "yes by email from the president" --on 2026-12-22

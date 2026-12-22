@@ -7,8 +7,9 @@
  */
 
 import { inTransaction } from './db.mjs';
-import { addContact, addEvidence, upsertClub } from './ledger.mjs';
+import { addContact, addEvidence, getClub, upsertClub } from './ledger.mjs';
 import { clubNumber, clubType, divisionAndArea, isoDate, languageCodes, meetingFormat, withoutPhoneNumbers } from './normalize.mjs';
+import { knowsTheTimer, usesTheTimer } from './rules.mjs';
 
 const pick = (row, ...names) => names.map((name) => row[name]).find((value) => value !== undefined && value !== '') ?? '';
 
@@ -17,8 +18,10 @@ const USAGE = {
   active: 'active', confirmed_active: 'active', active_user: 'active',
   known: 'known', known_user: 'known', '1-existing-user': 'known',
   lapsed: 'lapsed', historical: 'lapsed',
+  signed_up: 'signed_up',
 };
-const DISPLAY = new Set(['approved', 'not_asked', 'declined', 'unknown']);
+// Shown on the globe because the owner decided so: the club itself was not asked.
+const DISPLAY = { approved: 'approved', not_asked: 'not_asked', owner_decision: 'not_asked', declined: 'declined' };
 
 /** One CSV row as ledger fields. */
 export function readRow(row) {
@@ -29,6 +32,9 @@ export function readRow(row) {
   const notes = [pick(row, 'notes', 'source_notes'), pick(row, 'contact_notes')].map(withoutPhoneNumbers).filter(Boolean).join(' | ');
   const display = pick(row, 'display_status', 'display_permission', 'public_display');
   const number = clubNumber(pick(row, 'club_number', 'number'));
+  // A guess at which club someone meant. What that person did is then no fact about this club.
+  const unsure = pick(row, 'status') === 'unverified';
+  const ifSure = (value) => (unsure ? '' : value);
   return {
     club: {
       name: pick(row, 'club_name', 'name'),
@@ -47,18 +53,19 @@ export function readRow(row) {
       languages: languages || (/bilingual/i.test(pick(row, 'language')) && pick(row, 'country') === 'Canada' ? 'en,fr' : ''),
       club_type: clubType(`${pick(row, 'club_type')} ${given}`),
       website: pick(row, 'website'),
-      verified_on: isoDate(pick(row, 'verified_on')),
+      verified_on: ifSure(isoDate(pick(row, 'verified_on'))),
       usage: USAGE[pick(row, 'usage', 'segment')] ?? USAGE[pick(row, 'status', 'activity_status')] ?? 'unknown',
-      first_used_on: isoDate(pick(row, 'first_used_on', 'first_seen')),
-      last_active_on: isoDate(pick(row, 'last_active_on', 'last_activity')),
-      display_status: DISPLAY.has(display) ? display : 'unknown',
+      first_used_on: ifSure(isoDate(pick(row, 'first_used_on', 'first_seen'))),
+      last_active_on: ifSure(isoDate(pick(row, 'last_active_on', 'last_activity'))),
+      display_status: DISPLAY[display] ?? 'unknown',
       notes,
     },
     address: pick(row, 'contact_email', 'email'),
     // Officers' own addresses sit in club lists; the notes say which are.
     personal: /\bpersonal\b|\bVP[A-Z]*\b|\bpres(\.|ident)|\bofficer\b|\bsecretary\b/i.test(pick(row, 'contact_notes')),
     likelyUser: /^2-likely-user/.test(pick(row, 'segment')),
-    surveyOn: isoDate((`${pick(row, 'notes', 'source_notes')} ${pick(row, 'evidence')}`.match(/survey (\d{4}-\d{2}-\d{2})/) ?? [])[1]),
+    unsure,
+    surveyOn: ifSure(isoDate((`${pick(row, 'notes', 'source_notes')} ${pick(row, 'evidence')}`.match(/survey (\d{4}-\d{2}-\d{2})/) ?? [])[1])),
     evidence: withoutPhoneNumbers(pick(row, 'evidence')),
     skip: pick(row, 'status') === 'test_excluded',
   };
@@ -81,12 +88,15 @@ export function importClubs(db, rows, { source, observedOn, overwrite = false, e
       try {
         const { id, created, changed, kept } = upsertClub(db, read.club, { overwrite, now });
         result[created ? 'created' : changed.length ? 'updated' : 'unchanged'] += 1;
+        if (read.unsure && knowsTheTimer(getClub(db, id))) {
+          result.problems.push(`row ${index + 2}, ${read.club.name}: the list is no longer sure this is the club, and the ledger still says it ${usesTheTimer(getClub(db, id)) ? 'uses' : 'added'} the timer. If nothing else shows that, run: set ${id} usage=unknown`);
+        }
         if (kept.length) result.problems.push(`row ${index + 2}, ${read.club.name}: kept what the ledger had for ${kept.join(', ')}`);
         if (read.surveyOn) addEvidence(db, id, { kind: 'survey', note: 'named their club in the in-app survey', observedOn: read.surveyOn });
         if (read.likelyUser) {
           addEvidence(db, id, { kind: 'usage', note: 'anonymous use in this area; no proof that this club uses the timer', observedOn });
         }
-        addEvidence(db, id, { kind: evidence ?? 'other', note: `listed in ${source}${read.evidence ? `: ${read.evidence}` : ''}`, observedOn });
+        addEvidence(db, id, { kind: evidence ?? 'other', note: `listed in ${source}${read.unsure ? ', not sure it is this club' : ''}${read.evidence ? `: ${read.evidence}` : ''}`, observedOn });
         if (read.address) {
           const added = addContact(db, id, { kind: read.personal ? 'personal' : 'club_inbox', address: read.address, source: `imported from ${source}; where it is published was not recorded` }, now);
           if (added.created) result.contacts += 1;
