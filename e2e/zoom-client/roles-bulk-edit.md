@@ -315,6 +315,12 @@ Evidence: screenshots of both sheets. PostHog `roles_bulk_edit_opened` (`surface
 controls, and a row's unsaved edit kept across the swap.
 
 ## Not covered
+- Reviewed against #241's Create these roles (`feat/241-create-roles`, 2026-12-15): `roleListText.js`
+  exports the times check it already ran (`roleTimesProblem`, same messages) and gains
+  `parseSlotLength`, which the agenda reader and the agenda AI read use for a slot's length. The
+  simple format, its range rule, the pre-fill, the diff and every message are unchanged;
+  `roleListText.test.js` passes unedited. No step moves; not rerun. Create these roles is
+  [agenda-import](agenda-import.md) IM-16 to IM-19.
 - The reader's rules: every time shape it takes (`1-2m`, `1 to 2 minutes`, `90s-2min`, `5 / 6 /
   7 min`, `,` and `|` between times, h:mm:ss), the range rule for every built-in, `#` comments,
   a colon inside a name, grace, each error and its message, a line for Take a Break, and the

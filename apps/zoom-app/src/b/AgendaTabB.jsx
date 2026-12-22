@@ -5,6 +5,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
 import AgendaImportPanel from '@toastmaster-timer/ui/AgendaImport';
+import CreateRolesPanel, { CreateRolesOffer } from '@toastmaster-timer/ui/CreateRolesPanel';
 import { useTimer } from '../context/TimerContext';
 import { useAgendaEditor } from '../hooks/useAgendaEditor';
 import ConfirmModal from '../components/ConfirmModal';
@@ -188,10 +189,14 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           {a.needsRoleCount > 0 && (
             <div role="status" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800">
               <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              <span>
-                {a.needsRoleCount === 1 ? '1 row needs a role' : `${a.needsRoleCount} rows need a role`}. Nothing was guessed: pick one of
-                your roles on {a.needsRoleCount === 1 ? 'the red row' : 'each red row'}.
-              </span>
+              <div className="flex flex-col gap-2">
+                <span>
+                  {a.needsRoleCount === 1 ? '1 row needs a role' : `${a.needsRoleCount} rows need a role`}. Nothing was guessed: pick one of
+                  your roles on {a.needsRoleCount === 1 ? 'the red row' : 'each red row'}.
+                </span>
+                {/* #241: or create the roles those rows name. */}
+                <CreateRolesOffer roles={a.agendaToCreate} onOpen={a.openAgendaCreate} tone="red" />
+              </div>
             </div>
           )}
           <DndContext sensors={a.sensors} collisionDetection={closestCenter} onDragEnd={a.handleDragEnd}>
@@ -233,11 +238,21 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
         </div>
       )}
 
-      {/* Not drawn while the Upgrade dialog is over it: Escape there would close this
-          sheet underneath and take the pasted text with it. The text is kept by the
-          editor hook, so the sheet comes back as it was. */}
-      <Sheet open={a.showImportModal && !a.showUpgrade} onClose={closeImport} title="Paste agenda">
+      {/* Not drawn while the Upgrade dialog or the fork question is over it: Escape there
+          would close this sheet underneath and take the pasted text with it, and the
+          sheet keeps Tab inside itself. The text is kept by the editor hook, so the
+          sheet comes back as it was. */}
+      <Sheet
+        open={a.showImportModal && !a.showUpgrade && !a.showForkConfirm}
+        onClose={closeImport}
+        title={a.importFlow.create.isOpen ? 'Create roles' : 'Paste agenda'}
+      >
         <AgendaImportPanel flow={a.importFlow} variant="sheet" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
+      </Sheet>
+
+      {/* Create these roles from the banner (#241) */}
+      <Sheet open={a.agendaCreate.isOpen && !a.showForkConfirm} onClose={a.agendaCreate.close} title="Create roles">
+        <CreateRolesPanel create={a.agendaCreate} variant="sheet" />
       </Sheet>
 
       {a.showUpgrade && (
@@ -322,6 +337,16 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           a.setShowDeleteConfirm(false);
           a.setDeleteItemId(null);
         }}
+      />
+      <ConfirmModal
+        isOpen={a.showForkConfirm}
+        title="Make your own copy?"
+        message="Creating these roles makes your own copy of the club's presets and switches this device to it. The club's list stays where it is, one tap away."
+        confirmText="Make my copy"
+        cancelText="Cancel"
+        onConfirm={() => a.settleFork(true)}
+        onCancel={() => a.settleFork(false)}
+        confirmButtonClass="bg-blue-500 hover:bg-blue-600"
       />
       <ConfirmModal
         isOpen={a.showClearAllConfirm}

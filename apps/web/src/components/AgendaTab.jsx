@@ -1,4 +1,4 @@
-import { useState, useCallback, memo } from 'react';
+import { useState, useCallback, useMemo, useRef, memo } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { Plus, Upload, X, Edit2, Trash2, GripVertical, Check, AlertTriangle } from 'lucide-react';
@@ -19,8 +19,9 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport, rolesToCreate, checkRolesToCreate, clubPresetsLive, ensureForked, loadClub } from '@toastmaster-timer/shared';
 import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
+import CreateRolesPanel, { CreateRolesOffer, useCreateRoles } from '@toastmaster-timer/ui/CreateRolesPanel';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaAiAccess } from '../hooks/useAgendaAi';
 
@@ -60,7 +61,7 @@ function SortableItem({ item, isActive, isCompleted, needsRole, roleOptions, onP
 }
 
 export default memo(function AgendaTab({ onSwitchToLive }) {
-  const { agenda, activeSpeakerId, addToAgenda, removeFromAgenda, reorderAgenda, updateAgendaItem, loadSpeakerFromAgenda, importBulkSpeakers, importAgendaText, importAgendaItems, clearAllAgenda, roleRules, roleOptions } = useTimer();
+  const { agenda, activeSpeakerId, addToAgenda, removeFromAgenda, reorderAgenda, updateAgendaItem, loadSpeakerFromAgenda, importBulkSpeakers, importAgendaText, importAgendaItems, clearAllAgenda, roleRules, roleOptions, addRoleRules } = useTimer();
   const { showToast } = useToast();
   // Standard Speech unless it was removed in Edit Rules; then the first listed
   // role, so the picker never shows one role while saving another.
@@ -90,14 +91,65 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     trackEvent('agenda_reordered', { items_count: newOrder.length });
   };
 
+  // Create these roles (#241), from the import dialog and from the "rows need
+  // a role" banner, as the Zoom app's useAgendaEditor does: the roles are added
+  // as Edit Rules' Save adds them, after the same question when the club's list is live.
+  const [showForkConfirm, setShowForkConfirm] = useState(false);
+  const forkResolverRef = useRef(null);
+  const confirmFork = () => new Promise((resolve) => { forkResolverRef.current = resolve; setShowForkConfirm(true); });
+  const settleFork = (confirmed) => {
+    setShowForkConfirm(false);
+    const resolve = forkResolverRef.current;
+    forkResolverRef.current = null;
+    resolve?.(confirmed);
+  };
+  const planRoles = useCallback((rows) => rolesToCreate(rows, roleOptions), [roleOptions]);
+  const checkRoles = useCallback((rows) => checkRolesToCreate(rows, roleOptions), [roleOptions]);
+  const createRoles = async (roles, { step, ...meta } = {}) => {
+    const wasClubList = clubPresetsLive();
+    if (!(await ensureForked(confirmFork))) return null;
+    if (wasClubList) trackEvent('club_presets_forked', { surface: 'web', club_id: loadClub()?.club?.id ?? null });
+    for (const { name, rules } of roles) {
+      addRoleRules(name, rules);
+      trackEvent('role_added', { role: name, rules, surface: 'agenda' });
+    }
+    trackEvent('agenda_roles_created', { ...meta, created: roles.length, step });
+    return roles.map((role) => role.name);
+  };
+  const agendaRoleRows = useMemo(
+    () => agenda.map((item) => (agendaItemNeedsRole(item, roleOptions) ? { roleText: item.role, slotLength: item.slotLength } : {})),
+    [agenda, roleOptions]
+  );
+  const agendaToCreate = useMemo(() => rolesToCreate(agendaRoleRows, roleOptions), [agendaRoleRows, roleOptions]);
+  const agendaIdsRef = useRef([]);
+  const agendaCreate = useCreateRoles({
+    checkRoles,
+    createRoles: (roles, meta) => createRoles(roles, { ...meta, step: 'agenda' }),
+    notify: showToast,
+    onCreated: (roles) => {
+      for (const role of roles) {
+        for (const index of role.rows) {
+          const item = agenda.find((row) => row.id === agendaIdsRef.current[index]);
+          if (item) updateAgendaItem(item.id, { name: item.name, role: role.name, rules: role.rules });
+        }
+      }
+    },
+  });
+  const openAgendaCreate = () => {
+    if (agendaToCreate.length === 0) return;
+    agendaIdsRef.current = agenda.map((item) => item.id);
+    agendaCreate.start(agendaToCreate);
+  };
+
   // The import dialog (#111): one paste box, one reader and, for Pro, an
   // AI read or an upload. The web session is a cookie, so the read needs no token.
   const aiAccess = useAgendaAiAccess();
-  const matchImport = useCallback((text) => {
-    const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions);
+  const matchImport = useCallback((text, { aliases } = {}) => {
+    const { ok, items, leftOut, unused } = readAgendaText(text, roleOptions, { aliases });
     // Counted the way importAgendaText will store the rows: the role the agenda names, else the role as written.
     const needs = (item) => agendaItemNeedsRole({ role: item.role ?? item.roleText ?? '' }, roleOptions);
-    return { recognised: ok, count: items.length, needsRole: items.filter(needs).length, leftOut, unused };
+    const unmatched = items.filter(needs).map((item) => ({ roleText: item.roleText, slotLength: item.slotLength }));
+    return { recognised: ok, count: items.length, needsRole: unmatched.length, leftOut, unused, unmatched };
   }, [roleOptions]);
   // A row the Worker read has a role only when it names one of this user's roles.
   const readRowNeedsRole = useCallback((item) => !roleOptions.includes(item.role), [roleOptions]);
@@ -118,6 +170,9 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     // one would unmount the timer, a running speech and the pasted agenda with it.
     onUpgrade: () => { trackEvent('agenda_ai_upgrade_opened', {}); window.open('/account', '_blank', 'noopener'); },
     onDone: () => setShowImportModal(false),
+    planRoles,
+    checkRoles,
+    createRoles,
   });
   const openImport = () => { importFlow.reset(); setShowImportModal(true); };
   const closeImport = () => { importFlow.reset(); setShowImportModal(false); };
@@ -214,7 +269,10 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
         {needsRoleCount > 0 && (
           <div role="status" className="flex items-start gap-2 p-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-800">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
-            <span>{needsRoleCount === 1 ? '1 row needs a role' : `${needsRoleCount} rows need a role`}. Nothing was guessed: pick one of your roles on each highlighted row.</span>
+            <div className="flex flex-col gap-2">
+              <span>{needsRoleCount === 1 ? '1 row needs a role' : `${needsRoleCount} rows need a role`}. Nothing was guessed: pick one of your roles on each highlighted row.</span>
+              <CreateRolesOffer roles={agendaToCreate} onOpen={openAgendaCreate} tone="red" />
+            </div>
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -231,9 +289,9 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
 
       {showImportModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div role="dialog" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-label={importFlow.create.isOpen ? 'Create roles' : 'Import Speakers'} className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold">Import Speakers</h3>
+              <h3 className="text-lg font-semibold">{importFlow.create.isOpen ? 'Create roles' : 'Import Speakers'}</h3>
               <button onClick={closeImport} aria-label="Close import" className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
             </div>
             <AgendaImportPanel flow={importFlow} variant="modal" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
@@ -285,6 +343,19 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
         </div>
       )}
 
+      {agendaCreate.isOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div role="dialog" aria-label="Create roles" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">Create roles</h3>
+              <button onClick={agendaCreate.close} aria-label="Close" className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+            </div>
+            <CreateRolesPanel create={agendaCreate} variant="modal" />
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal isOpen={showForkConfirm} title="Make your own copy?" message="Creating these roles makes your own copy of the club's presets and switches this device to it. The club's list stays where it is, one tap away." confirmText="Make my copy" cancelText="Cancel" onConfirm={() => settleFork(true)} onCancel={() => settleFork(false)} confirmButtonClass="bg-blue-500 hover:bg-blue-600" />
       <ConfirmModal isOpen={showDeleteConfirm} title="Remove Speaker" message="Are you sure you want to remove this speaker from the agenda?" confirmText="Remove" cancelText="Cancel" onConfirm={handleConfirmDelete} onCancel={() => { setShowDeleteConfirm(false); setDeleteItemId(null); }} />
       <ConfirmModal isOpen={showClearAllConfirm} title="Clear All Agendas" message="Are you sure you want to clear all agendas? This action cannot be undone." confirmText="Clear All" cancelText="Cancel" onConfirm={handleConfirmClearAll} onCancel={() => setShowClearAllConfirm(false)} />
     </div>

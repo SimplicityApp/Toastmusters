@@ -298,6 +298,33 @@ describe('AgendaTab', () => {
     });
   });
 
+  describe('Create these roles (#241)', () => {
+    afterEach(() => localStorage.clear());
+
+    it('creates roles from the import, then imports the rows with them', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      await pasteAgenda(user, 'Ana (Ice Breaker)\nPriya (Grammarian, 2-3 min)\nLi (Ah Counter)');
+      await user.click(screen.getByRole('button', { name: 'Create these roles (2)' }));
+      const dialog = screen.getByRole('dialog', { name: 'Create roles' });
+      await user.click(within(dialog).getByRole('checkbox', { name: 'Create Grammarian' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Create 1 role' }));
+
+      expect(await screen.findByText('Created Grammarian')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem('toastmaster_role_rules')).Grammarian).toMatchObject({ green: 120, yellow: 150, red: 180 });
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+      expect(savedAgenda().map((item) => item.role)).toEqual(['Ice Breaker', 'Grammarian', 'Ah Counter']);
+      // Ah Counter, not created, still needs its role, and the banner offers it.
+      expect(screen.getByText(/1 row needs a role/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Create this role' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Create Ah Counter' }));
+      await user.click(screen.getByRole('button', { name: 'Create 1 role' }));
+      expect(await screen.findByText('Created Ah Counter')).toBeInTheDocument();
+      expect(savedAgenda()[2]).toMatchObject({ role: 'Ah Counter', rules: { green: 30, yellow: 45, red: 60 } });
+      expect(screen.queryByText(/row needs a role/)).toBeNull();
+    });
+  });
+
   describe('one paste box, one reader (#111)', () => {
     it('has one text box and no format tabs', async () => {
       const user = userEvent.setup();
