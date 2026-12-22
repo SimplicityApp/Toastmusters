@@ -13,13 +13,20 @@ const DAY = 24 * 60 * 60 * 1000;
 const campaign = (approvedOn) => ({ id: 'scopes-test', approvedOn });
 
 describe('RECONNECT_CAMPAIGN', () => {
-  // The banner ships dark: it goes up only once someone records the day Zoom
-  // approved the update (docs/ZOOM_SCOPE_UPDATE_RUNBOOK.md).
-  it('names the December 2026 update and runs nothing until its approval day is set', () => {
+  // The December 2026 update went live on launch day, 2026-12-20
+  // (docs/ZOOM_SCOPE_UPDATE_RUNBOOK.md, campaign log).
+  it('runs the December 2026 campaign from launch day: grants lapse 2027-03-20, banner down 2027-04-19', () => {
     expect(RECONNECT_CAMPAIGN.id).toBe('scopes-2026-12');
-    expect(RECONNECT_CAMPAIGN.approvedOn).toBeNull();
-    expect(reconnectCampaignDates()).toBeNull();
-    expect(reconnectBannerActive()).toBe(false);
+    expect(RECONNECT_CAMPAIGN.approvedOn).toBe('2026-12-20');
+    expect(reconnectCampaignDates()).toEqual({
+      id: 'scopes-2026-12',
+      approvedAt: Date.UTC(2026, 11, 20),
+      deadline: Date.UTC(2027, 2, 20),
+      bannerUntil: Date.UTC(2027, 3, 19),
+    });
+    expect(reconnectBannerActive(Date.UTC(2026, 11, 19, 23, 59))).toBe(false);
+    expect(reconnectBannerActive(Date.UTC(2026, 11, 20))).toBe(true);
+    expect(reconnectBannerActive(Date.UTC(2027, 3, 19))).toBe(false);
   });
 
   // Zoom keeps a pre-update grant for 90 days (developers.zoom.us, "Updating

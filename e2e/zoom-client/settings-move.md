@@ -16,8 +16,8 @@ needs:
   - dev deployed (SM-02 to SM-04), or production released and not yet activated (SM-01)
   - the test device signed in and the app approved (an identified account)
   - for SM-02 on dev, a device with nothing stored on the new address (see Setup)
-verified_at: d7d4385
-verified_on: 2026-12-15
+verified_at: ae5d721
+verified_on: 2026-12-21
 ---
 
 # Settings come along when the Zoom app moves to its new address
@@ -81,6 +81,12 @@ number of fixture keys, plus two `$pageview` a second apart (before and after th
 Note (2026-12-15): Pro sync wins over the copy for synced keys because the restored values
 carry no sync timestamps. For a current Pro user the profile is their own latest settings;
 a lapsed Pro user would get a stale profile over a fresher copy (none in production today).
+Note (2026-12-20, production on a95bc21, launch day; test-runs/2026-12-20-launch-step3-prod): SM-02 passes for
+real, on the owner's Mac, which had never stored anything on `zoom.timer.toastmusters.com`. The copy
+(`move:zoom:<uid>`, 14 keys, saved 2026-12-17) came back: "One moment…" at +1 s, the timer at +3 s, PostHog
+`settings_move_restore` `outcome: restored`, `settings_count: 14`, with two `$pageview` a second apart. The old
+look (`toastmaster_new_look_choice` "old") and the owner's own role TEST were there. SM-03 and SM-04 pass too
+(green on the video at 1:35; a reopen after Close current app showed the timer at once).
 
 ### SM-03 · auto · After the reload the app works in Zoom as on any open
 Do: start a speech as Ada Lovelace (Move Check) and let it run past 30 s.
@@ -107,6 +113,15 @@ the block the closing page writes its keys back. Then the hold screen shows, the
 skipped (`{"state":"skipped","reason":"not_identified"}`), a later JS reload keeps
 `zoom-launch` = `client` and the guest notice, and the SDK still reaches Zoom (Preview and Clear
 Background raise Zoom's background prompts). A restore with a copy still needs production.
+2026-12-20: not run on launch day, machine B was off the network (SSH timed out). The Mac's run above covers the
+restore itself; Windows is the part still open.
+2026-12-21 in production on ae5d721 (test-runs/2026-12-21-launch-machine-b-prod/run.md): SM-02 to SM-04 pass
+on Zoom for Windows. B had no copy (PROFILES 404), so the restore came back `none` with the "New
+address… set them up again" notice: "One moment…" at ~+2 s, the timer at ~+8 s; START drove the
+video; a reopen had no hold screen; `settings_move_restore` (none) reached PostHog through the relay.
+Before the app loaded, Zoom showed its own "You are about to add Toastmasters Timer" consent page,
+because the December version added scopes: an account that approved the app before sees it once.
+A restore with a copy is still proven on the Mac only (2026-12-20).
 
 ## Not covered
 - Reviewed after the runs (2026-12-15): the hold screen now says only "One moment…" (it was "Bringing your settings over…" over "Toastmusters Timer has a new address."), because every first open sees it, a new user or a guest too. Wording only; `e2e/zoom.settings-move.spec.js` ("a first open waits…") stands in. Not rerun.

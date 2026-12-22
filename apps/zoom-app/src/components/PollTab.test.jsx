@@ -42,8 +42,9 @@ import {
  *
  * Zoom is reached only through utils/zoomSdk: readAppContext(),
  * readZoomUserSummary() → {status, role}, readMeetingContext() → {meetingID},
- * sendChatMessage(text) and inviteAllParticipants() → true/false (a rejection
- * counts as false), requestZoomAuthorizeCode() → {status, code, codeVerifier}.
+ * sendChatMessage(text) → true/false, inviteAllParticipants() → {status:
+ * 'sent'|'failed'|'timeout'|'unavailable', code?} once Zoom answers its Allow
+ * prompt, requestZoomAuthorizeCode() → {status, code, codeVerifier}.
  */
 
 // Stubbed rather than imported: the real module pulls in @zoom/appssdk, which
@@ -64,7 +65,7 @@ vi.mock('../utils/zoomSdk', () => {
     readZoomUserSummary: vi.fn(async () => ({ status: 'authorized', role: 'host' })),
     readMeetingContext: vi.fn(async () => ({ meetingID: '123456789', meetingTopic: 'Downtown Speakers' })),
     sendChatMessage: vi.fn(async () => true),
-    inviteAllParticipants: vi.fn(async () => true),
+    inviteAllParticipants: vi.fn(async () => ({ status: 'sent' })),
     requestZoomAuthorizeCode: vi.fn(async () => ({ status: 'code', code: 'auth-code', codeVerifier: 'ver-1' })),
   };
   return new Proxy(named, {
@@ -218,7 +219,7 @@ beforeEach(() => {
   zoomSdk.readAppContext.mockResolvedValue('ctx-owner');
   zoomSdk.readZoomUserSummary.mockResolvedValue({ status: 'authorized', role: 'host' });
   zoomSdk.sendChatMessage.mockResolvedValue(true);
-  zoomSdk.inviteAllParticipants.mockResolvedValue(true);
+  zoomSdk.inviteAllParticipants.mockResolvedValue({ status: 'sent' });
 });
 
 // ---------------------------------------------------------------------------
@@ -468,16 +469,110 @@ describe('opening the poll', () => {
     expect(screen.getByRole('button', { name: /copy link/i })).toBeInTheDocument();
   });
 
-  // AC-15
-  it('invites everyone into the app, and points at Copy link when Zoom refuses', async () => {
-    const user = await openPoll();
+  // AC-15; #197: Zoom answers only once the owner answers its Allow prompt.
+  describe('Invite everyone (#197)', () => {
+    /** An invitation Zoom has not answered yet; the test answers it. */
+    function zoomPrompt() {
+      let answer;
+      zoomSdk.inviteAllParticipants.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      return { answer: (outcome) => answer(outcome) };
+    }
+    const waitingLine = () => screen.queryByText(/allow the invitation/i);
+    const fallback = (text) => /could not send the invitation/i.test(text) && /share/i.test(text) && /copy the link/i.test(text);
+    const eventsNamed = (name) => trackEvent.mock.calls.filter(([event]) => event === name);
 
-    await user.click(screen.getByRole('button', { name: /invite everyone/i }));
-    expect(zoomSdk.inviteAllParticipants).toHaveBeenCalledTimes(1);
+    it('says it waits for Allow in Zoom, and the button cannot be pressed again until Zoom answers (AC-1, AC-2)', async () => {
+      const user = await openPoll();
+      const prompt = zoomPrompt();
 
-    zoomSdk.inviteAllParticipants.mockRejectedValueOnce(new Error('refused'));
-    await user.click(screen.getByRole('button', { name: /invite everyone/i }));
-    expect(await screen.findByText((text) => /invit/i.test(text) && /link/i.test(text) && /copy/i.test(text))).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+
+      expect(await screen.findByText(/zoom is asking you to allow the invitation/i)).toBeInTheDocument();
+      expect(screen.getByText(/meeting window/i)).toBeInTheDocument();
+      const waiting = screen.getByRole('button', { name: /waiting for zoom/i });
+      expect(waiting).toBeDisabled();
+      await user.click(waiting);
+      expect(zoomSdk.inviteAllParticipants).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText((text) => fallback(text))).toBeNull();
+
+      prompt.answer({ status: 'sent' });
+
+      expect(await screen.findByText('Invitation sent.')).toBeInTheDocument();
+      expect(eventsNamed('poll_invite_sent')).toEqual([['poll_invite_sent', { seconds: expect.any(Number) }]]);
+      expect(eventsNamed('poll_invite_failed')).toEqual([]);
+      expect(waitingLine()).toBeNull();
+      expect(screen.getByRole('button', { name: /invite everyone/i })).toBeEnabled();
+    });
+
+    it('shows the Share / Copy link fallback on Don\'t allow, recording only Zoom\'s code (AC-3)', async () => {
+      const user = await openPoll();
+      const prompt = zoomPrompt();
+
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+      prompt.answer({ status: 'failed', code: '10233' });
+
+      expect(await screen.findByText((text) => fallback(text))).toBeInTheDocument();
+      expect(eventsNamed('poll_invite_sent')).toEqual([]);
+      expect(eventsNamed('poll_invite_failed')).toEqual([
+        ['poll_invite_failed', { reason: 'error', code: '10233', seconds: expect.any(Number) }],
+      ]);
+      expect(screen.getByRole('button', { name: /invite everyone/i })).toBeEnabled();
+    });
+
+    it('says the invitation may have gone out when Zoom never answers', async () => {
+      const user = await openPoll();
+      const prompt = zoomPrompt();
+
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+      prompt.answer({ status: 'timeout' });
+
+      expect(await screen.findByText((text) => /didn.t answer/i.test(text) && /if you chose allow/i.test(text) && /copy the link/i.test(text))).toBeInTheDocument();
+      expect(eventsNamed('poll_invite_sent')).toEqual([]);
+      expect(eventsNamed('poll_invite_failed')).toEqual([['poll_invite_failed', { reason: 'timeout', seconds: expect.any(Number) }]]);
+      expect(screen.getByRole('button', { name: /invite everyone/i })).toBeEnabled();
+    });
+
+    it('shows the fallback at once when Zoom cannot send invitations (AC-4)', async () => {
+      const user = await openPoll();
+      zoomSdk.inviteAllParticipants.mockResolvedValueOnce({ status: 'unavailable' });
+
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+
+      expect(await screen.findByText((text) => fallback(text))).toBeInTheDocument();
+      expect(eventsNamed('poll_invite_failed')).toEqual([['poll_invite_failed', { reason: 'unavailable' }]]);
+      expect(eventsNamed('poll_invite_sent')).toEqual([]);
+    });
+
+    it('treats an unexpected rejection as a failure with no code', async () => {
+      const user = await openPoll();
+      zoomSdk.inviteAllParticipants.mockRejectedValueOnce(new Error('bridge gone'));
+
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+
+      expect(await screen.findByText((text) => fallback(text))).toBeInTheDocument();
+      expect(eventsNamed('poll_invite_failed')).toEqual([
+        ['poll_invite_failed', { reason: 'error', code: 'none', seconds: expect.any(Number) }],
+      ]);
+    });
+
+    it('still waits after leaving the tab and coming back, and records the answer once', async () => {
+      const user = await openPoll();
+      const prompt = zoomPrompt();
+      await user.click(screen.getByRole('button', { name: /invite everyone/i }));
+      await screen.findByText(/zoom is asking you to allow the invitation/i);
+
+      cleanup();
+      renderTab();
+
+      expect(await screen.findByText(/zoom is asking you to allow the invitation/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /waiting for zoom/i })).toBeDisabled();
+
+      prompt.answer({ status: 'sent' });
+
+      await waitFor(() => expect(screen.getByRole('button', { name: /invite everyone/i })).toBeEnabled());
+      expect(zoomSdk.inviteAllParticipants).toHaveBeenCalledTimes(1);
+      expect(eventsNamed('poll_invite_sent')).toHaveLength(1);
+    });
   });
 
   // AC-8, AC-9

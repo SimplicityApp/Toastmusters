@@ -1,12 +1,12 @@
-# The factory's floor: every PR into dev or master, and every push to them, runs the same
+# The factory's floor: every PR into dev, master or next, and every push to them, runs the same
 # checks a session runs locally. Agents must not be the only thing checking agents.
 name: CI
 
 on:
   pull_request:
-    branches: [dev, master]
+    branches: [dev, master, next]
   push:
-    branches: [dev, master]
+    branches: [dev, master, next]
 
 concurrency:
   group: ci-${{ github.ref }}

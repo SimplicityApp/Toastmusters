@@ -189,6 +189,21 @@ describe('the old toastmusters.com timer hosts move to www.toastmusters.com', ()
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 
+  // A path that starts with two slashes reads as "another host" when it is
+  // resolved against the main site; it was a live open redirect until
+  // 2026-12-21 (timer.toastmusters.com//evil.test/x → https://evil.test/x).
+  it.each([
+    ['https://timer.toastmusters.com//evil.test/x', 'https://www.toastmusters.com//evil.test/x'],
+    ['https://www.timer.toastmusters.com///evil.test', 'https://www.toastmusters.com///evil.test'],
+    ['https://tabletopics.toastmusters.com//evil.test/x', 'https://www.toastmusters.com/tabletopics//evil.test/x'],
+  ])('keeps %s on the main site', async (from, to) => {
+    const res = await worker.fetch(get(from), prod(), ctx);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(to);
+    expect(new URL(res.headers.get('location')).host).toBe('www.toastmusters.com');
+  });
+
   it('never redirects an API call, whose POST body a 301 would drop', async () => {
     const env = prod();
     const res = await worker.fetch(get('https://www.timer.toastmusters.com/api/stats'), env, ctx);
