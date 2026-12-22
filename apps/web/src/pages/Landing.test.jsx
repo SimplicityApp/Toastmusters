@@ -3,6 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Landing from './Landing';
 import { TOOLS } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
+import clubs from '../data/clubs.json';
 
 const TEST_ZOOM_URL = 'https://zoom.us/oauth/authorize?test=true';
 
@@ -92,23 +93,22 @@ describe('Landing', () => {
     });
   });
 
-  it('shows the clubs in the "Trusted by" strip, with the loop copy hidden from screen readers', () => {
+  // ClubsSection.test.jsx covers the section; here, that the page has it and no
+  // longer has the strip it replaced (#295).
+  it('lists the clubs that use the timer once, with no placeholder club', () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>
     );
 
-    // The marquee renders the list several times for the seamless loop; only
-    // one copy may be exposed to assistive tech.
-    const chips = screen.getAllByText('Jacaranda Chinese English Toastmasters');
-    expect(chips.length).toBeGreaterThanOrEqual(2);
-    const exposed = chips.filter((chip) => !chip.closest('[aria-hidden="true"]'));
-    expect(exposed).toHaveLength(1);
-
-    expect(screen.getAllByText('Women LEAD Toastmasters')).not.toHaveLength(0);
-    expect(screen.getAllByText('Sapphire City Toastmasters')).not.toHaveLength(0);
-    expect(screen.getAllByText('Malabar Toastmasters')).not.toHaveLength(0);
+    const section = screen.getByRole('region', { name: 'Clubs using Toastmusters Timer' });
+    for (const { name } of clubs) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+      expect(within(section).getByText(name)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Your Club Here')).not.toBeInTheDocument();
+    expect(screen.queryByText(/trusted by/i)).not.toBeInTheDocument();
   });
 
   it('shows the baked usage numbers in the hero when /api/stats is unreachable', async () => {

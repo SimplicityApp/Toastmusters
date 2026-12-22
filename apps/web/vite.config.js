@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
+import { clubListHtml, clubProblems } from './src/data/clubs.js'
 
 const base = process.env.VITE_BASE_PATH ?? '/'
 
@@ -84,12 +85,32 @@ function fillSiteAnalytics() {
   }
 }
 
+// The clubs on the homepage (src/data/README.md). A club list that must not
+// ship stops the build, and the static page gets the same clubs as the React
+// one, for readers without JavaScript.
+function clubDirectory() {
+  const file = path.resolve(__dirname, 'src/data/clubs.json')
+  const readClubs = () => JSON.parse(fs.readFileSync(file, 'utf8'))
+  return {
+    name: 'club-directory',
+    buildStart() {
+      const problems = clubProblems(readClubs())
+      if (problems.length) this.error(`src/data/clubs.json can't ship:\n- ${problems.join('\n- ')}`)
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html.replace('<!-- club-list -->', () => clubListHtml(readClubs())),
+    },
+  }
+}
+
 export default defineConfig(async () => {
   const plugins = [
     react(),
     serveContentPages(),
     serveZoomPublic(),
     fillSiteAnalytics(),
+    clubDirectory(),
   ]
 
   if (process.env.ANALYZE) {
