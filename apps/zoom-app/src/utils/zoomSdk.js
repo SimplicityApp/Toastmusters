@@ -2483,22 +2483,60 @@ export async function sendChatMessage(message) {
   }
 }
 
+// How long the owner has to answer Zoom's "Toastmasters Timer wants to send an
+// invitation to all meeting participants" prompt (#197).
+//
+// The prompt opens in the meeting window, away from the panel, and Zoom does
+// not answer the call while it is open (MP-15, 2026-12-06). The SDK's wrapper
+// takes no timeout, so it gave up after its default 10 s and dropped the
+// callback: an Allow after that sent the invitation while the panel said it had
+// failed, and poll_invite_sent was never recorded. 120 s is what the SDK
+// itself allows its other calls that wait on the user (setVirtualBackground,
+// runRenderingContext).
+export const INVITE_TIMEOUT_MS = 120_000;
+
+/** Zoom's error code as a short string fit for analytics, never its message. */
+function zoomErrorCode(error) {
+  const code = error?.code;
+  if (code === undefined || code === null || code === '') return 'none';
+  const text = String(code);
+  return /^[A-Za-z0-9_.-]{1,40}$/.test(text) ? text : 'other';
+}
+
 /**
  * Invite every participant into this app, so they can vote in the open poll.
  * The invitation carries no data: the invited app finds the poll itself
  * (POST /api/polls/current).
  *
- * @returns {Promise<boolean>} whether Zoom sent it
+ * Never rejects. Resolves once Zoom answers, which is after the owner answers
+ * Zoom's prompt, or after INVITE_TIMEOUT_MS:
+ *  - `{ status: 'sent' }`: Zoom sent it (Allow);
+ *  - `{ status: 'failed', code }`: Zoom answered with an error, Don't allow
+ *    among them; `code` is Zoom's error code, or 'none' when it gave none;
+ *  - `{ status: 'timeout' }`: no answer in time. The invitation may still have
+ *    gone out, if the owner chose Allow after that;
+ *  - `{ status: 'unavailable' }`: not in Zoom, or this client did not grant it.
+ *
+ * @returns {Promise<{status: 'sent'|'failed'|'timeout'|'unavailable', code?: string}>}
  */
 export async function inviteAllParticipants() {
   await initializeZoomSdk();
-  if (!sdkAvailable || !isApiAvailable('sendAppInvitationToAllParticipants')) return false;
+  if (!sdkAvailable || !isApiAvailable('sendAppInvitationToAllParticipants')) return { status: 'unavailable' };
   try {
-    await zoomSdk.sendAppInvitationToAllParticipants();
-    return true;
+    // The wrapper sendAppInvitationToAllParticipants() is this same call with
+    // the 10 s default; callZoomApi is the only way to give it longer.
+    await zoomSdk.callZoomApi('sendAppInvitationToAllParticipants', undefined, INVITE_TIMEOUT_MS);
+    log('Zoom sent the app invitation to everyone');
+    return { status: 'sent' };
   } catch (error) {
-    log(`Could not invite everyone into the app: ${error.message || error.name}`, 'warn');
-    return false;
+    // The SDK's own timeout is a plain Error; Zoom's answers carry a requestId.
+    if (!error?.requestId && /took longer than/.test(error?.message ?? '')) {
+      log(`Zoom did not answer the app invitation within ${INVITE_TIMEOUT_MS / 1000}s`, 'warn');
+      return { status: 'timeout' };
+    }
+    const code = zoomErrorCode(error);
+    log(`Could not invite everyone into the app (code ${code}): ${error?.message || error?.name}`, 'warn');
+    return { status: 'failed', code };
   }
 }
 

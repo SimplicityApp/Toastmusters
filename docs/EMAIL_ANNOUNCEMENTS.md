@@ -1,8 +1,9 @@
 # Announcement email
 
 One email, sent by hand, to every stored Zoom contact who has not opted out. The first
-use is the Pro launch in early January 2027, once the `pro` flag is on in production and
-the December Marketplace version (whose listing discloses Pro pricing) is active.
+use is the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
+Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
+in production.
 
 - Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
   `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).
@@ -84,20 +85,37 @@ The address it prints carries a one-time token that every request needs, and it 
 requests addressed to itself, so another website open in the same browser can't drive it.
 Stop it with Ctrl+C.
 
-## Sending path: Resend, not the Worker's Cloudflare binding
+## Sending path: Resend, for this and the club admin link
 
-The Worker already sends the club magic link through Cloudflare Email Service (the
-`send_email` binding `EMAIL`, from `no-reply@toastmusters.com`). It is not used here:
+Both kinds of email the product sends go through one Resend account, from
+`updates.toastmusters.com`: these announcements, and the club admin link the Worker mails to a
+club's billing address (`worker/club-magic.js`, secret `RESEND_API_KEY`). Cloudflare Email
+Service carries neither:
 
 - **Recipients.** Email Sending reaches *any* address only on the Workers Paid plan with an
   onboarded sending domain. On Workers Free it sends only to verified destination
   addresses in the account (Cloudflare docs, Email Service → Platform → Limits, "Verified
-  destination addresses", and Pricing). So it *could* reach the contacts on a Paid account.
+  destination addresses", and Pricing). Until 2026-12-21 the admin link was sent that way and
+  could never reach a treasurer; the owner chose Resend over Workers Paid (US$5 a month).
 - **What it may carry.** Cloudflare's own FAQ answers "Can I use Email Service for marketing
   emails?" with "No. Email Service supports transactional email only." An email announcing a
-  paid plan is a commercial message, not a transaction the recipient started. Sending it
-  through the binding would put at risk the one sender that club admins depend on to get
-  back into their club.
+  paid plan is a commercial message, not a transaction the recipient started.
+
+What sharing one account costs, accepted by the owner on 2026-12-21:
+
+- **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for both together. A
+  campaign run with `--limit 100` uses up the day, and no admin link goes out until midnight
+  UTC: the Worker logs "Club magic link not sent: Resend's daily quota is used up". On a day
+  that matters, send `--limit 90` to leave room, or move to Resend Pro.
+- **Reputation.** A campaign that draws complaints hurts the domain the admin link is sent
+  from too. Suppressions are per team: an address that hard-bounced or marked an
+  announcement as spam is skipped for the admin link as well. Resend accepts the call and
+  shows the email as `suppressed`, so the Worker cannot tell; check the Resend dashboard if a
+  treasurer says no link came.
+
+The admin link is tagged `category: club_admin_link` in Resend, to tell the two apart in
+the dashboard. It does not use the Worker's `UNSUBSCRIBE_SIGNING_KEY` or a footer: it is a
+transactional message the recipient asked for.
 
 Resend allows it: "You may send an email that is marketing in nature through Resend's
 Transactional API", provided it complies with email marketing law (Resend docs, "Do you need
@@ -118,10 +136,10 @@ uninstall with everything else, and Resend only sees each address at the moment 
 About 170 contacts (production, 2026-12-16) is two UTC days on Free (`--limit 100`, then the
 same command the next day), or one run on Pro for a month.
 
-Sending from a subdomain (`updates.toastmusters.com` in the draft) keeps the reputation of
-this mail apart from `no-reply@toastmusters.com`, which carries the magic links through
-Cloudflare. Switching provider later means replacing `scripts/lib/resend.mjs`, which
-implements one call: `sendBatch(messages, { idempotencyKey })`.
+Sending from a subdomain (`updates.toastmusters.com`) keeps the reputation of this mail apart
+from the apex `toastmusters.com`, which receives mail for hello@ (Cloudflare Email Routing).
+Switching provider later means replacing `scripts/lib/resend.mjs`, which implements one call,
+`sendBatch(messages, { idempotencyKey })`, and `sendMagicLink` in `worker/club-magic.js`.
 
 ## Where things live
 

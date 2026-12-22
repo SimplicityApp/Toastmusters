@@ -6,6 +6,8 @@ import {
   handleMagicLinkRequest,
   handleClubManage,
   handleClubManageSignOut,
+  MAGIC_LINK_REPLY_TO,
+  RESEND_EMAILS_URL,
   magicKey,
   magicLinkBodies,
   mintAdminSession,
@@ -44,40 +46,58 @@ function makeKv(seed = {}) {
   };
 }
 
-/** The send_email binding, recording what it was handed. */
-function makeEmail(impl) {
+/**
+ * Resend's send endpoint, recording each email it was handed (the parsed JSON
+ * body) and the request around it. `impl` may answer instead: a Response, or a
+ * throw for a network failure.
+ */
+function makeResend(impl) {
   const sent = [];
-  return {
-    sent,
-    send: async (message) => {
-      sent.push(message);
-      if (impl) return impl(message);
-      return undefined;
-    },
-  };
+  const calls = [];
+  const fetch = vi.fn(async (url, init) => {
+    calls.push({ url, init });
+    const body = JSON.parse(init.body);
+    if (impl) return impl(body);
+    sent.push(body);
+    return new Response(JSON.stringify({ id: `email-${sent.length}` }), { status: 200 });
+  });
+  return { sent, calls, fetch };
 }
+
+const resendError = (status, name, message = 'nope') =>
+  new Response(JSON.stringify({ statusCode: status, name, message }), { status });
 
 let kv;
 let env;
 let email;
 
+/** Swap the Resend endpoint the Worker reaches through the global fetch. */
+const useResend = (impl) => {
+  email = makeResend(impl);
+  vi.stubGlobal('fetch', email.fetch);
+  return email;
+};
+
 beforeEach(() => {
   kv = makeKv();
-  email = makeEmail();
+  useResend();
   env = {
     PROFILES: kv,
-    EMAIL: email,
+    RESEND_API_KEY: 're_test_key',
     SESSION_SIGNING_KEY: SIGNING_KEY,
     WEB_ORIGIN: 'https://www.timer.simple-tech.app',
-    MAGIC_LINK_FROM: 'no-reply@toastmusters.com',
+    MAGIC_LINK_FROM: 'hello@updates.toastmusters.com',
     ENTITLEMENT_ENFORCE: '1',
   };
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const loggedErrors = () => console.error.mock.calls.map((call) => call.join(' ')).join('\n');
 
 const requestLink = (address, { ip = '1.2.3.4' } = {}) =>
   new Request('https://x/api/club/magic-link', {
@@ -116,8 +136,10 @@ describe('POST /api/club/magic-link', () => {
 
     expect(email.sent).toHaveLength(1);
     const message = email.sent[0];
-    expect(message.to).toBe(BILLING_EMAIL);
-    expect(message.from).toMatchObject({ email: 'no-reply@toastmusters.com' });
+    expect(message.to).toEqual([BILLING_EMAIL]);
+    expect(message.from).toBe('Toastmusters Timer <hello@updates.toastmusters.com>');
+    // updates.toastmusters.com receives no mail: a reply must go somewhere that does.
+    expect(message.reply_to).toBe(MAGIC_LINK_REPLY_TO);
     expect(message.subject).toContain('Downtown Speakers');
     // Both bodies, always: HTML-only mail scores worse with filters and renders
     // empty in text-only clients, and this is the message that unlocks a club.
@@ -136,7 +158,7 @@ describe('POST /api/club/magic-link', () => {
     expect(stranger.status).toBe(owner.status);
     expect(await stranger.json()).toEqual(await owner.json());
     expect(email.sent).toHaveLength(1);
-    expect(email.sent[0].to).toBe(BILLING_EMAIL);
+    expect(email.sent[0].to).toEqual([BILLING_EMAIL]);
   });
 
   it('answers the same way for a malformed address', async () => {
@@ -196,43 +218,105 @@ describe('POST /api/club/magic-link', () => {
 });
 
 describe('sendMagicLink', () => {
-  it('logs a suppressed recipient loudly, and reports it', async () => {
-    env.EMAIL = makeEmail(() => {
-      throw Object.assign(new Error('E_RECIPIENT_SUPPRESSED: recipient is suppressed'), {
-        code: 'E_RECIPIENT_SUPPRESSED',
-      });
+  const message = { email: BILLING_EMAIL, clubName: 'Downtown Speakers', url: 'https://x/club/manage?t=abc' };
+
+  it('posts one email to Resend with the key, and reports success', async () => {
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: true });
+
+    expect(email.calls).toHaveLength(1);
+    const { url, init } = email.calls[0];
+    expect(url).toBe(RESEND_EMAILS_URL);
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer re_test_key');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(email.sent[0]).toMatchObject({
+      to: [BILLING_EMAIL],
+      tags: [{ name: 'category', value: 'club_admin_link' }],
     });
-
-    const result = await sendMagicLink(env, { email: BILLING_EMAIL, clubName: 'Downtown Speakers', url: 'https://x/club/manage?t=abc' });
-
-    expect(result).toEqual({ ok: false, error: 'suppressed' });
-    const logged = console.error.mock.calls.map((call) => call.join(' ')).join('\n');
-    expect(logged).toContain('suppress');
-    expect(logged).toContain(BILLING_EMAIL);
+    expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('never lets a send failure reach the caller as an exception', async () => {
-    env.EMAIL = makeEmail(() => {
-      throw new Error('network down');
-    });
-    await expect(
-      sendMagicLink(env, { email: BILLING_EMAIL, clubName: 'Downtown Speakers', url: 'https://x' })
-    ).resolves.toEqual({ ok: false, error: 'send_failed' });
+  it('takes an injected fetch', async () => {
+    const own = makeResend();
+    await expect(sendMagicLink(env, message, { fetchImpl: own.fetch })).resolves.toEqual({ ok: true });
+    expect(own.sent).toHaveLength(1);
+    expect(email.calls).toHaveLength(0);
   });
 
-  it('says so when there is no binding at all', async () => {
-    delete env.EMAIL;
-    await expect(sendMagicLink(env, { email: BILLING_EMAIL, url: 'https://x' })).resolves.toEqual({
-      ok: false,
-      error: 'not_configured',
+  it('falls back to the verified Resend domain when no From is configured', async () => {
+    delete env.MAGIC_LINK_FROM;
+    await sendMagicLink(env, message);
+    expect(email.sent[0].from).toBe('Toastmusters Timer <hello@updates.toastmusters.com>');
+  });
+
+  it('logs an exhausted quota as such, since nothing goes out until it resets', async () => {
+    useResend(() => resendError(429, 'daily_quota_exceeded', 'You have exceeded your daily email sending quota.'));
+
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'quota' });
+    expect(loggedErrors()).toContain('Club magic link not sent');
+    expect(loggedErrors()).toContain('daily quota');
+  });
+
+  it('logs the monthly quota too', async () => {
+    useResend(() => resendError(429, 'monthly_quota_exceeded'));
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'quota' });
+    expect(loggedErrors()).toContain('monthly quota');
+  });
+
+  it('logs a refused send with Resend\'s error name and status, as the binding\'s did', async () => {
+    useResend(() => resendError(403, 'validation_error', 'The updates.toastmusters.com domain is not verified.'));
+
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'send_failed' });
+    const logged = loggedErrors();
+    expect(logged).toContain('Club magic link send failed');
+    expect(logged).toContain('validation_error');
+    expect(logged).toContain('403');
+    expect(logged).toContain('not verified');
+  });
+
+  it('still names the failure when the error body is not JSON', async () => {
+    useResend(() => new Response('<html>bad gateway</html>', { status: 502 }));
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'send_failed' });
+    expect(loggedErrors()).toContain('http_502');
+  });
+
+  it('never lets a network failure or timeout reach the caller as an exception', async () => {
+    useResend(() => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     });
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'send_failed' });
+    expect(loggedErrors()).toContain('Club magic link send failed');
+    expect(loggedErrors()).toContain('TimeoutError');
+  });
+
+  it('never puts the address or the link in the log', async () => {
+    useResend(() => resendError(422, 'validation_error'));
+    await sendMagicLink(env, message);
+    expect(loggedErrors()).not.toContain(BILLING_EMAIL);
+    expect(loggedErrors()).not.toContain('t=abc');
+  });
+
+  it('says so, and calls nothing, when there is no Resend key', async () => {
+    delete env.RESEND_API_KEY;
+    await expect(sendMagicLink(env, message)).resolves.toEqual({ ok: false, error: 'not_configured' });
+    expect(email.calls).toHaveLength(0);
+    expect(loggedErrors()).toContain('RESEND_API_KEY');
   });
 
   // A failed send must never change the answer the requester sees.
   it('still answers 200 when the send fails', async () => {
     await seedClub();
-    env.EMAIL = makeEmail(() => {
-      throw new Error('nope');
+    useResend(() => resendError(500, 'application_error'));
+
+    const res = await handleMagicLinkRequest(requestLink(BILLING_EMAIL), env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent: true });
+  });
+
+  it('still answers 200 when Resend cannot be reached at all', async () => {
+    await seedClub();
+    useResend(() => {
+      throw new TypeError('fetch failed');
     });
 
     const res = await handleMagicLinkRequest(requestLink(BILLING_EMAIL), env);
