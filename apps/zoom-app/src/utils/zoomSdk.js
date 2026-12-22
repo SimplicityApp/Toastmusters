@@ -692,6 +692,13 @@ function getForegroundBudget() {
 // read from a gallery tile a couple of centimetres across.
 const CAMERA_BAND_THICKNESS = 0.075;
 
+// The color frame when the camera size is a guess: a bar across the top, as
+// wide as the widest camera, so the video crops it to its own width whatever
+// that is. A frame drawn for the wrong size is worse than none: seen on
+// 2026-12-22, with 640x360 saved and 1280x720 on the video, it boxed in the
+// top-left quarter. As thick as the band is at 720p.
+const COLOR_BAR_THICKNESS = Math.round(FOREGROUND_FALLBACK_SIZE.height * CAMERA_BAND_THICKNESS);
+
 // The color frame's colors: the edge of the built-in cards, so the frame blends
 // into the card as it lands. Fixed rather than sampled from the card going up
 // (as the band over a video background is): the frame must be there at once,
@@ -722,6 +729,8 @@ const COLOR_FRAME_COLORS = {
  * @param {{x: number, y: number}} [position] - Normalized center of the text
  * @param {number} [scale] - Text height as a fraction of the frame
  * @param {{kit: Object, placement: Object}|null} [badge] - The club's badge
+ * @param {boolean} [asBar] - Draw the color as a bar across the top instead of
+ *   a band around the video, for a budget that is only a guess
  * @returns {ImageData} A transparent frame carrying the band and the readout
  */
 export function renderTimeForeground(
@@ -730,7 +739,8 @@ export function renderTimeForeground(
   budget = getForegroundBudget(),
   position = overlayTimePosition,
   scale = overlayTimeScale,
-  badge = null
+  badge = null,
+  asBar = false
 ) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -738,11 +748,18 @@ export function renderTimeForeground(
   // canvas only drops the transparent bottom and right of the layer, which the
   // client composites 1:1 from the top-left. The band frames the whole video,
   // so it keeps the full frame.
-  const frame = color ? budget : croppedForegroundSize(ctx, budget, position, scale, badge, label);
+  const frame = color && !asBar ? budget : croppedForegroundSize(ctx, budget, position, scale, badge, label);
+  if (color && asBar) {
+    frame.width = FOREGROUND_CEILING_WIDTH;
+    frame.height = Math.max(frame.height, COLOR_BAR_THICKNESS);
+  }
   // Sized before drawing: resizing a canvas clears it.
   canvas.width = frame.width;
   canvas.height = frame.height;
-  if (color) {
+  if (color && asBar) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, frame.width, COLOR_BAR_THICKNESS);
+  } else if (color) {
     const thickness = Math.max(
       2,
       Math.round(Math.min(budget.width, budget.height) * CAMERA_BAND_THICKNESS)
@@ -929,6 +946,12 @@ function readPersistedCameraResolution() {
 
 let cameraResolution = readPersistedCameraResolution();
 
+// Whether Zoom itself reported that size since this webview started. Until it
+// does, the size is the last session's or the 720p guess, and can be wrong: the
+// client reports only changes, so an app opened after the camera has settled
+// hears nothing until the camera is switched off and on or changes size.
+let cameraResolutionReported = false;
+
 // Whether a virtual background of ours is currently on the user's video.
 //
 // Tracked separately from activeOverlay because it gates a user-visible cost:
@@ -996,7 +1019,7 @@ let activeForeground = null;
 let cameraBandColor = null;
 
 // The color frame (color_frame flag): the new color, drawn as a band around the
-// video from the moment a threshold is reached until its card lands.
+// video (a bar across its top while the camera size is a guess) from the moment a threshold is reached until its card lands.
 //
 // The card is a virtual background, and Zoom for Windows takes about 2 s to
 // apply one; the foreground layer takes a small part of that. So the color goes
@@ -1056,6 +1079,7 @@ async function syncForegroundReadout(timing = null) {
   // card while Zoom applies it.
   const frameShown = live && !cameraBandColor ? colorFrame : null;
   const color = live ? cameraBandColor ?? frameShown?.color ?? null : null;
+  const asBar = Boolean(frameShown) && !cameraResolutionReported;
   // A third element with the same independence: the club's badge must stay up
   // through the stretches where the organizer has hidden the clock, so it is
   // read here rather than folded into the label.
@@ -1073,6 +1097,7 @@ async function syncForegroundReadout(timing = null) {
   if (
     activeForeground &&
     activeForeground.color === color &&
+    activeForeground.asBar === asBar &&
     activeForeground.label === label &&
     // Without this the badge would be the one thing a drag could not move: the
     // check exists to skip redundant pushes, and a badge that moved while the
@@ -1102,7 +1127,7 @@ async function syncForegroundReadout(timing = null) {
 
   try {
     const pushStartedAt = now();
-    const frame = renderTimeForeground(color, label, budget, overlayTimePosition, overlayTimeScale, badge);
+    const frame = renderTimeForeground(color, label, budget, overlayTimePosition, overlayTimeScale, badge, asBar);
     // "meeting" persistence: the client takes the layer down itself when the
     // meeting ends, so a closed panel or a crashed app strands nothing.
     await timedSdkCall(
@@ -1123,6 +1148,7 @@ async function syncForegroundReadout(timing = null) {
     markVirtualForegroundApplied(true);
     activeForeground = {
       color,
+      asBar,
       label,
       badge,
       position: { ...overlayTimePosition },
@@ -2609,6 +2635,7 @@ export function handleMyMediaChange(event) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return;
   }
+  cameraResolutionReported = true;
   if (cameraResolution && cameraResolution.width === width && cameraResolution.height === height) {
     return;
   }
@@ -4085,6 +4112,9 @@ function reportThresholdColor(report, timing) {
     frame_height: frame?.height ?? null,
     camera_width: cameraResolution?.width ?? null,
     camera_height: cameraResolution?.height ?? null,
+    // False while that size is a guess (saved, or none): the count-up can then be
+    // misplaced, and the color frame is a bar.
+    camera_reported: cameraResolutionReported,
     readout_ms_p50: sorted.length ? wholeMs(sorted[Math.ceil(sorted.length / 2) - 1]) : null,
     readout_ms_max: sorted.length ? wholeMs(sorted[sorted.length - 1]) : null,
     readout_count: sorted.length,

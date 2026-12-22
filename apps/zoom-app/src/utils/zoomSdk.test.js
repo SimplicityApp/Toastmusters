@@ -4522,6 +4522,7 @@ describe('card_color_applied', () => {
       frame_height: 320,
       camera_width: null,
       camera_height: null,
+      camera_reported: false,
       // The held 00:59 push, which finished before the event went out.
       readout_count: 1,
       detected_at: 1_700_000_000_000,
@@ -5576,6 +5577,7 @@ describe('the cropped count-up layer', () => {
       pipeline: 'background_fileurl',
       camera_width: CAMERA.width,
       camera_height: CAMERA.height,
+      camera_reported: true,
     });
     const { frame_width: width, frame_height: height } = reporter.mock.calls[0][1];
     expect({ width, height }).toEqual(lastForegroundSize());
@@ -6070,12 +6072,13 @@ describe('the color frame ahead of the card', () => {
   });
 
   /** A speech at 00:59 with the blue card up, and the pushes so far forgotten. */
-  async function speech({ flags = { color_frame: true }, mode = 'camera', before } = {}) {
+  async function speech({ flags = { color_frame: true }, mode = 'camera', reported = true, before } = {}) {
     saveOverlayMode(mode);
     const reporter = vi.fn();
     const mod = await loadModule();
     (await import('@toastmaster-timer/shared')).setFlags(flags);
     await mod.initializeZoomSdk();
+    if (reported) mod.handleMyMediaChange({ media: { video: { width: 1280, height: 720 } }, timestamp: 1 });
     before?.(mod);
     mod.setOverlayTimingReporter(reporter);
     mod.setOverlayTimeLabel('00:59');
@@ -6290,6 +6293,67 @@ describe('the color frame ahead of the card', () => {
     const lastPush = Math.max(...sdkMock.setVirtualForeground.mock.invocationCallOrder);
     expect(Math.max(...sdkMock.removeVirtualForeground.mock.invocationCallOrder)).toBeGreaterThan(lastPush);
     expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  // Zoom places the layer 1:1 on the camera picture and reports the camera size
+  // only when it changes, so a panel opened later works from a guess.
+  it('draws a bar across the top of any camera while the camera size is a guess', async () => {
+    // The last session's size: a frame for it would box in the top-left quarter
+    // of a 1280x720 video.
+    localStorage.setItem('toastmaster_zoom_camera_resolution', JSON.stringify({ width: 640, height: 360 }));
+    const { operations } = stubCanvas();
+    const { mod, reporter } = await speech({ reported: false });
+    const green = holdCard();
+    const rects = () => operations.filter(([op]) => op === 'fillRect').map((rect) => rect.slice(1));
+    const layer = () => sdkMock.setVirtualForeground.mock.calls.at(-1)[0].imageData;
+    const bare = layer();
+
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    expect(rects()).toEqual([[0, 0, 1920, 54, GREEN_FRAME]]);
+    // Only as tall as the time needs, not a whole camera frame.
+    expect([layer().width, layer().height]).toEqual([1920, bare.height]);
+
+    green.release();
+    await card;
+    await drain();
+    expect(rects()).toHaveLength(1);
+    expect(layer().width).toBe(bare.width);
+    expect(events(reporter)).toEqual([expect.objectContaining({ color_frame: true, camera_reported: false })]);
+  });
+
+  it('shows the bar whole with the clock hidden', async () => {
+    const { mod } = await speech({ reported: false });
+    mod.setOverlayTimeVisible(false);
+    await drain();
+    holdCard();
+    tick(mod, '01:00', toGreen);
+    await drain();
+    const { imageData } = sdkMock.setVirtualForeground.mock.calls.at(-1)[0];
+    expect(imageData.width).toBe(1920);
+    expect(imageData.height).toBeGreaterThanOrEqual(54);
+  });
+
+  it.each([
+    ['the size it had guessed', { width: 1280, height: 720 }],
+    ['another size', { width: 640, height: 360 }],
+  ])('turns the bar into the frame once Zoom reports %s', async (_what, size) => {
+    const { mod, reporter } = await speech({ reported: false });
+    const green = holdCard();
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    mod.handleMyMediaChange({ media: { video: size }, timestamp: 2 });
+    tick(mod, '01:01');
+    await drain();
+    const { imageData } = sdkMock.setVirtualForeground.mock.calls.at(-1)[0];
+    expect([imageData.width, imageData.height]).toEqual([size.width, size.height]);
+    expect(pushes.at(-1)).toMatchObject({ frame: GREEN_FRAME, label: '01:01' });
+
+    green.release();
+    await card;
+    await drain();
+    expect(pushes.at(-1).frame).toBeNull();
+    expect(events(reporter)).toEqual([expect.objectContaining({ camera_reported: true })]);
   });
 
   it('does not bring the frame back when Zoom fails to take the card down', async () => {
