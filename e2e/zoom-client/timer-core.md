@@ -435,3 +435,7 @@ speeches; the video changed 0 to 100 ms before the app's own panel, whose colour
 Three new card files of 921,654 bytes on the first speech (this Mac's blue is a custom card, already saved),
 none on the second. On both, Finish left the blue card with no count-up.
 Log: test-runs/2026-12-22-card-pixels/run.md.
+Same day, the final version with no flag (39df265, dev 816ed988, Windows, Table Topics Speech): passed. The video
+changed 68, -34 and 34 ms after the panel, `total_ms` 165 to 212, `background_imagedata`, no new card files. A run
+that had loaded an older build by mistake, sending by address, took 800, 800 and 833 ms. The final version was not
+run on the Mac, a phone or a tablet. Log: test-runs/2026-12-22-card-pixels-bench/run.md.

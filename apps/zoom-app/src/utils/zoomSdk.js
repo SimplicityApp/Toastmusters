@@ -4243,9 +4243,9 @@ function isAlreadyShowing(imageUrl) {
  * fetches to 1280x720 and shows it about 0.9 s after the call, at any file size;
  * the same card as 640x360 pixels shows in about 0.14 s. Zoom for Mac takes the
  * pixels at least as fast. On phones and tablets, no: the address takes about
- * 0.9 s on an iPad, while the pixels sent there for Timer Only nearly all ran
- * into the SDK's 10 s limit. So only the two systems measured get pixels, and an
- * iPad that calls itself a Mac is told apart by its touch screen.
+ * 0.9 s on an iPad, while the pixels phones and tablets are sent for Timer Only
+ * take about 10 s at the median. So only the two systems measured get pixels,
+ * and an iPad that calls itself a Mac is told apart by its touch screen.
  */
 function sendsCardsAsPixels() {
   if (typeof navigator === 'undefined') return false;
