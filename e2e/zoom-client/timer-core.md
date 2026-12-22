@@ -409,9 +409,9 @@ the merge, so `status: stale` until it is.
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
 
-### TC-20 · auto · Built-in cards go as pixels (`card_pixels`, #266)
+### TC-20 · auto · Built-in cards go as pixels on a computer (#266)
 Numbered past TC-16…TC-19, which open branches use.
-Do: deploy dev with `FLAGS_FORCE "0,card_pixels=1"`. Timer + Camera, camera on, a built-in card set,
+Do: Timer + Camera, camera on, a built-in card set,
 any short role. Start, and let it run through green, yellow and red; Finish. Then once more. On
 Windows too (machine B) where it is available: that is where it matters.
 Expect:
@@ -422,10 +422,11 @@ Expect:
 - Zoom's folder of saved backgrounds gains at most four card pictures on the first speech, 640x360
   (921,654 bytes) each, and none on the second.
 Evidence: a screenshot at each colour; the debug log shows `Loaded ImageData: 640x360` before each
-`setVirtualBackground`; `card_color_applied` in PostHog has `card_pixels: true` and
+`setVirtualBackground`; `card_color_applied` in PostHog has
 `pipeline: background_imagedata`; the folder's listing before and after.
-Then: restore dev's `FLAGS_FORCE`.
-Run 2026-12-22 (feat/card-pixels 0ec4e1d, dev 0b897ea2, Zoom 7.2.5 for Windows, machine B in its own meeting,
+Phones and tablets keep the address (`background_fileurl`): on them this step only checks that the cards
+still change.
+Run 2026-12-22 (feat/card-pixels 0ec4e1d, then behind the flag `card_pixels`, dev 0b897ea2, Zoom 7.2.5 for Windows, machine B in its own meeting,
 Table Topics Speech 1:00/1:30/2:00): passed on Windows. The video showed green, yellow and red 100, 67 and
 100 ms after the app's panel. The first speech added four card files of 921,654 bytes; a second speech to 1:46
 and red from the Preview row added none.

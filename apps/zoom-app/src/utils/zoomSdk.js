@@ -1,5 +1,5 @@
 import zoomSdk from '@zoom/appssdk';
-import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, zoomOpenableUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale, isFlagOn } from '@toastmaster-timer/shared';
+import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, zoomOpenableUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale } from '@toastmaster-timer/shared';
 
 // Production base URL for background images
 const PRODUCTION_BASE_URL = 'https://www.timer.simple-tech.app';
@@ -3523,7 +3523,6 @@ function reportThresholdColor(report, timing) {
     status: report.meta.status ?? null,
     overlay_mode: currentOverlayMode,
     pipeline: timing.pipeline,
-    card_pixels: isFlagOn('card_pixels'),
     detect_lag_ms: wholeMs(report.meta.detectLagMs),
     // Zero when the threshold joined a push of the same card that had already
     // started: it waited for nothing.
@@ -4237,6 +4236,24 @@ function isAlreadyShowing(imageUrl) {
 }
 
 /**
+ * Whether a built-in card goes to Zoom as pixels first, rather than by address,
+ * in Timer + Camera.
+ *
+ * On a computer, yes (#266). By address, Zoom for Windows scales whatever it
+ * fetches to 1280x720 and shows it about 0.9 s after the call, at any file size;
+ * the same card as 640x360 pixels shows in about 0.14 s. Zoom for Mac takes the
+ * pixels at least as fast. On phones and tablets, no: the address takes about
+ * 0.9 s on an iPad, while the pixels sent there for Timer Only nearly all ran
+ * into the SDK's 10 s limit. So only the two systems measured get pixels, and an
+ * iPad that calls itself a Mac is told apart by its touch screen.
+ */
+function sendsCardsAsPixels() {
+  if (typeof navigator === 'undefined') return false;
+  const agent = navigator.userAgent ?? '';
+  return /Windows NT/.test(agent) || (/Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1));
+}
+
+/**
  * @param {string} imageUrl - URL of the image to use as overlay
  * @param {Object} timing - The op's timing record; each SDK call is timed into
  *   it, and the pipeline taken is written to it, for card_color_applied
@@ -4338,15 +4355,12 @@ async function applyOverlayInternal(imageUrl, timing) {
         if (effectiveTimeLabel() && !isApiAvailable('setVirtualForeground')) {
           log('Client did not grant setVirtualForeground; showing Timer + Camera without the count-up', 'warn');
         }
-        // A built-in card can go to Zoom either way: as the address of its file,
-        // or as pixels. By address, Zoom for Windows scales whatever it fetches
-        // to 1280x720 and takes about 0.9 s on the PC measured, at any file
-        // size; the same card as 640x360 pixels takes about 0.14 s (#266).
-        // card_pixels picks which goes first and the other stands in when that
-        // fails: the native client may not reach the address (restricted
-        // network, proxy, TLS inspection), and the app may not get the pixels.
-        // A custom card is a data: or blob: URL, with no file for the native
-        // client to fetch, so pixels are its only way.
+        // A built-in card can go to Zoom as the address of its file or as
+        // pixels; sendsCardsAsPixels says which goes first, and the other stands
+        // in when that fails: the native client may not reach the address
+        // (restricted network, proxy, TLS inspection), and the app may not get
+        // the pixels. A custom card is a data: or blob: URL, with no file for
+        // the native client to fetch, so pixels are its only way.
         const byAddress = async () => {
           log(`Applying virtual background by fileUrl: ${imageUrl}`, 'info');
           timing.pipeline = 'background_fileurl';
@@ -4375,7 +4389,7 @@ async function applyOverlayInternal(imageUrl, timing) {
 
         let budget;
         if (/^https?:/i.test(imageUrl)) {
-          const [first, second] = isFlagOn('card_pixels') ? [asPixels, byAddress] : [byAddress, asPixels];
+          const [first, second] = sendsCardsAsPixels() ? [asPixels, byAddress] : [byAddress, asPixels];
           try {
             budget = await first();
           } catch (error) {

@@ -274,4 +274,4 @@ Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.
   `e2e/web.timer-sounds.spec.js` (the same at each card during a real speech) and
   `packages/shared/__tests__/timerSounds.test.js` (the 500 ms, the 2.5 s fallback, a cut-off cue
   saying no more words).
-- Reviewed against `feat/card-pixels` (#266, 2026-12-22): behind the release flag `card_pixels` (off by default), a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback (`zoomSdk.js`). A cue follows the threshold, not the card's arrival, so no step moves; with the flag on the card lands closer to the cue. Not rerun.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). A cue follows the threshold, not the card's arrival, so no step moves; on a computer the card now lands closer to the cue. Not rerun.

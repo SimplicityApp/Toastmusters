@@ -55,7 +55,7 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 ## The flags
 
 The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom`,
-`agenda_ai`, `roles_ai` and `card_pixels`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+`agenda_ai` and `roles_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -96,18 +96,6 @@ route uses the agenda import's models, `AGENDA_AI_*` vars and budget
 (`worker/ai-read.js`): a role read and an agenda read count against the same
 6 a minute and about 50 a day per account. It is its own flag so the two can
 ship apart. To try it on dev, deploy `FLAGS_FORCE "1,new_look=0"`.
-
-`card_pixels` sends the built-in cards to Zoom as 640x360 pixels in Timer +
-Camera (#266, `applyOverlayInternal` in `apps/zoom-app/src/utils/zoomSdk.js`).
-Off, they go by address, and Zoom for Windows scales every card it fetches to
-1280x720: about 0.9 s from send to video on the test PC whatever the file's
-size, against about 0.14 s as 640x360 pixels (2026-12-22). The card fills the
-video as before and is a little softer. Whichever way goes first, the other
-stands in if it fails. Club and custom cards already go as pixels, and Timer
-Only is unchanged. Sending pixels took 3 s or more on four Windows PCs in
-December 2026, not explained, so turn it on for the Windows test account, then
-for a share of people, and compare `total_ms` on `card_color_applied` by its
-`card_pixels` property on Windows before widening it.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

@@ -4452,18 +4452,24 @@ describe("the club's badge", () => {
 // Issue #79: on slow machines the card reached the video seconds late, and
 // nothing said where the time went. Each threshold color change reports one
 // event, timed from the moment the tick noticed it to Zoom's last reply.
-describe('built-in cards as pixels (card_pixels, #266)', () => {
+describe('built-in cards as pixels on a computer (#266)', () => {
+  // What Zoom's embedded browser calls itself on each kind of device.
+  const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0 ZoomApps/1.0';
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ZoomWebKit/605.1.15 ZoomApps/1.0';
+  const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ZoomApps/1.0';
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ZoomApps/1.0';
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 16; SM-A175F; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 ZoomApps/1.0';
+
   const card = (color) => `https://zoom.example/backgrounds/${color}.png`;
   const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  /** Timer + Camera with the flag as given and a 1280x720 card behind every address. */
-  async function loadWithFlag(on = true) {
+  /** Timer + Camera on the device given, with a 1280x720 card behind every address. */
+  async function loadOn(userAgent = WINDOWS, maxTouchPoints = 0) {
     stubCanvas();
     const loads = stubImage(1280, 720);
+    vi.stubGlobal('navigator', Object.create(navigator, { userAgent: { value: userAgent }, maxTouchPoints: { value: maxTouchPoints } }));
     saveOverlayMode('camera');
     const mod = await loadModule();
-    const shared = await import('@toastmaster-timer/shared');
-    shared.setFlags({ card_pixels: on });
     await mod.initializeZoomSdk();
     return { ...mod, loads };
   }
@@ -4474,8 +4480,8 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
     sdkMock.setVirtualForeground.mockResolvedValue({});
   });
 
-  it('sends the card itself at 640x360, never its address', async () => {
-    const { applyOverlay } = await loadWithFlag();
+  it.each([['Windows', WINDOWS, 10], ['Mac', MAC, 0]])('sends the card itself at 640x360, never its address, on %s', async (_, agent, touch) => {
+    const { applyOverlay } = await loadOn(agent, touch);
     await applyOverlay(card('green'));
 
     expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
@@ -4484,8 +4490,14 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
     expect(options).not.toHaveProperty('fileUrl');
   });
 
-  it('sends the address while the flag is off', async () => {
-    const { applyOverlay, loads } = await loadWithFlag(false);
+  it.each([
+    ['an iPad', IPAD, 5],
+    ['an iPad that calls itself a Mac', MAC, 5],
+    ['an iPhone', IPHONE, 5],
+    ['Android', ANDROID, 5],
+    ['a client that names no system', 'Mozilla/5.0 ZoomWebKit/537.36 (KHTML, like Gecko) ZoomApps/1.0', 0],
+  ])('sends the address on %s, where pixels time out or were never measured', async (_, agent, touch) => {
+    const { applyOverlay, loads } = await loadOn(agent, touch);
     await applyOverlay(card('green'));
 
     expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: card('green') }]]);
@@ -4493,7 +4505,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('falls back to the address when Zoom refuses the pixels', async () => {
-    const { applyOverlay, isOverlayActive } = await loadWithFlag();
+    const { applyOverlay, isOverlayActive } = await loadOn();
     sdkMock.setVirtualBackground.mockRejectedValueOnce(new Error('too large'));
     await applyOverlay(card('green'));
 
@@ -4503,7 +4515,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('falls back to the address when the app cannot load the card', async () => {
-    const { applyOverlay } = await loadWithFlag();
+    const { applyOverlay } = await loadOn();
     vi.stubGlobal('Image', class { set src(_) { setTimeout(() => this.onerror?.(new Error('offline')), 0); } });
     await applyOverlay(card('green'));
 
@@ -4511,7 +4523,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('never hands Zoom the address of a custom card, which is no file', async () => {
-    const { applyOverlay } = await loadWithFlag();
+    const { applyOverlay } = await loadOn();
     sdkMock.setVirtualBackground.mockRejectedValue(new Error('refused'));
     await applyOverlay('blob:https://zoom.example/custom').catch(() => {});
 
@@ -4519,7 +4531,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('sends the same four pictures however long the speech and however often they come back', async () => {
-    const { applyOverlay, setOverlayTimeLabel } = await loadWithFlag();
+    const { applyOverlay, setOverlayTimeLabel } = await loadOn();
     for (let round = 0; round < 3; round += 1) {
       for (const color of ['blue', 'green', 'yellow', 'red']) {
         setOverlayTimeLabel(`0${round}:0${['blue', 'green', 'yellow', 'red'].indexOf(color)}`);
@@ -4535,7 +4547,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('keeps the cards ready, and sends nothing again, when the camera reports a size over the cap', async () => {
-    const { applyOverlay, handleMyMediaChange, setOverlayTimeLabel, loads } = await loadWithFlag();
+    const { applyOverlay, handleMyMediaChange, setOverlayTimeLabel, loads } = await loadOn();
     setOverlayTimeLabel('00:05');
     await applyOverlay(card('green'));
     const readouts = sdkMock.setVirtualForeground.mock.calls.length;
@@ -4551,7 +4563,7 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
   });
 
   it('sends the card again at the size of a smaller camera', async () => {
-    const { applyOverlay, handleMyMediaChange } = await loadWithFlag();
+    const { applyOverlay, handleMyMediaChange } = await loadOn();
     await applyOverlay(card('green'));
     handleMyMediaChange({ media: { video: { width: 480, height: 270 } }, timestamp: 2 });
     await drain();
@@ -4561,16 +4573,16 @@ describe('built-in cards as pixels (card_pixels, #266)', () => {
     expect(sdkMock.setVirtualBackground.mock.calls[1][0].imageData).toMatchObject({ width: 480, height: 270 });
   });
 
-  it.each([[true, 'background_imagedata'], [false, 'background_fileurl']])(
-    'reports card_pixels %s with the way the card went',
-    async (on, pipeline) => {
-      const { applyOverlay, setOverlayTimingReporter } = await loadWithFlag(on);
+  it.each([[WINDOWS, 'background_imagedata'], [IPAD, 'background_fileurl']])(
+    'reports the way the card went (%s)',
+    async (agent, pipeline) => {
+      const { applyOverlay, setOverlayTimingReporter } = await loadOn(agent);
       const reporter = vi.fn();
       setOverlayTimingReporter(reporter);
       await applyOverlay(card('red'), { trigger: 'threshold', status: 'red', detectLagMs: 3, detectedAt: 1 });
       await drain();
 
-      expect(reporter).toHaveBeenCalledWith('card_color_applied', expect.objectContaining({ card_pixels: on, pipeline }));
+      expect(reporter).toHaveBeenCalledWith('card_color_applied', expect.objectContaining({ pipeline }));
     }
   );
 });

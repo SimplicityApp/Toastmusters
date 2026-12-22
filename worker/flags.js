@@ -68,13 +68,6 @@ export const FLAG_FALLBACKS = Object.freeze({
   // roles itself and its simple format are not flagged.
   // removeBy: 2027-06-30
   roles_ai: false,
-  // Built-in cards go to Zoom as 640x360 pixels instead of by address in
-  // Timer + Camera (#266, applyOverlayInternal in
-  // apps/zoom-app/src/utils/zoomSdk.js): the whole card changes sooner. A flag
-  // because pixels were slow on a few Windows PCs, so the two ways are compared
-  // on real meetings before everyone gets it.
-  // removeBy: 2027-03-31
-  card_pixels: false,
 });
 
 // The ingestion host, called directly rather than through the browser's
