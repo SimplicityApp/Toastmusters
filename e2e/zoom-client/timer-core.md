@@ -413,3 +413,34 @@ the merge, so `status: stale` until it is.
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+
+### TC-20 · auto · Built-in cards go as pixels on a computer (#266)
+Numbered past TC-16…TC-19, which open branches use.
+Do: Timer + Camera, camera on, a built-in card set,
+any short role. Start, and let it run through green, yellow and red; Finish. Then once more. On
+Windows too (machine B) where it is available: that is where it matters.
+Expect:
+- Each card fills the video exactly as before, a little softer; the logo and the colour's name are
+  easy to read. The count-up keeps its place and size.
+- The whole card changes within about a second of the count-up reaching the threshold.
+- Finish returns the video to the blue card with no count-up, as in TC-04.
+- Zoom's folder of saved backgrounds gains at most four card pictures on the first speech, 640x360
+  (921,654 bytes) each, and none on the second.
+Evidence: a screenshot at each colour; the debug log shows `Loaded ImageData: 640x360` before each
+`setVirtualBackground`; `card_color_applied` in PostHog has
+`pipeline: background_imagedata`; the folder's listing before and after.
+Phones and tablets keep the address (`background_fileurl`): on them this step only checks that the cards
+still change.
+Run 2026-12-22 (feat/card-pixels 0ec4e1d, then behind the flag `card_pixels`, dev 0b897ea2, Zoom 7.2.5 for Windows, machine B in its own meeting,
+Table Topics Speech 1:00/1:30/2:00): passed on Windows. The video showed green, yellow and red 100, 67 and
+100 ms after the app's panel. The first speech added four card files of 921,654 bytes; a second speech to 1:46
+and red from the Preview row added none.
+Same day on the Mac (same app code, dev 430595f5, Zoom 7.2.5, ChairToast1 0:30/0:45/1:00): passed. Two full
+speeches; the video changed 0 to 100 ms before the app's own panel, whose colour fades in. `total_ms` 87 to 168.
+Three new card files of 921,654 bytes on the first speech (this Mac's blue is a custom card, already saved),
+none on the second. On both, Finish left the blue card with no count-up.
+Log: test-runs/2026-12-22-card-pixels/run.md.
+Same day, the final version with no flag (39df265, dev 816ed988, Windows, Table Topics Speech): passed. The video
+changed 68, -34 and 34 ms after the panel, `total_ms` 165 to 212, `background_imagedata`, no new card files. A run
+that had loaded an older build by mistake, sending by address, took 800, 800 and 833 ms. The final version was not
+run on the Mac, a phone or a tablet. Log: test-runs/2026-12-22-card-pixels-bench/run.md.
