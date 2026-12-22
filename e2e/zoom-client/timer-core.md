@@ -425,3 +425,8 @@ Evidence: a screenshot at each colour; the debug log shows `Loaded ImageData: 64
 `setVirtualBackground`; `card_color_applied` in PostHog has `card_pixels: true` and
 `pipeline: background_imagedata`; the folder's listing before and after.
 Then: restore dev's `FLAGS_FORCE`.
+Run 2026-12-22 (feat/card-pixels 0ec4e1d, dev 0b897ea2, Zoom 7.2.5 for Windows, machine B in its own meeting,
+Table Topics Speech 1:00/1:30/2:00): passed on Windows. The video showed green, yellow and red 100, 67 and
+100 ms after the app's panel. The first speech added four card files of 921,654 bytes; a second speech to 1:46
+and red from the Preview row added none. Not proven: Finish giving back the earlier background (the PC's own
+background was the blue card too). Not run on the Mac (in use). Log: test-runs/2026-12-22-card-pixels/run.md.
