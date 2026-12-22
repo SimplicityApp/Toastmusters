@@ -55,7 +55,7 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 ## The flags
 
 The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom`,
-`agenda_ai`, `roles_ai` and `readout_lane`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+`agenda_ai`, `roles_ai`, `readout_lane` and `color_frame`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -107,6 +107,17 @@ nothing is left on the video. It changes no screen in the app, only when the
 two calls reach Zoom. Turn it on for the Windows test account first, then
 compare `readout_lag_ms_max` on `card_color_applied` by its `readout_lane`
 property before widening it.
+
+`color_frame` shows the new colour as a frame around the video at green, yellow
+and red, from the moment the threshold is reached until Zoom has applied the
+card (`colorFrame` in `apps/zoom-app/src/utils/zoomSdk.js`). It is for Timer +
+Camera over one of our cards; Timer Only and an organizer whose own background
+is a video are unchanged. It turns the readout lane on as well, whatever
+`readout_lane` says, because the frame rides that lane. While a frame is up,
+each per-second push is the full camera frame rather than the cropped readout.
+Turn it on for the Windows test account first, then compare `color_frame_ms`
+with `total_ms` on `card_color_applied`: the colour was on the video after the
+smaller of the two.
 
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom

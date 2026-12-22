@@ -75,6 +75,12 @@ export const FLAG_FALLBACKS = Object.freeze({
   // for Windows can be checked on named accounts before everyone gets it.
   // removeBy: 2027-03-31
   readout_lane: false,
+  // The color frame in Timer + Camera (apps/zoom-app/src/utils/zoomSdk.js,
+  // colorFrame): at green, yellow and red the new color shows as a frame around
+  // the video at once, and goes when Zoom has applied the card. Turns the
+  // readout lane on as well, which it needs.
+  // removeBy: 2027-03-31
+  color_frame: false,
 });
 
 // The ingestion host, called directly rather than through the browser's

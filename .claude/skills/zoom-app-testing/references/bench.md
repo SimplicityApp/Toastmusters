@@ -23,7 +23,7 @@ Per change it reports:
 |---|---|
 | Colour delay on the video | capture: swatch change → video change to that colour |
 | Readout stall during the change | capture: longest gap between readout updates on the video (#266 AC-1: ≤ 1200 ms) |
-| `settle`, `total_ms`, `bg_reply_ms`, `fg_reply_ms`, `readout_lag_ms_max` | the app (`card_color_applied`, the same fields as the dashboard) |
+| `settle`, `total_ms`, `bg_reply_ms`, `fg_reply_ms`, `color_frame_ms`, `readout_lag_ms_max` | the app (`card_color_applied`, the same fields as the dashboard) |
 
 Resolution is one capture frame: 33 ms at 30 fps on the Mac. On machine B, it's whatever rate
 the agent reaches; the report gives the frame interval.
@@ -37,6 +37,9 @@ the agent reaches; the report gives the frame interval.
 - Timer + Camera, or Timer Only to compare. Camera on, nobody covering the card patch.
 - Variants: the panel's "Readout lane" picks `off`, `on`, or "as the flag says". Run each one
   you compare in the same sitting.
+- The panel's "Colour frame" does the same for the frame that shows a colour ahead of its card
+  (`color_frame`). It needs the lane on, or "as the flag says". See "Measuring the colour
+  frame" below for where to put the `video` region.
 - Machine B runs agent version 3 or later (`b.sh ping` → `"version":"3"`; `b.sh install` otherwise).
 
 ## Run on the Mac
@@ -80,6 +83,16 @@ Same panel, in B's own Timer + Camera (B has the dev app since 2026-12-17).
    and the app's records over DevTools:
    `b.sh js 'JSON.stringify(window.__colorBench)' > "$RUN/bench-b-lane-off.records.json"`.
 5. Analyse as above.
+
+## Measuring the colour frame
+
+With the frame on, the new colour is first on the video at its **edge**, and the card follows.
+Put `video` inside the frame: a thin strip along the top edge of the self-view, no taller than
+5 % of it, clear of the card's logo (the frame is 7.5 % of the height). The strip turns the new
+colour when the frame lands and keeps it when the card does, so the colour delay is the time to
+the first new colour. Run the same strip with the frame off to compare: the card's own edge is
+that colour too. The card's arrival is `bg_reply_ms`, which the baseline runs showed to match
+the video.
 
 ## Reading the result
 

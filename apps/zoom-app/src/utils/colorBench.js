@@ -21,6 +21,8 @@ export const BENCH_DEFAULTS = Object.freeze({
   warmupMs: 4000,
   // 'flag' follows the readout_lane flag; 'on' and 'off' override it.
   lane: 'flag',
+  // The same for the color_frame flag. On, it needs the lane on or 'flag'.
+  frame: 'flag',
 });
 
 // How long the run waits for the last changes to settle before it reports.
@@ -72,6 +74,7 @@ export function percentile(values, p) {
 const SUMMARY_METRICS = [
   ['settle_ms', (r) => (r.settledAt != null ? r.settledAt - r.sentAt : null)],
   ['total_ms', (r) => r.timing?.total_ms],
+  ['color_frame_ms', (r) => r.timing?.color_frame_ms],
   ['queue_wait_ms', (r) => r.timing?.queue_wait_ms],
   ['bg_reply_ms', (r) => r.timing?.bg_reply_ms],
   ['fg_reply_ms', (r) => r.timing?.fg_reply_ms],
@@ -105,18 +108,18 @@ export function summarizeBench(records) {
  */
 export function formatBenchReport(result) {
   const lines = [
-    `colour bench ${new Date(result.startedAt).toISOString()} · ${result.records.length} changes every ${result.options.spacingMs / 1000} s · lane ${result.lane} · mode ${result.overlayMode ?? '?'}${result.stopped ? ' · stopped early' : ''}`,
+    `colour bench ${new Date(result.startedAt).toISOString()} · ${result.records.length} changes every ${result.options.spacingMs / 1000} s · lane ${result.lane} · frame ${result.frame} · mode ${result.overlayMode ?? '?'}${result.stopped ? ' · stopped early' : ''}`,
     'metric               n    p50    p90    max',
   ];
   for (const [name, s] of Object.entries(result.summary)) {
     lines.push(`${name.padEnd(20)} ${String(s.n).padStart(2)} ${String(s.p50).padStart(6)} ${String(s.p90).padStart(6)} ${String(s.max).padStart(6)}`);
   }
-  lines.push('#  colour  sent_at        settle  total  bg     fg     lag_max  pipeline');
+  lines.push('#  colour  sent_at        settle  total  frame  bg     fg     lag_max  pipeline');
   for (const r of result.records) {
     const t = r.timing ?? {};
     const cell = (v, w) => String(v ?? '-').padStart(w);
     lines.push(
-      `${cell(r.index, 2)} ${r.color.padEnd(7)} ${r.sentAt} ${cell(r.settledAt != null ? r.settledAt - r.sentAt : null, 6)} ${cell(t.total_ms, 6)} ${cell(t.bg_reply_ms, 6)} ${cell(t.fg_reply_ms, 6)} ${cell(t.readout_lag_ms_max, 8)}  ${t.pipeline ?? '-'}`,
+      `${cell(r.index, 2)} ${r.color.padEnd(7)} ${r.sentAt} ${cell(r.settledAt != null ? r.settledAt - r.sentAt : null, 6)} ${cell(t.total_ms, 6)} ${cell(t.color_frame_ms, 6)} ${cell(t.bg_reply_ms, 6)} ${cell(t.fg_reply_ms, 6)} ${cell(t.readout_lag_ms_max, 8)}  ${t.pipeline ?? '-'}`,
     );
   }
   return lines.join('\n');
@@ -133,6 +136,7 @@ export function formatBenchReport(result) {
  * @param {Function} deps.getBackgroundUrl - (color) => url
  * @param {Function} deps.addTimingListener - (fn) => unsubscribe
  * @param {Function} [deps.setReadoutLaneOverride] - (boolean|null) => void
+ * @param {Function} [deps.setColorFrameOverride] - (boolean|null) => void
  * @param {Function} [deps.getOverlayMode] - () => mode
  * @param {Function} [deps.onStep] - Called in the same turn as each push:
  *   {kind: 'label', label} | {kind: 'color', color, index, warmup}
@@ -161,6 +165,7 @@ export function startColorBench(options, deps) {
   });
 
   if (opts.lane === 'on' || opts.lane === 'off') deps.setReadoutLaneOverride?.(opts.lane === 'on');
+  if (opts.frame === 'on' || opts.frame === 'off') deps.setColorFrameOverride?.(opts.frame === 'on');
 
   // Each threshold's card_color_applied carries its colour; give it to the
   // oldest change of that colour still without one.
@@ -217,10 +222,12 @@ export function startColorBench(options, deps) {
     await new Promise((resolve) => { setTimer(resolve, 50); });
     unlisten();
     if (opts.lane === 'on' || opts.lane === 'off') deps.setReadoutLaneOverride?.(null);
+    if (opts.frame === 'on' || opts.frame === 'off') deps.setColorFrameOverride?.(null);
     const result = {
       startedAt,
       options: { changes: opts.changes, spacingMs: opts.spacingMs, warmupMs: opts.warmupMs },
       lane: opts.lane,
+      frame: opts.frame,
       overlayMode: deps.getOverlayMode?.() ?? null,
       stopped,
       records,

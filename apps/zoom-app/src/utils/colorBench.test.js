@@ -221,8 +221,8 @@ describe('summarizeBench and formatBenchReport', () => {
     const summary = summarizeBench(records);
     expect(summary.total_ms).toEqual({ n: 4, p50: 2000, p90: 4000, max: 4000 });
     expect(summary.fg_reply_ms).toBeUndefined();
-    const text = formatBenchReport({ startedAt: 0, options: { spacingMs: 6000 }, lane: 'on', overlayMode: 'camera', stopped: false, records, summary });
-    expect(text).toContain('4 changes every 6 s · lane on · mode camera');
+    const text = formatBenchReport({ startedAt: 0, options: { spacingMs: 6000 }, lane: 'on', frame: 'off', overlayMode: 'camera', stopped: false, records, summary });
+    expect(text).toContain('4 changes every 6 s · lane on · frame off · mode camera');
     expect(text).toMatch(/total_ms\s+4\s+2000\s+4000\s+4000/);
     expect(text.split('\n').filter((l) => l.includes('background_fileurl'))).toHaveLength(4);
   });

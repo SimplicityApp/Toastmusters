@@ -6,6 +6,7 @@ import {
   getBackgroundUrl,
   addOverlayTimingListener,
   setReadoutLaneOverride,
+  setColorFrameOverride,
   getOverlayMode,
   isVideoOverlayMode,
   removeOverlay,
@@ -35,6 +36,7 @@ export default function ColorBenchPanel() {
   const [changes, setChanges] = useState(BENCH_DEFAULTS.changes);
   const [spacingS, setSpacingS] = useState(BENCH_DEFAULTS.spacingMs / 1000);
   const [lane, setLane] = useState(BENCH_DEFAULTS.lane);
+  const [frame, setFrame] = useState(BENCH_DEFAULTS.frame);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -52,13 +54,14 @@ export default function ColorBenchPanel() {
     setCopied(false);
     setRunning(true);
     const run = startColorBench(
-      { changes: Number(changes) || BENCH_DEFAULTS.changes, spacingMs: (Number(spacingS) || BENCH_DEFAULTS.spacingMs / 1000) * 1000, lane },
+      { changes: Number(changes) || BENCH_DEFAULTS.changes, spacingMs: (Number(spacingS) || BENCH_DEFAULTS.spacingMs / 1000) * 1000, lane, frame },
       {
         applyOverlay,
         setOverlayTimeLabel,
         getBackgroundUrl,
         addTimingListener: addOverlayTimingListener,
         setReadoutLaneOverride,
+        setColorFrameOverride,
         getOverlayMode,
         onStep: (step) => {
           if (step.kind === 'color' && swatchRef.current) {
@@ -81,6 +84,7 @@ export default function ColorBenchPanel() {
       // Zoom for Mac has no such port: the run reaches us through PostHog.
       trackEvent('color_bench_run', {
         lane: res.lane,
+        frame: res.frame,
         overlay_mode: res.overlayMode,
         changes: res.records.length,
         spacing_ms: res.options.spacingMs,
@@ -93,6 +97,7 @@ export default function ColorBenchPanel() {
           sent_at: r.sentAt,
           settle_ms: r.settledAt != null ? r.settledAt - r.sentAt : null,
           total_ms: r.timing?.total_ms ?? null,
+          color_frame_ms: r.timing?.color_frame_ms ?? null,
           bg_reply_ms: r.timing?.bg_reply_ms ?? null,
           fg_reply_ms: r.timing?.fg_reply_ms ?? null,
           filter_reply_ms: r.timing?.filter_reply_ms ?? null,
@@ -139,6 +144,14 @@ export default function ColorBenchPanel() {
         <label className="flex flex-col">
           Readout lane
           <select value={lane} disabled={running} onChange={(e) => setLane(e.target.value)} className="border rounded px-1 py-0.5">
+            <option value="flag">as the flag says</option>
+            <option value="off">off</option>
+            <option value="on">on</option>
+          </select>
+        </label>
+        <label className="flex flex-col">
+          Colour frame
+          <select value={frame} disabled={running} onChange={(e) => setFrame(e.target.value)} className="border rounded px-1 py-0.5">
             <option value="flag">as the flag says</option>
             <option value="off">off</option>
             <option value="on">on</option>

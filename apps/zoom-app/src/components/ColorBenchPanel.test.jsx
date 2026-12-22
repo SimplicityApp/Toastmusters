@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import ColorBenchPanel from './ColorBenchPanel';
-import { applyOverlay, getOverlayMode } from '../utils/zoomSdk';
+import { applyOverlay, getOverlayMode, setColorFrameOverride } from '../utils/zoomSdk';
 import { trackEvent } from '../utils/posthog';
 
 vi.mock('../utils/zoomSdk', () => ({
@@ -10,6 +10,7 @@ vi.mock('../utils/zoomSdk', () => ({
   getBackgroundUrl: (color) => `https://zoom.example/backgrounds/${color}.png`,
   addOverlayTimingListener: vi.fn(() => () => {}),
   setReadoutLaneOverride: vi.fn(),
+  setColorFrameOverride: vi.fn(),
   getOverlayMode: vi.fn(() => 'camera'),
   isVideoOverlayMode: (mode) => mode !== 'stage',
   removeOverlay: vi.fn(),
@@ -29,7 +30,9 @@ describe('the colour benchmark panel', () => {
     render(<ColorBenchPanel />);
     fireEvent.change(screen.getByLabelText('Changes'), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Every (s)'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Colour frame'), { target: { value: 'on' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(setColorFrameOverride).toHaveBeenLastCalledWith(true);
 
     const swatch = screen.getByTestId('color-bench-swatch');
     expect(swatch).toHaveStyle({ backgroundColor: '#2563eb' }); // the blue warm-up
@@ -47,7 +50,8 @@ describe('the colour benchmark panel', () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(screen.getByTestId('color-bench-result')).toHaveTextContent('2 changes every 1 s');
-    expect(trackEvent).toHaveBeenCalledWith('color_bench_run', expect.objectContaining({ changes: 2, lane: 'flag', records: expect.any(Array) }));
+    expect(trackEvent).toHaveBeenCalledWith('color_bench_run', expect.objectContaining({ changes: 2, lane: 'flag', frame: 'on', records: expect.any(Array) }));
+    expect(setColorFrameOverride).toHaveBeenLastCalledWith(null);
     expect(window.__colorBench.records.map((r) => r.color)).toEqual(['green', 'yellow']);
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });

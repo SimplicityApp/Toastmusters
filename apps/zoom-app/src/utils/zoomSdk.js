@@ -685,22 +685,36 @@ function getForegroundBudget() {
   };
 }
 
-// How thick the color band is, as a fraction of the frame's shorter side. The
-// band is only used where the card cannot be: an organizer whose own
-// background is a video. It has to carry the same signal the card does, read
-// from a gallery tile a couple of centimetres across.
+// How thick the color band is, as a fraction of the frame's shorter side. It
+// is used where the card is not on the video: for good, when the organizer's
+// own background is a video, and for the moment a card is on its way, as the
+// color frame (see colorFrame). It has to carry the same signal the card does,
+// read from a gallery tile a couple of centimetres across.
 const CAMERA_BAND_THICKNESS = 0.075;
+
+// The color frame's colors: the edge of the built-in cards, so the frame blends
+// into the card as it lands. Fixed rather than sampled from the card going up
+// (as the band over a video background is): the frame must be there at once,
+// and a club's card with a picture border averages out to the same muddy color
+// at green, yellow and red, which says nothing.
+const COLOR_FRAME_COLORS = {
+  blue: 'rgb(5, 61, 99)',
+  green: 'rgb(2, 159, 37)',
+  yellow: 'rgb(251, 240, 109)',
+  red: 'rgb(215, 8, 6)',
+};
 
 /**
  * Render the foreground layer: the readout, and — when a color is given — a
  * band framing the video behind it. Transparent everywhere else. Exported for
  * testing.
  *
- * The band is drawn only for an organizer whose own background is a video.
+ * The band stays up only for an organizer whose own background is a video.
  * Every other background is replaced by the timing card outright, which is
  * what participants have always seen; a video cannot be replaced, because
  * nothing in the SDK puts one back, so its color signal rides the foreground
- * instead and the video keeps playing underneath.
+ * instead and the video keeps playing underneath. Over a card, it is drawn
+ * only while the next card is on its way (see colorFrame).
  *
  * @param {string|null} color - CSS color for the band, or null for no band
  * @param {string|null} label - Formatted elapsed time, or null for no readout
@@ -981,6 +995,23 @@ let activeForeground = null;
 // background is a video — the one background camera mode will not replace.
 let cameraBandColor = null;
 
+// The color frame (color_frame flag): the new color, drawn as a band around the
+// video from the moment a threshold is reached until its card lands.
+//
+// The card is a virtual background, and Zoom for Windows takes about 2 s to
+// apply one; the foreground layer takes a small part of that. So the color goes
+// on the foreground first, on the same push as that second's time, and the
+// push a card change makes anyway once its background is up takes it off.
+//
+// Only until the card lands, not for the whole speech: a layer with a band is
+// the full camera frame, 3.7-8.3 MB, where the time alone is cropped to a small
+// part of it (issue #79). While it is up, every per-second push is that size.
+//
+// { url, color, askedAt, shownMs }: the card it stands in for, and when the
+// frame was asked for and how long Zoom took to have it (null until then), for
+// card_color_applied. Null while no card is on its way.
+let colorFrame = null;
+
 /**
  * Record whether a count-up readout of ours is on the user's video.
  * @param {boolean} applied
@@ -1021,7 +1052,10 @@ async function syncForegroundReadout(timing = null) {
   // The band is the whole timing signal where it is used, so unlike the readout
   // it must stay up for the entire speech — including the stretches where the
   // organizer has hidden the clock.
-  const color = live ? cameraBandColor : null;
+  // Over a card there is no band, except the frame that stands in for the next
+  // card while Zoom applies it.
+  const frameShown = live && !cameraBandColor ? colorFrame : null;
+  const color = live ? cameraBandColor ?? frameShown?.color ?? null : null;
   // A third element with the same independence: the club's badge must stay up
   // through the stretches where the organizer has hidden the clock, so it is
   // read here rather than folded into the label.
@@ -1079,6 +1113,8 @@ async function syncForegroundReadout(timing = null) {
     );
     if (!timing) recordReadoutPush(now() - pushStartedAt);
     noteReadoutDelivered(label);
+    // The first push that carried the frame is the one that showed the color.
+    if (frameShown && frameShown.shownMs === null) frameShown.shownMs = now() - frameShown.askedAt;
     // Once per crop, which changes only on a drag, a resize or a camera change:
     // what to compare against if the readout ever lands somewhere unexpected.
     if (activeForeground?.frameWidth !== frame.width || activeForeground?.frameHeight !== frame.height) {
@@ -1878,6 +1914,9 @@ const overlayTimingListeners = new Set();
 // Set by the colour benchmark to run with the readout lane on or off whatever
 // the readout_lane flag says; null follows the flag.
 let readoutLaneOverride = null;
+
+// The same for the color_frame flag, beside it.
+let colorFrameOverride = null;
 
 // The most recently enqueued apply, until it settles:
 //   { url, requestId, promise, started, inputs, report }
@@ -3569,7 +3608,11 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
   if (changesPipeline && tailApply && !tailApply.started) {
     tailApply.report = null;
   }
-  if (changesPipeline) pipelineChangesPending++;
+  if (changesPipeline) {
+    pipelineChangesPending++;
+    // The card it stood in for is not coming, or is about to be taken down.
+    colorFrame = null;
+  }
   let settled = false;
   const pipelineSettled = () => {
     if (!changesPipeline || settled) return;
@@ -3609,11 +3652,75 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
 
 /**
  * Whether the per-second readout runs on its own lane rather than in the
- * overlay queue. See foregroundLane.
+ * overlay queue. See foregroundLane. The color frame turns it on too: in the
+ * shared queue, the time would stand still for as long as the frame is up.
  * @returns {boolean}
  */
 function readoutLaneOn() {
-  return readoutLaneOverride ?? isFlagOn('readout_lane');
+  return readoutLaneOverride ?? (isFlagOn('readout_lane') || colorFrameWanted());
+}
+
+/** The color_frame flag, or the benchmark's override of it. */
+function colorFrameWanted() {
+  return colorFrameOverride ?? isFlagOn('color_frame');
+}
+
+/**
+ * Whether a threshold shows the color frame while its card is on its way. Only
+ * with the readout lane, which is what gets it to Zoom ahead of the card.
+ * @returns {boolean}
+ */
+function colorFrameOn() {
+  return colorFrameWanted() && readoutLaneOn();
+}
+
+/**
+ * Run with the color frame on or off whatever the color_frame flag says, for
+ * the colour benchmark. Anything but a boolean goes back to the flag.
+ * @param {boolean|null} value
+ */
+export function setColorFrameOverride(value) {
+  colorFrameOverride = typeof value === 'boolean' ? value : null;
+}
+
+/**
+ * Show a threshold's color around the video now, ahead of its card.
+ *
+ * Only over one of our cards in Timer + Camera. Timer Only has no foreground
+ * layer, and its filter lands quickly; over a video background the band already
+ * is the signal; and with no card up yet there is no layer of ours to draw on.
+ *
+ * @param {string} imageUrl - The card on its way
+ * @param {string} status - The color reached
+ * @returns {Object|null} The frame's record, or null when none is shown
+ */
+function showColorFrame(imageUrl, status) {
+  const color = COLOR_FRAME_COLORS[status];
+  if (
+    !color ||
+    !colorFrameOn() ||
+    currentOverlayMode !== OVERLAY_MODE_CAMERA ||
+    activeOverlay?.pipeline !== 'background' ||
+    activeOverlay.url === imageUrl ||
+    !isApiAvailable('setVirtualForeground')
+  ) {
+    return null;
+  }
+  if (colorFrame?.url !== imageUrl) colorFrame = { url: imageUrl, color, askedAt: now(), shownMs: null };
+  requestReadoutPush();
+  return colorFrame;
+}
+
+/**
+ * The card for imageUrl is on the video, so its frame has done its job: the
+ * foreground push that follows goes out without it. A frame for a later card,
+ * asked for while this one was on its way, stays.
+ *
+ * A card that failed keeps its frame. The color is then only there, and the
+ * next card or a removal takes it off.
+ */
+function colorFrameLanded(imageUrl) {
+  if (colorFrame?.url === imageUrl) colorFrame = null;
 }
 
 /**
@@ -3675,7 +3782,11 @@ function requestReadoutPush() {
   }
   if (readoutPushQueued) return;
   readoutPushQueued = true;
-  onForegroundLane(() => {
+  onForegroundLane(async () => {
+    // The tick sets the time first and reaches the threshold after it, in the
+    // same turn. Starting a turn later puts both on one push, rather than the
+    // color waiting for a push of the time alone.
+    if (colorFrameOn()) await Promise.resolve();
     readoutPushQueued = false;
     // A removal was enqueued while this push waited its turn.
     if (pipelineChangesPending > 0) {
@@ -3987,6 +4098,11 @@ function reportThresholdColor(report, timing) {
     // Whether the readout had its own lane (#266), for comparing the lag with
     // the flag on and off.
     readout_lane: readoutLaneOn(),
+    // Whether this change showed its color as a frame ahead of the card, and
+    // how long that took to reach Zoom. Null when the card landed first. The
+    // color was on the video after the smaller of this and total_ms.
+    color_frame: Boolean(report.colorFrame),
+    color_frame_ms: wholeMs(report.colorFrame?.shownMs),
     detected_at: report.meta.detectedAt ?? null,
     ...imageProperties(timing),
     ...stepProperties(timing),
@@ -4632,6 +4748,14 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
  */
 export function applyOverlay(imageUrl, meta) {
   const report = meta?.trigger ? timingReport(meta) : null;
+  // A different card asked for: a frame still up is for one that is no longer
+  // the newest, so it goes now rather than when this card lands. When this is
+  // a threshold too, both ride one push.
+  if (colorFrame && colorFrame.url !== imageUrl) {
+    colorFrame = null;
+    requestReadoutPush();
+  }
+  if (meta?.trigger === 'threshold') report.colorFrame = showColorFrame(imageUrl, meta.status);
 
   if (canJoinTailApply(imageUrl)) {
     // Same push, same outcome. The first threshold to ask is the one reported.
@@ -4900,6 +5024,7 @@ async function applyOverlayInternal(imageUrl, timing) {
             activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget: null, pipeline: 'background' };
             markVirtualBackgroundApplied(true);
             lastError = null;
+            colorFrameLanded(imageUrl);
             await syncForegroundOnLane(timing);
             return;
           } catch (fileUrlError) {
@@ -4924,6 +5049,7 @@ async function applyOverlayInternal(imageUrl, timing) {
         activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget, pipeline: 'background' };
         markVirtualBackgroundApplied(true);
         lastError = null;
+        colorFrameLanded(imageUrl);
         await syncForegroundOnLane(timing);
         return;
       } else {

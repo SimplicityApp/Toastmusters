@@ -6022,6 +6022,292 @@ describe("the readout's own lane (#266)", () => {
   });
 });
 
+// Zoom for Windows takes about 2 s to apply a card, and a small part of that to
+// apply the foreground layer. With color_frame on, a threshold puts its color
+// around the video on the foreground first, and takes it off when the card lands.
+describe('the color frame ahead of the card', () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const YELLOW = 'https://zoom.example/backgrounds/yellow.png';
+  const GREEN_FRAME = 'rgb(2, 159, 37)';
+  const YELLOW_FRAME = 'rgb(251, 240, 109)';
+  const threshold = (status) => ({ trigger: 'threshold', status, detectLagMs: 0, detectedAt: 1_700_000_000_000 });
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const events = (reporter) =>
+    reporter.mock.calls.filter(([name]) => name === 'card_color_applied').map(([, properties]) => properties);
+
+  let clock;
+  let pushes;
+  beforeEach(() => {
+    stubImage();
+    const { operations } = stubCanvas();
+    clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    // What each foreground push carried: the frame's color, the time, its size.
+    pushes = [];
+    let read = 0;
+    sdkMock.setVirtualForeground.mockImplementation(async ({ imageData }) => {
+      const drawn = operations.slice(read);
+      read = operations.length;
+      pushes.push({
+        frame: drawn.find(([op]) => op === 'fillRect')?.[5] ?? null,
+        label: drawn.find(([op]) => op === 'fillText')?.[1] ?? null,
+        full: imageData.width === 1280 && imageData.height === 720,
+      });
+      return {};
+    });
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.setVirtualBackground.mockResolvedValue({});
+    sdkMock.removeVirtualForeground.mockResolvedValue({});
+    sdkMock.removeVirtualBackground.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+  });
+
+  afterEach(async () => {
+    delete sdkMock.getCurrentVirtualBackground;
+    (await import('@toastmaster-timer/shared')).resetFlagsForTests();
+  });
+
+  /** A speech at 00:59 with the blue card up, and the pushes so far forgotten. */
+  async function speech({ flags = { color_frame: true }, mode = 'camera', before } = {}) {
+    saveOverlayMode(mode);
+    const reporter = vi.fn();
+    const mod = await loadModule();
+    (await import('@toastmaster-timer/shared')).setFlags(flags);
+    await mod.initializeZoomSdk();
+    before?.(mod);
+    mod.setOverlayTimingReporter(reporter);
+    mod.setOverlayTimeLabel('00:59');
+    await mod.applyOverlay(BLUE);
+    await drain();
+    pushes.length = 0;
+    return { mod, reporter };
+  }
+
+  /** Hold the next card until release() or fail(), as a slow Zoom would. */
+  function holdCard() {
+    const held = {};
+    sdkMock.setVirtualBackground.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          held.release = () => resolve({});
+          held.fail = () => reject(new Error('refused'));
+        })
+    );
+    return held;
+  }
+
+  function tick(mod, label, card) {
+    clock += 1000;
+    mod.setOverlayTimeLabel(label);
+    return card ? mod.applyOverlay(card.url, threshold(card.status)) : undefined;
+  }
+  const toGreen = { url: GREEN, status: 'green' };
+  const toYellow = { url: YELLOW, status: 'yellow' };
+
+  it('shows the new color with that second\'s time, and drops it when the card lands', async () => {
+    const { mod } = await speech();
+    const green = holdCard();
+
+    const card = tick(mod, '01:00', toGreen);
+    // The Live tab pushes the same color a moment later; it joins.
+    mod.applyOverlay(GREEN);
+    await drain();
+    // One push for both, not the time alone and then the color.
+    expect(pushes).toEqual([{ frame: GREEN_FRAME, label: '01:00', full: true }]);
+
+    tick(mod, '01:01');
+    await drain();
+    expect(pushes.at(-1)).toEqual({ frame: GREEN_FRAME, label: '01:01', full: true });
+
+    green.release();
+    await card;
+    await drain();
+    // The card change's own push takes the frame off, back to the small layer.
+    expect(pushes.slice(2)).toEqual([{ frame: null, label: '01:01', full: false }]);
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: BLUE }], [{ fileUrl: GREEN }]]);
+
+    tick(mod, '01:02');
+    await drain();
+    expect(pushes.at(-1)).toEqual({ frame: null, label: '01:02', full: false });
+  });
+
+  it('reports how long the frame took beside how long the card took', async () => {
+    const { mod, reporter } = await speech();
+    const green = holdCard();
+    const push = sdkMock.setVirtualForeground.getMockImplementation();
+    sdkMock.setVirtualForeground.mockImplementationOnce(async (options) => {
+      clock += 150;
+      return push(options);
+    });
+
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    clock += 1850;
+    green.release();
+    await card;
+    await drain();
+
+    expect(events(reporter)).toEqual([
+      expect.objectContaining({ status: 'green', color_frame: true, color_frame_ms: 150, total_ms: 2000, readout_lane: true }),
+    ]);
+  });
+
+  it.each([
+    ['the flag is off', { flags: { readout_lane: true } }],
+    ['the mode is Timer Only', { mode: 'card' }],
+    ["the organizer's own background is a video", {
+      before: () => {
+        sdkMock.getCurrentVirtualBackground = vi.fn().mockResolvedValue({
+          currentBackground: { id: 'v1', name: 'beach.mp4' },
+          currentBackgroundSetting: 'video',
+        });
+      },
+    }],
+  ])('shows no frame of its own when %s', async (_why, options) => {
+    const { mod, reporter } = await speech(options);
+
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    await card;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(pushes.map((push) => push.frame)).not.toContain(GREEN_FRAME);
+    expect(events(reporter)).toEqual([expect.objectContaining({ color_frame: false, color_frame_ms: null })]);
+  });
+
+  it('shows no frame when the benchmark turns the lane off', async () => {
+    const { mod } = await speech();
+    mod.setReadoutLaneOverride(false);
+    await tick(mod, '01:00', toGreen);
+    await drain();
+    expect(pushes.map((push) => push.frame)).toEqual([null]);
+  });
+
+  it('follows the benchmark\'s override until it is lifted', async () => {
+    const { mod, reporter } = await speech({ flags: {} });
+    mod.setColorFrameOverride(true);
+    await tick(mod, '01:00', toGreen);
+    await drain();
+    mod.setColorFrameOverride(null);
+    await tick(mod, '01:01', toYellow);
+    await drain();
+    expect(events(reporter).map((e) => [e.color_frame, e.readout_lane])).toEqual([[true, true], [false, false]]);
+  });
+
+  it('shows the frame with the clock hidden, and leaves nothing behind', async () => {
+    const { mod } = await speech();
+    mod.setOverlayTimeVisible(false);
+    await drain();
+    pushes.length = 0;
+    sdkMock.removeVirtualForeground.mockClear();
+    const green = holdCard();
+
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    expect(pushes).toEqual([{ frame: GREEN_FRAME, label: null, full: true }]);
+
+    green.release();
+    await card;
+    await drain();
+    expect(sdkMock.removeVirtualForeground).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves to the newest color when the next threshold comes before the card', async () => {
+    const { mod } = await speech();
+    const green = holdCard();
+    const first = tick(mod, '01:00', toGreen);
+    await drain();
+    const yellow = holdCard();
+    const second = tick(mod, '01:01', toYellow);
+    await drain();
+    expect(pushes.map((push) => push.frame)).toEqual([GREEN_FRAME, YELLOW_FRAME]);
+
+    // Green landing is not yellow landing: yellow's frame stays up.
+    green.release();
+    await first;
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+    expect(pushes.at(-1)).toMatchObject({ frame: YELLOW_FRAME, label: '01:02' });
+
+    yellow.release();
+    await second;
+    await drain();
+    expect(pushes.at(-1)).toMatchObject({ frame: null, label: '01:02' });
+  });
+
+  it('keeps the frame up when Zoom refuses the card, since the color is only there', async () => {
+    const { mod } = await speech();
+    // By file, then by pixels.
+    sdkMock.setVirtualBackground.mockRejectedValueOnce(new Error('no')).mockRejectedValueOnce(new Error('no'));
+    await tick(mod, '01:00', toGreen);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tick(mod, '01:01');
+    await drain();
+    expect(pushes.at(-1)).toMatchObject({ frame: GREEN_FRAME, label: '01:01' });
+
+    // The next card takes it off.
+    await tick(mod, '01:02', toYellow);
+    await drain();
+    expect(pushes.at(-1)).toMatchObject({ frame: null, label: '01:02' });
+  });
+
+  it('takes the frame off at once when the card goes back to blue', async () => {
+    const { mod } = await speech();
+    const green = holdCard();
+    const first = tick(mod, '01:00', toGreen);
+    await drain();
+    const blue = holdCard();
+    // FINISH with the card kept up: the label goes, then blue is asked for.
+    mod.setOverlayTimeLabel(null);
+    const back = mod.applyOverlay(BLUE, { trigger: 'finish' });
+    await drain();
+    expect(sdkMock.removeVirtualForeground).toHaveBeenCalledTimes(1);
+
+    green.release();
+    await first;
+    await drain();
+    blue.release();
+    await back;
+    await drain();
+    expect(pushes.at(-1).frame).toBe(GREEN_FRAME);
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('leaves nothing on the video when the speech ends with a frame up', async () => {
+    const { mod } = await speech();
+    const green = holdCard();
+    const card = tick(mod, '01:00', toGreen);
+    await drain();
+    mod.setOverlayTimeLabel(null);
+    const removed = mod.removeOverlay({ trigger: 'finish' });
+    green.release();
+    await Promise.all([card, removed]);
+    await drain();
+
+    const lastPush = Math.max(...sdkMock.setVirtualForeground.mock.invocationCallOrder);
+    expect(Math.max(...sdkMock.removeVirtualForeground.mock.invocationCallOrder)).toBeGreaterThan(lastPush);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it('does not bring the frame back when Zoom fails to take the card down', async () => {
+    const { mod } = await speech();
+    // Refused both ways, so the frame outlives the card change.
+    sdkMock.setVirtualBackground.mockRejectedValueOnce(new Error('no')).mockRejectedValueOnce(new Error('no'));
+    await tick(mod, '01:00', toGreen);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pushes.at(-1).frame).toBe(GREEN_FRAME);
+
+    sdkMock.removeVirtualBackground.mockRejectedValueOnce(new Error('busy'));
+    await mod.removeOverlay();
+    tick(mod, '01:01');
+    await drain();
+    expect(pushes.at(-1)).toMatchObject({ frame: null, label: '01:01' });
+  });
+});
+
 describe('inviting everyone into the app (#197)', () => {
   // The client's error for an answered call: what @zoom/appssdk's ZoomApiError carries.
   const zoomError = (code, message = 'The user denied the request') =>
