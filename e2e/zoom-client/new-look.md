@@ -585,6 +585,25 @@ after. If the device has a role named Ah Counter, paste `Joke Master: 0:30 / 0:4
 instead, and expect that row. The classic dialog, the AI read and the upload are
 [roles-bulk-edit](roles-bulk-edit.md); its RB-12 opens this sheet with `pro` on.
 
+### NL-32 · auto · Agenda: Create these roles from the paste sheet and from the red banner (#241)
+Do: with FLAGS_FORCE "1,pro=0" and the device on design B, Agenda → Paste your agenda (or Paste).
+Paste agenda-import IM-16's five lines (`printf … | pbcopy`, ⌘V). Press "Create these roles (3)";
+tick Grammarian; press "Create 1 role". Press "Add 5 speakers". Then press "Create these roles (2)"
+in the red banner, tick Word of the Day and press Back.
+Expect: under "Found 5 speakers. …" the blue box "3 roles aren't in your list: Grammarian, Ah
+Counter, Word of the Day." The sheet's title becomes "Create roles", one sheet at a time: three
+unticked rows with their times as in IM-16, Back left of "Create roles", no sideways scroll at
+the panel's width. After Create: the toast "Created Grammarian" and the paste sheet again, "Found
+5 speakers. 3 need a role: …". After adding, the banner "3 rows need a role. Nothing was guessed:
+pick one of your roles on each red row." with "Create these roles (2)" under it; it opens a sheet
+titled "Create roles"; Back closes it with nothing created.
+Evidence: screenshots of both sheets and the banner. PostHog `agenda_roles_created` (`step:
+"paste"`, `created: 1`). Request log: no `POST /api/agenda/import`. Then Clear the agenda and
+remove Grammarian in Roles & timing rules. Not run in the real client when added (2026-12-15):
+panel UI only; `e2e/zoom.create-roles.spec.js` ("new look, Pro: the AI review offers the roles it
+read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "creates them from the
+"rows need a role" banner too") stand in.
+
 ## Not covered
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
   `appLinks.js`'s install fallback (`ZOOM_INSTALL_URL`) and the two support help links move from

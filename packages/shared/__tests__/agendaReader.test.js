@@ -368,9 +368,10 @@ describe('readAgendaText: a table of roles and names', () => {
       unused: 0,
       items: [
         { name: 'Priya Sharma', role: null, roleText: 'Grammarian' },
-        { name: 'Sarah Chen', role: null, roleText: '1st Speaker' },
-        { name: 'James Wilson', role: null, roleText: '2nd Speaker' },
-        { name: 'Maria Garcia', role: null, roleText: '3rd Speaker' },
+        // The "(4:00-6:00 min)" under each speaker is kept with the row: no role, so a new role would be timed by it (#241).
+        { name: 'Sarah Chen', role: null, roleText: '1st Speaker', slotLength: { min: 240, max: 360 } },
+        { name: 'James Wilson', role: null, roleText: '2nd Speaker', slotLength: { min: 300, max: 420 } },
+        { name: 'Maria Garcia', role: null, roleText: '3rd Speaker', slotLength: { min: 300, max: 420 } },
         { name: 'Emily Brown', role: null, roleText: '1st Evaluator' },
         { name: 'Alex Thompson', role: null, roleText: '2nd Evaluator' },
         { name: 'Natalie Foster', role: null, roleText: '3rd Evaluator' },
