@@ -1,7 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Sparkles, UserRound } from 'lucide-react'
 import { useEntitlement, useWebIdentity } from '../hooks/useEntitlement'
-import { useFlag } from '../hooks/useFlag'
 import { signInUrl } from '../utils/webIdentity'
 
 /**
@@ -11,15 +10,13 @@ import { signInUrl } from '../utils/webIdentity'
  * signed-in users never see a sign-in button flash. `compact` is the small
  * variant for the timer's top bar.
  *
- * The sign-in link is behind the `pro` release flag, and waits for the
- * flags as well as the identity. Someone already signed in keeps their account
- * link whatever the flag says: that session is real, and signing out of it
- * must always be reachable.
+ * Sign-in is never behind a release flag (owner, 2026-12-20; worker/auth.js):
+ * a feature rolled out to some accounts only shows once its user has signed
+ * in, so the way to sign in has to be there first.
  */
 export default function AccountMenu({ compact = false }) {
   const identity = useWebIdentity()
   const { isPro, known } = useEntitlement()
-  const { enabled: proEnabled, known: flagsKnown } = useFlag('pro')
   const location = useLocation()
 
   if (!identity) return null
@@ -30,7 +27,6 @@ export default function AccountMenu({ compact = false }) {
     : 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors'
 
   if (!identity.identified) {
-    if (!flagsKnown || !proEnabled) return null
     return (
       <a
         href={signInUrl(returnTo)}

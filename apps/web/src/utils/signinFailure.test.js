@@ -17,7 +17,22 @@ describe('readSigninFailure', () => {
       reason: 'denied',
       message: SIGNIN_ERRORS.denied,
       scopeIssue: false,
+      retryLabel: 'Sign in again',
     })
+  })
+
+  // worker/auth.js sends a sign-in that came back after its state expired
+  // (Zoom's consent screen left open) here, instead of to the install page.
+  it('says a sign-in that ran out of time timed out, and offers Sign in with Zoom', () => {
+    const failure = readSigninFailure(params('signin=failed&reason=expired'))
+    expect(failure).toEqual({
+      reason: 'expired',
+      message: SIGNIN_ERRORS.expired,
+      scopeIssue: false,
+      retryLabel: 'Sign in with Zoom',
+    })
+    expect(failure.message).toMatch(/timed out/)
+    expect(failure.message).toMatch(/Sign in with Zoom to try again/)
   })
 
   it('names the missing Zoom permission for reason=scope_not_granted', () => {
