@@ -234,6 +234,7 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   10017 and Allow at once, so the 120 s limit only matters for a prompt left open. B's half
   ran on 2026-12-21 (Zoom for Windows): B got the invitation after Allow, opened the app on
   Vote now and voted.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` and `useLiveTimer.js` changes are overlay timing only (FINISH/RESET/eraser timing, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version). Polls and their authorize code are untouched; no step moves.
 - The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
   after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
   once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks

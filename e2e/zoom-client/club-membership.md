@@ -241,6 +241,7 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
   Where a CM step opens `/club/admin` as the admin from Zoom, it may now arrive signed in instead of
   at "Sign in with Zoom"; no CM step's Expect depends on which. [web-handoff](web-handoff.md) WH-01
   covers it; `e2e/zoom.web-handoff.spec.js` stands in. Not rerun.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `main.jsx` registers the Zoom client version as a session property once the SDK is ready. Sign-in, the club and its codes are untouched; no step moves.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
   `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
   is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
