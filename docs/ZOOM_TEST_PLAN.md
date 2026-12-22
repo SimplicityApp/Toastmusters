@@ -529,7 +529,7 @@ These events are logged server-side (PostHog analytics). To confirm they fire:
 1. In the Zoom Desktop Client, go to **Settings → Zoom Apps → Manage**
 2. Find **Toastmaster Timer** and click **Remove / Uninstall**
 3. Confirm removal, choosing **not** to let the app keep your data
-   - Expected: `app_deauthorized` webhook fires with `user_data_retention: "false"`; Zoom compliance data-deletion API is called; event logged in PostHog
+   - Expected: `app_deauthorized` webhook fires with `user_data_retention: "false"`; Zoom compliance data-deletion API is called; PostHog logs `zoom_app_uninstalled` on the user's `zoom:<uid>` person (`user_data_retention: false`, `purge_requested: true`), then `zoom_user_data_purged` with what was removed
    - Expected: `npx wrangler tail --env dev` logs `Purged user data on deauthorization: <uid> {"profileDeleted":true,"assetsDeleted":<n>,"contactDeleted":true}`
    - Expected: `npx wrangler kv key get --binding PROFILES --env dev --remote 'contact:zoom:<uid>'` finds nothing, and neither does `'profile:zoom:<uid>'`. Billing records (`entitlement:zoom:<uid>`, the Stripe links) are kept on purpose.
 4. Verify the app no longer appears in your installed apps list

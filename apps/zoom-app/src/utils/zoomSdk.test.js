@@ -1347,6 +1347,9 @@ describe('the debug panel reports on every API the app uses', () => {
       // npm SDK defines no wrapper for them. Invisible to the pattern above, and
       // just as much a call the debug panel has to report on.
       ...[...zoomSdkSource.matchAll(/callSdkApi\(\s*'([a-zA-Z]+)'/g)].map(([, name]) => name),
+      // Reached through the dispatcher directly when the wrapper's fixed 10 s
+      // timeout is too short (the invitation waits on Zoom's Allow prompt).
+      ...[...zoomSdkSource.matchAll(/callZoomApi\(\s*'([a-zA-Z]+)'/g)].map(([, name]) => name),
     ]);
     const { USED_SDK_APIS } = await loadModule();
     const declared = new Set(USED_SDK_APIS.map((api) => api.name));
@@ -5236,5 +5239,72 @@ describe('openExternalUrl', () => {
     await expect(openExternalUrl('https://www.toastmusters.com/coffee')).resolves.toBe(true);
     expect(sdkMock.openUrl).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledWith('https://www.toastmusters.com/coffee', '_blank', 'noopener,noreferrer');
+  });
+});
+
+describe('inviting everyone into the app (#197)', () => {
+  // The client's error for an answered call: what @zoom/appssdk's ZoomApiError carries.
+  const zoomError = (code, message = 'The user denied the request') =>
+    Object.assign(new Error(message), { code, requestId: 'js-call-7' });
+  // What the SDK rejects with when its own timer runs out: a plain Error.
+  const sdkTimeout = () => new Error('sendAppInvitationToAllParticipants took longer than 120000ms to respond.\n requestId: js-call-7');
+  const inviteCalls = () => sdkMock.callZoomApi.mock.calls.filter(([api]) => api === 'sendAppInvitationToAllParticipants');
+
+  beforeEach(() => {
+    stubCanvas();
+    sdkMock.config.mockResolvedValue({});
+    // The real SDK defines the wrapper; its presence is what isApiAvailable reads.
+    sdkMock.sendAppInvitationToAllParticipants = vi.fn(async () => ({ invitationUUID: 'wrapper' }));
+  });
+
+  afterEach(() => {
+    delete sdkMock.sendAppInvitationToAllParticipants;
+  });
+
+  it('gives Zoom two minutes to answer, not the wrapper\'s 10 s, and reports it sent', async () => {
+    sdkMock.callZoomApi.mockResolvedValue({ invitationUUID: 'inv-1' });
+    const { inviteAllParticipants, INVITE_TIMEOUT_MS } = await loadModule();
+
+    expect(await inviteAllParticipants()).toEqual({ status: 'sent' });
+
+    expect(INVITE_TIMEOUT_MS).toBe(120_000);
+    expect(inviteCalls()).toEqual([['sendAppInvitationToAllParticipants', undefined, INVITE_TIMEOUT_MS]]);
+    // The wrapper would give up after 10 s and drop a later Allow.
+    expect(sdkMock.sendAppInvitationToAllParticipants).not.toHaveBeenCalled();
+  });
+
+  it('reports Zoom\'s error code, never its message, when Zoom answers with an error', async () => {
+    sdkMock.callZoomApi.mockRejectedValue(zoomError(10233));
+    const { inviteAllParticipants } = await loadModule();
+
+    expect(await inviteAllParticipants()).toEqual({ status: 'failed', code: '10233' });
+  });
+
+  it('says "none" for an error with no code, and "other" for a code that is not a short token', async () => {
+    const { inviteAllParticipants } = await loadModule();
+
+    sdkMock.callZoomApi.mockRejectedValueOnce(zoomError(undefined));
+    expect(await inviteAllParticipants()).toEqual({ status: 'failed', code: 'none' });
+
+    sdkMock.callZoomApi.mockRejectedValueOnce(zoomError('see https://zoom.us/x?user=someone@example.com'));
+    expect(await inviteAllParticipants()).toEqual({ status: 'failed', code: 'other' });
+
+    sdkMock.callZoomApi.mockRejectedValueOnce(new Error('bridge gone'));
+    expect(await inviteAllParticipants()).toEqual({ status: 'failed', code: 'none' });
+  });
+
+  it('tells a timeout apart from a refusal', async () => {
+    sdkMock.callZoomApi.mockRejectedValue(sdkTimeout());
+    const { inviteAllParticipants } = await loadModule();
+
+    expect(await inviteAllParticipants()).toEqual({ status: 'timeout' });
+  });
+
+  it('is unavailable, without asking Zoom, when the client did not grant it', async () => {
+    sdkMock.config.mockResolvedValue({ unsupportedApis: ['sendAppInvitationToAllParticipants'] });
+    const { inviteAllParticipants } = await loadModule();
+
+    expect(await inviteAllParticipants()).toEqual({ status: 'unavailable' });
+    expect(inviteCalls()).toEqual([]);
   });
 });

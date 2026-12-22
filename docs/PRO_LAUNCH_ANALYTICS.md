@@ -1,8 +1,9 @@
 # Pro launch analytics
 
-How to read the Pro launch (early January 2027) in PostHog, project 295629: which event is
-each step, what the server sends, and which insights to build. Nothing here is built in
-PostHog yet; build the insights in "Insights to build" when `pro` goes up.
+How to read the Pro launch (Sunday 2026-12-20, moved from Wednesday 2026-12-23) in PostHog, project 295629: which event is
+each step, what the server sends, and which insights to read. The insights in "Insights to
+build" are on the dashboard **Pro launch: funnel, revenue and churn** (2539138, built
+2026-12-21).
 
 Use the project's **Filter out internal and test users** on every insight. It drops the
 owner's and the test PC's persons (cohort 828786) and every event whose `$host` matches
@@ -63,7 +64,7 @@ events, so break down by country on those, not on server events. Each event's uu
 the Stripe event's, so a redelivery records nothing twice.
 
 `invoice.paid` and `charge.refunded` must be on the Stripe endpoint ([BILLING.md](./BILLING.md),
-one-time setup, step 3). Until the owner adds them, renewals and refunds are not sent.
+one-time setup, step 3). They were added to the live and test endpoints on 2026-12-21.
 
 ## Person properties
 
@@ -105,7 +106,9 @@ tracking. Stack traces are minified until source maps are uploaded. The static p
 
 ## Insights to build
 
-All with test users filtered out.
+All with test users filtered out. Built 2026-12-21 on dashboard 2539138; item 6 is two
+insights there (churn counts, and cancellation reasons by `feedback`), and item 8's spike
+alert is not set up yet.
 
 1. **Pro funnel, Zoom:** funnel `upgrade_prompt_shown` → `checkout_started` →
    `subscription_started`, 14-day window, broken down by `source`.
