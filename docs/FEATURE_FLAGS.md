@@ -324,12 +324,12 @@ flag on.
 | Where | Value | Why |
 |---|---|---|
 | Production (top-level `vars`) | `""` | Always asks PostHog. `worker/flags.test.js` fails if this ever forces a flag on (`"1"`, or any `<key>=1`), which would light dark features up for everyone. |
-| Dev (`env.dev.vars`) | `"1"` | Dev works with everything on and spends none of the free quota. Set `"0"` to see the dark path, or `""` to test the real PostHog round trip. Restore `"1"` and redeploy afterwards. |
+| Dev (`env.dev.vars`) | `"0"` | Dev runs the dark path, as production does for anyone a flag has not reached, and spends none of the free quota. A run that needs features on deploys `"1"` (or `"1,new_look=0"` for today's panel), as its spec's `needs` says, or `""` to test the real PostHog round trip. Restore `"0"` and redeploy afterwards. From 2026-12-10 to 2026-12-21 dev ran `"1,new_look=0,polls_zoom=0"` for the Zoom Marketplace review. |
 | Local (`npm run cf:dev`) | set in `.dev.vars` | `wrangler dev` runs **without** `--env dev`, so it reads the production block (`""`). With no `POSTHOG_API_KEY` in `.dev.vars` every flag is at its fallback, so every gated feature is hidden. Put `FLAGS_FORCE=1` in `.dev.vars` to see them, or `FLAGS_FORCE=0` to check the dark path. `.dev.vars` overrides `vars`. |
 
 **Dev and prod share one PostHog project**, and a `zoom:<uid>` is the same id in
 both. So while dev's `FLAGS_FORCE` is cleared, a condition that targets you
-turns the feature on for you in production too. Keep dev on `"1"` except while
+turns the feature on for you in production too. Keep dev forced (`"0"`, or `"1"` during a run) except while
 testing the round trip.
 
 Changing `FLAGS_FORCE` on a deployed Worker is a redeploy
@@ -419,4 +419,4 @@ The end-to-end check on dev, against the real PostHog:
 3. In the real Zoom client, your account sees **Upgrade** and a second account
    does not. Toggle the flag in PostHog: a fresh app load reflects it within
    about 60 s.
-4. Restore `FLAGS_FORCE` to `"1"` and redeploy.
+4. Restore `FLAGS_FORCE` to `"0"` and redeploy.

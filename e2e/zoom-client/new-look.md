@@ -589,6 +589,12 @@ instead, and expect that row. The classic dialog, the AI read and the upload are
 - Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20, `UpgradeModal.jsx`):
   the Pro sheet's "See everything in Pro" and "Manage your club" open signed-in links
   ([web-handoff](web-handoff.md)); what the sheet shows is unchanged, so no NL step moves. Not rerun.
+- Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
+  `appLinks.js`'s install fallback (`ZOOM_INSTALL_URL`) and the two support help links move from
+  `www.timer.simple-tech.app` to `www.toastmusters.com`. No NL step opens them: the help links
+  belong to the connection notice and the web sign-in failure, and the install fallback is used
+  only when the shell carries no stamped link. The links NL-11 and NL-23 open are unchanged. No
+  step moves; `worker/production-hosts.test.js` checks the new values.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
   `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
   is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at

@@ -57,6 +57,7 @@ on a free device; a Pro device sees its own plan). After closing, the debug pane
 "Pro launch: 0/1 asks, answered" (a forced show records no ask) and the footer dot is gone.
 Evidence: screenshots; PostHog from this device: `pro_launch_learn_more`, then
 `upgrade_prompt_shown` with `source: "pro_launch"`.
+2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): passes on the Mac after #259 changed UpgradeModal.jsx. The Pro device's Upgrade dialog shows its own plan and no offer line before Dec 23; PostHog has pro_launch_learn_more, then upgrade_prompt_shown with source pro_launch.
 
 ### PL-03 · auto · A Pro device is not told about Pro
 Do: signed in with an account that is Pro (in a club, or a subscription), debug panel → Reset history, then

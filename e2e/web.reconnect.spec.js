@@ -78,9 +78,17 @@ test.describe('reconnect page', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Reconnect Toastmusters Timer to Zoom' })).toBeVisible();
   });
 
-  // The campaign banner waits for the day Zoom approves a scope update
-  // (packages/shared/reconnectCampaign.js); until then the hero opens as before.
-  test('the homepage shows no reconnect banner while no scope-update campaign runs', async ({ page }) => {
+  // The December 2026 campaign (packages/shared/reconnectCampaign.js) runs from
+  // 2026-12-20 until 2027-04-19; outside it the hero opens as before.
+  test('the homepage shows the reconnect banner while the scope-update campaign runs', async ({ page }) => {
+    await page.clock.setFixedTime(Date.UTC(2027, 0, 10));
+    await page.goto('/');
+
+    await expect(page.getByRole('complementary', { name: 'Already use Toastmusters Timer in Zoom?' })).toBeVisible();
+  });
+
+  test('the homepage shows no reconnect banner once the campaign is over', async ({ page }) => {
+    await page.clock.setFixedTime(Date.UTC(2027, 4, 1));
     await page.goto('/');
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

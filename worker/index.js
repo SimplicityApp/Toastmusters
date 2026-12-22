@@ -99,7 +99,11 @@ export function legacyTimerTarget(url, rootOrigin) {
     pathname = '/timer/app';
     search = '';
   }
-  const target = new URL(pathname, rootOrigin);
+  // Set as a path, never resolved as a reference: a request for
+  // //evil.test/x has the pathname "//evil.test/x", and
+  // new URL("//evil.test/x", rootOrigin) is https://evil.test/x.
+  const target = new URL(rootOrigin);
+  target.pathname = pathname;
   target.search = search;
   return target.toString();
 }
