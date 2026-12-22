@@ -9,7 +9,8 @@ import FlagGate from './FlagGate';
  * A page behind FlagGate, as App.jsx wires it. ProActivate is the example
  * because mounting it has a side effect, activating the code in the URL, so
  * "nothing ran" is something a test can see: the page does nothing until the
- * flags land, and is the not-found view while pro is off.
+ * flags land. While pro is off it asks a signed-out visitor to sign in, and is
+ * the not-found view for a signed-in one.
  */
 
 const CLUB = {
@@ -29,12 +30,16 @@ const CLUB = {
   source: 'club',
 };
 
-/** The identity call answers "signed in"; activation answers with the club. */
-function stubApi() {
+/** The identity call answers "signed in" (or not); activation answers with the club. */
+function stubApi({ signedIn = true } = {}) {
   const fetchMock = vi.fn(async (url) => {
     const path = String(url).split('?')[0];
     if (path === '/api/club/activate') return { ok: true, status: 200, json: async () => CLUB };
-    if (path === '/api/me') return { ok: true, status: 200, json: async () => ({ uid: 'u-1', entitlement: null }) };
+    if (path === '/api/me') {
+      return signedIn
+        ? { ok: true, status: 200, json: async () => ({ uid: 'u-1', entitlement: null }) }
+        : { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) };
+    }
     return { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) };
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -86,14 +91,46 @@ describe('FlagGate', () => {
     expect(activations()).toHaveLength(1);
   });
 
-  it('is the not-found view when pro is off, and activates nothing', async () => {
+  it('is the not-found view for a signed-in visitor when pro is off, and activates nothing', async () => {
     setFlags({ pro: false });
     const activations = stubApi();
     renderAt('/pro/DTSP-7K2QM9');
 
-    expect(screen.getByTestId('not-found')).toHaveTextContent('Page not found');
+    expect(await screen.findByTestId('not-found')).toHaveTextContent('Page not found');
+    expect(screen.queryByTestId('sign-in-to-open')).toBeNull();
     expect(screen.queryByText(/That code didn't work/)).toBeNull();
     await settle();
     expect(activations()).toHaveLength(0);
+  });
+
+  // The flag was asked about "nobody in particular"; a rollout to this
+  // person's account only shows once they sign in (launch day, 2026-12-20).
+  it('asks a signed-out visitor to sign in when pro is off, back to the same address, and activates nothing', async () => {
+    setFlags({ pro: false });
+    const activations = stubApi({ signedIn: false });
+    renderAt('/pro/DTSP-7K2QM9?via=zoom');
+
+    const view = await screen.findByTestId('sign-in-to-open');
+    expect(view).toHaveTextContent('Sign in to open this page');
+    expect(screen.getByTestId('sign-in-with-zoom')).toHaveAttribute(
+      'href',
+      `/api/auth/zoom/start?returnTo=${encodeURIComponent('/pro/DTSP-7K2QM9?via=zoom')}`
+    );
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    await settle();
+    expect(activations()).toHaveLength(0);
+  });
+
+  it('shows the fallback, not a guess, until it knows whether the visitor is signed in', async () => {
+    setFlags({ pro: false });
+    let answer;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve; })));
+    renderAt('/pro/DTSP-7K2QM9');
+
+    expect(screen.getByText('Waiting for flags')).toBeInTheDocument();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    expect(screen.queryByTestId('sign-in-to-open')).toBeNull();
+    await act(async () => answer({ ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) }));
+    expect(await screen.findByTestId('sign-in-to-open')).toBeInTheDocument();
   });
 });

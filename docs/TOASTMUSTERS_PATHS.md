@@ -315,8 +315,8 @@ Then, by hand:
   in the account menu. It ends on `https://www.timer-dev.simple-tech.app/account`,
   signed in. Not on the web timer: sign-in only signs in. Returning to the
   page it started from needs step 2b, when the session cookie can live on
-  `www.toastmusters.com`. (Web sign-in is behind the `pro` flag: on in dev, dark in
-  production.)
+  `www.toastmusters.com`. (Web sign-in was behind the `pro` flag until 2026-12-20;
+  it no longer is.)
 - **Both:** the web timer at `$OLD/timer/app` loads with no blocked scripts in
   the console, and its saved settings are still there.
 - **Production:** add the app from the Marketplace listing and confirm it
