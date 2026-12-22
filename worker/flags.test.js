@@ -16,7 +16,7 @@ import { handleBilling, customerByUidKey } from './billing.js';
 import { handleAuthStart, handleOAuthCallback } from './auth.js';
 import { handleClub } from './club.js';
 import { createClubFromPending, clubByCodeKey } from './club-admin.js';
-import { ADMIN_COOKIE, magicKey, mintAdminSession } from './club-magic.js';
+import { ADMIN_COOKIE, RESEND_EMAILS_URL, magicKey, mintAdminSession } from './club-magic.js';
 import { makeClubPlacesNamespace } from './club-places-fake.js';
 import { entitlementKey } from './entitlements.js';
 import { mintSessionToken } from './session-token.js';
@@ -461,20 +461,14 @@ async function runSignInCallback(env, { uid }) {
 const CLUB_CODE = 'DTSP7K2QM9';
 const BILLING_EMAIL = 'treasurer@example.test';
 
-/** The send_email binding, recording what it was handed. */
-function makeEmail() {
-  const sent = [];
-  return { sent, send: async (message) => { sent.push(message); } };
-}
-
 const clubEnv = (over = {}) => {
   const env = {
     PROFILES: makeKv(),
-    EMAIL: makeEmail(),
+    RESEND_API_KEY: 're_test_key',
     SESSION_SIGNING_KEY: SIGNING_KEY,
     ENTITLEMENT_ENFORCE: '1',
     WEB_ORIGIN: 'https://www.example.test',
-    MAGIC_LINK_FROM: 'no-reply@example.test',
+    MAGIC_LINK_FROM: 'hello@example.test',
     ...over,
   };
   // The place counter a join claims from (worker/club-places.js).
@@ -537,14 +531,29 @@ async function runClubDoor(env, { uid, path, body, prepare }) {
     ...(uid ? { authorization: `Bearer ${mintSessionToken(uid, SIGNING_KEY)}` } : {}),
   };
   const before = kvSnapshot(env.PROFILES);
-  const mailed = env.EMAIL.sent.length;
-  const res = await handleClub(
-    new Request(url, { method: 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-    url,
-    env,
-    { ctx }
-  );
-  return { res, didWork: kvSnapshot(env.PROFILES) !== before || env.EMAIL.sent.length > mailed };
+  // A mail is a call to Resend. Anything else (PostHog's /flags, stubbed by the
+  // case itself) goes on to the fetch that was there.
+  let mailed = 0;
+  const inner = globalThis.fetch;
+  vi.stubGlobal('fetch', async (target, init) => {
+    if (String(target) === RESEND_EMAILS_URL) {
+      mailed += 1;
+      return new Response(JSON.stringify({ id: 'email-1' }), { status: 200 });
+    }
+    return inner(target, init);
+  });
+  let res;
+  try {
+    res = await handleClub(
+      new Request(url, { method: 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
+      url,
+      env,
+      { ctx }
+    );
+  } finally {
+    vi.stubGlobal('fetch', inner);
+  }
+  return { res, didWork: kvSnapshot(env.PROFILES) !== before || mailed > 0 };
 }
 
 /**

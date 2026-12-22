@@ -148,6 +148,13 @@ not this spec's.
   webhook's subscription events and the `plan` person property). No binding, var, route or
   header changed; `worker/index.js` passes `ctx` to the Stripe webhook and nothing else. How the
   app loads is untouched; no step moves. Not rerun.
+- Reviewed against `fix/magic-link-resend` (2026-12-21): `wrangler.jsonc` drops the
+  `send_email` binding `EMAIL` (top level and `env.dev`), points both environments'
+  `MAGIC_LINK_FROM` at `hello@updates.toastmusters.com`, and names the new `RESEND_API_KEY`
+  secret. All of it serves the club admin link only (`worker/club-magic.js`, web console). No
+  route, host, header or asset binding changed; how the app loads is untouched and no step
+  moves. `worker/club-magic.test.js` and `worker/flags.test.js` ("gated endpoints") stand in.
+  Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
