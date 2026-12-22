@@ -17,6 +17,10 @@ describe('clubProblems', () => {
     expect(clubProblems([club({ region: 'Greater Accra', onlineOnly: true })])).toEqual([]);
   });
 
+  it('passes a club that has only signed up, shown by the owner\'s decision', () => {
+    expect(clubProblems([club({ status: 'signed_up', permission: 'owner_decision' })])).toEqual([]);
+  });
+
   it.each(['name', 'number', 'city', 'country', 'district', 'lat', 'lon', 'status', 'lastVerified', 'permission'])('needs %s', (field) => {
     expect(clubProblems([without(field)])).toEqual([expect.stringContaining(`"${field}" is missing`)]);
   });

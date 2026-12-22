@@ -6,7 +6,7 @@
  * ClubGlobe.jsx owns the labels' content and says what is open; this moves the
  * label elements every frame without a React render.
  */
-import { LABEL_POP, busiestLongitude, landVectors, markerAt, markersIn, placeLabels, rotation, smoothstep, turn } from './globe.js';
+import { LABEL_POP, busiestLongitude, countTurns, landVectors, markerAt, markersIn, placeLabels, rotation, smoothstep, turn } from './globe.js';
 import { LAND_BITS } from './landDots.js';
 
 /** The globe's radius as a part of the square stage it sits in. */
@@ -52,6 +52,7 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
   let sizes = new Map();
   let markers = [];
   let placed = new Map();
+  const had = new Map(); // seconds each label has been on screen
   let lon = START_LON;
   let speed = 0; // degrees a second, eastwards like the Earth: places move right
   let frame = 0;
@@ -84,6 +85,7 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
       lon = wrap(lon - speed * dt);
     }
     paint();
+    countTurns(had, markers, placed, dt);
     if (goal || (speed && !drag)) {
       last = now;
       wake();
@@ -167,6 +169,7 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
       sizeOf: (id) => sizes.get(id) ?? { width: 0, height: 0 },
       openId,
       shown: placed,
+      had,
     });
     for (const { cluster, x, y, pop } of markers) {
       const label = labelOf(cluster.id);

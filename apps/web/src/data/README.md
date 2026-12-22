@@ -23,9 +23,9 @@ showing the club fails both.
 | `district` | District number, as text |
 | `lat`, `lon` | The **city's** centre, to one decimal (about 10 km). Never the meeting place |
 | `onlineOnly` (optional) | `true` for a club with no meeting place; it is shown at the city it is listed under |
-| `status` | `confirmed_active` or `known_user` |
+| `status` | `confirmed_active`, `known_user` or `signed_up` |
 | `lastVerified` | The month someone last checked the entry, like `2026-12` |
-| `permission` | `approved` or `self_identified` |
+| `permission` | `approved`, `self_identified` or `owner_decision` |
 
 **Status**
 
@@ -33,8 +33,9 @@ showing the club fails both.
 | --- | --- | --- |
 | `confirmed_active` | The timer was used in the 90 days before the check, by someone who named the club, or the club told us so itself | yes |
 | `known_user` | Same, but the last use is 90 to 180 days old | yes |
+| `signed_up` | Someone from the club added the app or signed in, but we have no record of the timer being used | yes |
 | `historical` | Last use more than 180 days old | no |
-| `unverified` | We think a club uses it, but nobody from the club has said so | no |
+| `unverified` | We think a club uses it, but can't tell which club it is, or whether anyone from it signed up | no |
 | `test_excluded` | The owner's own testing | no |
 
 **Permission**
@@ -43,12 +44,14 @@ showing the club fails both.
 | --- | --- | --- |
 | `approved` | The club, or an officer for it, said yes to being shown | yes |
 | `self_identified` | A member named the club in the in-app survey. The club itself was not asked. Shown by the owner's decision of 2026-12-22, and removed when the club asks | yes |
+| `owner_decision` | The club did not name itself and was not asked. Shown by the owner's decision of 2026-12-22, club by club, and removed when the club asks | yes |
 | `not_asked`, `unknown` | Known some other way | no |
 | `declined` | The club said no | no |
 
-Being on the globe says a club uses the timer. It is not permission to use the
-club as a reference, to quote it, or to say it endorses the app. Those need a
-separate yes.
+Being on the globe says that members of a club use the timer or have signed up
+for it, and the page has to say it that way while any club is `signed_up`. It is
+not permission to use the club as a reference, to quote it, or to say it
+endorses the app. Those need a separate yes.
 
 ## Changing the list
 

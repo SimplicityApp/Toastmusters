@@ -37,8 +37,8 @@ function useReducedMotion() {
 }
 
 /**
- * The clubs we know use the timer: a slowly turning globe, and the same clubs
- * as a list.
+ * The clubs whose members use the timer or have signed up for it: a slowly
+ * turning globe, and the same clubs as a list.
  *
  * The list is the real content. It is what a screen reader, a keyboard, a
  * browser without canvas and a visitor who asked for less motion get, and
@@ -90,7 +90,7 @@ export default function ClubsSection() {
   return (
     <section
       id="clubs"
-      aria-label="Clubs using Toastmusters Timer"
+      aria-label="Clubs around the world"
       onFocus={onFocus}
       onBlur={() => setFocused(false)}
       onPointerDown={() => setFocused(false)}
@@ -102,8 +102,8 @@ export default function ClubsSection() {
             Timing speeches in clubs around the world
           </h2>
           <p className="mt-4 text-lg text-stone-600">
-            {CLUBS.length} clubs in {countriesOf(CLUBS).length} countries, named by members who use
-            Toastmusters Timer. There are more we haven&apos;t heard from.
+            {CLUBS.length} clubs in {countriesOf(CLUBS).length} countries whose members use Toastmusters Timer
+            or have signed up for it. There are more we haven&apos;t heard from.
           </p>
           <p className="mt-4 text-sm text-stone-600">
             <a

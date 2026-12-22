@@ -1,6 +1,6 @@
 import clubs from '../../data/clubs.json';
 import {
-  LABEL_POP, MARKER_GAP_PX, busiestLongitude, clusterClubs, gridPoints, landVectors, markerAt, markersIn,
+  LABEL_POP, MARKER_GAP_PX, busiestLongitude, clusterClubs, countTurns, gridPoints, landVectors, markerAt, markersIn,
   placeLabels, popOf, rotation, sharedPlace, toVector, turn,
 } from './globe';
 import { LAND_BITS } from './landDots';
@@ -122,18 +122,26 @@ describe('placeLabels', () => {
   const boxes = (labels, sizeOf) => [...labels].map(([id, { left, top }]) => ({ id, left, top, right: left + sizeOf(id).width, bottom: top + sizeOf(id).height }));
   const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-  // The real clubs, on a phone and on a desktop, over one whole turn.
-  it.each([[343, 2, { width: 184, height: 70 }], [540, 3, { width: 240, height: 66 }]])(
-    'shows every marker\'s label for at least two seconds a turn on a %i px globe, covering nothing',
-    (width, limit, label) => {
+  // The real clubs, on a small phone, a phone and a desktop, over one whole turn.
+  // The sizes are the browser's: a group's label is short, and a long name takes
+  // a third line on a phone.
+  it.each([[288, 1, 2, 184], [343, 2, 2, 184], [540, 2, 3, 240]])(
+    'on a %i px globe, shows every marker\'s label for at least %i s a turn, covering nothing',
+    (width, least, limit, widest) => {
       const clusters = clusterClubs(clubs, stage(width).radius);
       const seconds = new Map(clusters.map((c) => [c.id, 0]));
-      const sizeOf = () => label;
+      const had = new Map();
+      const sizeOf = (id) => {
+        const here = clusters.find((c) => c.id === id).clubs;
+        if (here.length > 1) return { width: 173, height: 54 };
+        return { width: widest, height: widest < 240 && here[0].name.length > 36 ? 105 : 71 };
+      };
       const perStep = 0.05; // s, at 8 degrees a second
       let shown = new Map();
       for (let t = 0; t < 45; t += perStep) {
         const markers = markersIn(clusters, { lon: 15 - 8 * t, tilt: 16 }, stage(width));
-        shown = placeLabels(markers, { width, limit, sizeOf, shown });
+        shown = placeLabels(markers, { width, limit, sizeOf, shown, had });
+        countTurns(had, markers, shown, perStep);
         const placed = boxes(shown, sizeOf);
         expect(placed.length).toBeLessThanOrEqual(limit);
         placed.forEach((box, i) => {
@@ -144,7 +152,7 @@ describe('placeLabels', () => {
             .forEach(({ x, y }) => expect(overlap(box, { left: x - 8, right: x + 8, top: y - 8, bottom: y + 8 })).toBe(false));
         });
       }
-      const rare = [...seconds].filter(([, s]) => s < 2).map(([id, s]) => `${clusters.find((c) => c.id === id).clubs.map((c) => c.name)}: ${s.toFixed(1)}s`);
+      const rare = [...seconds].filter(([, s]) => s < least).map(([id, s]) => `${clusters.find((c) => c.id === id).clubs.map((c) => c.name)}: ${s.toFixed(1)}s`);
       expect(rare).toEqual([]);
     },
   );
@@ -155,6 +163,33 @@ describe('placeLabels', () => {
     const options = { width: 500, limit: 1, sizeOf: () => size };
     expect([...placeLabels(markers, options).keys()]).toEqual([clusters[0].id]);
     expect([...placeLabels(markers, { ...options, openId: clusters[1].id }).keys()]).toEqual([clusters[1].id]);
+  });
+
+  it('gives a waiting label its turn once the other has had one, until its club comes round again', () => {
+    // Two clubs so close that only one label fits.
+    const clusters = clusterClubs([place(0, 0), place(0, 10)], 210);
+    const [near, waiting] = clusters.map((c) => c.id);
+    const at = (lon) => markersIn(clusters, { lon, tilt: 0 }, stage(500));
+    const had = new Map();
+    let shown = new Map();
+    const pass = (lon) => {
+      shown = placeLabels(at(lon), { width: 500, limit: 1, sizeOf: () => size, shown, had });
+      countTurns(had, at(lon), shown, 1);
+      return [...shown.keys()];
+    };
+    expect([1, 2, 3, 4].map(() => pass(0))).toEqual([[near], [near], [near], [near]]);
+    expect(pass(0)).toEqual([waiting]);
+    pass(180);
+    expect(had.size).toBe(0);
+    expect(pass(0)).toEqual([near]);
+  });
+
+  it('puts a label beside its marker when there is no room above or below', () => {
+    const clusters = clusterClubs([place(0, 0)], 210);
+    const markers = markersIn(clusters, { lon: 0, tilt: 0 }, stage(500));
+    const { left, top } = placeLabels(markers, { width: 500, limit: 1, sizeOf: () => ({ width: 100, height: 240 }) }).get(clusters[0].id);
+    expect(left + 100).toBeLessThan(250);
+    expect(top).toBeCloseTo(130, 0);
   });
 
   it('keeps a long open list inside the stage when neither side has room', () => {

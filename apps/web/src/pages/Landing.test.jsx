@@ -95,14 +95,14 @@ describe('Landing', () => {
 
   // ClubsSection.test.jsx covers the section; here, that the page has it and no
   // longer has the strip it replaced (#295).
-  it('lists the clubs that use the timer once, with no placeholder club', () => {
+  it('lists every club once, with no placeholder club', () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>
     );
 
-    const section = screen.getByRole('region', { name: 'Clubs using Toastmusters Timer' });
+    const section = screen.getByRole('region', { name: 'Clubs around the world' });
     for (const { name } of clubs) {
       expect(screen.getAllByText(name)).toHaveLength(1);
       expect(within(section).getByText(name)).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe('Landing demo placement', () => {
     expect(clip).toHaveAttribute('autoplay');
     expect(clip).toHaveAttribute('playsinline');
     expect(clip).toHaveAttribute('poster', '/video/hero-loop-poster.jpg');
-    const clubs = screen.getByRole('region', { name: /clubs using toastmusters timer/i });
+    const clubs = screen.getByRole('region', { name: 'Clubs around the world' });
     expect(clip.compareDocumentPosition(clubs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

@@ -54,8 +54,8 @@ describe('the list of clubs', () => {
 
   it('does not claim to be every club, or that they endorse the app', () => {
     render(<ClubsSection />);
-    const section = screen.getByRole('region', { name: 'Clubs using Toastmusters Timer' });
-    expect(section).toHaveTextContent(`${clubs.length} clubs in ${new Set(clubs.map((c) => c.country)).size} countries, named by members`);
+    const section = screen.getByRole('region', { name: 'Clubs around the world' });
+    expect(section).toHaveTextContent(`${clubs.length} clubs in ${new Set(clubs.map((c) => c.country)).size} countries whose members use Toastmusters Timer or have signed up for it`);
     expect(section).toHaveTextContent('There are more we haven\'t heard from');
     expect(section).not.toHaveTextContent(/trusted|endorse|official/i);
   });

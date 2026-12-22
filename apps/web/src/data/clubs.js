@@ -11,10 +11,10 @@ const OPTIONAL = ['region', 'onlineOnly'];
 const TEXT = ['name', 'number', 'city', 'region', 'country', 'district', 'status', 'lastVerified', 'permission'];
 
 /** The statuses a club on the homepage can have. The private registry knows more (README.md). */
-export const SHOWN_STATUSES = ['confirmed_active', 'known_user'];
+export const SHOWN_STATUSES = ['confirmed_active', 'known_user', 'signed_up'];
 
-/** Why a club may be shown. A club that was not asked and did not name itself stays off. */
-export const SHOWN_PERMISSIONS = ['approved', 'self_identified'];
+/** Why a club may be shown. One that was not asked and did not name itself needs the owner's decision. */
+export const SHOWN_PERMISSIONS = ['approved', 'self_identified', 'owner_decision'];
 
 const CONTACT = /@|https?:|www\.|[\w-]{2,}\.(com|org|net|club|info|app|io|ca|uk|au)\b|\+\d|\d{3}[-. )]+\d{3,}/i;
 const LONG_NUMBER = /\d{7,}/; // a phone number without its spaces

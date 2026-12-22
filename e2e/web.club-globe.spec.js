@@ -5,10 +5,8 @@ import { test, expect } from '@playwright/test';
 // and clubGlobe/. The labels are real elements over the canvas, and each one's
 // transform-origin is where its marker is, so the tests aim at markers with it.
 const clubs = JSON.parse(readFileSync(new URL('../apps/web/src/data/clubs.json', import.meta.url), 'utf8'));
-// The clubs that share a marker on every screen.
-const california = clubs.filter((club) => club.region === 'California').map((club) => club.name);
 
-const section = (page) => page.getByRole('region', { name: 'Clubs using Toastmusters Timer' });
+const section = (page) => page.getByRole('region', { name: 'Clubs around the world' });
 const stage = (page) => page.getByTestId('club-globe');
 
 async function openGlobe(page) {
@@ -30,6 +28,14 @@ function labels(page) {
       return { text: label.innerText, x: box.left + left + x, y: box.top + top + y };
     });
   });
+}
+
+/** A marker several clubs share, from the labels on show: how many clubs, where it is, and its label. */
+async function shownGroup(page) {
+  const group = (await labels(page)).find(({ text }) => /^\d+ clubs/.test(text));
+  const [, count, place] = group.text.match(/^(\d+) clubs\s+(.+)/);
+  const label = stage(page).locator('[data-label]').filter({ hasText: new RegExp(`^${count} clubs\\s*${place}`) });
+  return { ...group, count: Number(count), names: label.locator('li') };
 }
 
 /** How far the globe turned in `ms`, in px at a marker. */
@@ -122,15 +128,14 @@ test.describe('the club globe', () => {
     await expect(section(page).getByRole('button', { name: /the globe/ })).toHaveCount(0);
     await expect(section(page).getByRole('listitem')).toHaveCount(clubs.length);
 
-    // It faces the Americas, where most of the clubs are: California's share a marker.
-    const group = (await labels(page)).find((label) => label.text.includes('California'));
-    expect(group.text).toMatch(/^\d+ clubs/);
-    expect(group.text).not.toContain(california[0]);
+    // It faces the Americas, where most of the clubs are, and some share a marker.
+    const group = await shownGroup(page);
+    await expect(group.names).toHaveCount(0);
     await page.mouse.move(group.x, group.y);
-    const opened = stage(page).locator('[data-label]').filter({ hasText: 'California' });
-    for (const name of california) await expect(opened).toContainText(name);
+    await expect(group.names).toHaveCount(group.count);
+    for (const name of await group.names.allTextContents()) expect(clubs.map((club) => club.name)).toContain(name);
     await page.keyboard.press('Escape');
-    await expect(opened).not.toContainText(california[0]);
+    await expect(group.names).toHaveCount(0);
   });
 
   test('leaves the list, open, when the browser has no canvas', async ({ page }) => {
@@ -172,13 +177,13 @@ test.describe('the club globe on a phone', () => {
   test('opens a group with a tap, closes it with another, and has room for a thumb', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openGlobe(page);
-    const group = (await labels(page)).find((label) => label.text.includes('California'));
-    const opened = stage(page).locator('[data-label]').filter({ hasText: 'California' });
-    // 20 px off the marker's middle still counts: a target of more than 44 px.
-    await page.touchscreen.tap(group.x - 14, group.y + 14);
-    await expect(opened).toContainText(california[0]);
+    const group = await shownGroup(page);
+    // 20 px off the marker's middle still counts: a target of more than 44 px, except
+    // towards a neighbour, where the nearer marker wins. These groups have theirs to the south.
+    await page.touchscreen.tap(group.x - 14, group.y - 14);
+    await expect(group.names).toHaveCount(group.count);
     await page.touchscreen.tap(group.x, group.y);
-    await expect(opened).not.toContainText(california[0]);
+    await expect(group.names).toHaveCount(0);
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     for (const control of [page.getByRole('button', { name: 'Pause the globe' }), section(page).getByText(/as a list/), section(page).getByRole('link')]) {
