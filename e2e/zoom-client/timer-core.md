@@ -364,6 +364,8 @@ With #298 a card takes about 0.15 s there, so this run did not hold the count-up
 benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
 ## Not covered
+- Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
+- Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. No step declines

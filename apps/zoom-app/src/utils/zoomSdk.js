@@ -1871,6 +1871,14 @@ let readoutPushDeferred = false;
 // analytics dependency of its own; main.jsx wires it to trackEvent.
 let overlayTimingReporter = null;
 
+// Called with the same events as the reporter, beside it. Only the colour
+// benchmark (components/ColorBenchPanel.jsx, dev builds) adds one.
+const overlayTimingListeners = new Set();
+
+// Set by the colour benchmark to run with the readout lane on or off whatever
+// the readout_lane flag says; null follows the flag.
+let readoutLaneOverride = null;
+
 // The most recently enqueued apply, until it settles:
 //   { url, requestId, promise, started, inputs, report }
 // A second apply of the same card with nothing queued since joins it instead of
@@ -3640,7 +3648,17 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
  * @returns {boolean}
  */
 function readoutLaneOn() {
-  return isFlagOn('readout_lane');
+  return readoutLaneOverride ?? isFlagOn('readout_lane');
+}
+
+/**
+ * Run with the readout lane on or off whatever the readout_lane flag says, so
+ * the colour benchmark can compare both in one session. Anything but a boolean
+ * goes back to following the flag.
+ * @param {boolean|null} value
+ */
+export function setReadoutLaneOverride(value) {
+  readoutLaneOverride = typeof value === 'boolean' ? value : null;
 }
 
 /**
@@ -3755,6 +3773,20 @@ async function syncForegroundOnLane(timing, { fresh = false } = {}) {
  */
 export function setOverlayTimingReporter(fn) {
   overlayTimingReporter = typeof fn === 'function' ? fn : null;
+}
+
+/**
+ * Also hear the timing events, beside the reporter. For the colour benchmark,
+ * which reads each change's SDK timings as it settles.
+ * @param {Function} fn - Called as fn(eventName, properties)
+ * @returns {() => void} Stops listening
+ */
+export function addOverlayTimingListener(fn) {
+  if (typeof fn !== 'function') return () => {};
+  overlayTimingListeners.add(fn);
+  return () => {
+    overlayTimingListeners.delete(fn);
+  };
 }
 
 /**
@@ -3930,7 +3962,7 @@ function reportThresholdColor(report, timing) {
   const durations = readoutPushDurations.splice(0);
   const lags = readoutLagSamples.splice(0);
   const reporter = overlayTimingReporter;
-  if (!reporter || timing.calls.length === 0) return;
+  if ((!reporter && overlayTimingListeners.size === 0) || timing.calls.length === 0) return;
 
   const perCall = {};
   let encodeTotal = 0;
@@ -4017,7 +4049,7 @@ function reportThresholdColor(report, timing) {
  */
 function reportCardReset(report, timing, action) {
   const reporter = overlayTimingReporter;
-  if (!reporter || timing.calls.length === 0) return;
+  if ((!reporter && overlayTimingListeners.size === 0) || timing.calls.length === 0) return;
 
   const perCall = {};
   for (const call of timing.calls) {
@@ -4060,10 +4092,13 @@ function callErrors(timing) {
  */
 function sendTimingEvent(reporter, name, properties) {
   setTimeout(() => {
-    try {
-      reporter(name, properties);
-    } catch {
-      // Measurement must never cost the timer anything.
+    for (const fn of [reporter, ...overlayTimingListeners]) {
+      if (!fn) continue;
+      try {
+        fn(name, properties);
+      } catch {
+        // Measurement must never cost the timer anything.
+      }
     }
   }, 0);
 }

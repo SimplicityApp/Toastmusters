@@ -139,6 +139,7 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
