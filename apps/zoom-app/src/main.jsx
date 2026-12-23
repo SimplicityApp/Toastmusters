@@ -160,7 +160,7 @@ identityReady
     // for the whole session; nothing re-asks.
     setFlags(flags);
 
-    // Whether to ask about email updates, or what this user already answered.
+    // Whether to offer the email switch, and where this account left it.
     setEmailUpdates(identity.emailUpdates);
 
     // The zoom: prefix keeps the ID out of PostHog's anonymous namespace —

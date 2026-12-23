@@ -13,7 +13,7 @@ in production.
 - Send command: `scripts/announce.mjs` (logic in `scripts/lib/announce.mjs` and
   `scripts/lib/announce-actions.mjs`, Resend in `scripts/lib/resend.mjs`, KV through wrangler
   in `scripts/lib/wrangler-kv.mjs`). The page and the command do the same things.
-- The question in the Zoom app and the stored yes: `worker/email-updates.js`, its words in
+- The switch in the Zoom app and the stored yes: `worker/email-updates.js`, its words in
   `packages/shared/emailUpdates.js` ([Asking for a yes](#asking-for-a-yes)).
 - Unsubscribe link and page: `worker/unsubscribe.js`, routed at `/unsubscribe`.
 - Bounces and spam reports from Resend: `worker/resend-webhook.js`, at `/api/resend/webhook`.
@@ -171,7 +171,7 @@ out and counted in the dry run.
 
 Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all four
 keys (`worker/user-data.js`). A user who later adds the app again is a new contact with no
-answer on record: the app asks again, and nothing is sent until they say yes.
+answer on record: the switch is off again, and nothing is sent until they turn it on.
 
 Count or inspect them (production; add `--env dev` for dev):
 
@@ -271,7 +271,8 @@ A campaign is one JSON file. The command checks it and names any field that is w
 The command adds the rest itself: "Hi <first name>," (or "Hi," without one), and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
 `sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
-said yes to email updates in Toastmusters Timer". The email is text and one optional button: no images, no tracking.
+turned on emails about new features in Toastmusters Timer". The email is text and one
+optional button: no images, no tracking.
 
 ### Segments
 
@@ -455,7 +456,7 @@ and the owner's accounts. A scheduled send counts on the day it was scheduled, n
 ## What every message carries (CASL, and Resend's AUP)
 
 - Who sends it: `sender.name`, the mailing address, and a contact address, in the footer.
-- Why the recipient is getting it: they said yes to email updates in the app, with a link to
+- Why the recipient is getting it: they turned on emails about new features in the app, with a link to
   the privacy policy.
 - An unsubscribe link in the footer and the one-click headers; it works for at least 60 days
   and is honoured at once (CASL allows 10 business days, Resend 7).
@@ -503,43 +504,42 @@ This file is not for writing to clubs that don't use the app. Never do that thro
 
 ### Asking for a yes
 
-The Zoom app asks "Email me about new features?" in a window with **Yes, email me** and
-**No thanks**. Nothing is ticked beforehand, and closing the window answers nothing.
+The footer's Feedback menu in the Zoom app has a switch, **Email me about new features**. It
+starts off, and nothing pops up to ask. "Learn more" under it says in full what the emails are
+for, who sends them and how to stop, with the same choice. (Owner, 2026-12-22: a switch, not a
+pop-up, and off by default, because a switch that starts on is not an explicit opt-in.)
 
-- **Who is asked.** Someone signed in to Zoom whose email we already have
-  (`contact:zoom:<uid>`), who has not answered or unsubscribed. The Worker decides
-  (`emailUpdates` on `/api/zoom/session`), so an answer on one computer counts on all of them.
-- **When.** After three finished speeches, a moment after Finish, never during a speech, and
-  never within three days of another question. If they close it, once more at least 30 days
-  and five speeches later, then never again (`EMAIL_PROMPT` in
-  `packages/shared/promptScheduler.js`).
-- **Changing it.** In the footer, Feedback → "Email updates: on" or "off", at any time.
-- **What is kept.** A yes: the date and the id of the words they saw. A no: the same opt-out
-  note as an unsubscribe, so no later send reaches them. Saying yes again after a no or an
-  unsubscribe counts. After a spam report or a dead address the app offers nothing, even if the
-  person also unsubscribed.
+- **Who sees it.** Someone signed in to Zoom whose email we already have
+  (`contact:zoom:<uid>`). The Worker decides (`emailUpdates` on `/api/zoom/session`), so an
+  answer on one computer counts on all of them.
+- **The dot.** After three finished speeches a small dot on Feedback points at it, until the menu
+  is opened once on that device. Never for someone who has already answered.
+- **What is kept.** Turning it on: the date and the id of the words. Turning it off: the same
+  opt-out note as an unsubscribe, so no later send reaches them. Turning it on again after that,
+  or after an unsubscribe, counts. After a spam report or a dead address the app offers nothing,
+  even if the person also unsubscribed.
 - **Counting.** PostHog gets `email_updates_answered` with `answer` (`yes` or `no`) and `source`
-  (`prompt` or `menu`), and the `periodic_prompt_*` events with `prompt: email_updates`. Count
-  the list itself with the dry run, or:
+  (`switch` or `learn_more`). Count the list itself with the dry run, or:
 
   ```bash
   npx wrangler kv key list --binding PROFILES --remote --prefix 'optin:zoom:'
   ```
 
-**Switching it on** (once per environment). The question names who is asking and their mailing
-address, as a request for consent has to under CASL. That address is not in this public
-repository, so **nobody is asked until the Worker has it**. Use the address the emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)); everyone
-who is asked can read it:
+**Switching it on** (once per environment). A request for consent has to name who is asking and
+their mailing address under CASL; Learn more does. That address is not in this public
+repository, so **nobody is offered the switch until the Worker has it**. Use the address the
+emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)). Everyone who opens Learn more
+can read it:
 
 ```bash
 npx wrangler secret put ANNOUNCE_POSTAL_ADDRESS
 ```
 
-Deleting that secret stops the asking again. The answers stay, and someone who said yes can still
-stop the emails from the menu.
+Deleting that secret takes the switch away again, except from people who turned it on: they can
+still turn it off. The answers stay.
 
 **Changing the words.** They are in `packages/shared/emailUpdates.js`, each version under its own
-id. Never edit one that has been out: add a new one, so a stored yes still shows what it was a
-yes to.
+id: the switch, its hint and Learn more together. Never edit one that has been out: add a new
+one, so a stored yes still shows what it was a yes to.
 
-People who only use the website are not asked yet.
+The website has no switch yet.

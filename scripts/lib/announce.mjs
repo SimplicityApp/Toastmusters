@@ -335,7 +335,7 @@ export function renderMessage(campaign, recipient, { unsubscribeUrl, postalAddre
   const address = postalAddress?.trim() || '[mailing address: set ANNOUNCE_POSTAL_ADDRESS]';
   const signoff = Array.isArray(campaign.signoff) ? campaign.signoff : [];
   const why =
-    'You are getting this because you said yes to email updates in Toastmusters Timer. ' +
+    'You are getting this because you turned on emails about new features in Toastmusters Timer. ' +
     'It goes to the email address on your Zoom account.';
 
   const text = [

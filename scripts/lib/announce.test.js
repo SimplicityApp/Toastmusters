@@ -300,7 +300,7 @@ describe('the message', () => {
       expect(body).toContain('1 Main St, Montreal QC');
       expect(body).toContain('owner@example.com');
       expect(body).toContain('https://www.toastmusters.com/privacy');
-      expect(body).toContain('you said yes to email updates in Toastmusters Timer');
+      expect(body).toContain('you turned on emails about new features in Toastmusters Timer');
     }
     expect(message.text).toContain('Unsubscribe: https://www.toastmusters.com/unsubscribe?u=u1&s=sig');
     expect(message.html).toContain('<a href="https://www.toastmusters.com/unsubscribe?u=u1&amp;s=sig"');

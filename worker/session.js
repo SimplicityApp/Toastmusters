@@ -121,7 +121,7 @@ export async function handleZoomSession(request, env, ctx) {
     // (worker/contact.js). Only the yes/no: the record itself never leaves
     // the Worker. Lets the app stop asking Zoom once any door has saved it.
     contactKnown,
-    // Whether to ask this user about email updates, or what they answered
+    // Whether to offer this user the email switch, and where it stands
     // (worker/email-updates.js). Null: nothing to offer. Never the address.
     emailUpdates,
   });

@@ -3,19 +3,13 @@ import { elapse } from './support/clock.js';
 import { handleEmailUpdates, readEmailUpdates } from '../worker/email-updates.js';
 import { mintSessionToken } from '../worker/session-token.js';
 
-// "Email me about new features?" (components/EmailUpdatesModal.jsx), asked after
-// the third speech and kept in the footer's Feedback menu. The panel talks to
-// the Worker's own code here (worker/email-updates.js) over an in-memory store,
-// so what a click records is what a campaign would later read.
+// "Email me about new features": the switch in the footer's Feedback menu
+// (components/EmailUpdatesSwitch.jsx), off until it is pressed, and its "Learn
+// more". The panel talks to the Worker's own code here (worker/email-updates.js)
+// over an in-memory store, so what a press records is what a campaign reads.
 
 const UID = 'e2e-email';
 const KEY = 'e2e-signing-key';
-
-// A computer two speeches in, with the club question already answered.
-const TWO_SPEECHES_IN = JSON.stringify({
-  speechesFinished: 2,
-  prompts: { club: { asks: 1, lastAskAt: 1, lastAskAtSpeeches: 0, resolution: 'answered' } },
-});
 
 function memoryWorker({ contact = { email: 'timer@example.com', updatedAt: 1 }, postalAddress = '1 Main St, Townsville' } = {}) {
   const store = new Map(contact ? [[`contact:zoom:${UID}`, JSON.stringify(contact)]] : []);
@@ -32,7 +26,7 @@ function memoryWorker({ contact = { email: 'timer@example.com', updatedAt: 1 }, 
   };
 }
 
-async function open(page, worker, { look = 'classic', width = 400 } = {}) {
+async function open(page, worker, { look = 'classic', width = 400, speeches = 0 } = {}) {
   await page.route('**/api/zoom/session', async (route) =>
     route.fulfill({
       json: {
@@ -54,117 +48,113 @@ async function open(page, worker, { look = 'classic', width = 400 } = {}) {
     );
     await route.fulfill({ status: response.status, json: await response.json() });
   });
-  await page.addInitScript(([chosen, prompts]) => {
+  await page.addInitScript(([chosen, finished]) => {
     if (sessionStorage.getItem('e2e_seeded')) return;
     sessionStorage.setItem('e2e_seeded', '1');
     if (chosen === 'new') localStorage.setItem('toastmaster_new_look_choice', 'new');
-    localStorage.setItem('toastmaster_prompts', prompts);
-  }, [look, TWO_SPEECHES_IN]);
+    // The club question is answered, so nothing else is due.
+    localStorage.setItem(
+      'toastmaster_prompts',
+      JSON.stringify({ speechesFinished: finished, prompts: { club: { asks: 1, lastAskAt: 1, lastAskAtSpeeches: 0, resolution: 'answered' } } })
+    );
+  }, [look, speeches]);
   await page.setViewportSize({ width, height: 860 });
   await page.goto('/zoom/');
 }
 
-const question = (page) => page.getByRole('dialog', { name: 'Email me about new features?' });
-
-async function timeOneSpeech(page, look = 'classic') {
-  if (look === 'new') {
-    await page.getByRole('button', { name: /^(Who's speaking\?|Speaker:)/ }).click();
-    await page.getByRole('textbox', { name: 'Type a name, or pick one' }).fill('Priya');
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Start' }).click();
-    await elapse(page, 1500);
-    await page.getByRole('button', { name: 'Stop' }).click();
-    await page.getByRole('button', { name: 'Finish' }).click();
-    return;
-  }
-  await page.getByRole('button', { name: /START/i }).click();
-  await elapse(page, 1200);
-  await page.getByRole('button', { name: /FINISH/i }).click();
-}
-
-async function openFromMenu(page, label) {
-  await page.locator('footer').getByRole('button', { name: /feedback/i }).click();
-  await page.getByRole('menuitem', { name: label }).click();
-}
+const feedback = (page) => page.locator('footer').getByRole('button', { name: /feedback/i });
+const theSwitch = (page) => page.getByRole('menuitemcheckbox', { name: 'Email me about new features' });
+const details = (page) => page.getByRole('dialog', { name: 'Email me about new features?' });
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install();
 });
 
 for (const look of ['classic', 'new']) {
-  test(`${look} look: asked after the third speech; a yes is kept with its date, and can be taken back`, async ({ page }) => {
+  test(`${look} look: off until pressed; a yes is kept with its date, and can be taken back`, async ({ page }) => {
     const worker = memoryWorker();
     await open(page, worker, { look });
-    await timeOneSpeech(page, look);
-    // Not on the Finish click itself.
-    await expect(question(page)).toHaveCount(0);
-    await elapse(page, 3000);
-    await expect(question(page)).toBeVisible();
-    await expect(question(page)).toContainText('1 Main St, Townsville');
-    // Nothing is recorded by showing it.
+    await feedback(page).click();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'false');
+    // Showing it records nothing.
     expect([...worker.store.keys()]).toEqual([`contact:zoom:${UID}`]);
 
-    await question(page).getByRole('button', { name: 'Yes, email me' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Thank you' })).toBeVisible();
+    await theSwitch(page).click();
+    await expect(page.getByText(/^Thank you! We'll email you/)).toBeVisible();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
     expect(worker.stored('optin')).toMatchObject({ optedInAt: expect.any(Number), wording: '2026-12' });
-    await elapse(page, 2000);
-    await expect(question(page)).toHaveCount(0);
 
-    // After a reload the menu says so, and stops them.
     await page.reload();
-    await openFromMenu(page, 'Email updates: on');
-    await page.getByRole('dialog', { name: 'Email updates are on' }).getByRole('button', { name: 'Stop the emails' }).click();
-    await expect(page.getByRole('status').filter({ hasText: "we won't email you" })).toBeVisible();
+    await feedback(page).click();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await theSwitch(page).click();
+    await expect(page.getByText("OK, we won't email you about the app.")).toBeVisible();
     expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
+  });
+
+  test(`${look} look: Learn more says it in full, closes without an answer, and takes a yes`, async ({ page }) => {
+    const worker = memoryWorker();
+    await open(page, worker, { look });
+    await feedback(page).click();
+    await page.getByRole('menuitem', { name: 'Learn more' }).click();
+    await expect(details(page)).toContainText('1 Main St, Townsville');
+    await details(page).getByRole('button', { name: 'No thanks' }).click();
+    await expect(details(page)).toHaveCount(0);
+    expect([...worker.store.keys()]).toEqual([`contact:zoom:${UID}`]);
+
+    await feedback(page).click();
+    await page.getByRole('menuitem', { name: 'Learn more' }).click();
+    await details(page).getByRole('button', { name: 'Yes, email me' }).click();
+    await expect(page.getByText(/^Thank you! We'll email you/)).toBeVisible();
+    expect(worker.stored('optin')).toMatchObject({ wording: '2026-12' });
   });
 }
 
-test('No thanks is kept as an opt-out and never asked again; the menu still offers it', async ({ page }) => {
-  const worker = memoryWorker();
-  await open(page, worker);
-  await timeOneSpeech(page);
-  await elapse(page, 3000);
-  await question(page).getByRole('button', { name: 'No thanks' }).click();
-  await expect(page.getByRole('status').filter({ hasText: "we won't email you" })).toBeVisible();
-  expect(worker.stored('optin')).toBeNull();
-  expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
+test('nothing pops up after speeches: a dot on Feedback points at the switch until the menu is opened', async ({ page }) => {
+  await open(page, memoryWorker(), { speeches: 2 });
+  const dot = page.getByTestId('feedback-new-dot');
+  await expect(feedback(page)).toBeVisible();
+  await expect(dot).toHaveCount(0);
 
-  // Nor on another computer, which never asked.
-  await page.evaluate((prompts) => localStorage.setItem('toastmaster_prompts', prompts), TWO_SPEECHES_IN);
+  await page.getByRole('button', { name: /START/i }).click();
+  await elapse(page, 1200);
+  await page.getByRole('button', { name: /FINISH/i }).click();
+  await expect(dot).toBeVisible();
+  await elapse(page, 5000);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await feedback(page).click();
+  await expect(dot).toHaveCount(0);
   await page.reload();
-  await timeOneSpeech(page);
-  await elapse(page, 4000);
-  await expect(question(page)).toHaveCount(0);
-
-  await openFromMenu(page, 'Email updates: off');
-  await question(page).getByRole('button', { name: 'Yes, email me' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Thank you' })).toBeVisible();
-  expect(worker.stored('optout')).toBeNull();
-  expect(worker.stored('optin')).toMatchObject({ wording: '2026-12' });
+  await expect(feedback(page)).toBeVisible();
+  await expect(dot).toHaveCount(0);
 });
 
 for (const [why, options] of [
   ['we have no address for the account', { contact: null }],
   ['the mailing address is not set', { postalAddress: '' }],
 ]) {
-  test(`nothing is asked or offered while ${why}`, async ({ page }) => {
-    await open(page, memoryWorker(options));
-    await timeOneSpeech(page);
-    await elapse(page, 4000);
-    await expect(question(page)).toHaveCount(0);
-    await page.locator('footer').getByRole('button', { name: /feedback/i }).click();
-    await expect(page.getByRole('menuitem', { name: 'Send feedback' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /Email updates/ })).toHaveCount(0);
+  test(`nothing is offered while ${why}`, async ({ page }) => {
+    await open(page, memoryWorker(options), { speeches: 5 });
+    await expect(page.getByTestId('feedback-new-dot')).toHaveCount(0);
+    await feedback(page).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Send feedback', 'Rate the app']);
+    await expect(theSwitch(page)).toHaveCount(0);
   });
 }
 
-test('at 360px the whole question fits, with both answers side by side', async ({ page }) => {
+test('at 360px the menu and Learn more fit the panel', async ({ page }) => {
   await open(page, memoryWorker(), { width: 360 });
-  await openFromMenu(page, 'Email updates: off');
+  await feedback(page).click();
+  const menu = await page.getByRole('menu', { name: 'Feedback' }).boundingBox();
+  expect(menu.x).toBeGreaterThanOrEqual(0);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(360);
+
+  await page.getByRole('menuitem', { name: 'Learn more' }).click();
   const [dialog, no, yes] = await Promise.all([
-    question(page).boundingBox(),
-    question(page).getByRole('button', { name: 'No thanks' }).boundingBox(),
-    question(page).getByRole('button', { name: 'Yes, email me' }).boundingBox(),
+    details(page).boundingBox(),
+    details(page).getByRole('button', { name: 'No thanks' }).boundingBox(),
+    details(page).getByRole('button', { name: 'Yes, email me' }).boundingBox(),
   ]);
   expect(dialog.x).toBeGreaterThanOrEqual(0);
   expect(dialog.x + dialog.width).toBeLessThanOrEqual(360);

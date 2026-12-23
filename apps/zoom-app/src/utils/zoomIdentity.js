@@ -123,7 +123,7 @@ async function resolveOnce() {
       // Whether the Worker already holds this user's Zoom email and name.
       // Only the yes/no; it decides whether utils/contactCapture.js asks.
       contactKnown: session.contactKnown === true,
-      // Whether to ask about email updates, or the answer already given
+      // Whether to offer the email switch, and the answer already given
       // (utils/emailUpdates.js). Null: nothing to offer.
       emailUpdates: session.emailUpdates ?? null,
     };

@@ -10,8 +10,9 @@ import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
  *
  *   optin:zoom:<uid>  →  { optedInAt, wording }
  *
- * Written only here, when someone presses Yes in the Zoom app: the date, and
- * the id of the words they answered (packages/shared/emailUpdates.js). In
+ * Written only here, when someone turns on "Email me about new features" in the
+ * Zoom app: the date, and the id of the words beside it and behind its Learn
+ * more (packages/shared/emailUpdates.js). In
  * PROFILES beside the contact, the opt-out and the send log, and deleted with
  * them on uninstall (worker/user-data.js). A campaign goes only to people with
  * this key (scripts/lib/announce.mjs): our mail provider allows nothing less
@@ -39,7 +40,7 @@ async function readRecords(store, uid) {
   return { contact, optIn, optOut };
 }
 
-/** 'ask', 'on' or 'off', or null when there is nothing to offer this user. */
+/** 'ask' (never answered), 'on' or 'off', or null when there is nothing to offer this user. */
 function statusOf({ contact, optIn, optOut }) {
   if (!isEmailish(contact?.email) || optOut?.reason) return null;
   if (optOut) return 'off';
@@ -49,8 +50,8 @@ function statusOf({ contact, optIn, optOut }) {
 /**
  * What the app may offer this user, for /api/zoom/session. Null offers
  * nothing: no address on file, an address Resend told us to leave alone, or a
- * failed read. The question has to show our mailing address, so without one
- * set on this deployment nobody is asked; a yes can still be taken back.
+ * failed read. Learn more has to show our mailing address, so without one set
+ * on this deployment nobody is offered the switch; a yes can still be taken back.
  *
  * @param {Object} env - PROFILES, ANNOUNCE_POSTAL_ADDRESS
  * @param {string} uid

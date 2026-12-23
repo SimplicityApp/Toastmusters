@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   CLUB_PROMPT,
-  EMAIL_PROMPT,
   REVIEW_PROMPT,
   PRO_LAUNCH_PROMPT,
   NEW_LOOK_PROMPT,
@@ -551,39 +550,8 @@ describe('the new look\'s questions', () => {
   });
 
   it('lists both questions in the order the debug panel and the picker use', () => {
-    expect(PROMPT_ORDER).toEqual([NEW_LOOK_REVERT_PROMPT, PRO_LAUNCH_PROMPT, NEW_LOOK_PROMPT, CLUB_PROMPT, EMAIL_PROMPT, REVIEW_PROMPT]);
+    expect(PROMPT_ORDER).toEqual([NEW_LOOK_REVERT_PROMPT, PRO_LAUNCH_PROMPT, NEW_LOOK_PROMPT, CLUB_PROMPT, REVIEW_PROMPT]);
     expect(PROMPT_RULES[NEW_LOOK_PROMPT].maxAsks).toBe(1);
     expect(PROMPT_RULES[NEW_LOOK_REVERT_PROMPT].maxAsks).toBe(1);
-  });
-});
-
-describe('the email question', () => {
-  const due = (now, enabled = [CLUB_PROMPT, EMAIL_PROMPT, REVIEW_PROMPT]) => selectDuePrompt(loadPromptState(), now, enabled, STRICT);
-
-  it('is asked only by an app that names it', () => {
-    finishSpeeches(20);
-    markPromptAnswered(CLUB_PROMPT);
-    expect(DEFAULT_PROMPTS).not.toContain(EMAIL_PROMPT);
-    expect(selectDuePrompt(loadPromptState(), NOW, undefined, STRICT)).toBe(REVIEW_PROMPT);
-    expect(due(NOW)).toBe(EMAIL_PROMPT);
-  });
-
-  it('waits for the club question, then for the cooldown after it', () => {
-    finishSpeeches(3);
-    expect(due(NOW)).toBe(CLUB_PROMPT);
-    markPromptShown(CLUB_PROMPT, NOW);
-    expect(due(NOW + DAY_MS)).toBeNull();
-    expect(due(NOW + GLOBAL_COOLDOWN_DAYS * DAY_MS)).toBe(EMAIL_PROMPT);
-  });
-
-  it('closed without an answer, it comes back once, a month and five speeches later, then never', () => {
-    finishSpeeches(3);
-    markPromptShown(EMAIL_PROMPT, NOW);
-    finishSpeeches(5);
-    expect(due(NOW + 29 * DAY_MS, [EMAIL_PROMPT])).toBeNull();
-    expect(due(NOW + 30 * DAY_MS, [EMAIL_PROMPT])).toBe(EMAIL_PROMPT);
-    markPromptShown(EMAIL_PROMPT, NOW + 30 * DAY_MS);
-    finishSpeeches(100);
-    expect(due(NOW + 400 * DAY_MS, [EMAIL_PROMPT])).toBeNull();
   });
 });
