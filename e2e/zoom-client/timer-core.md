@@ -563,10 +563,19 @@ Do:
 Expect:
 - 1 and 2: within about a second of the answer the video shows the green card with one live time. Yellow follows at
   its threshold. After Allow the organizer's own video may show for a moment first.
-- 3: the green card goes up at about 0:35, behind the open prompt.
+- 3: the green card goes up at about 0:35, behind the open prompt. The late Allow then takes it off, since it is a
+  background too: the organizer's own video with the live time on it, until yellow comes due. The SDK has already
+  failed the call by then, so the app is not told.
 - 4: the video stays clear until green comes due at 0:30.
 Evidence: screenshots with the prompt open (panel green, video still blue) and after the answer. PostHog
 `card_color_applied` for each speech has `status: green`, `overlay_mode: camera`; in 1 to 3 also `busy_with: removal`.
+Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-23), Zoom for Mac: all four parts pass with `readout_lane`
+off, as production has it, and on. In 1 and 2 the eraser was pressed at 0:25 and the prompt answered at 0:32; the green
+card with a live time was in the first screenshot after it, at 0:33. PostHog has the card up 0.07 to 0.3 seconds after
+the prompt was out of the way. After Don't Allow the panel says "Zoom would not clear your video" instead of "Zoom needs
+your confirmation": older than this step, and not part of it.
+Not run: Zoom for Windows, Timer Only, RESET, "Show my own background" on. Log:
+test-runs/2026-12-23-overlay-prompt-gaps/run.md.
 
 ### TC-23 · auto · A display mode pressed away and back while Zoom's prompt is open
 Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. With the prompt open
@@ -576,10 +585,17 @@ Do:
 1. Start. At about 0:24, Display mode → Timer Only. With Zoom's prompt open, Display mode → Timer + Camera. Once the
    panel is green, press Don't Allow, within 10 seconds of the first press. Let it run past yellow, then Finish.
 2. The same again, but press Allow.
-3. The same again, away to the full-screen stage and back with its close button, then Allow.
+3. The same again by way of the full-screen stage: Display mode → Full-Screen Timer, close it with its X, which goes to
+   Timer Only, then Display mode → Timer + Camera, and Allow. Click the X once: a second click lands on the tab behind.
 Expect:
 - The panel and the video agree: Timer + Camera, the organizer's face in front of the green card, with one live time,
   within about a second of the answer. Never the full Timer Only card, not even for a moment.
 - Yellow follows at its threshold, in Timer + Camera. Only one prompt is shown.
 Evidence: screenshots with the prompt open and the panel back on Timer + Camera, and after the answer. PostHog
 `card_color_applied` for green and yellow has `overlay_mode: camera`.
+Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-22), Zoom for Mac: all three parts pass with
+`readout_lane` off, as production has it, and on. Away at 0:24, back at 0:28 (0:29 by way of the stage), answered at
+0:32: the green card with a live time was in the first screenshot after the answer, and yellow followed at 0:45, all in
+Timer + Camera with one prompt. In parts 1 and 2 with the lane off nobody was in front of the camera, so there PostHog
+(`overlay_mode: camera`) shows the mode, not the screenshots.
+Not run: Zoom for Windows, no answer within 10 seconds. Log: test-runs/2026-12-23-overlay-prompt-gaps/run.md.
