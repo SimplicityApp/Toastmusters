@@ -1,11 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import { X } from 'lucide-react';
-
-// Not file inputs: every one in this app is hidden behind a button that opens
-// it, so it can never hold focus. Counted as the sheet's last control, it let
-// Tab walk out of the sheet and Shift+Tab from Close go nowhere.
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { useDialogFocus } from './useDialogFocus';
 
 /**
  * A bottom sheet: design B's one way of opening a setting (plan 13). The panel
@@ -28,45 +23,7 @@ const FOCUSABLE =
 export default function Sheet({ open, onClose, title, description, badge, children }) {
   const titleId = useId();
   const sheetRef = useRef(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const opener = document.activeElement;
-    const sheet = sheetRef.current;
-    const first = sheet?.querySelector(FOCUSABLE);
-    (first || sheet)?.focus();
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !sheet) return;
-      const focusable = [...sheet.querySelectorAll(FOCUSABLE)];
-      if (focusable.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const firstEl = focusable[0];
-      const lastEl = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === firstEl) {
-        event.preventDefault();
-        lastEl.focus();
-      } else if (!event.shiftKey && document.activeElement === lastEl) {
-        event.preventDefault();
-        firstEl.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
-    };
-  }, [open]);
+  useDialogFocus(sheetRef, { open, onClose });
 
   if (!open) return null;
 
@@ -78,7 +35,7 @@ export default function Sheet({ open, onClose, title, description, badge, childr
         data-testid="sheet-backdrop"
         aria-hidden="true"
         className="absolute inset-0 bg-slate-900/45"
-        onClick={() => onCloseRef.current()}
+        onClick={() => onClose()}
       />
       <section
         ref={sheetRef}
@@ -99,7 +56,7 @@ export default function Sheet({ open, onClose, title, description, badge, childr
           <span className="flex-1" />
           <button
             type="button"
-            onClick={() => onCloseRef.current()}
+            onClick={() => onClose()}
             aria-label="Close"
             className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
           >

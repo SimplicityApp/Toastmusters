@@ -271,6 +271,21 @@ describe('handleZoomSession', () => {
     });
   });
 
+  // Whether to ask about email updates, or what they answered. The rules are
+  // worker/email-updates.test.js's; here, that it reaches the app without the address.
+  it('says where the user stands on email updates, and null where the question cannot be asked', async () => {
+    const identified = () => request({ body: { context: context({ uid: 'uid-1', exp: futureExp() }) } });
+    const store = new Map([['contact:zoom:uid-1', JSON.stringify({ email: 'a@example.com', updatedAt: 1 })]]);
+    const PROFILES = { get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null) };
+
+    const text = await (await handleZoomSession(identified(), { ...env, PROFILES, ANNOUNCE_POSTAL_ADDRESS: '1 Main St' })).text();
+    expect(JSON.parse(text).emailUpdates).toEqual({ status: 'ask', postalAddress: '1 Main St' });
+    expect(text).not.toContain('a@example.com');
+
+    const unset = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();
+    expect(unset.emailUpdates).toBeNull();
+  });
+
   // Per-user payload: the edge must never hand one person's uid to the next caller.
   it('marks every response private and uncacheable', async () => {
     for (const req of [

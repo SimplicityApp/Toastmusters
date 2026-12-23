@@ -351,6 +351,10 @@
   //   RESEND_WEBHOOK_SECRET (whsec_… of the Resend webhook pointing at /api/resend/webhook,
   //     worker/resend-webhook.js: spam reports and dead addresses become opt-outs.
   //     Missing, the route answers 503. docs/EMAIL_ANNOUNCEMENTS.md, "Bounces and complaints".)
+  //   ANNOUNCE_POSTAL_ADDRESS (the sender's mailing address, not secret but not for this public
+  //     file: the Zoom app shows it under "Learn more" beside the email switch,
+  //     worker/email-updates.js. Missing, nobody is offered the switch. The same address the campaign
+  //     command puts in every email. docs/EMAIL_ANNOUNCEMENTS.md, "Asking for a yes".)
   //   OPENROUTER_API_KEY (Table Topics theme search, worker/tabletopics-match.js. Free
   //     models only; without it /tabletopics/api/match answers 503 and the page
   //     falls back to its offline quick match. The models can be changed with an

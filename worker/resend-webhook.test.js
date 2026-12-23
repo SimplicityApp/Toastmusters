@@ -72,7 +72,8 @@ describe('what stops the mail', () => {
     await deliver(event('email.complained'), { id: 'msg_a' });
     await deliver(event('email.complained'), { id: 'msg_a' });
     await deliver(event('email.complained'), { id: 'msg_b' });
-    expect(await optOut()).toEqual({ optedOutAt: 5 });
+    // Their own unsubscribe keeps its date; the report is added, so a later yes can't clear it.
+    expect(await optOut()).toEqual({ optedOutAt: 5, reason: 'complained', own: true });
     expect(captured[0].uuid).toBe(captured[1].uuid);
     expect(captured[2].uuid).not.toBe(captured[0].uuid);
   });

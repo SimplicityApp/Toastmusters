@@ -2,6 +2,8 @@ import { handleZoomWebhook } from './zoom-webhook.js';
 import { handleStats } from './stats.js';
 import { handleZoomSession } from './session.js';
 import { handleZoomContact, captureInstallContact } from './contact.js';
+import { handleEmailUpdates } from './email-updates.js';
+import { EMAIL_UPDATES_ENDPOINT } from '../packages/shared/emailUpdates.js';
 import { handleFirstOpen } from './seen.js';
 import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
@@ -194,6 +196,12 @@ export default {
     // reasons: a POST body, and reachable from the zoom.<domain> host.
     if (pathname === '/api/zoom/contact') {
       return handleZoomContact(request, env);
+    }
+
+    // The user's answer to "Email me about new features?" in the Zoom app
+    // (worker/email-updates.js). Placed as the two above, for the same reasons.
+    if (pathname === EMAIL_UPDATES_ENDPOINT) {
+      return handleEmailUpdates(request, env);
     }
 
     // Whether this Zoom account is new to the timer, asked only on a device's

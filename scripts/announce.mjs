@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Send one announcement email to every stored Zoom contact who has not opted
- * out. Run by hand; a dry run unless --send is given.
+ * Send one announcement email to every stored Zoom contact who said yes to
+ * email updates and has not opted out. Run by hand; a dry run unless --send is
+ * given.
  *
  *   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json
  *   node scripts/announce.mjs --env production --campaign <file> --send --only <your uid or address>
@@ -13,7 +14,7 @@
  * days ahead); --cancel-scheduled cancels the ones not yet delivered and takes
  * them out of the log, so the campaign can be scheduled again.
  *
- * Reads PROFILES through wrangler (contacts, opt-outs, the send log), sends
+ * Reads PROFILES through wrangler (contacts, opt-ins, opt-outs, the send log), sends
  * through Resend in batches of up to 100, and logs each accepted message under
  * maillog:zoom:<uid>. A rerun skips everyone the log already has for this
  * campaign, so a send stopped by a daily quota picks up where it stopped.
@@ -190,6 +191,7 @@ async function main() {
   console.log(`  opted out:                  ${counts.optedOut}`);
   console.log(`  already sent this campaign: ${counts.alreadySent}`);
   if (scheduled.pending.length) console.log(`    of them scheduled, not yet delivered: ${scheduled.pending.length}`);
+  console.log(`  haven't said yes to email:  ${counts.noOptIn}`);
   if (campaign.segment) console.log(`  not in the segment "${campaign.segment}": ${counts.notInSegment}`);
   if (counts.tooSoon) console.log(`  had another campaign in the last ${campaign.minDaysSinceLast ?? DEFAULT_MIN_DAYS_SINCE_LAST} days: ${counts.tooSoon}`);
   console.log(`  same address as another:    ${counts.duplicate}`);

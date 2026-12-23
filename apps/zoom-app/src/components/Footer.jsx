@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense, memo } from 'react';
 import { Coffee, MessageSquare, Sparkles, Star } from 'lucide-react';
+import { useEmailUpdates } from '../hooks/useEmailUpdates';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import {
@@ -15,10 +16,13 @@ import {
 } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { openExternalUrl } from '../utils/zoomSdk';
+import { markEmailSwitchSeen, wasEmailSwitchSeen } from '../utils/emailUpdates';
 import { useToast } from '../context/ToastContext';
 import { moveFocusWithArrows, usePopover } from '../b/usePopover';
+import EmailUpdatesSwitch from './EmailUpdatesSwitch';
 import ProComingSoon from './ProComingSoon';
 const FeedbackModal = lazy(() => import('./FeedbackModal'));
+const EmailUpdatesModal = lazy(() => import('./EmailUpdatesModal'));
 // The Pro panel is where a club code is typed, so it opens on the click itself
 // rather than a chunk-load later: kept out of the first paint, fetched right
 // after it, and rendered directly once it has arrived.
@@ -32,18 +36,32 @@ const FOOTER_COLUMN =
 const MENU_ITEM =
   'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-gray-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none';
 
+// The dot that points at the email switch waits until the app has been of use.
+const EMAIL_DOT_AFTER_SPEECHES = 3;
+
 const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
+
+// For the eye only: the button says "New" to screen readers itself.
+function NewDot({ testId }) {
+  return (
+    <span aria-hidden="true" data-testid={testId} className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white" />
+  );
+}
 
 /**
  * The panel's footer, in both looks (#160): three equal columns, left to
- * right, Feedback (a small menu: Send feedback, Rate the app), the Pro slot and
- * Buy me a coffee. The coffee is a thank-you only: it unlocks nothing.
+ * right, Feedback (a small menu: Send feedback, Rate the app, and the switch for
+ * email about new features where the Worker offers it), the Pro slot and Buy me
+ * a coffee. The coffee is a thank-you only: it unlocks nothing.
  *
  * @param {{look?: 'classic' | 'new'}} props
  */
 export default memo(function Footer({ look = 'classic' }) {
   const { showToast } = useToast();
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showEmailDetails, setShowEmailDetails] = useState(false);
+  const email = useEmailUpdates();
+  const [emailSeen, setEmailSeen] = useState(wasEmailSwitchSeen);
   const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
   const feedbackButtonRef = useRef(null);
   const feedbackMenuRef = useRef(null);
@@ -66,9 +84,14 @@ export default memo(function Footer({ look = 'classic' }) {
       .catch(() => {});
   }, []);
   const showNewBadge = !isPro && isProLaunchBadgeDue(promptState);
+  const showEmailDot = email.unanswered && !emailSeen && promptState.speechesFinished >= EMAIL_DOT_AFTER_SPEECHES;
 
   const openFeedbackMenu = () => {
     setFeedbackMenuOpen(true);
+    if (email.offered && !emailSeen) {
+      markEmailSwitchSeen();
+      setEmailSeen(true);
+    }
     // Focus the first item once it is drawn, so arrows work straight away.
     setTimeout(() => feedbackMenuRef.current?.querySelector('[role="menuitem"]')?.focus(), 0);
   };
@@ -132,11 +155,15 @@ export default memo(function Footer({ look = 'classic' }) {
             id="feedback-button"
             type="button"
             onClick={() => (feedbackMenuOpen ? setFeedbackMenuOpen(false) : openFeedbackMenu())}
+            aria-label={showEmailDot ? 'Feedback, new' : undefined}
             aria-haspopup="menu"
             aria-expanded={feedbackMenuOpen}
             className={`${FOOTER_COLUMN} text-gray-600 hover:bg-gray-50 hover:text-gray-900 ${feedbackMenuOpen ? 'bg-gray-100' : ''}`}
           >
-            <MessageSquare className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+            <span className="relative flex-shrink-0">
+              <MessageSquare className="h-[18px] w-[18px]" aria-hidden="true" />
+              {showEmailDot && <NewDot testId="feedback-new-dot" />}
+            </span>
             <span>Feedback</span>
           </button>
           {feedbackMenuOpen && (
@@ -144,8 +171,8 @@ export default memo(function Footer({ look = 'classic' }) {
               ref={feedbackMenuRef}
               role="menu"
               aria-label="Feedback"
-              onKeyDown={(event) => moveFocusWithArrows(event, feedbackMenuRef.current, '[role="menuitem"]')}
-              className="absolute bottom-full left-0 z-40 mb-1.5 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-[0_12px_28px_rgba(15,23,42,0.22)]"
+              onKeyDown={(event) => moveFocusWithArrows(event, feedbackMenuRef.current, '[role^="menuitem"]')}
+              className={`absolute bottom-full left-0 z-40 mb-1.5 ${email.offered ? 'w-72' : 'w-48'} overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-[0_12px_28px_rgba(15,23,42,0.22)]`}
             >
               <button type="button" role="menuitem" className={MENU_ITEM} onClick={chooseFeedbackItem(handleFeedbackClick)}>
                 <MessageSquare className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
@@ -155,6 +182,14 @@ export default memo(function Footer({ look = 'classic' }) {
                 <Star className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
                 Rate the app
               </button>
+              {email.offered && (
+                <EmailUpdatesSwitch
+                  on={email.on}
+                  saving={email.saving}
+                  onChange={(on) => email.answer(on, 'switch')}
+                  onLearnMore={chooseFeedbackItem(() => setShowEmailDetails(true))}
+                />
+              )}
             </div>
           )}
         </div>
@@ -176,13 +211,7 @@ export default memo(function Footer({ look = 'classic' }) {
                 word stays for screen readers. */}
             <span className="relative flex-shrink-0">
               <Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />
-              {showNewBadge && (
-                <span
-                  aria-hidden="true"
-                  data-testid="pro-new-dot"
-                  className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white"
-                />
-              )}
+              {showNewBadge && <NewDot testId="pro-new-dot" />}
             </span>
             <span>{isPro ? 'Pro' : 'Upgrade to Pro'}</span>
             {showNewBadge && <span className="sr-only">New</span>}
@@ -206,6 +235,20 @@ export default memo(function Footer({ look = 'classic' }) {
       {OpenUpgradeModal && (
         <Suspense fallback={null}>
           <OpenUpgradeModal isOpen onClose={() => setOpenUpgradeModal(null)} source="footer" />
+        </Suspense>
+      )}
+      {showEmailDetails && (
+        <Suspense fallback={null}>
+          <EmailUpdatesModal
+            on={email.on}
+            saving={email.saving}
+            postalAddress={email.postalAddress}
+            onAnswer={(on) => {
+              setShowEmailDetails(false);
+              email.answer(on, 'learn_more');
+            }}
+            onClose={() => setShowEmailDetails(false)}
+          />
         </Suspense>
       )}
       {showFeedbackModal && (

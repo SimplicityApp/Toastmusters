@@ -235,6 +235,7 @@ steps ⏭. Log: test-runs/2026-11-24-167-club-account-invites/run.md.
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): CM-12 passed (POST /api/zoom/session before GET /api/club on every open) and CM-16 was observed on the test account, which owns Claude Test Club through its Stripe customer: no Leave in the Pro sheet, and '0 of 3 places used' with it in the club. Every other step needs a non-owner account or a second club and was not run.
 
 ## Not covered
+- Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): the session's answer gains `emailUpdates` (`zoomIdentity.js` passes it on, `main.jsx` stores it). Who the user is, the token, the club and its codes are unchanged; no step changes. `apps/zoom-app/src/utils/zoomIdentity.test.js` and `e2e/zoom.email-updates.spec.js` stand in.
 - Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20): "Manage your club"
   in the Pro panel now opens the console through a one-time link that signs the browser in as the
   Zoom account (`worker/auth-handoff.js`), or the plain `/club/admin` as before when there is none.

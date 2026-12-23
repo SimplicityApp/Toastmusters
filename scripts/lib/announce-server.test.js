@@ -36,6 +36,8 @@ const contacts = {
   'contact:zoom:u1': { email: 'one@example.com', firstName: 'One', updatedAt: 1 },
   'contact:zoom:u2': { email: 'two@example.com', firstName: null, updatedAt: 1 },
   'contact:zoom:u3': { email: 'three@example.com', firstName: null, updatedAt: 1 },
+  'optin:zoom:u1': { optedInAt: 1 },
+  'optin:zoom:u2': { optedInAt: 1 },
   'optout:zoom:u3': { optedOutAt: 1 },
 };
 

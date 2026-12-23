@@ -130,8 +130,9 @@ Evidence: KV value.
 Do: remove the app from Zoom (run last, it removes the app).
 Expect: `wrangler tail --env dev` logs `Purged user data on deauthorization: <uid>` with
 `"contactDeleted":true` and `"mailingDeleted":true`; the `contact:zoom:<uid>`,
-`profile:zoom:<uid>`, `move:zoom:<uid>`, `optout:zoom:<uid>` and `maillog:zoom:<uid>` keys are
-gone (the last two exist only if the user opted out of, or was sent, announcement email).
+`profile:zoom:<uid>`, `move:zoom:<uid>`, `optin:zoom:<uid>`, `optout:zoom:<uid>` and
+`maillog:zoom:<uid>` keys are gone (the last three exist only if the user said yes to, opted out
+of, or was sent, announcement email).
 Billing records (`entitlement:zoom:<uid>`, Stripe links) are kept on purpose.
 Evidence: tail output; `kv key get` finds nothing.
 
@@ -139,6 +140,7 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): `purgeUserData` (`worker/user-data.js`) also deletes `optin:zoom:<uid>`, the user's yes to email, as part of `mailingDeleted`; CC-10 names the key. The "Stay in touch" card's text now says approving shares the name and address, and that email about new features is a switch of its own; its title and buttons are the same. The capture doors save exactly as before. `worker/user-data.test.js` and `ContactCapture.test.jsx` stand in. Not rerun. The switch itself is [email-updates](email-updates.md).
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from

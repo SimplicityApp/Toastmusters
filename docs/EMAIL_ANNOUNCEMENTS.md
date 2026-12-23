@@ -1,9 +1,10 @@
 # Announcement email
 
-One email, sent by hand, to every stored Zoom contact who has not opted out, or to a
-[segment](#segments) of them. **Read [Consent](#consent) before any send**: since December 2026
-Resend allows mail only to people who opted in. The first
-use is the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
+One email, sent by hand, to every stored Zoom contact who said yes to email updates in the app
+and has not opted out, or to a [segment](#segments) of them. The command leaves everyone else
+out by itself, because Resend allows mail only to people who opted in
+([Consent](#consent)). The first
+use was the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
 Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
 in production.
 
@@ -12,6 +13,8 @@ in production.
 - Send command: `scripts/announce.mjs` (logic in `scripts/lib/announce.mjs` and
   `scripts/lib/announce-actions.mjs`, Resend in `scripts/lib/resend.mjs`, KV through wrangler
   in `scripts/lib/wrangler-kv.mjs`). The page and the command do the same things.
+- The switch in the Zoom app and the stored yes: `worker/email-updates.js`, its words in
+  `packages/shared/emailUpdates.js` ([Asking for a yes](#asking-for-a-yes)).
 - Unsubscribe link and page: `worker/unsubscribe.js`, routed at `/unsubscribe`.
 - Bounces and spam reports from Resend: `worker/resend-webhook.js`, at `/api/resend/webhook`.
 - The draft campaign: `scripts/announcements/2027-01-pro-launch.json`.
@@ -75,7 +78,7 @@ It opens a page in your browser (`npm run email -- --env dev` for dev; `--port` 
    Each asks you to type the number of recipients, and the server checks it again.
 4. **Contacts.** Every stored contact, A to Z, in a scrollable list you can search by address
    or name and filter by what this campaign does with it: will get it, already sent or
-   scheduled, opted out, had another campaign lately, not in the segment, same address as
+   scheduled, opted out, hasn't said yes, had another campaign lately, not in the segment, same address as
    another, no usable email. Hover a row for its Zoom
    user id, which `--only` and "Send test" also take.
 
@@ -151,7 +154,8 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 | Key | Value | Written by | Deleted |
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
-| `optout:zoom:<uid>` | `{ optedOutAt, reason? }` | `/unsubscribe`, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` | on uninstall |
+| `optin:zoom:<uid>` | `{ optedInAt, wording }` | turning the switch on in the Zoom app (`worker/email-updates.js`) | on uninstall |
+| `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, turning the switch off in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
 `maillog` is the log of who was sent what: when, to which address, and Resend's message id.
@@ -159,16 +163,15 @@ It never holds a message body. It is also what makes a rerun skip everyone alrea
 Opt-outs and the log are separate keys so that a send, which read the log at its start, can
 never write an opt-out away.
 
-A send honours an opt-out under any uid that shares the address, sends one message per
-address, and reads the opt-outs again before every batch. KV takes up to about a minute to
+A send needs a yes under some uid that shares the address, honours an opt-out under any of
+them (an opt-out always wins), sends one message per address, and reads the opt-outs again before every batch. KV takes up to about a minute to
 show a new key everywhere, so an opt-out made in the minute before a batch may miss that
 batch; CASL allows 10 business days. A contact whose uid no link can be signed for is left
 out and counted in the dry run.
 
-Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all three
+Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all four
 keys (`worker/user-data.js`). A user who later adds the app again is a new contact with no
-opt-out on record and will be emailed again. That follows from deleting everything on
-uninstall, as Zoom requires; it is a deliberate trade-off, not an oversight.
+answer on record: the switch is off again, and nothing is sent until they turn it on.
 
 Count or inspect them (production; add `--env dev` for dev):
 
@@ -183,7 +186,14 @@ npx wrangler kv key get --binding PROFILES --remote 'maillog:zoom:<uid>'
 ### Opting someone out by hand
 
 The privacy policy also promises an opt-out by writing to us. Find the uid whose contact
-has their address, then:
+has their address, then look for an opt-out they already have:
+
+```bash
+npx wrangler kv key get --binding PROFILES --remote 'optout:zoom:<uid>'
+```
+
+If there is one, leave it: it already stops every send, and writing over it would lose its
+`reason`. If there is none:
 
 ```bash
 npx wrangler kv key put --binding PROFILES --remote "optout:zoom:<uid>" "{\"optedOutAt\":$(date +%s000)}"
@@ -253,7 +263,7 @@ A campaign is one JSON file. The command checks it and names any field that is w
 | `preheader` | no | The preview line inboxes show after the subject. |
 | `paragraphs` | yes | The body, one string per paragraph. An `https://` link in the text becomes clickable. |
 | `minDaysSinceLast` | no | Leaves out anyone another campaign wrote to in the last so many days, or is scheduled to. 14 when absent; `0` turns it off, for something people must know now. |
-| `segment` | no | The name of a list of people to keep to ([Segments](#segments)). Absent means everyone. |
+| `segment` | no | The name of a list of people to keep to ([Segments](#segments)). Absent means everyone who said yes. |
 | `cta` | no | One button: `{ "label": "…", "url": "https://…" }`. |
 | `signoff` | no | Closing lines, one string per line. |
 | `sender.name`, `sender.contactEmail` | yes | Who sends it and an address that answers, for the footer (CASL). |
@@ -261,8 +271,8 @@ A campaign is one JSON file. The command checks it and names any field that is w
 The command adds the rest itself: "Hi <first name>," (or "Hi," without one), and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
 `sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
-added Toastmusters Timer to Zoom or signed in on our website, and Zoom shared your account
-email with us". The email is text and one optional button: no images, no tracking.
+turned on emails about new features in Toastmusters Timer". The email is text and one
+optional button: no images, no tracking.
 
 ### Segments
 
@@ -271,10 +281,10 @@ A segment is a text file of Zoom user ids, one per line, on the computer that se
 `ANNOUNCE_SEGMENTS_DIR`). The campaign file holds only its name, because this repository is
 public. To make one, export a PostHog cohort's distinct ids; the `zoom:` in front may stay.
 
-The list can only narrow a send: opt-outs, the pause between campaigns and everything else
+The list can only narrow a send: the yes, opt-outs, the pause between campaigns and everything else
 still apply. When it is missing, empty or holds anything but user ids, nothing is sent. A test
-send (`--only`) reaches the one person it names whether or not they are in the segment or had
-another campaign lately. An opt-out always holds.
+send (`--only`) reaches the one person it names whether or not they said yes, are in the segment
+or had another campaign lately. Use it for yourself only. An opt-out always holds.
 
 ## Sending
 
@@ -309,7 +319,7 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
    ```
 
    It prints the number of contacts, how many have no address, have opted out, were already
-   sent this campaign or share an address, the recipients and the batches, then one message
+   sent this campaign, haven't said yes or share an address, the recipients and the batches, then one message
    rendered for a made-up recipient (headers and text, and the path of its HTML part). With
    `UNSUBSCRIBE_SIGNING_KEY` set it also opens a sample unsubscribe link on the deployed
    Worker, which proves the key matches the secret. It ends with anything a live send would
@@ -446,8 +456,8 @@ and the owner's accounts. A scheduled send counts on the day it was scheduled, n
 ## What every message carries (CASL, and Resend's AUP)
 
 - Who sends it: `sender.name`, the mailing address, and a contact address, in the footer.
-- Why the recipient is getting it: they added the app to Zoom or signed in on the website,
-  and Zoom shared their account email with us, with a link to the privacy policy.
+- Why the recipient is getting it: they turned on emails about new features in the app, with a link to
+  the privacy policy.
 - An unsubscribe link in the footer and the one-click headers; it works for at least 60 days
   and is honoured at once (CASL allows 10 business days, Resend 7).
 - Plain text and HTML parts, no images and no tracking.
@@ -456,8 +466,9 @@ and the owner's accounts. A scheduled send counts on the day it was scheduled, n
 
 `apps/zoom-app/public/privacy.html` covers these emails (Last Updated December 22, 2026):
 
-- What they are for (important changes, new features, requests for feedback), and that each
-  one has a way out, as well as writing to us (section 2).
+- What they are for (new features, offers, important changes, requests for feedback), that they
+  go only to people who said yes in the app, that the yes is kept with its date and wording, and
+  that each one has a way out, as well as the app and writing to us (section 2).
 - That an opt-out is kept as a note against the Zoom user id, and that a record of which
   emails were sent, when and to which address, is kept without the emails themselves
   (section 2).
@@ -465,7 +476,7 @@ and the owner's accounts. A scheduled send counts on the day it was scheduled, n
   without the address (section 2).
 - That they are sent through Resend, which receives the address and first name, and that
   they don't track opens or clicks (sections 2 and 6).
-- That removing the app deletes the opt-out note and the record too (section 4), and that
+- That removing the app deletes the answer, the opt-out note and the record too (section 4), and that
   anyone can ask us to delete the record (section 9).
 
 The policy promises no open or click tracking, so keep Resend's tracking off. If you change
@@ -476,20 +487,59 @@ provider, change section 6.
 Two rules apply, and the second is the stricter one.
 
 **The law (CASL)** needs consent for a commercial message, and accepts implied consent in some
-cases. The in-app card asks in plain words ("so we can email you important updates ... You can
-opt out"), but contacts saved at a browser install or a web sign-in saw only Zoom's scope screen
-and the privacy policy. The owner decided on 2026-12-20 to send the Pro launch email to all
-stored contacts on implied consent (#260).
+cases. The owner decided on 2026-12-20 to send the Pro launch email to all stored contacts on
+implied consent (#260).
 
 **Resend's [Acceptable Use Policy](https://resend.com/legal/acceptable-use)**, as updated on
 2026-12-09, accepts only people who "explicitly opted in", and says it does so even where the
 law asks for less. It can suspend an account without notice, and the club admin links go through
-the same account. The contact record does not say which door it came through, so a send can't
-tell who opted in today.
+the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this.
 
-So a campaign through Resend needs a list of people who said yes, kept as a
-[segment](#segments). Until the app records that yes (a tick box people can leave empty, with
-its date), the choices are the owner's: ask for it in the app first, or send through a provider
-whose terms accept implied consent.
+So a campaign goes only to people with a yes on record (`optin:zoom:<uid>`). There is no option
+or campaign field that sends to the others; a send through a provider whose terms accept implied
+consent would need its own code. A test send (`--only`) is the one exception, for your own
+address.
 
 This file is not for writing to clubs that don't use the app. Never do that through Resend.
+
+### Asking for a yes
+
+The footer's Feedback menu in the Zoom app has a switch, **Email me about new features**. It
+starts off, and nothing pops up to ask. "Learn more" under it says in full what the emails are
+for, who sends them and how to stop, with the same choice. (Owner, 2026-12-22: a switch, not a
+pop-up, and off by default, because a switch that starts on is not an explicit opt-in.)
+
+- **Who sees it.** Someone signed in to Zoom whose email we already have
+  (`contact:zoom:<uid>`). The Worker decides (`emailUpdates` on `/api/zoom/session`), so an
+  answer on one computer counts on all of them.
+- **The dot.** After three finished speeches a small dot on Feedback points at it, until the menu
+  is opened once on that device. Never for someone who has already answered.
+- **What is kept.** Turning it on: the date and the id of the words. Turning it off: the same
+  opt-out note as an unsubscribe, so no later send reaches them. Turning it on again after that,
+  or after an unsubscribe, counts. After a spam report or a dead address the app offers nothing,
+  even if the person also unsubscribed.
+- **Counting.** PostHog gets `email_updates_answered` with `answer` (`yes` or `no`) and `source`
+  (`switch` or `learn_more`). Count the list itself with the dry run, or:
+
+  ```bash
+  npx wrangler kv key list --binding PROFILES --remote --prefix 'optin:zoom:'
+  ```
+
+**Switching it on** (once per environment). A request for consent has to name who is asking and
+their mailing address under CASL; Learn more does. That address is not in this public
+repository, so **nobody is offered the switch until the Worker has it**. Use the address the
+emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)). Everyone who opens Learn more
+can read it:
+
+```bash
+npx wrangler secret put ANNOUNCE_POSTAL_ADDRESS
+```
+
+Deleting that secret takes the switch away again, except from people who turned it on: they can
+still turn it off. The answers stay.
+
+**Changing the words.** They are in `packages/shared/emailUpdates.js`, each version under its own
+id: the switch, its hint and Learn more together. Never edit one that has been out: add a new
+one, so a stored yes still shows what it was a yes to.
+
+The website has no switch yet.

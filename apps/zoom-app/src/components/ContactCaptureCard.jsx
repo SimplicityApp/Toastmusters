@@ -6,8 +6,8 @@ import { Mail, X } from 'lucide-react';
  *
  * A card, not a modal: it sits over the bottom of the app without blocking
  * the timer, and ContactCapture takes it down the moment a speech starts.
- * The copy says plainly that approving leads to email, so the consent matches
- * what the privacy policy describes.
+ * Approving gives us the address, not a yes to email: that is a switch of its
+ * own under Feedback (EmailUpdatesSwitch), and the copy says so.
  */
 export default function ContactCaptureCard({ onApprove, onDismiss, busy = false }) {
   return (
@@ -33,8 +33,8 @@ export default function ContactCaptureCard({ onApprove, onDismiss, busy = false 
         </div>
 
         <p className="text-sm text-gray-600 mb-4">
-          Approve the app in Zoom so we can email you important updates: new features, changes and
-          the occasional request for feedback. You can opt out of these emails at any time.
+          Approve the app in Zoom to share your name and email address with us. We&apos;ll only email
+          you about new features if you switch that on.
         </p>
 
         <div className="flex gap-2 justify-end">

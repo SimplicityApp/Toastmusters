@@ -34,3 +34,4 @@ export * from './settingsMove.js';
 export * from './speakerEntry.js';
 export * from './polls.js';
 export * from './reconnectCampaign.js';
+export * from './emailUpdates.js';

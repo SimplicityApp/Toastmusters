@@ -1059,6 +1059,14 @@ describe('the Zoom contact endpoint', () => {
     expect(res.status).toBe(401);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
+
+  it('routes the answer about email updates on every host the same way', async () => {
+    for (const host of ['zoom.timer.simple-tech.app', 'timer.simple-tech.app', 'www.timer.simple-tech.app']) {
+      const res = await worker.fetch(get(`https://${host}/api/zoom/email-updates`), env(['/zoom/index.html', '/index.html']), ctx);
+      expect(res.status, host).toBe(405);
+      expect(res.headers.get('content-type')).toContain('application/json');
+    }
+  });
 });
 
 describe('the first-open endpoint', () => {
