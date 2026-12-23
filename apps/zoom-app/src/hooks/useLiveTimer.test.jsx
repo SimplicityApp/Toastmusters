@@ -2,7 +2,7 @@ import { render, renderHook, act } from '@testing-library/react';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
 import { useLiveTimer } from './useLiveTimer';
-import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay, repaintClubBadge } from '../utils/zoomSdk';
+import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode } from '../utils/zoomSdk';
 import {
   BREAK_ROLE,
   DEFAULT_ROLE_RULES,
@@ -666,5 +666,159 @@ describe('useLiveTimer after a tab switch', () => {
     });
 
     expect(live.current.currentSpeaker.rules).toEqual(edited);
+  });
+});
+
+/**
+ * Switching away from Timer + Camera waits for the organizer to answer Zoom's
+ * prompt, and the speech carries on behind it. On 2026-12-23, in Zoom for Mac,
+ * green came due during the prompt and the video then showed the card picked at
+ * the press, blue, until yellow.
+ */
+describe("useLiveTimer: a mode switch waiting on Zoom's prompt", () => {
+  const card = (color) => `/backgrounds/${color}.png`;
+  let shown;
+  let answerPrompt;
+
+  /** The hook in a tab that can be left, as App renders it. */
+  function renderLive() {
+    const live = { current: null };
+    function TimerTab() {
+      live.current = useLiveTimer();
+      return null;
+    }
+    const tree = (showTab) => (
+      <ToastProvider>
+        <TimerProvider>{showTab && <TimerTab />}</TimerProvider>
+      </ToastProvider>
+    );
+    const view = render(tree(true));
+    return { live, leaveTab: () => act(() => view.rerender(tree(false))) };
+  }
+
+  /** Let the running speech reach `seconds` more, in one frame. */
+  const runFor = (seconds) =>
+    act(() => {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+      vi.advanceTimersByTime(50);
+    });
+
+  const answer = () => act(async () => answerPrompt());
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'true');
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'],
+    });
+    // What the switch puts on the video once the prompt is answered.
+    shown = [];
+    setOverlayMode.mockImplementationOnce(async (_mode, cardDue) => {
+      await new Promise((resolve) => {
+        answerPrompt = resolve;
+      });
+      shown.push(typeof cardDue === 'function' ? cardDue() : cardDue);
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Standard Speech, green at 5:00, with the mode switched just before it. */
+  function switchBeforeGreen() {
+    const view = renderLive();
+    act(() => view.live.current.handleStart());
+    runFor(295);
+    act(() => {
+      view.live.current.handleModeSwitch('card');
+    });
+    return view;
+  }
+
+  it('shows the color that was up when nothing changed', async () => {
+    switchBeforeGreen();
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('shows the color that came due while the prompt was open', async () => {
+    switchBeforeGreen();
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('shows it too when the organizer went to another tab meanwhile', async () => {
+    const { leaveTab } = switchBeforeGreen();
+    leaveTab();
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('brings nothing back after FINISH', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => live.current.handleFinish());
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it('brings nothing back after RESET', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleReset();
+    });
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it.each(['handleFinish', 'handleReset'])('goes back to blue after %s with the card kept up between speeches', async (press) => {
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'false');
+    const { live } = switchBeforeGreen();
+    runFor(10);
+    await act(async () => {
+      await live.current[press]();
+    });
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('leaves the video clear after the eraser, until the next color', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleClearVideo();
+    });
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it('shows a color that comes due after the eraser', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleClearVideo();
+    });
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('shows the card of a speech started while the prompt was open', async () => {
+    const { live } = renderLive();
+    // Idle, with a leftover card of ours to take down.
+    act(() => {
+      live.current.handleModeSwitch('card');
+    });
+    act(() => live.current.handleStart());
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('follows a held swatch, not the timer', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => live.current.handleStop());
+    act(() => live.current.handlePreviewColor('red'));
+    await answer();
+    expect(shown).toEqual([card('red')]);
   });
 });

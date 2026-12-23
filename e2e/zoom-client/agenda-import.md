@@ -567,6 +567,8 @@ client: no Zoom-only surface.
 
 ## Not covered
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): `TimerContext.jsx` gains
+  `readTimerNow`, which only reads the running timer. The agenda import functions are untouched; no step moves.
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
   parts of `worker/agenda-import.js` (reading the JSON or form input, telling a file's type, the
   document converter and its Markdown clean-up, the Workers AI and OpenRouter calls, the minute

@@ -6123,6 +6123,116 @@ describe("the readout's own lane (#266)", () => {
     expect(lastCall(sdkMock.removeVirtualForeground)).toBeGreaterThan(lastCall(sdkMock.setVirtualForeground));
   });
 
+  /**
+   * Hold the next background removal at Zoom's prompt. Resolves the removal on
+   * 'allow' and refuses it as Zoom does (10017) on 'deny'.
+   */
+  function holdPrompt() {
+    const prompt = {};
+    sdkMock.removeVirtualBackground.mockImplementationOnce(
+      () => new Promise((resolve, reject) => {
+        prompt.answer = (answer) =>
+          answer === 'allow' ? resolve({}) : reject(Object.assign(new Error('declined'), { code: 10017 }));
+      })
+    );
+    return prompt;
+  }
+
+  const LANES_AND_ANSWERS = [
+    ['Allow, lane on', 'allow', true],
+    ["Don't Allow, lane on", 'deny', true],
+    ['Allow, lane off', 'allow', false],
+    ["Don't Allow, lane off", 'deny', false],
+  ];
+
+  // 2026-12-23, Zoom for Mac: green came due while Zoom's prompt for a mode
+  // switch was open. The switch then put back the card picked at the press, and
+  // the video stood on blue until yellow.
+  it.each(LANES_AND_ANSWERS)('shows the color that came due during the prompt of a mode switch (%s)', async (_name, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const loads = stubImage();
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const cardDue = vi.fn(() => due);
+    const switched = mod.setOverlayMode('card', cardDue);
+    await drain();
+
+    due = YELLOW;
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    // The Live tab pushes the same color a moment later.
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:01');
+    await drain();
+    // Not asked before the answer: whatever it said would be stale by then.
+    expect(cardDue).not.toHaveBeenCalled();
+
+    prompt.answer(answer);
+    await switched;
+    await drain();
+
+    // Yellow alone, once: no flash of the card that was up at the press.
+    expect(loads).toEqual([YELLOW]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    expect(renderedLabels(operations).at(-1)).toBe('01:01');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'card' }),
+    ]);
+  });
+
+  it.each(LANES_AND_ANSWERS)('brings no card back when the speech ends during the prompt of a mode switch (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const backgrounds = sdkMock.setVirtualBackground.mock.calls.length;
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const switched = mod.setOverlayMode('card', () => due);
+    await drain();
+
+    // FINISH: the label goes, then the card comes off.
+    due = null;
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([switched, finished]);
+    await drain();
+
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground.mock.calls.length).toBe(backgrounds);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it.each([
+    ['the color due by then, lane on', YELLOW, true],
+    ['the color due by then, lane off', YELLOW, false],
+    ['nothing once the speech is over, lane on', null, true],
+    ['nothing once the speech is over, lane off', null, false],
+  ])('leaves the stage for %s', async (_name, dueAfter, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    await mod.setOverlayMode('stage', null);
+    await mod.setAppShare(true);
+    const loads = stubImage();
+    const stop = hold(sdkMock.shareApp);
+    let due = GREEN;
+    const switched = mod.setOverlayMode('card', () => due);
+    await drain();
+    expect(stop.started).toBe(true);
+
+    // The stage draws its own color, so a push while the share is stopping
+    // reaches no video: only the switch itself can bring the card up.
+    due = dueAfter;
+    if (dueAfter) tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    else mod.setOverlayTimeLabel(null);
+    await drain();
+    stop.release();
+    await switched;
+    await drain();
+
+    expect(loads).toEqual(dueAfter ? [YELLOW] : []);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(dueAfter ? 1 : 0);
+  });
+
   it('lands a band color after the readout push already on its way', async () => {
     // Over a video background the foreground carries the color band itself,
     // so the two foreground pushes must not overtake each other.

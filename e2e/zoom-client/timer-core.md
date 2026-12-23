@@ -371,6 +371,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the card picked after the prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): a switch away from Timer + Camera, and
+  leaving the stage, now ask for the card once the old mode is down, so a colour that came due while Zoom's prompt
+  was open reaches the video, and FINISH, RESET or the eraser pressed meanwhile brings none back. TC-21 is new.
+  `zoomSdk.test.js` and `useLiveTimer.test.jsx` cover Allow, Don't Allow, the stage and another tab, with
+  `readout_lane` on and off.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): `zoomSdk.js` sends the per-second count-up push to Zoom on a lane of its own, beside the card change, when the `readout_lane` flag is on. Off, nothing changes. Every foreground call takes turns on that lane; FINISH, RESET, the eraser, a mode switch and an own-background push wait for a count-up push already on its way, and no count-up push starts while one of them is pending. This changes when two SDK calls run, so it needs the real client: TC-16 (Mac) and TC-17 (Windows) are new, and TC-02 to TC-04 are the ones to rerun with the flag on. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering: the count-up during a held card push, the threshold second before the card, a card waiting behind a slow one, a removal waiting for a push on its way, no push during a removal, a declined removal, a mode switch mid-change, the band over a video background, and the flag off.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from and how long it took (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. TC-03 and TC-04 gain PostHog evidence; no step moves. `zoomSdk.test.js` ("the timings behind the performance dashboard"), `TimerContext.test.jsx` (FINISH tags), `useLiveTimer.test.jsx` and `LiveTab.test.jsx` (RESET and the eraser) stand in.
 - Reviewed against #241's Create these roles (`feat/241-create-roles`, 2026-12-15): `TimerContext.jsx`'s
@@ -501,3 +506,23 @@ Same day, the final version with no flag (39df265, dev 816ed988, Windows, Table 
 changed 68, -34 and 34 ms after the panel, `total_ms` 165 to 212, `background_imagedata`, no new card files. A run
 that had loaded an older build by mistake, sending by address, took 800, 800 and 833 ms. The final version was not
 run on the Mac, a phone or a tablet. Log: test-runs/2026-12-22-card-pixels-bench/run.md.
+
+### TC-21 · auto · A mode switch shows the colour due once Zoom's prompt is answered
+Numbered past TC-18 and TC-19, which an open branch uses.
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00 (or Table Topics
+1:00/1:30/2:00, with the times below moved to match).
+Do:
+1. Start. At about 0:23, Display mode → Timer Only. Leave Zoom's "reset your virtual background" prompt open
+   until the panel has been green for a few seconds (about 0:34), then press Don't Allow. Let it run past yellow,
+   press Finish and answer Zoom's prompts.
+2. Display mode → Timer + Camera. The same again, but press Allow.
+3. Display mode → Timer + Camera. Start, and at about 0:10 Display mode → Timer Only. With the prompt open, press
+   Finish, then answer every prompt.
+Expect:
+- 1 and 2: within about a second of the answer the video shows the green card with one live time, not the blue one
+  that was up at the press. Yellow follows at its threshold. No second, frozen time stays on the video.
+- 3: no colour card with a time comes back. With "Show my own background" off the video goes to the blue card with
+  no time; with it on, to the organizer's own video.
+Evidence: screenshots before the press, with the prompt open (panel green, video still blue), and after the answer.
+PostHog `card_color_applied` for the speech of steps 1 and 2 has `status: green`, `overlay_mode: card` and
+`busy_with: removal`; its `total_ms` includes the wait for the answer. None was sent before the fix (2026-12-23).
