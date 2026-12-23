@@ -6,7 +6,8 @@ const SAVED = {
   yes: "Thank you! We'll email you when there's something new.",
   no: "OK, we won't email you about the app.",
 };
-const FAILED = "That didn't save. Check your connection and try again.";
+// Not "didn't save": the Worker may have it, with only its reply lost.
+const FAILED = 'That may not have saved. Check your connection and try again.';
 
 /**
  * The email switch: where this account stands (utils/emailUpdates.js), and the

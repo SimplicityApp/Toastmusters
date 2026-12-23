@@ -11,12 +11,14 @@ import { capturePostHogEvent } from './posthog.js';
  * contact record, both in PROFILES and both deleted on uninstall with
  * everything else (worker/user-data.js):
  *
- *   optout:zoom:<uid>   →  { optedOutAt, reason? }
+ *   optout:zoom:<uid>   →  { optedOutAt, reason?, own? }
  *     written only here (recordOptOut), when someone confirms the unsubscribe
- *     page or their mail client sends the one-click POST (RFC 8058), and with a
+ *     page, their mail client sends the one-click POST (RFC 8058) or they turn
+ *     the switch off in the Zoom app (worker/email-updates.js), and with a
  *     `reason` when Resend reports a spam complaint or a dead address
  *     (worker/resend-webhook.js). Every later send reads these keys and skips
- *     the uid, and any other uid that shares its address.
+ *     the uid, and any other uid that shares its address. Turning the switch on
+ *     again deletes the key, unless it has a `reason`.
  *
  *   maillog:zoom:<uid>  →  { <campaignId>: { at, to, id } }
  *     written only by the send command, after the provider accepted the
@@ -106,7 +108,7 @@ export function unsubscribeUrl(origin, secret, uid, campaign) {
  * it (worker/email-updates.js). `own` marks that the person also unsubscribed
  * themselves, so that is counted once too. Rejects when KV does.
  *
- * @param {string} [reason] - why, when it was not the person's own unsubscribe
+ * @param {string} [reason] - why, when it was not the person's own choice
  * @returns {Promise<{recorded: boolean, optedOutAt: number}>} recorded: whether this added anything
  */
 export async function recordOptOut(store, uid, now = Date.now(), reason) {

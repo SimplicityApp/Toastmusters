@@ -6,6 +6,10 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// The open dialogs, the one on top last. A prompt can open over a sheet, and
+// only the top one may answer the keyboard: two of them pull focus back and forth.
+const openDialogs = [];
+
 /**
  * The keyboard of a modal dialog: focus moves in when it opens and goes back to
  * whatever opened it when it closes, Tab stays inside, and Escape closes it.
@@ -23,8 +27,10 @@ export function useDialogFocus(ref, { open, onClose }) {
     const dialog = ref.current;
     const first = dialog?.querySelector(FOCUSABLE);
     (first || dialog)?.focus();
+    openDialogs.push(ref);
 
     const handleKeyDown = (event) => {
+      if (openDialogs.at(-1) !== ref) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         onCloseRef.current();
@@ -38,12 +44,13 @@ export function useDialogFocus(ref, { open, onClose }) {
       }
       const firstEl = focusable[0];
       const lastEl = focusable[focusable.length - 1];
-      // Focus is outside when the control that had it was disabled or removed.
-      const outside = !dialog.contains(document.activeElement);
-      if (event.shiftKey && (outside || document.activeElement === firstEl)) {
+      // Nothing has focus once the control that had it was disabled or removed.
+      // Focus in some other window over this one is that window's own business.
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (event.shiftKey && (lost || document.activeElement === firstEl)) {
         event.preventDefault();
         lastEl.focus();
-      } else if (!event.shiftKey && (outside || document.activeElement === lastEl)) {
+      } else if (!event.shiftKey && (lost || document.activeElement === lastEl)) {
         event.preventDefault();
         firstEl.focus();
       }
@@ -52,6 +59,7 @@ export function useDialogFocus(ref, { open, onClose }) {
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      openDialogs.splice(openDialogs.indexOf(ref), 1);
       if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };
   }, [open, ref]);

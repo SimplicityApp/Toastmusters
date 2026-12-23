@@ -154,8 +154,8 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 | Key | Value | Written by | Deleted |
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
-| `optin:zoom:<uid>` | `{ optedInAt, wording }` | a Yes in the Zoom app (`worker/email-updates.js`) | on uninstall |
-| `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, a No in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
+| `optin:zoom:<uid>` | `{ optedInAt, wording }` | turning the switch on in the Zoom app (`worker/email-updates.js`) | on uninstall |
+| `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, turning the switch off in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
 `maillog` is the log of who was sent what: when, to which address, and Resend's message id.

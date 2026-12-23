@@ -12,10 +12,10 @@ import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
  *
  * Written only here, when someone turns on "Email me about new features" in the
  * Zoom app: the date, and the id of the words beside it and behind its Learn
- * more (packages/shared/emailUpdates.js). In
- * PROFILES beside the contact, the opt-out and the send log, and deleted with
- * them on uninstall (worker/user-data.js). A campaign goes only to people with
- * this key (scripts/lib/announce.mjs): our mail provider allows nothing less
+ * more (packages/shared/emailUpdates.js). In PROFILES beside the contact, the
+ * opt-out and the send log, and deleted with them on uninstall
+ * (worker/user-data.js). A campaign goes only to people with this key
+ * (scripts/lib/announce.mjs): our mail provider allows nothing less
  * (docs/EMAIL_ANNOUNCEMENTS.md, "Consent").
  *
  * An opt-out always wins over a yes, so taking a yes back is the opt-out every

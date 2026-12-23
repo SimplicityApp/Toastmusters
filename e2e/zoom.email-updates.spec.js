@@ -90,6 +90,12 @@ for (const look of ['classic', 'new']) {
     await theSwitch(page).click();
     await expect(page.getByText("OK, we won't email you about the app.")).toBeVisible();
     expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
+
+    // A change of mind counts: an opt-out left behind would block every email.
+    await theSwitch(page).click();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => worker.stored('optout')).toBeNull();
+    expect(worker.stored('optin')).toMatchObject({ wording: '2026-12' });
   });
 
   test(`${look} look: Learn more says it in full, closes without an answer, and takes a yes`, async ({ page }) => {
@@ -142,6 +148,18 @@ for (const [why, options] of [
     await expect(theSwitch(page)).toHaveCount(0);
   });
 }
+
+test('someone who turned it on can turn it off after the mailing address is taken away', async ({ page }) => {
+  const worker = memoryWorker({ postalAddress: '' });
+  worker.store.set(`optin:zoom:${UID}`, JSON.stringify({ optedInAt: 1, wording: '2026-12' }));
+  await open(page, worker);
+  await feedback(page).click();
+  await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await theSwitch(page).click();
+  await expect(page.getByText("OK, we won't email you about the app.")).toBeVisible();
+  expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
+  await expect(theSwitch(page)).toHaveCount(0);
+});
 
 test('at 360px the menu and Learn more fit the panel', async ({ page }) => {
   await open(page, memoryWorker(), { width: 360 });

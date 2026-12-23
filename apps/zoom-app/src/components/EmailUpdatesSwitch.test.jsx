@@ -76,7 +76,7 @@ describe('the switch', () => {
     respond = async () => ({ ok: false });
     openMenu(at('ask'));
     fireEvent.click(theSwitch());
-    expect(await screen.findByText(/didn't save/)).toBeInTheDocument();
+    expect(await screen.findByText(/may not have saved/)).toBeInTheDocument();
     expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
     expect(getEmailUpdates().status).toBe('ask');
     expect(trackEvent).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe('the switch', () => {
     expect(theSwitch()).toBeNull();
 
     await act(async () => vi.advanceTimersByTime(8000));
-    expect(screen.getByText(/didn't save/)).toBeInTheDocument();
+    expect(screen.getByText(/may not have saved/)).toBeInTheDocument();
     fireEvent.click(feedback());
     // Nobody may go on believing the emails stopped.
     expect(theSwitch()).toHaveAttribute('aria-checked', 'true');

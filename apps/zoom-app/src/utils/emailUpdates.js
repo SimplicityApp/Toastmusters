@@ -63,7 +63,9 @@ export function setEmailUpdates(next) {
  *
  * @param {boolean} on
  * @param {'switch'|'learn_more'} source - the switch itself, or the button behind Learn more
- * @returns {Promise<boolean>} whether it was saved; never rejects
+ * @returns {Promise<boolean>} true once the Worker says it is saved. False can
+ *   also mean only its reply was lost; the next open shows what was kept. Never
+ *   rejects.
  */
 export async function saveEmailUpdates(on, source) {
   const token = getSessionToken();

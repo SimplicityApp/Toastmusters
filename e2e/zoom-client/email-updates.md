@@ -84,9 +84,9 @@ Evidence: `reqs.sh` session response; screenshot of the menu.
   `e2e/zoom.email-updates.spec.js` stands in for every step, in Chromium and WebKit, against the
   Worker's own code: "nothing pops up after speeches…" (EU-01), "off until pressed…" in both looks
   (EU-02, EU-03), "Learn more says it in full…" in both looks (EU-04), "nothing is offered while…"
-  (EU-05).
-- A bad connection: the save gives up after 8 s, the switch goes back and a toast says it did not
-  save, even with the menu closed. `EmailUpdatesSwitch.test.jsx` covers it, and the keyboard.
+  and "someone who turned it on can turn it off after the mailing address is taken away" (EU-05).
+- A bad connection: the save gives up after 8 s, the switch goes back and a toast says it may not
+  have saved, even with the menu closed. If only the reply was lost, the next open shows what was kept. `EmailUpdatesSwitch.test.jsx` covers it, and the keyboard.
 - Deleting the answer on uninstall: [contact-capture](contact-capture.md) CC-10.
 - Sending the email itself: `scripts/lib/announce.test.js`.
 - The website, which has no switch yet.

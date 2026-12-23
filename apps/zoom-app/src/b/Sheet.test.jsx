@@ -109,6 +109,49 @@ describe('Sheet', () => {
     expect(upload).toHaveFocus();
   });
 
+  it('with a second sheet on top, only that one answers the keyboard', () => {
+    const closeUnder = vi.fn();
+    const closeTop = vi.fn();
+    const both = (top) => (
+      <>
+        <Sheet open onClose={closeUnder} title="Under"><button type="button">Under it</button></Sheet>
+        <Sheet open={top} onClose={closeTop} title="Top"><input aria-label="Club" /><button type="button">Save</button></Sheet>
+      </>
+    );
+    const { rerender } = render(both(false));
+    rerender(both(true));
+
+    // Tab from a control in the middle is the browser's to move.
+    const club = screen.getByRole('textbox', { name: 'Club' });
+    club.focus();
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(true);
+    expect(club).toHaveFocus();
+    // With nothing focused, it is the top sheet that takes it back.
+    club.blur();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeTop).toHaveBeenCalledTimes(1);
+    expect(closeUnder).not.toHaveBeenCalled();
+    rerender(both(false));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeUnder).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Tab alone while focus is in a window of another kind on top', () => {
+    render(
+      <>
+        <Sheet open onClose={() => {}} title="Under"><button type="button">Under it</button></Sheet>
+        <div role="dialog" aria-label="Prompt"><input aria-label="Club" /></div>
+      </>
+    );
+    const club = screen.getByRole('textbox', { name: 'Club' });
+    club.focus();
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(true);
+    expect(club).toHaveFocus();
+  });
+
   it('does not close for a press inside the sheet', () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);
