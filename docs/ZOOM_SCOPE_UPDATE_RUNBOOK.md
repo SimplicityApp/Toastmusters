@@ -32,7 +32,7 @@ where each redirect lands) and, for the December 2026 update,
 | Zoom panel, `authorized` but missing a new scope | Nothing, unless the update adds `user:read:user` and contact capture is on: then `authorize()` at an idle moment, and a weekly **Approve in Zoom** card after a skip | `contactCapture.js`, flag `contact_capture` |
 | The Zoom host opened in a browser | The "not connected" notice; a browser that never ran the app reads it as **Add to Zoom** | `ZoomConnectionNotice.jsx` |
 | Website root, browser carrying `tt_approved` | 302 to `/reconnect?source=marked_root` | `worker/reconnect.js` |
-| Website root, any browser, while a campaign runs | The reconnect banner at the top of the homepage | `ReconnectBanner.jsx` |
+| Website root, any browser, while a campaign runs | A red note beside the homepage's **Add to Zoom**, with a line to a ring around that button: "Already use Toastmusters Timer in Zoom? Click here" | `ReconnectBanner.jsx` |
 | After approving in the browser | `/oauth/redirect?welcome=back`: "You're reconnected" with **Open in Zoom** | `OAuthRedirect.jsx` |
 
 `tt_approved` is host-only. A mark set on `www.timer.simple-tech.app` cannot be
@@ -80,8 +80,10 @@ working. The banner does not depend on it.
 Exclude dev hosts and the owner's test identity from every count. What the
 events can tell:
 
-- Homepage banner: `cta_clicked` with `location = 'reconnect_banner'`, by `cta`
-  (`approve_in_zoom`, `reconnect`) and `campaign`. Every visit to `/` in the
+- Homepage note: `cta_clicked` with `location = 'reconnect_banner'`,
+  `cta = 'approve_in_zoom'` and `campaign`. Until 2026-12-23 it was a banner that also
+  linked to `/reconnect` (`cta = 'reconnect'`, then `source = 'homepage_banner'` there).
+  A returning user who clicks the ringed **Add to Zoom** instead counts as `add_to_zoom`. Every visit to `/` in the
   window shows it, so `/` pageviews count the views.
 - Reconnect page: `cta_clicked` with `page = '/reconnect'`, by `source`
   (`marked_root`, `homepage_link`, `homepage_banner`, `direct`, `other`) and

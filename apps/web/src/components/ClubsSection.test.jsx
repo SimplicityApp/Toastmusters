@@ -42,13 +42,13 @@ afterEach(() => {
 const prefersLessMotion = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
 
 describe('the list of clubs', () => {
-  it('names every club with its city, country and district', () => {
+  it('names every club with its city, country, district, area and number', () => {
     render(<ClubsSection />);
     const items = within(list()).getAllByRole('listitem', { hidden: true });
     expect(items).toHaveLength(clubs.length);
     for (const club of clubs) {
       const item = items.find(({ textContent }) => textContent.startsWith(club.name));
-      expect(item).toHaveTextContent(`${club.city}, ${club.country} · District ${club.district}`);
+      expect(item).toHaveTextContent(`${club.city}, ${club.country}District ${club.district} · Area ${club.division}${club.area} · Club ${club.number}`);
     }
   });
 
@@ -166,7 +166,7 @@ describe('analytics', () => {
     const link = screen.getByRole('link', { name: 'Add, correct or remove your club' });
     const url = new URL(link.href);
     expect(url.protocol + url.pathname).toBe('mailto:hello@toastmusters.com');
-    expect(url.searchParams.get('body')).toContain('You may show my club\'s name, city and country');
+    expect(url.searchParams.get('body')).toContain('You may show my club\'s name, city and country, and its district, area and club number');
     link.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(link);
     expect(events('cta_clicked')).toEqual([{ cta: 'suggest_club', location: 'clubs', page: '/' }]);

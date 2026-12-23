@@ -46,7 +46,8 @@ export const RECONNECT_SOURCE = Object.freeze({
   MARKED_ROOT: 'marked_root',
   // The homepage hero's "Already use the Zoom app? Reconnect it".
   HOMEPAGE_LINK: 'homepage_link',
-  // The homepage's campaign banner (ReconnectBanner.jsx).
+  // The campaign banner the homepage had until 2026-12-23. Its note beside "Add to
+  // Zoom" (ReconnectBanner.jsx) goes straight to Zoom; old links still arrive.
   HOMEPAGE_BANNER: 'homepage_banner',
   DIRECT: 'direct',
   OTHER: 'other',
@@ -97,7 +98,7 @@ export function reconnectCampaignDates(campaign = RECONNECT_CAMPAIGN) {
 }
 
 /**
- * Whether the homepage shows the reconnect banner at `now`: from the approval
+ * Whether the homepage shows the reconnect note at `now`: from the approval
  * day until BANNER_TAIL_DAYS after the deadline.
  *
  * @param {number} [now] - epoch milliseconds

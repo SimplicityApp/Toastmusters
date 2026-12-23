@@ -627,9 +627,6 @@ export default function Landing() {
             }}
           />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 text-center">
-            {/* Only while a Zoom scope update's campaign runs (#246): first
-                thing on the page for whoever Zoom sent here to approve it. */}
-            <ReconnectBanner />
             {/* Live adoption where a static tagline used to be: real numbers
                 are the stronger opener, and unlike a pricing promise they
                 can't go stale. */}
@@ -647,10 +644,14 @@ export default function Landing() {
               An independent app, not affiliated with Toastmasters International.{' '}
               <a href="/about" className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">About us</a>
             </p>
-            <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
-              <a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'hero')} className={BTN_PRIMARY}>
-                Add to Zoom
-              </a>
+            <div className="mt-9 flex flex-col sm:flex-row sm:items-end min-[900px]:items-stretch gap-3 justify-center">
+              {/* Only while a Zoom scope update's campaign runs (#246): a note
+                  for whoever Zoom sent here to approve the app again. */}
+              <ReconnectBanner>
+                <a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'hero')} className={BTN_PRIMARY}>
+                  Add to Zoom
+                </a>
+              </ReconnectBanner>
               <Link to="/timer/app" onClick={trackCta('web_timer', 'hero')} className={BTN_SECONDARY}>
                 Use in Browser &rarr;
               </Link>

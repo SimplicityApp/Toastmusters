@@ -1,8 +1,8 @@
 import clubs from './clubs.json';
-import { byName, clubListHtml, clubPlace, clubProblems } from './clubs';
+import { byName, clubListHtml, clubPlace, clubProblems, clubUnit } from './clubs';
 
 const club = (more) => ({
-  name: 'Downtown Speakers', number: '1234', city: 'Accra', country: 'Ghana', district: '94', lat: 5.6, lon: -0.2,
+  name: 'Downtown Speakers', number: '1234', city: 'Accra', country: 'Ghana', district: '94', division: 'E', area: '24', lat: 5.6, lon: -0.2,
   status: 'confirmed_active', lastVerified: '2026-12', permission: 'approved', ...more,
 });
 const without = (field) => { const { [field]: _, ...rest } = club(); return rest; };
@@ -21,7 +21,7 @@ describe('clubProblems', () => {
     expect(clubProblems([club({ status: 'signed_up', permission: 'owner_decision' })])).toEqual([]);
   });
 
-  it.each(['name', 'number', 'city', 'country', 'district', 'lat', 'lon', 'status', 'lastVerified', 'permission'])('needs %s', (field) => {
+  it.each(['name', 'number', 'city', 'country', 'district', 'division', 'area', 'lat', 'lon', 'status', 'lastVerified', 'permission'])('needs %s', (field) => {
     expect(clubProblems([without(field)])).toEqual([expect.stringContaining(`"${field}" is missing`)]);
   });
 
@@ -39,6 +39,9 @@ describe('clubProblems', () => {
     ['a street-level coordinate', { lat: 5.6037 }, '"lat" is too precise'],
     ['0, 0', { lat: 0, lon: 0 }, '0, 0 is not a city'],
     ['a club number with a leading zero', { number: '01234' }, '"number" must be the club number'],
+    ['a district written out', { district: 'District 94' }, '"district" must be the district number'],
+    ['a division that is not a letter', { division: '24' }, '"division" must be its letter'],
+    ['an area with its division in it', { area: 'E24' }, '"area" must be the area number'],
     ['a club that has stopped using it', { status: 'historical' }, '"historical" clubs are not shown'],
     ['a club nobody confirmed', { status: 'unverified' }, '"unverified" clubs are not shown'],
     ['a club that said no', { permission: 'declined' }, 'permission "declined" does not allow'],
@@ -64,9 +67,14 @@ it('says when a club has no meeting place', () => {
   expect(clubPlace(club({ onlineOnly: true }))).toBe('Online club, Accra, Ghana');
 });
 
+it('says where Toastmasters International files a club, with the division in the area', () => {
+  expect(clubUnit(club())).toBe('District 94 · Area E24 · Club 1234');
+  expect(clubUnit(club(), { short: true })).toBe('D94 · Area E24 · Club 1234');
+});
+
 it('writes the static page\'s list in name order, escaped', () => {
   const html = clubListHtml([club({ name: 'Zebra <b>' }), club({ name: 'Ant & Co' })]);
-  expect(html).toContain('Ant &amp; Co, Accra, Ghana, District 94');
+  expect(html).toContain('Ant &amp; Co, Accra, Ghana, District 94 · Area E24 · Club 1234');
   expect(html).toContain('Zebra &lt;b&gt;, Accra, Ghana');
   expect(html.indexOf('Ant')).toBeLessThan(html.indexOf('Zebra'));
   expect(clubListHtml(clubs).match(/<li>/g)).toHaveLength(clubs.length);
