@@ -54,8 +54,27 @@ jobs:
 
   # The e2e specs need no build: playwright.config.js starts the dev servers, and
   # e2e/serve-tabletopics.mjs builds Table Topics itself.
+  # Four machines, split by measured time (2026-12-23: one machine took 9 to 10.5 minutes).
+  # WebKit is 4 in 10 of the tests but about 60% of the test time, so it gets two of them. A plain
+  # `--shard=i/4` over everything splits by test count and would leave the last one almost all
+  # WebKit. A new project in playwright.config.js runs here only once a `run` below names it.
   e2e:
+    name: e2e (${{ matrix.name }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false # one engine's failure must not hide the others' results
+      matrix:
+        include:
+          - name: chromium
+            run: npm run test:e2e -- --project=web --project=zoom --project=tabletopics --grep-invert @performance
+          - name: webkit-1
+            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=1/2
+          - name: webkit-2
+            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=2/2
+          # The @performance specs hold timing budgets (a decode under 50 ms), so they run on
+          # their own with one worker: beside other workers a warm decode took 57 ms.
+          - name: performance
+            run: npm run test:e2e:perf -- --workers=1
     # Playwright's image has Chromium, WebKit and their system libraries already, so there is
     # no apt step: `playwright install --with-deps` once took 10.6 minutes on apt mirrors and
     # pushed the run past its limit. Keep the tag at the @playwright/test version in
@@ -83,20 +102,11 @@ jobs:
       # macOS client (playwright.config.js).
       - name: Playwright browsers
         run: npx playwright install chromium webkit
-      # The @performance specs hold timing budgets (a decode under 50 ms), so they run on their
-      # own with one worker: beside the other workers a warm decode took 57 ms.
       - name: Web e2e
-        run: npm run test:e2e -- --grep-invert @performance
-      - name: Web e2e, performance budgets
-        if: ${{ !cancelled() }}
-        run: npm run test:e2e:perf -- --workers=1
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-perf
+        run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            playwright-report-perf/
+          name: playwright-report-${{ matrix.name }} # unique within a run, or the upload fails
+          path: playwright-report/
           retention-days: 7
