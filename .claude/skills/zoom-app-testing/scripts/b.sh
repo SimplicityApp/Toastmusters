@@ -12,6 +12,8 @@
 #   click X,Y [--double] [--app Zoom.exe] | type "text" | key <name> [--mods ctrl,shift] [--count n]
 #   scroll X,Y <lines>             wheel; negative = down
 #   targets | js '<expression>' [--match <url text>]   Zoom's app webview over DevTools
+#   bench-start '<regions>' <secs> [fps] | bench-result <out.jsonl> | bench-stop
+#                                  sample the colour benchmark's regions (references/bench.md)
 #   down                           close the tunnel
 #
 # Exit 0 = done; 3 = refused (PC locked, someone on it, or the wrong app in front: wait, as
@@ -170,6 +172,28 @@ case $cmd in
     expr=$1; shift; opt_app "$@"
     margs=(); [ -n "$match" ] && margs=(--match "$match")
     cp=$(cdp_ports) || exit $?; node "$D/b-cdp.mjs" "$cp" eval "$expr" "${margs[@]}" ;;
+  bench-start)
+    # b.sh bench-start '{"swatch":[x,y,w,h],"video":[…],"label":[…],"readout":[…]}' <secs> [fps]
+    # Regions in B's screen pixels (as b.sh snap gives them). Returns at once; the
+    # agent samples in the background (references/bench.md).
+    [ -n "$2" ] || { echo "usage: b.sh bench-start '<regions json>' <secs> [fps]"; exit 1; }
+    body=$(jq -cn --argjson r "$1" --argjson s "$2" --argjson f "${3:-30}" '{regions:$r, secs:$s, fps:$f}') || exit 1
+    call POST /bench/start -H 'Content-Type: application/json' --data-binary "$body" | jq -c . ;;
+  bench-stop) call POST /bench/stop | jq -c . ;;
+  bench-result)
+    # b.sh bench-result <out.jsonl>: writes the frames as the Mac capture does, or
+    # says it is still running (exit 5).
+    [ -n "$1" ] || { echo "usage: b.sh bench-result <out.jsonl>"; exit 1; }
+    res=$(call GET /bench/result) || exit $?
+    st=$(jq -r .state <<<"$res")
+    case $st in
+      running) echo "still sampling: $(jq -r .frames <<<"$res") frames so far"; exit 5 ;;
+      done)
+        { jq -c '{meta: {source: "machine-b", startedAt: ((.started * 1000) | floor)}}' <<<"$res"
+          jq -c '.frames[]' <<<"$res"; } > "$1"
+        echo "wrote $(jq '.frames | length' <<<"$res") frames to $1" ;;
+      *) echo "❌ bench sample: $st $(jq -r '.error // ""' <<<"$res")" >&2; exit 1 ;;
+    esac ;;
   down) [ -n "$B_DIRECT" ] || { need_cfg; ssh "${SSHO[@]}" -O exit "$DEST" 2>&1; } ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || exit 1 ;;
 esac

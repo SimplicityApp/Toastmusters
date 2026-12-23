@@ -264,7 +264,8 @@ describe('RESET and the "Show my own background" preference', () => {
       fireEvent.click(resetButton());
     });
 
-    expect(applyOverlay).toHaveBeenCalledWith('/backgrounds/blue.png');
+    // Tagged, so the overlay layer times the card's return (card_reset_applied).
+    expect(applyOverlay).toHaveBeenCalledWith('/backgrounds/blue.png', { trigger: 'reset' });
     // Stripping the tile is the one thing this organizer opted out of.
     expect(clearVideoPipelines).not.toHaveBeenCalled();
   });
@@ -281,7 +282,7 @@ describe('RESET and the "Show my own background" preference', () => {
 
     // The clear is what restores their own image; pushing a card here would be
     // the exact thing the preference asks the app not to do.
-    expect(clearVideoPipelines).toHaveBeenCalled();
+    expect(clearVideoPipelines).toHaveBeenCalledWith({ trigger: 'reset' });
     expect(applyOverlay).not.toHaveBeenCalled();
   });
 

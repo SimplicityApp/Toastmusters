@@ -11,7 +11,7 @@ bought inside Zoom is Pro on the web with nothing to link.
 
 ```
 /api/auth/zoom/start?returnTo=/timer/app
-  → signed state (nonce, purpose, returnTo, 10-min expiry) + tt_oauth nonce cookie
+  → signed state (nonce, purpose, returnTo, 1-hour expiry) + tt_oauth nonce cookie (same hour)
   → 302 https://zoom.us/oauth/authorize?...&redirect_uri=<WEB_ORIGIN>/oauth/redirect&state=…
 Zoom consent → 302 /oauth/redirect?code=…&state=…
   Worker: state verified + nonce cookie matches → POST zoom.us/oauth/token
@@ -28,6 +28,18 @@ POST /api/auth/logout clears it.
 sends no `state`. Only a request carrying a state the Worker signed is treated
 as a sign-in; everything else ends on the SPA's install-success page.
 A session is never set without a valid state and matching nonce cookie.
+
+A state the Worker signed for a sign-in but that has expired is still a
+sign-in: it goes back to its `returnTo` (sanitized, read only after the
+signature checks out) with `?signin=failed&reason=expired`, never to the
+install page, and never signs in or spends the code. Zoom's consent screen can
+sit open: on 2026-12-20 the owner clicked Allow five hours after starting and
+landed on the install page, signed out, with nothing said. The state lived ten
+minutes then; it lives an hour now. The limit adds little security, since the
+state works only with its HttpOnly, host-only nonce cookie and anyone can start
+a fresh sign-in at any time, and an hour covers a consent screen left open
+through a meeting. The page offers **Sign in with Zoom**, which usually goes
+straight through because Zoom keeps the Allow.
 
 An install or re-add that arrives with a `code` and no `state` is answered at
 once with a `302` to `/oauth/redirect?welcome=new`, or `?welcome=back` when the
@@ -84,7 +96,9 @@ The Worker cannot render a page, so every failure after the state check is a
 key into copy (`apps/web/src/utils/signinFailure.js`); an unknown key shows the
 generic "Sign-in did not finish" line.
 
-Every failure notice offers **Sign in again** (`SignInFailureActions`). It
+Every failure notice offers **Sign in again** (`SignInFailureActions`;
+**Sign in with Zoom** after `expired` and the Zoom app's `handoff_expired`,
+where nothing went wrong). It
 restarts `/api/auth/zoom/start` with the current page as `returnTo`, minus
 `signin` and `reason`. The Worker also strips those two params from `returnTo`
 on success, so a retry that works never lands back on the old failure, even
@@ -109,7 +123,9 @@ stays one click away (constants in `packages/shared/appLinks.js`):
 
 | `reason` | Cause |
 |---|---|
-| `state_mismatch` | The `tt_oauth` nonce cookie is missing or differs (expired link, other host) |
+| `expired` | The state we signed expired before Zoom sent the browser back (more than an hour); checked before the nonce cookie, which expires with it. The button says **Sign in with Zoom** |
+| `handoff_expired` | Not from this callback: the Zoom app's one-time sign-in link (`/api/auth/handoff`, `worker/auth-handoff.js`) was spent, older than a minute, or not ours. The button says **Sign in with Zoom** |
+| `state_mismatch` | The `tt_oauth` nonce cookie is missing or differs (another sign-in in a later tab, other host) |
 | `denied` | The user declined Zoom's consent screen (`error=access_denied`) |
 | `no_code` | Zoom came back with no `code` for any other reason |
 | `not_configured` | `ZOOM_CLIENT_ID` / `ZOOM_CLIENT_SECRET` missing |
@@ -145,7 +161,7 @@ blocker cannot hide these.
 | Event | When | Properties |
 |---|---|---|
 | `web_signin_succeeded` | A session was minted | — |
-| `web_signin_failed` | Any `failed(reason)` | `reason`, plus `zoom_status` (and `zoom_code` from `/users/me`) when a Zoom call failed |
+| `web_signin_failed` | Any `failed(reason)` | `reason`, plus `zoom_status` (and `zoom_code` from `/users/me`) when a Zoom call failed, and `age_seconds` (time since the start) for `expired` |
 | `zoom_scope_not_granted` | `reason=scope_not_granted`, in addition to `web_signin_failed` | `zoom_status`, `zoom_code`, `scope_signal: token_scope \| error_code \| both` |
 
 - Every event carries `surface: 'web'` and `$process_person_profile: false`:
@@ -169,7 +185,7 @@ failure to a later success, because a failed sign-in never learns the Zoom id.
 | Event | When |
 |---|---|
 | `signin_failure_shown` | A failure notice is on screen (fires once, when the actions mount) |
-| `signin_retry_clicked` | **Sign in again** clicked, on any failure |
+| `signin_retry_clicked` | **Sign in again** (or **Sign in with Zoom**) clicked, on any failure |
 | `zoom_manage_app_clicked` | **Manage in Zoom** clicked (`scope_not_granted` only) |
 | `signin_help_clicked` | **Why does Zoom ask?** clicked (`scope_not_granted` only) |
 

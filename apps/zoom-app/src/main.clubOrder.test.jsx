@@ -34,6 +34,7 @@ vi.mock('./utils/zoomSdk', () => ({
   initializeZoomSdk: vi.fn(async () => {}),
   preloadBackgroundImages: vi.fn(),
   setOverlayTimingReporter: vi.fn(),
+  getZoomClientVersion: vi.fn(() => null),
 }));
 vi.mock('./utils/zoomIdentity', () => ({
   resolveZoomIdentity: vi.fn(

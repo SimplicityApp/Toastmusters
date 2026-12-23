@@ -4,6 +4,7 @@ export { default as BrandedReportHeader } from './BrandedReportHeader.jsx';
 export { default as ClubBadge, ClubBadgeLayer } from './ClubBadge.jsx';
 export { default as ClubGraceBanner } from './ClubGraceBanner.jsx';
 export { default as ClubSetupCard } from './ClubSetupCard.jsx';
+export { default as CreateRolesPanel, CreateRolesOffer, useCreateRoles } from './CreateRolesPanel.jsx';
 export { default as ReportHistoryList } from './ReportHistoryList.jsx';
 export { default as RolesBulkEditPanel, useRolesBulkEdit } from './RolesBulkEdit.jsx';
 export { default as ShareStep, shareMessage } from './ShareStep.jsx';

@@ -68,11 +68,13 @@ Evidence: screenshots; PostHog `guide_opened` (`tour: "pro"`, `source: "auto"`);
 
 ### PH-04 · auto · "See everything in Pro" opens the page in the browser
 Do: press Pro, then "See everything in Pro".
-Expect: Zoom opens the system browser at toastmusters.com/pro. The address is the apex, which
-Zoom's allow list names, and the site sends it on to www.toastmusters.com/pro. The sheet shows no
-"Could not open the browser" line. (Until this ships to production, the page there is a 404. What
-is checked is that Zoom lets the link out.)
-Evidence: screenshot of the browser's address; PostHog `pro_page_opened`.
+Expect: Zoom opens the system browser on the Pro page, signed in: since 2026-12-20 the link is the
+one-time hand-off (`/api/auth/handoff?t=…&to=%2Fpro`, worker/auth-handoff.js), on the apex in
+production, which Zoom's allow list names; the Worker moves it to www, spends it and lands on
+www.toastmusters.com/pro ([web-handoff](web-handoff.md) WH-03 and WH-04 check the signed-in half).
+Without a hand-off (no session, or a failed request) it opens toastmusters.com/pro as before, and
+the site sends it on to www. The sheet shows no "Could not open the browser" line.
+Evidence: screenshot of the browser's address; PostHog `pro_page_opened` (with `signed_in`).
 
 ### PH-05 · auto · Billing only for a subscription, and a code field for Pro with no club
 Do: on a device that is Pro with no club (a grant or a subscription), press Pro. Then, from ⋯,
@@ -99,6 +101,11 @@ browser's network tab (`{ pro, promotion }`).
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PH-01 (design B), PH-02 (today's panel: Open on Your own cards → LIVE and Card Images; the Pro tour's five rings) and PH-04 (Zoom let the link out; toastmusters.com/pro 301s to www, now live in production) passed. PH-05's club half: this club admin also has its own test-mode subscription, so the sheet shows Manage billing (`entitlement.source === 'subscription'`), which is right; the step's 'shows neither' assumes a club-only device. PH-05's no-club half not run (the account owns its club). PH-03 not run (needs the webview inspector to remove `toastmaster_pro_tour_started`). PH-06 not run.
 
 ## Not covered
+- Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20): "See everything in
+  Pro" now asks `POST /api/auth/handoff` for a one-time signed-in link to `/pro` and opens that,
+  or the plain page when there is none. PH-04's Expect is reworded; its run is
+  [web-handoff](web-handoff.md) WH-03, and `e2e/zoom.web-handoff.spec.js` ("See everything in Pro
+  opens the Pro page signed in") stands in with the SDK mocked. Not rerun here.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16):
   `pro.html` gains "How to get Pro" (and the launch offer inside it), hidden until
   `public/pro-offer.js` hears from `GET /api/promotion` (`worker/promotion.js`) that `pro` is on;

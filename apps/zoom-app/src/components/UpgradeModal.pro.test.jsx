@@ -156,14 +156,43 @@ describe('the Pro sheet for someone on Pro', () => {
   it('See everything in Pro opens the page in the browser, and says where it is if that fails', async () => {
     const user = userEvent.setup();
     setEntitlement(GRANT);
-    openExternalUrl.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    // No hand-off (a Worker without the route): the plain page.
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }));
+    openExternalUrl.mockResolvedValueOnce(true).mockResolvedValue(false);
     renderModal();
     await user.click(screen.getByRole('button', { name: /See everything in Pro/ }));
-    expect(openExternalUrl).toHaveBeenCalledWith(PRO_URL);
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(PRO_URL));
     expect(PRO_URL).toBe('https://www.toastmusters.com/pro');
-    expect(trackEvent).toHaveBeenCalledWith('pro_page_opened', { surface: 'zoom', source: 'footer' });
+    expect(trackEvent).toHaveBeenCalledWith('pro_page_opened', {
+      surface: 'zoom',
+      source: 'footer',
+      signed_in: false,
+      handoff_reason: 'unavailable',
+    });
     await user.click(screen.getByRole('button', { name: /See everything in Pro/ }));
     expect(await screen.findByText(/explained at toastmusters.com\/pro/)).toBeInTheDocument();
+  });
+
+  it('See everything in Pro opens the page signed in when the Worker hands off', async () => {
+    const user = userEvent.setup();
+    setEntitlement(GRANT);
+    const signedIn = 'https://www.example.test/api/auth/handoff?t=abc&to=%2Fpro';
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({ url: signedIn })));
+    openExternalUrl.mockResolvedValue(true);
+    renderModal();
+    await user.click(screen.getByRole('button', { name: /See everything in Pro/ }));
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(signedIn));
+    expect(openExternalUrl).toHaveBeenCalledTimes(1);
+    const [path, init] = global.fetch.mock.calls[0];
+    expect(path).toBe('/api/auth/handoff');
+    expect(JSON.parse(init.body)).toEqual({ returnTo: '/pro' });
+    expect(init.headers.Authorization).toBe('Bearer session-token');
+    expect(trackEvent).toHaveBeenCalledWith('pro_page_opened', {
+      surface: 'zoom',
+      source: 'footer',
+      signed_in: true,
+      handoff_reason: null,
+    });
   });
 });
 

@@ -6,6 +6,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
 import AgendaImportPanel from '@toastmaster-timer/ui/AgendaImport';
+import CreateRolesPanel, { CreateRolesOffer } from '@toastmaster-timer/ui/CreateRolesPanel';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaEditor } from '../hooks/useAgendaEditor';
 
@@ -119,6 +120,11 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     defaultRole,
     needsRole,
     needsRoleCount,
+    agendaToCreate,
+    agendaCreate,
+    openAgendaCreate,
+    showForkConfirm,
+    settleFork,
     showImportModal,
     importFlow,
     openImport,
@@ -200,10 +206,14 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
         {needsRoleCount > 0 && (
           <div role="status" className="flex items-start gap-2 p-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-800">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
-            <span>
-              {needsRoleCount === 1 ? '1 row needs a role' : `${needsRoleCount} rows need a role`}. Nothing
-              was guessed: pick one of your roles on each highlighted row.
-            </span>
+            <div className="flex flex-col gap-2">
+              <span>
+                {needsRoleCount === 1 ? '1 row needs a role' : `${needsRoleCount} rows need a role`}. Nothing
+                was guessed: pick one of your roles on each highlighted row.
+              </span>
+              {/* #241: or create the roles those rows name. */}
+              <CreateRolesOffer roles={agendaToCreate} onOpen={openAgendaCreate} tone="red" />
+            </div>
           </div>
         )}
         <DndContext
@@ -239,9 +249,9 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
       {/* Import Modal: one paste box for every format (#111) */}
       {showImportModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div role="dialog" aria-label="Import Speakers" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-label={importFlow.create.isOpen ? 'Create roles' : 'Import Speakers'} className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold">Import Speakers</h3>
+              <h3 className="text-lg font-semibold">{importFlow.create.isOpen ? 'Create roles' : 'Import Speakers'}</h3>
               <button
                 onClick={closeImport}
                 aria-label="Close import"
@@ -251,6 +261,21 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
               </button>
             </div>
             <AgendaImportPanel flow={importFlow} variant="modal" accept={AGENDA_FILE_ACCEPT} onCancel={closeImport} />
+          </div>
+        </div>
+      )}
+
+      {/* Create these roles from the "rows need a role" banner (#241) */}
+      {agendaCreate.isOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div role="dialog" aria-label="Create roles" className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold">Create roles</h3>
+              <button onClick={agendaCreate.close} aria-label="Close" className="text-gray-400 hover:text-gray-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <CreateRolesPanel create={agendaCreate} variant="modal" />
           </div>
         </div>
       )}
@@ -379,6 +404,18 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
           setShowDeleteConfirm(false);
           setDeleteItemId(null);
         }}
+      />
+
+      {/* Creating roles on a device running the club's list: the same question as Save (#241) */}
+      <ConfirmModal
+        isOpen={showForkConfirm}
+        title="Make your own copy?"
+        message="Creating these roles makes your own copy of the club's presets and switches this device to it. The club's list stays where it is, one tap away."
+        confirmText="Make my copy"
+        cancelText="Cancel"
+        onConfirm={() => settleFork(true)}
+        onCancel={() => settleFork(false)}
+        confirmButtonClass="bg-blue-500 hover:bg-blue-600"
       />
 
       {/* Clear All Confirmation Modal */}

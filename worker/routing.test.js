@@ -1267,6 +1267,35 @@ describe('/oauth/redirect: sign-in callback vs Marketplace install', () => {
     expect(backgroundCtx.pending()).toBe(0);
   });
 
+  // Production, 2026-12-20: Allow clicked five hours after the start landed on
+  // the install page, signed out. A signed sign-in state that has expired now
+  // goes back to its page and says so; it is neither a session nor an install.
+  it('sends an expired sign-in back to its page with reason=expired, not to the install page', async () => {
+    const env = { ...authEnv(), PROFILES: makeKv() };
+    const started = await worker.fetch(get('https://www.timer.simple-tech.app/api/auth/zoom/start?returnTo=%2Fclub%2Fadmin'), env, ctx);
+    const state = new URL(started.headers.get('location')).searchParams.get('state');
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 60 * 1000);
+    try {
+      const backgroundCtx = createCtx();
+      const res = await worker.fetch(
+        get(`https://www.timer.simple-tech.app/oauth/redirect?code=c&state=${encodeURIComponent(state)}`),
+        env,
+        backgroundCtx
+      );
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/club/admin?signin=failed&reason=expired');
+      expect(res.headers.get('set-cookie')).not.toMatch(/tt_session=/);
+      await backgroundCtx._settle();
+      expect(globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('zoom.us'))).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+      globalThis.fetch = realFetch;
+    }
+  });
+
   // A sign-in spends its code once, in the callback, and saves the contact
   // there; the background install capture never runs for it.
   it('starts sign-in from /api/auth/zoom/start and completes it on the callback', async () => {
@@ -1303,32 +1332,32 @@ describe('/oauth/redirect: sign-in callback vs Marketplace install', () => {
     }
   });
 
-  // pro off: the start is a URL that does not exist, and a callback
-  // carrying a state we did sign lands on the install page like any other,
-  // with no code exchange and no session.
-  it('404s the start and serves the SPA for a signed callback while pro is off', async () => {
-    const off = authEnv('0');
-    const start = await worker.fetch(get('https://www.timer.simple-tech.app/api/auth/zoom/start?returnTo=%2Ftimer%2Fapp'), off, ctx);
-    expect(start.status).toBe(404);
-    expect(await start.json()).toEqual({ error: 'Not found' });
-    expect(start.headers.get('set-cookie')).toBeNull();
-
-    // A state minted while sign-in was on, spent after it went off.
-    const started = await worker.fetch(get('https://www.timer.simple-tech.app/api/auth/zoom/start?returnTo=%2Ftimer%2Fapp'), authEnv('1'), ctx);
+  // Web sign-in is never dark (worker/auth.js): with pro off the start still
+  // sends the browser to Zoom and a signed callback still signs it in. What
+  // the account may see afterwards is the flags' business, by uid.
+  it('starts and completes sign-in while pro is off', async () => {
+    const kv = makeKv();
+    const off = { ...authEnv('0'), PROFILES: kv };
+    const started = await worker.fetch(get('https://www.timer.simple-tech.app/api/auth/zoom/start?returnTo=%2Fclub%2Fadmin'), off, ctx);
+    expect(started.status).toBe(302);
+    expect(new URL(started.headers.get('location')).hostname).toBe('zoom.us');
     const state = new URL(started.headers.get('location')).searchParams.get('state');
     const nonce = started.headers.get('set-cookie').match(/tt_oauth=([^;]+)/)[1];
 
     const realFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => new Response('{}'));
+    globalThis.fetch = vi.fn(async (url) =>
+      String(url).includes('/oauth/token')
+        ? new Response(JSON.stringify({ access_token: 'at' }), { status: 200 })
+        : new Response(JSON.stringify({ id: 'zoom-user' }), { status: 200 })
+    );
     try {
       const cb = new Request(`https://www.timer.simple-tech.app/oauth/redirect?code=c&state=${encodeURIComponent(state)}`, {
         headers: { host: 'www.timer.simple-tech.app', cookie: `tt_oauth=${nonce}` },
       });
-      const res = await worker.fetch(cb, off, ctx);
-      expect(res.status).toBe(200);
-      expect(res.headers.get('x-asset-path')).toBe('/index.html');
-      expect(res.headers.get('set-cookie')).toBeNull();
-      expect(globalThis.fetch).not.toHaveBeenCalled();
+      const res = await worker.fetch(cb, off, createCtx());
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/club/admin');
+      expect(res.headers.get('set-cookie')).toMatch(/tt_session=/);
     } finally {
       globalThis.fetch = realFetch;
     }

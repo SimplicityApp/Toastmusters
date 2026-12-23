@@ -70,6 +70,7 @@ from git. Change the origin there, not in the XML.
 | Where | Main action | Quieter choices |
 | --- | --- | --- |
 | Landing page (hero, header, closing band, footer) | Add to Zoom | Use in Browser, See it on the Zoom Marketplace, "Already use the Zoom app? Reconnect it" (to `/reconnect`) |
+| Landing page, clubs section (#295) | Add, correct or remove your club (an email to hello@toastmusters.com) | — |
 | Reconnect page (`/reconnect`, #96) | Approve in Zoom (same tab) | Use the browser timer instead, Already approved? Open in Zoom, Go to the homepage (`/?home`) |
 | Guide pages (`apps/web/public/*.html`) | Add to Zoom (`/add-to-zoom`) | use it in your browser · See it on the Zoom Marketplace |
 | In-copy mentions of the app on guide pages | The landing page `/`, which leads with Zoom | — |
@@ -85,9 +86,10 @@ Worker answer from `ZOOM_CLIENT_ID` + `WEB_ORIGIN`.
 **One event for every click.** Each call to action sends PostHog
 `cta_clicked` with:
 
-- `cta`: `add_to_zoom`, `web_timer`, `marketplace` or `reconnect`; on the
+- `cta`: `add_to_zoom`, `web_timer`, `marketplace` or `reconnect`; in the
+  landing page's clubs section `suggest_club`; on the
   reconnect page `approve_in_zoom`, `web_timer`, `open_in_zoom` or `home`
-- `location`: `hero`, `header`, `closing`, `footer`, `content`,
+- `location`: `hero`, `header`, `clubs`, `closing`, `footer`, `content`,
   `install-steps`, `troubleshooting`, `timer-footer`, or the Table Topics page
   (`home`, `today`, `category`)
 - `page`: the path it was clicked on
@@ -101,6 +103,18 @@ also records their page views; the web build fills in its PostHog key
 because most of these links leave the page. `apps/web/src/staticPages.test.js`
 fails if a guide page drops the script, loses its tracked Add to Zoom, or
 links into the web timer without `data-cta`.
+
+**The club globe** on the landing page (`ClubsSection.jsx`, #295) sends three
+events, none of them about the visitor:
+
+- `club_globe_viewed` {`clubs`}: once a page view, when 40% of it is on screen
+- `club_globe_interacted` {`action`}: once a page view for each of `drag`,
+  `marker_hover`, `marker_tap`, `cluster_expand`, `pause`, `list_open`
+- `club_globe_labels_shown` {`clubs`, `countries`, `count`}: the clubs whose
+  names the globe showed, sent together when the visitor scrolls on or leaves.
+  A group of clubs counts once it is opened, because its closed label names none
+
+Which clubs are on it, and how to change them: `apps/web/src/data/README.md`.
 
 ## Configuration
 
@@ -315,8 +329,8 @@ Then, by hand:
   in the account menu. It ends on `https://www.timer-dev.simple-tech.app/account`,
   signed in. Not on the web timer: sign-in only signs in. Returning to the
   page it started from needs step 2b, when the session cookie can live on
-  `www.toastmusters.com`. (Web sign-in is behind the `pro` flag: on in dev, dark in
-  production.)
+  `www.toastmusters.com`. (Web sign-in was behind the `pro` flag until 2026-12-20;
+  it no longer is.)
 - **Both:** the web timer at `$OLD/timer/app` loads with no blocked scripts in
   the console, and its saved settings are still there.
 - **Production:** add the app from the Marketplace listing and confirm it

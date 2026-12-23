@@ -55,7 +55,7 @@ Server gates: flagEnabled(env, key, { uid }) → bare 404 when off
 ## The flags
 
 The flags are `pro`, `contact_capture`, `sounds`, `new_look`, `polls`, `polls_zoom`,
-`agenda_ai` and `roles_ai`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
+`agenda_ai`, `roles_ai` and `readout_lane`, declared in `FLAG_FALLBACKS` in `worker/flags.js`, each with a `removeBy` date in a
 comment. Every fallback is `false`: the safe value, not the current one. **Each
 must exist in PostHog before it can be turned on in production**; until then the
 fallback applies.
@@ -97,6 +97,17 @@ route uses the agenda import's models, `AGENDA_AI_*` vars and budget
 6 a minute and about 50 a day per account. It is its own flag so the two can
 ship apart. To try it on dev, deploy `FLAGS_FORCE "1,new_look=0"`.
 
+`readout_lane` gives the time readout its own lane to Zoom in Timer + Camera
+(#266, `foregroundLane` in `apps/zoom-app/src/utils/zoomSdk.js`). Off, the
+per-second readout push waits in one queue with the card changes, so at every
+green, yellow and red the time on the video stops for as long as Zoom takes to
+apply the card: about 2 s on Zoom for Windows. On, the readout keeps updating
+while the card is on its way; removals still wait for the readout to land, so
+nothing is left on the video. It changes no screen in the app, only when the
+two calls reach Zoom. Turn it on for the Windows test account first, then
+compare `readout_lag_ms_max` on `card_color_applied` by its `readout_lane`
+property before widening it.
+
 `contact_capture` gates one thing: the Zoom app asking Zoom for an
 authorization code (`zoomSdk.authorize`) so the Worker can save the user's Zoom
 email and name (`apps/zoom-app/src/components/ContactCapture.jsx`,
@@ -110,16 +121,18 @@ production, create `contact_capture` in PostHog and target yourself as in
 [Turning a flag on](#turning-a-flag-on-for-yourself-in-production); the
 measured funnel is in `docs/ZOOM_LISTING_PRO.md`.
 
-`pro` covers billing, web sign-in, clubs, and whether the app treats a Pro plan as
-Pro at all. They are all Pro features that launch together, so one switch covers
-them.
+`pro` covers billing, clubs, and whether the app treats a Pro plan as Pro at
+all. They are all Pro features that launch together, so one switch covers them.
+Web sign-in is not among them: since 2026-12-20 (owner's call, after launch
+day's "Page not found" on "Manage your club") it is never behind a flag, because
+a rollout to an account only shows once that account has signed in.
 
 | Surface | 404 / hidden while `pro` is off (or, in the UI, unknown) | Never gated |
 |---|---|---|
 | Billing | `POST /api/billing/checkout`, `POST /api/billing/portal` (after the session check, so no session is still 401). Zoom: the Footer **Upgrade**/**Pro** button and the **Upgrade to Pro** link in Card images, which are the Upgrade modal's only doors. Both apps: **Manage billing** on the club banner. Web: the plan section on `/account` | `GET /api/billing/checkout-status`, the Stripe webhook, the success/cancel pages, entitlement itself |
-| Web sign-in | `GET /api/auth/zoom/start`. A sign-in callback on `/oauth/redirect` falls through to the install page instead, so Marketplace installs keep working. Web: **Sign in** in the account menu, the signed-out card on `/account` | `POST /api/auth/logout` |
+| Web sign-in | nothing | `GET /api/auth/zoom/start`, the sign-in callback on `/oauth/redirect`, `POST /api/auth/logout`. Web: **Sign in with Zoom** in the account menu and the signed-out card on `/account` (its wording leaves out the plan while `pro` is off) |
 | Pro in the UI | `useEntitlement().isPro` in both apps is the plan **and** `pro`, so every Pro feature in the app reads a Pro plan as free while `pro` is off: Sounds shows the "Pro feature" lock (not "coming soon"), Card images says images stay in this browser, the account menu says Account. `known` waits for the flags as well as the plan | the server, which keeps keying on `entitled`: a paying user's sync, card backups and club archive carry on. Club surfaces that read the club record (`club.entitled`): the badge, presets, the archive |
-| Clubs | `/api/club/activate`, `/create`, `/magic-link` and `/manage`, whatever the method, checked before anything else so even an unauthenticated create is 404. Zoom: the code field and **Set up my club**, inside the Upgrade modal. Web: the setup card and code field on `/account`; `/club/admin`, `/club/manage` and `/pro/:code` are the not-found view (`FlagGate`) | `GET /api/club` (the daily refresh), presets, the card set (`cards/*`), `meetings/*` (including queued speeches), the admin routes, `manage/signout`, `/api/club-assets/*` |
+| Clubs | `/api/club/activate`, `/create`, `/magic-link` and `/manage`, whatever the method, checked before anything else so even an unauthenticated create is 404. Zoom: the code field and **Set up my club**, inside the Upgrade modal. Web: the setup card and code field on `/account`; `/club/admin`, `/club/manage` and `/pro/:code` (`FlagGate`) ask a signed-out visitor to sign in ("Sign in to open this page", back to the same address) and are the not-found view for a signed-in one | `GET /api/club` (the daily refresh), presets, the card set (`cards/*`), `meetings/*` (including queued speeches), the admin routes, `manage/signout`, `/api/club-assets/*` |
 
 A refusal is a bare 404, the same as any unknown URL. The reason is logged
 server-side only, as `flag off: pro <route>`, so it shows in
@@ -144,16 +157,13 @@ property and the insights to build) is in
   signed-out browser on `/pro/:code`, and a mailed admin link opened without a
   web session all follow the **everyone** condition, not your per-account one.
   Single-account targeting of clubs only works from an identified session.
-- **Web sign-in is effectively everyone-or-nobody.** The person signing in is
-  signed out by definition, so the start and the callback are both evaluated as
-  `anonymous`. Targeting `zoom:<your-uid>` alone never shows you the link. To
-  try it in production, add a condition for `distinct_id` = `anonymous` at
-  100%, sign in, then remove it. The session lasts 30 days, and while it
-  exists the web app resolves `pro` under your uid. During that window (plus up
-  to 60 s of cache) every signed-out visitor and Zoom guest is on the anonymous
-  position too: they see the sign-in link, and the doors into a club
-  (`/pro/:code`, the code field, a mailed admin link) open for them. Billing
-  does not, because checkout needs a session and is evaluated by uid.
+- **Web sign-in follows no flag, so per-account targeting works on the web.**
+  Until 2026-12-20 the start and the callback were gated on `pro` and evaluated
+  as `anonymous` (the person signing in is signed out by definition), so
+  targeting `zoom:<your-uid>` never showed you the link. Now anyone can sign in,
+  and once signed in the web app resolves `pro` under that uid: target your
+  account and sign in. A signed-out visitor on a dark page is asked to sign in
+  rather than told it does not exist.
 - **Guests never join a partial rollout.** Every uid-less caller shares the one
   `anonymous` id, so a percentage rollout puts all of them in or all of them
   out together. Treat the anonymous position as on only at 100%.
