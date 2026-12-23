@@ -1075,7 +1075,7 @@ export function useLiveTimer() {
     setClearGeneration((n) => n + 1);
     try {
       addDebugLog('Clearing all filters and backgrounds', 'info');
-      const { ok, declined, ungranted, lostBackground } = await clearVideoPipelines({ trigger });
+      const { ok, declined, unanswered, ungranted, lostBackground } = await clearVideoPipelines({ trigger });
       if (!sdkStatus?.available) {
         // Outside Zoom every SDK call is a no-op, so there is nothing to report.
       } else if (ungranted?.length) {
@@ -1089,6 +1089,10 @@ export function useLiveTimer() {
         );
       } else if (declined) {
         showToast('Zoom needs your confirmation to remove the background — nothing was changed.', 'info', 5000);
+      } else if (unanswered) {
+        // The SDK stops waiting after 10 s, but Zoom's prompt stays open and
+        // still works.
+        showToast('Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video.', 'info', 6000);
       } else if (!ok) {
         showToast('Zoom would not clear your video. Check Zoom\'s own background and filter settings.', 'error', 6000);
       } else if (lostBackground) {

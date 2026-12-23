@@ -91,6 +91,9 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. The badge rides the
   same layer and follows it; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only what the
+  panel says after Don't Allow or no answer to Zoom's prompt, or when there was nothing left to take off. Nothing about
+  the badge changes; no step moves.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a
   count-up push is left out while a card is waiting its turn; the card brings the badge and the time with it. A mode
   pressed again while the prompt is open now counts. Nothing about the badge changes; no step moves.
