@@ -78,7 +78,16 @@ sees the switch and can turn it off.
 Evidence: `reqs.sh` session response; screenshot of the menu.
 
 ## Not covered
-- Never run in Zoom. The change (2026-12-22, `feat/296-email-opt-in`) is a menu row, a window in the
+- Part run in Zoom, 2026-12-23, the release check for #303: dev 66a954e, Zoom for Mac 7.3.0 (93366), today's
+  panel. EU-02, EU-03 and EU-04 passed as written, with the KV keys, the 200s and
+  `email_updates_answered` (`switch`, then `learn_more`) as expected. EU-01 in part: a
+  red dot and no window on the Mac and on Windows, and on the Mac opening the menu cleared it for
+  good, reload included. The Mac account had timed more than
+  three speeches before, so the dot arriving after the third was not seen. EU-05 was not run: it
+  deletes a secret on dev. So the spec stays `draft`. After an off and a new yes, the `optin:` key is
+  the new one; after a yes and an off both keys exist, and `scripts/lib/announce.mjs` skips anyone
+  with an `optout:` key.
+- For EU-05 and the rest of EU-01, Playwright stands in. The change (2026-12-22, `feat/296-email-opt-in`) is a menu row, a window in the
   panel and a request to the app's own host, with nothing on the Zoom-only surface (no SDK call, no
   link opened, no other host, no change to how the app loads or signs in).
   `e2e/zoom.email-updates.spec.js` stands in for every step, in Chromium and WebKit, against the

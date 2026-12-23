@@ -364,6 +364,22 @@ With #298 a card takes about 0.15 s there, so this run did not hold the count-up
 benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
 ## Not covered
+- Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
+  `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
+  spec, so `verified_at`, `verified_on` and `status` stay as they are.
+  - TC-02 and TC-03, on both: the count-up runs from the first second, and green, yellow and red are
+    on the video within 100 ms of the panel. The longest gap between two updates of the time was
+    1.10 s on the Mac and 1.17 s on Windows. `card_color_applied`: 80 to 114 ms on the Mac, 159 to
+    307 ms on Windows, `readout_lane: false`, `pipeline: background_imagedata`.
+  - TC-04, on both: FINISH shows the blue card with no time. TC-20, on the Mac: the speech left
+    Zoom's saved backgrounds as they were.
+  - Not a step: Timer + Camera to Timer Only during a speech, with Don't Allow on Zoom's prompt. On
+    both, the count-up left the video at once, no frozen time stayed, and Timer Only then showed one
+    live time.
+  - Found: on the Mac, green came due while that prompt was open, and the video then showed the blue
+    card until yellow. `setOverlayMode` puts back the card that was up when the mode was pressed,
+    not the one due once the prompt is answered. The code on `master` does the same, so it is not
+    new in this release. Open.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
