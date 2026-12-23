@@ -378,8 +378,8 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
     live time.
   - Found: on the Mac, green came due while that prompt was open, and the video then showed the blue
     card until yellow. `setOverlayMode` puts back the card that was up when the mode was pressed,
-    not the one due once the prompt is answered. The code on `master` does the same, so it is not
-    new in this release. Open.
+    not the one due once the prompt is answered. Production had the same bug before this release.
+    Fixed by #307, which came after it: TC-21, passed on the Mac and on Windows the same day.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
