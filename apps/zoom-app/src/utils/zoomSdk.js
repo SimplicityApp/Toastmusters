@@ -253,6 +253,11 @@ export function resolvePersistedOverlayMode() {
 // status change.
 let currentOverlayMode = resolvePersistedOverlayMode();
 
+// The mode last asked for. currentOverlayMode is the one the video is in, and it
+// follows only once the old mode is down, which can wait 10 s on Zoom's prompt.
+// A press is compared with this one, so that pressing back meanwhile counts.
+let requestedOverlayMode = currentOverlayMode;
+
 /**
  * Whether a mode drives the video pipeline. The stage shows the color through the
  * app's own UI, so pushing a background as well would put it in two places.
@@ -3691,12 +3696,26 @@ function onForegroundLane(work) {
 }
 
 /**
+ * Whether a card is waiting in the overlay queue and will still go up: its turn
+ * has not come, and nothing newer has superseded it.
+ * @returns {boolean}
+ */
+function cardWaiting() {
+  return Boolean(tailApply) && !tailApply.started && tailApply.requestId === overlayRequestId;
+}
+
+/**
  * Bring the readout layer up to date, in Timer + Camera: on the lane when
  * the readout_lane flag is on, else in the overlay queue behind the cards.
+ *
+ * In the queue, nothing is added while a card is waiting. The card brings the
+ * readout with it, as it stands when its turn comes, and a readout queued
+ * behind it would supersede it: a color that came due while Zoom's prompt for
+ * the eraser was open was lost to the next second's readout.
  */
 function pushReadoutLayer() {
   if (readoutLaneOn()) requestReadoutPush();
-  else enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
+  else if (!cardWaiting()) enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
 }
 
 /**
@@ -4119,35 +4138,47 @@ function sendTimingEvent(reporter, name, properties) {
  * would replace a color that came due meanwhile, or put a card back after
  * FINISH.
  *
+ * The mode can be pressed again during that wait, and the last press wins: an
+ * earlier one that is still waiting then changes neither the mode nor the card.
+ * Back to the mode the video is still in, there is nothing to take down, and the
+ * card is queued behind the removal under way, which may have taken it off.
+ *
  * @param {string} mode - New overlay mode ('card', 'camera' or 'stage')
  * @param {string|null|(() => string|null)} card - The card to bring up in the
  *   new mode, as an image URL or a function returning one; null brings up none
  * @returns {Promise<void>}
  */
 export async function setOverlayMode(mode, card) {
-  if (mode === currentOverlayMode) return;
+  if (mode === requestedOverlayMode) return;
+  const leavingStage = !isVideoOverlayMode(requestedOverlayMode);
+  requestedOverlayMode = mode;
+  if (leavingStage) {
+    await leaveStage();
+    if (requestedOverlayMode !== mode) return;
+  }
   // Remove overlay using the old mode, captured now because currentOverlayMode
   // changes before the queued operation runs.
   const previousMode = currentOverlayMode;
-  if (!isVideoOverlayMode(previousMode)) {
-    await leaveStage();
-  } else if (!isVideoOverlayMode(mode)) {
-    // Entering the stage: clear both pipelines rather than just unwinding the
-    // previous one, and do it outside the queue so no concurrent push can drop it.
-    await clearPipelinesQueued({ nextMode: mode });
-  } else {
-    // Only the outgoing mode's pipeline: the incoming one is about to overwrite
-    // its own, and setVirtualBackground replaces without a removal first.
-    await enqueueOverlayOp(
-      async () => {
-        await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
-        // Within the removal's turn: a count-up push held back behind it goes
-        // out as soon as it settles, and when the user declined the removal it
-        // would still find a card up, and leave the time standing on the video.
-        currentOverlayMode = mode;
-      },
-      { supersedable: false, kind: 'removal' }
-    );
+  if (previousMode !== mode && isVideoOverlayMode(previousMode)) {
+    if (!isVideoOverlayMode(mode)) {
+      // Entering the stage: clear both pipelines rather than just unwinding the
+      // previous one, and do it outside the queue so no concurrent push can drop it.
+      await clearPipelinesQueued({ nextMode: mode });
+    } else {
+      // Only the outgoing mode's pipeline: the incoming one is about to overwrite
+      // its own, and setVirtualBackground replaces without a removal first.
+      await enqueueOverlayOp(
+        async () => {
+          await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
+          // Within the removal's turn: a count-up push held back behind it goes
+          // out as soon as it settles, and when the user declined the removal it
+          // would still find a card up, and leave the time standing on the video.
+          if (requestedOverlayMode === mode) currentOverlayMode = mode;
+        },
+        { supersedable: false, kind: 'removal' }
+      );
+    }
+    if (requestedOverlayMode !== mode) return;
   }
   currentOverlayMode = mode;
 
@@ -4352,7 +4383,8 @@ export async function clearVideoPipelines(meta) {
 /**
  * clearVideoPipelines, and for a switch to the stage also the mode change:
  * `nextMode` takes over within the removal's turn, before anything queued
- * behind it reads the mode (see setOverlayMode).
+ * behind it reads the mode, unless another mode was asked for since (see
+ * setOverlayMode).
  */
 async function clearPipelinesQueued({ meta, nextMode = null }) {
   await initializeZoomSdk();
@@ -4370,7 +4402,7 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
       try {
         outcome = await clearVideoPipelinesInternal(timing);
       } finally {
-        if (nextMode) currentOverlayMode = nextMode;
+        if (nextMode && requestedOverlayMode === nextMode) currentOverlayMode = nextMode;
         if (report) reportCardReset(report, timing, 'remove');
       }
     },

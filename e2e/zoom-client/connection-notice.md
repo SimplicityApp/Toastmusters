@@ -126,6 +126,8 @@ flow or URL changes. CN-02's Evidence and the new CN-05 hold the real-client hal
 
 ## Not covered
 - Reviewed against the colour benchmark (#294, merged to dev 2026-12-22, #266): `zoomSdk.js` adds `addOverlayTimingListener` and `setReadoutLaneOverride`, used only by a dev-only bench panel. `promptZoomAuthorize`, the user context and the notice are untouched; no step changes. `zoomSdk.test.js` stands in.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode`, `clearPipelinesQueued` and `pushReadoutLayer` change. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): in `zoomSdk.js` only
   `setOverlayMode` changes. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
 - CN-02 and CN-05 on Zoom for macOS: the Mac's account A is the developer account and holds the
