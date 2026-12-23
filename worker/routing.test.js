@@ -1059,6 +1059,14 @@ describe('the Zoom contact endpoint', () => {
     expect(res.status).toBe(401);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
+
+  it('routes the answer about email updates on every host the same way', async () => {
+    for (const host of ['zoom.timer.simple-tech.app', 'timer.simple-tech.app', 'www.timer.simple-tech.app']) {
+      const res = await worker.fetch(get(`https://${host}/api/zoom/email-updates`), env(['/zoom/index.html', '/index.html']), ctx);
+      expect(res.status, host).toBe(405);
+      expect(res.headers.get('content-type')).toContain('application/json');
+    }
+  });
 });
 
 describe('the first-open endpoint', () => {
@@ -1755,6 +1763,27 @@ describe('/vote/<id>', () => {
     // No session: the poll handler's own answer, not the sidebar app's shell.
     expect(res.status).toBe(401);
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('/api/resend/webhook', () => {
+  it('answers a signed delivery where it lands, on the apex too', async () => {
+    const { makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    const { signResendPayload } = await import('./resend-webhook.js');
+    const secret = `whsec_${btoa('routing-resend-key')}`;
+    const env = { ...makeEnv(['/index.html']), PROFILES: makeFullKv({ 'contact:zoom:u1': { email: 'one@example.com' } }), RESEND_WEBHOOK_SECRET: secret };
+    const body = JSON.stringify({ type: 'email.complained', data: { to: ['one@example.com'], tags: { campaign: 'launch', uid: 'u1' } } });
+    const res = await worker.fetch(
+      new Request('https://toastmusters.com/api/resend/webhook', {
+        method: 'POST',
+        headers: { host: 'toastmusters.com', 'cf-visitor': JSON.stringify({ scheme: 'https' }), ...signResendPayload(body, secret, { timestamp: Math.floor(Date.now() / 1000) }) },
+        body,
+      }),
+      env,
+      ctx
+    );
+    expect(res.status).toBe(200);
+    expect(env.PROFILES.store.has('optout:zoom:u1')).toBe(true);
   });
 });
 

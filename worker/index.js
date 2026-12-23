@@ -2,6 +2,8 @@ import { handleZoomWebhook } from './zoom-webhook.js';
 import { handleStats } from './stats.js';
 import { handleZoomSession } from './session.js';
 import { handleZoomContact, captureInstallContact } from './contact.js';
+import { handleEmailUpdates } from './email-updates.js';
+import { EMAIL_UPDATES_ENDPOINT } from '../packages/shared/emailUpdates.js';
 import { handleFirstOpen } from './seen.js';
 import { installLandingRedirect, reconnectDismissal, reconnectRedirect } from './reconnect.js';
 import { handleProfile } from './profile.js';
@@ -11,6 +13,7 @@ import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
 import { handlePromotion } from './promotion.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
+import { HANDOFF_PATH, handleHandoff } from './auth-handoff.js';
 import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
@@ -26,6 +29,7 @@ import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
 import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
+import { RESEND_WEBHOOK_PATH, handleResendWebhook } from './resend-webhook.js';
 import { UNSUBSCRIBE_PATH, handleUnsubscribe } from './unsubscribe.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
@@ -194,6 +198,12 @@ export default {
       return handleZoomContact(request, env);
     }
 
+    // The user's answer to "Email me about new features?" in the Zoom app
+    // (worker/email-updates.js). Placed as the two above, for the same reasons.
+    if (pathname === EMAIL_UPDATES_ENDPOINT) {
+      return handleEmailUpdates(request, env);
+    }
+
     // Whether this Zoom account is new to the timer, asked only on a device's
     // first open (worker/seen.js). Off the session path, so sign-in never
     // waits on it; with the identity endpoint for the zoom.<domain> host.
@@ -285,6 +295,11 @@ export default {
       return handleStripeWebhook(request, env, { ctx });
     }
 
+    // Resend's bounces and spam reports (worker/resend-webhook.js), signed too.
+    if (pathname === RESEND_WEBHOOK_PATH) {
+      return handleResendWebhook(request, env, { ctx });
+    }
+
     // The unsubscribe link in announcement email (worker/unsubscribe.js). A
     // Worker-rendered page, ahead of every redirect like the POSTs above: a
     // mail client's one-click unsubscribe (RFC 8058) is a POST to this exact
@@ -302,6 +317,13 @@ export default {
     }
     if (pathname === '/api/auth/logout') {
       return handleLogout(request);
+    }
+    // The Zoom app's signed-in link to the website (worker/auth-handoff.js):
+    // POST mints it with the app's bearer, GET spends it in the browser. Ahead
+    // of the apex and www redirects, so a link opened on the allow-listed apex
+    // is moved to WEB_ORIGIN by the handler itself, token untouched.
+    if (pathname === HANDOFF_PATH) {
+      return handleHandoff(request, url, env, { ctx });
     }
     if (pathname === '/oauth/redirect' && url.searchParams.has('state')) {
       const signedIn = await handleOAuthCallback(request, url, env, { ctx });

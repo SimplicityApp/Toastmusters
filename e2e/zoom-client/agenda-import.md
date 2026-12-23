@@ -6,7 +6,9 @@ covers:
   - packages/shared/roleNames.js
   - packages/shared/agendaReader.js
   - packages/shared/agendaImport.js
+  - packages/shared/agendaRoles.js
   - packages/ui/AgendaImport.jsx
+  - packages/ui/CreateRolesPanel.jsx
   - apps/zoom-app/src/context/TimerContext.jsx
   - apps/zoom-app/src/components/AgendaTab.jsx
   - apps/zoom-app/src/hooks/useAgendaEditor.js
@@ -18,6 +20,9 @@ automated:
   - packages/shared/__tests__/agendaReader.test.js
   - packages/shared/__tests__/agendaImport.test.js
   - packages/ui/AgendaImport.test.jsx
+  - packages/shared/__tests__/agendaRoles.test.js
+  - packages/ui/CreateRolesPanel.test.jsx
+  - e2e/zoom.create-roles.spec.js
   - apps/zoom-app/src/context/TimerContext.test.jsx
   - apps/zoom-app/src/components/AgendaTab.test.jsx
   - worker/agenda-import.test.js
@@ -33,6 +38,10 @@ needs:
     already has a role of either name, use it as it is, note its thresholds in the run log, and leave it in place
   - no role on the device is named Toastmaster, Timer, 1st Speaker or Word of the Day (IM-07, IM-14 and IM-15
     count on those rows landing on no role; note in the run log if one is)
+  - IM-16 to IM-19 (Create these roles, #241) need no flag and no Pro: they also run on "0". They add
+    `Grammarian` and `Ah Counter` and remove them at the end; as for IM-14, use a role of either name the
+    device already has as it is and note it. IM-18 needs the device in a club whose role list is live
+    (FLAGS_FORCE with `pro` on, "Club" in Edit Timing Rules); on a device in no club it is skipped (⏭)
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
   - IM-09 to IM-11 and IM-13 (AI import, #111) need `agenda_ai` and `pro` on (FLAGS_FORCE "1,new_look=0"),
@@ -464,7 +473,100 @@ text no format matched recommends the AI read in a line, and the other way in a 
 for IM-09's note; "a format it does not know adds nothing…" for IM-08; "free plan, AI import
 released…" for IM-12), in Chromium and WebKit, and `AgendaImport.test.jsx`.
 
+### IM-16 · auto · The import offers to create the roles a paste names that the device lacks, each unticked (#241)
+Do: first run IM-04 (clean device). Agenda tab → Import Text. Put these five lines on the
+clipboard (`printf 'Sarah Chen (Standard Speech)\nPriya Sharma (Grammarian, 2-3 min)\nJordan Blake (Ah Counter, 1-2 min)\nLi Wei (Word of the Day)\nAna Costa (Ah Counter)\n' | pbcopy`),
+click the text box and paste with ⌘V. Do not press Import. Press "Create these roles (3)".
+```
+Sarah Chen (Standard Speech)
+Priya Sharma (Grammarian, 2-3 min)
+Jordan Blake (Ah Counter, 1-2 min)
+Li Wei (Word of the Day)
+Ana Costa (Ah Counter)
+```
+Expect: under "Found 5 speakers. 4 need a role: you pick it after import." a blue box reads
+"3 roles aren't in your list: Grammarian, Ah Counter, Word of the Day." with the button
+"Create these roles (3)": three names for four rows, Ah Counter once. The dialog's title becomes
+"Create roles" and lists three rows, none ticked, "0 of 3 ticked" above them: Grammarian (1 row)
+2:00 / 2:30 / 3:00 "From the agenda: 2–3 min"; Ah Counter (2 rows) 1:00 / 1:30 / 2:00 "From the
+agenda: 1–2 min"; Word of the Day (1 row) 0:30 / 0:45 / 1:00 on an amber row, "Check the times:
+the agenda gives no length". "Create roles" is greyed out. Every field fits the panel, no
+sideways scroll.
+Evidence: screenshots of the box and of the panel. Request log: no `POST /api/agenda/import`
+(the names come from the paste; no AI, no Pro).
+
+### IM-17 · auto · Back changes nothing; Create adds the ticked roles, and the paste is read again with them (#241)
+Do: from IM-16's panel, tick Grammarian, set its Yellow to 1:00, then set it back to 2:30. Press
+Back. Press "Create these roles (3)" again; tick Grammarian and Ah Counter and press "Create 2
+roles". Then press Import, and open Live tab → Edit timing rules.
+Expect: with Yellow at 1:00 the row turns red with "Yellow must be after green." and the button
+is greyed out; at 2:30 it reads "Create 1 role". Back returns to "Import Speakers" with the text
+and the line under the box as before, and nothing in Edit timing rules. After Create: the toast
+"Created 2 roles: Grammarian, Ah Counter", the import dialog again, the line under the box
+"Found 5 speakers. 1 needs a role: you pick it after import.", and the blue box now "1 role
+isn't in your list: Word of the Day." with "Create this role". Nothing is on the agenda until
+Import. After Import: five rows, only Li Wei highlighted; Edit timing rules lists Grammarian 2:00
+/ 2:30 / 3:00 and Ah Counter 1:00 / 1:30 / 2:00 at the end.
+Evidence: screenshots of the error, the toast and the rows. Page script: `toastmaster_role_rules`
+gains `Grammarian` (green 120) and `Ah Counter` (green 60) only after Create; `toastmaster_agenda`
+is absent until Import, then Priya Sharma, Jordan Blake and Ana Costa carry their roles and
+`rules`. PostHog `role_added` twice (`surface: "agenda"`) and `agenda_roles_created` with
+`offered: 3`, `ticked: 2`, `created: 2`, `names_edited: 0`, `times_edited: 0`, `step: "paste"`.
+
+### IM-18 · auto · On a device running its club's role list, Create asks to make a copy first (#241)
+Do: skip (⏭) on a device in no club. Otherwise, with "Club" chosen in Edit timing rules: run
+IM-16's paste, press "Create these roles", tick Grammarian, press "Create 1 role", and press
+Cancel on the question. Press "Create 1 role" again and press "Make my copy".
+Expect: the question "Make your own copy?" ("Creating these roles makes your own copy of the
+club's presets and switches this device to it. …") over the dialog. Cancel leaves the panel as it
+was, Grammarian still ticked, and nothing created. "Make my copy" creates it: Edit timing rules
+now shows "Mine", with the club's roles and Grammarian.
+Evidence: screenshot of the question. PostHog `club_presets_forked` (`surface: "zoom"`) once,
+then `agenda_roles_created`. Afterwards choose "Club" again in Edit timing rules to put the device
+back (it drops the copy).
+
+### IM-19 · auto · The "rows need a role" banner creates a role for rows already imported, and it times on real video (#241)
+Do: Clear All, and remove Grammarian and Ah Counter in Edit timing rules if IM-17 left them. Paste
+IM-16's five lines and press Import (no create). On the Agenda tab press "Create these roles (3)"
+in the red banner; tick Ah Counter, rename it `Ah-Counter Report`, set Green 0:05 / Yellow 0:10 /
+Red 0:15 and press "Create 1 role". Click Jordan Blake, press START and let it run 16 seconds;
+press STOP.
+Expect: the banner reads "4 rows need a role. …" with the red "Create these roles (3)" under it.
+The panel opens as "Create roles". After Create: the toast "Created Ah-Counter Report", Jordan
+Blake and Ana Costa no longer highlighted, the banner "2 rows need a role." with "Create these
+roles (2)". On the timer the card turns green at 0:05, yellow at 0:10 and red at 0:15 on the
+real video.
+Evidence: screenshots of the banner, the rows after Create and the video at each colour. Page
+script: both rows' `role` is `Ah-Counter Report` with `rules.green` 5. PostHog
+`agenda_roles_created` with `step: "agenda"`, `names_edited: 1`, `times_edited: 1`. Then Clear All
+and remove the roles this step and IM-17 added.
+
+Added 2026-12-15 for #241's Create these roles (AC-21 to AC-26, `feat/241-create-roles`): the
+blue box under a paste the reader read, and under an AI read's list (design B's sheet is
+new-look NL-32), opens a panel of the roles the rows name that the device lacks. The reader now
+keeps a slot's length for a row with no role ("(Grammarian, 2-3 min)", "(2-3 min)", a Time column
+under a head, an EasySpeak "(4:00-6:00 min)" line), and "Name (Role, 2-3 min)" now matches the role
+by its name, where the length used to keep it from matching. The AI read is asked for the length
+too (`len`, read by `parseSlotLength` on the Worker). Not run in the real client: the panel adds
+no Zoom Apps SDK call, no file dialog, no clipboard, no `confirm` (the club question is the app's
+own dialog) and no new request; the Worker's prompt change reaches no Zoom-only surface. Stand-ins,
+in Chromium and WebKit: `e2e/zoom.create-roles.spec.js` ("free plan: the import offers…" for
+IM-16, "Create stays off…" and "created roles are matched…" for IM-17, "the "rows need a role"
+banner…" for IM-19's create half, "the Create roles panel fits a 360px / 400px panel"), and
+`AgendaTab.test.jsx` "asks first on a device running its club's list…" for IM-18. IM-19's video
+colours are what only the client shows; the release check gives these steps their real run.
+`verified_at` unchanged.
+Reviewed 2026-12-22 against two fixes to Create on the same branch: a person whose name stands
+below a length or a blank line under the role is still read after Create (roles the reader knows
+read the same whether or not the device has them), and a built-in role the device had removed comes
+back for good, in its own place in Edit timing rules rather than at the end. No step moves: IM-17
+creates roles that are not built-ins, from rows with the role in brackets. Stand-ins:
+`agendaRoles.test.js` "creating the roles an agenda names never loses anyone it named" and
+`TimerContext.test.jsx` "addRoleRules: a built-in role the user had removed". Not run in the real
+client: no Zoom-only surface.
+
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
   parts of `worker/agenda-import.js` (reading the JSON or form input, telling a file's type, the
   document converter and its Markdown clean-up, the Workers AI and OpenRouter calls, the minute

@@ -5,10 +5,11 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
-import { initializeZoomSdk, preloadBackgroundImages, setOverlayTimingReporter } from './utils/zoomSdk'
+import { initializeZoomSdk, preloadBackgroundImages, setOverlayTimingReporter, getZoomClientVersion } from './utils/zoomSdk'
 import { initCardImages, initProfileSync, syncCardAssets, setEntitlement, subscribeEntitlement, FREE_ENTITLEMENT, setFlags, syncClubWithIdentity, warmClubLogo, drainOutbox, setArchiveReporter, startClubCardSync } from '@toastmaster-timer/shared'
 import { initPostHog, identifyUser, setUserProperties, registerSessionProperties, trackEvent } from './utils/posthog'
 import { resolveZoomIdentity, getSessionToken } from './utils/zoomIdentity'
+import { setEmailUpdates } from './utils/emailUpdates'
 import { joinWithPendingCode } from './utils/pendingClubCode'
 import { isFreshDevice } from './utils/firstOpen'
 import {
@@ -70,9 +71,17 @@ reportSettingsMove(trackEvent);
 // own copy and the timer sees nothing wrong — so it has to report itself.
 setArchiveReporter(trackEvent);
 
-// How long each threshold color change took to reach the video. Only visible
-// from inside the overlay queue, and on a slow machine it is the whole story.
+// How long each threshold color change took to reach the video, and FINISH or
+// RESET to take it off. Only visible from inside the overlay queue, and on a
+// slow machine it is the whole story.
 setOverlayTimingReporter(trackEvent);
+
+// The Zoom client's version on every event from here on, so a Zoom update can
+// be told apart from a change of ours in the timings.
+sdkReady.then(() => {
+  const version = getZoomClientVersion();
+  if (version) registerSessionProperties({ zoom_client_version: version });
+});
 
 // Tie this session to the Zoom user, so a returning organizer is the same
 // person to us next week instead of a brand-new anonymous ID. Deliberately not
@@ -150,6 +159,9 @@ identityReady
     // flag-gated control and an entitlement-gated one appear together. Held
     // for the whole session; nothing re-asks.
     setFlags(flags);
+
+    // Whether to offer the email switch, and where this account left it.
+    setEmailUpdates(identity.emailUpdates);
 
     // The zoom: prefix keeps the ID out of PostHog's anonymous namespace —
     // identifying with a value that was once an anonymous distinct_id is the

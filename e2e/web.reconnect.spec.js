@@ -80,19 +80,43 @@ test.describe('reconnect page', () => {
 
   // The December 2026 campaign (packages/shared/reconnectCampaign.js) runs from
   // 2026-12-20 until 2027-04-19; outside it the hero opens as before.
-  test('the homepage shows the reconnect banner while the scope-update campaign runs', async ({ page }) => {
-    await page.clock.setFixedTime(Date.UTC(2027, 0, 10));
-    await page.goto('/');
+  for (const width of [1280, 904, 768, 375]) {
+    test(`the homepage points returning users at "Add to Zoom" while the campaign runs, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.clock.setFixedTime(Date.UTC(2027, 0, 10));
+      await page.goto('/');
 
-    await expect(page.getByRole('complementary', { name: 'Already use Toastmusters Timer in Zoom?' })).toBeVisible();
-  });
+      const note = page.getByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+      await expect(note).toBeVisible();
+      const button = page.getByRole('main').getByRole('link', { name: 'Add to Zoom', exact: true }).first();
+      expect(await note.getAttribute('href')).toBe(await button.getAttribute('href'));
 
-  test('the homepage shows no reconnect banner once the campaign is over', async ({ page }) => {
+      // Beside or above the button, on the screen, and over nothing that is read or clicked.
+      const box = await note.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const others = [button, page.getByRole('main').getByRole('link', { name: 'Use in Browser →' }).first(), page.getByText('An independent app, not affiliated')];
+      for (const other of others) {
+        // The words, not their block: a centred line's block is as wide as the page.
+        const there = await other.evaluate((el) => {
+          if (el.tagName === 'A') return el.getBoundingClientRect().toJSON();
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return words.getBoundingClientRect().toJSON();
+        });
+        const apart = box.x + box.width <= there.x || there.x + there.width <= box.x || box.y + box.height <= there.y || there.y + there.height <= box.y;
+        expect(apart, await other.innerText()).toBe(true);
+      }
+    });
+  }
+
+  test('the homepage shows no such note once the campaign is over', async ({ page }) => {
     await page.clock.setFixedTime(Date.UTC(2027, 4, 1));
     await page.goto('/');
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Already use Toastmusters Timer in Zoom?' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Already use Toastmusters Timer in Zoom/ })).toHaveCount(0);
   });
 
   // Where the Worker sends a marked browser's bare / (worker/reconnect.js).

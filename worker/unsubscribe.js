@@ -11,10 +11,14 @@ import { capturePostHogEvent } from './posthog.js';
  * contact record, both in PROFILES and both deleted on uninstall with
  * everything else (worker/user-data.js):
  *
- *   optout:zoom:<uid>   →  { optedOutAt }
- *     written only here, when someone confirms the unsubscribe page or their
- *     mail client sends the one-click POST (RFC 8058). Every later send reads
- *     these keys and skips the uid, and any other uid that shares its address.
+ *   optout:zoom:<uid>   →  { optedOutAt, reason?, own? }
+ *     written only here (recordOptOut), when someone confirms the unsubscribe
+ *     page, their mail client sends the one-click POST (RFC 8058) or they turn
+ *     the switch off in the Zoom app (worker/email-updates.js), and with a
+ *     `reason` when Resend reports a spam complaint or a dead address
+ *     (worker/resend-webhook.js). Every later send reads these keys and skips
+ *     the uid, and any other uid that shares its address. Turning the switch on
+ *     again deletes the key, unless it has a `reason`.
  *
  *   maillog:zoom:<uid>  →  { <campaignId>: { at, to, id } }
  *     written only by the send command, after the provider accepted the
@@ -96,18 +100,29 @@ export function unsubscribeUrl(origin, secret, uid, campaign) {
 }
 
 /**
- * Record one user's opt-out. Idempotent: a second confirmation keeps the first
- * time and spends no write. Rejects when KV does.
+ * Record one user's opt-out: { optedOutAt, reason?, own? }. Idempotent: the
+ * first time is kept, and a repeat spends no write.
  *
- * @returns {Promise<{recorded: boolean, optedOutAt: number}>}
+ * `reason` says Resend reported a bounce or a complaint. Once recorded it
+ * stays, whichever came first, because a later yes in the app must not clear
+ * it (worker/email-updates.js). `own` marks that the person also unsubscribed
+ * themselves, so that is counted once too. Rejects when KV does.
+ *
+ * @param {string} [reason] - why, when it was not the person's own choice
+ * @returns {Promise<{recorded: boolean, optedOutAt: number}>} recorded: whether this added anything
  */
-export async function recordOptOut(store, uid, now = Date.now()) {
+export async function recordOptOut(store, uid, now = Date.now(), reason) {
   const existing = await store.get(optOutKey(uid), 'json');
-  if (existing && typeof existing.optedOutAt === 'number') {
-    return { recorded: false, optedOutAt: existing.optedOutAt };
-  }
-  await store.put(optOutKey(uid), JSON.stringify({ optedOutAt: now }));
-  return { recorded: true, optedOutAt: now };
+  const known = existing && typeof existing.optedOutAt === 'number';
+  // No reason on a record means it was the person's own.
+  const own = known && (!existing.reason || existing.own === true);
+  if (known && (reason ? existing.reason : own)) return { recorded: false, optedOutAt: existing.optedOutAt };
+
+  const optedOutAt = known ? existing.optedOutAt : now;
+  const reported = reason || (known && existing.reason);
+  const record = reported ? { optedOutAt, reason: reported, ...(own || !reason ? { own: true } : {}) } : { optedOutAt };
+  await store.put(optOutKey(uid), JSON.stringify(record));
+  return { recorded: true, optedOutAt };
 }
 
 // ---------------------------------------------------------------------------

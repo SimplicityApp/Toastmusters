@@ -199,6 +199,24 @@ describe('importBulkSpeakers', () => {
   });
 });
 
+describe('addRoleRules: a built-in role the user had removed (#241)', () => {
+  it('comes back for good, in its own place', () => {
+    const rules = { green: 200, yellow: 260, red: 320, graceAfterRed: 30 };
+    const first = renderHook(() => useTimer(), { wrapper });
+    const order = first.result.current.roleOptions;
+    act(() => first.result.current.removeRoleRules('Ice Breaker'));
+    expect(first.result.current.roleOptions).not.toContain('Ice Breaker');
+    act(() => first.result.current.addRoleRules('Ice Breaker', rules));
+    expect(first.result.current.roleOptions).toEqual(order);
+    first.unmount();
+
+    // The next open reads the saved list.
+    const second = renderHook(() => useTimer(), { wrapper });
+    expect(second.result.current.roleOptions).toEqual(order);
+    expect(second.result.current.roleRules['Ice Breaker']).toEqual(rules);
+  });
+});
+
 describe('importAgendaText: a table of roles and the roles the user has', () => {
   // The Toastmaster is a role the timer does not time. No default role is
   // named as this agenda names its roles.
@@ -517,6 +535,44 @@ describe('the speaker the timer sits on once a speech is over', () => {
     act(() => { vi.advanceTimersByTime(ms); });
     act(() => { result.current.timer.finishCurrentSpeech(); });
   }
+
+  it('FINISH asks for the video back as a timed FINISH, and a speaker change does not', () => {
+    // card_reset_applied times only what a button asked for; resetTimer also
+    // runs on every speaker and role change, which must stay untimed.
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'true');
+    isOverlayActive.mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+      act(() => {
+        result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Table Topics Speech' });
+      });
+      expect(removeOverlay).toHaveBeenLastCalledWith();
+
+      speak(result);
+
+      expect(removeOverlay).toHaveBeenCalledWith({ trigger: 'finish' });
+    } finally {
+      localStorage.removeItem('toastmaster_reveal_face_when_idle');
+      isOverlayActive.mockReturnValue(false);
+    }
+  });
+
+  it('FINISH with reveals off times the card going back to blue', () => {
+    isOverlayActive.mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+      act(() => {
+        result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Table Topics Speech' });
+      });
+      expect(applyOverlay).toHaveBeenLastCalledWith('/backgrounds/blue.png');
+
+      speak(result);
+
+      expect(applyOverlay).toHaveBeenCalledWith('/backgrounds/blue.png', { trigger: 'finish' });
+    } finally {
+      isOverlayActive.mockReturnValue(false);
+    }
+  });
 
   it('FINISH keeps the role and drops the name, so nobody is timed twice', () => {
     // The Live tab seeds its name field from this speaker when it remounts

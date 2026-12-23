@@ -14,7 +14,7 @@ function makeBucket(keys) {
 }
 
 describe('purgeUserData', () => {
-  it('deletes the profile, the contact, the settings-move copy, the email opt-out and send log, and only this user\'s artwork', async () => {
+  it('deletes the profile, the contact, the settings-move copy, the email yes, opt-out and send log, and only this user\'s artwork', async () => {
     const deleted = [];
     const env = {
       PROFILES: { delete: vi.fn(async (k) => { deleted.push(k); }) },
@@ -24,7 +24,7 @@ describe('purgeUserData', () => {
     const result = await purgeUserData(env, 'u1');
 
     expect(result).toEqual({ profileDeleted: true, assetsDeleted: 2, contactDeleted: true, moveDeleted: true, mailingDeleted: true });
-    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1', 'move:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
+    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1', 'move:zoom:u1', 'optin:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
     expect([...env.CARD_ASSETS.objects]).toEqual(['card/u2/ccc']);
   });
 
@@ -55,7 +55,7 @@ describe('purgeUserData', () => {
     const result = await purgeUserData(env, 'u1');
 
     expect(result).toEqual({ profileDeleted: true, assetsDeleted: 1, contactDeleted: false, moveDeleted: true, mailingDeleted: true });
-    expect(deleted).toEqual(['profile:zoom:u1', 'move:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
+    expect(deleted).toEqual(['profile:zoom:u1', 'move:zoom:u1', 'optin:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
     expect(error).toHaveBeenCalledWith('Failed to delete contact for', 'u1', 'kv down');
     error.mockRestore();
   });
@@ -73,7 +73,7 @@ describe('purgeUserData', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 0, contactDeleted: true, moveDeleted: true, mailingDeleted: true });
-    expect(deleted).toEqual(['contact:zoom:u1', 'move:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
+    expect(deleted).toEqual(['contact:zoom:u1', 'move:zoom:u1', 'optin:zoom:u1', 'optout:zoom:u1', 'maillog:zoom:u1']);
     error.mockRestore();
   });
 
@@ -82,7 +82,7 @@ describe('purgeUserData', () => {
     expect(await purgeUserData(env, 'u1')).toEqual({ profileDeleted: false, assetsDeleted: 1, contactDeleted: false, moveDeleted: false, mailingDeleted: false });
   });
 
-  it('tries the send log even when the opt-out delete fails, and reports the pair as not deleted', async () => {
+  it('tries the others even when the opt-out delete fails, and reports the three as not deleted', async () => {
     const deleted = [];
     const env = {
       PROFILES: {
@@ -97,8 +97,8 @@ describe('purgeUserData', () => {
     const result = await purgeUserData(env, 'u1');
 
     expect(result).toEqual({ profileDeleted: true, assetsDeleted: 0, contactDeleted: true, moveDeleted: true, mailingDeleted: false });
-    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1', 'move:zoom:u1', 'maillog:zoom:u1']);
-    expect(error).toHaveBeenCalledWith('Failed to delete the email opt-out or send log for', 'u1', 'kv down');
+    expect(deleted).toEqual(['profile:zoom:u1', 'contact:zoom:u1', 'move:zoom:u1', 'optin:zoom:u1', 'maillog:zoom:u1']);
+    expect(error).toHaveBeenCalledWith('Failed to delete the email answer, opt-out or send log for', 'u1', 'kv down');
     error.mockRestore();
   });
 });

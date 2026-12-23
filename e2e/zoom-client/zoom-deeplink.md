@@ -33,8 +33,8 @@ the wrong app (production from a dev page, or the reverse).
 
 ### DL-01 · auto · Page carries this build's client id
 Do: open the dev landing page and read every "Add to Zoom" href (page JS), including the one
-inside the "Watch the demo" dialog, and, while a scope-update campaign runs (#246), the reconnect
-banner's "Approve in Zoom". Then follow "Reconnect it" to `/reconnect?source=homepage_link` and
+inside the "Watch the demo" dialog, and, while a scope-update campaign runs (#246), "Click here"
+in the note beside the hero's "Add to Zoom". Then follow "Reconnect it" to `/reconnect?source=homepage_link` and
 read "Approve in Zoom" and "Already approved? Open in Zoom". Since #96 the landing page links to
 `/reconnect` instead of carrying the deeplink itself.
 Expect: all use the dev client id (`kgpoX2A6TY2BvdctzK9iw`); no `DsFHK5sNQs2_VFyeQky2sg`.
@@ -47,6 +47,15 @@ unchanged, so no step changes.
 Reviewed 2026-11-24 against the reconnect page's new ways home (header logo, header
 **Homepage**, all to `/?home`): "Approve in Zoom" and "Open in Zoom" are unchanged, so no step
 changes.
+Reviewed 2026-12-22 against #295 (the club globe replaces the "Trusted by" strip on the landing
+page): the section has no Zoom link and calls nothing in Zoom, so no step changes and no real run
+is needed. `Landing.test.jsx` still checks every "Add to Zoom" href; `e2e/web.club-globe.spec.js`
+covers the section.
+Reviewed 2026-12-23 (`feat/homepage-clubs-and-reconnect`): the campaign's banner becomes a note beside
+the hero's "Add to Zoom" with the same install URL, so this step reads "Click here" instead of the
+banner's "Approve in Zoom". No deeplink changes, so no real run. `Landing.test.jsx` (the note goes
+where the button goes) and `e2e/web.reconnect.spec.js` stand in. The globe also names more clubs
+and adds their areas; it has no Zoom link.
 Last run (2026-11-25, dev 3955a0a, PR #176): PASS. Landing: four "Add to Zoom" hrefs and the one in the
 demo dialog all carry `kgpoX2A6TY2BvdctzK9iw`; `/reconnect`'s "Approve in Zoom" and "Already
 approved? Open in Zoom" too; the production id appears nowhere on either page.

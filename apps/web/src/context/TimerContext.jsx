@@ -296,13 +296,16 @@ export function TimerProvider({ children }) {
   // own name. Any other row keeps the role as written, with no rules, and the
   // Agenda tab asks for its role: a guess times the speaker with the wrong
   // colours and nobody notices until the card changes (#91).
+  // A row with no role keeps how long the agenda gives its slot, for Create
+  // these roles on the Agenda tab (#241).
   const addReadRows = useCallback((rows, extra = {}) => {
     const stamp = Date.now();
-    const newItems = rows.map(({ name, role, roleText }, index) => ({
+    const newItems = rows.map(({ name, role, roleText, slotLength }, index) => ({
       id: `${stamp}-${index}`,
       name,
       role: role ?? roleText,
       ...(role && roleRules[role] && { rules: roleRules[role] }),
+      ...(!role && slotLength && { slotLength }),
       completed: false,
     }));
     const needsRole = newItems.filter((item) => agendaItemNeedsRole(item, roleOptions)).length;
@@ -319,14 +322,15 @@ export function TimerProvider({ children }) {
 
   // Every line as a speaker: for a text the reader can tell no rows of, when
   // the user asks for it added as it is.
-  const importBulkSpeakers = useCallback((text) => addReadRows(readAgendaLines(text, roleOptions)), [addReadRows, roleOptions]);
+  // `aliases`: a role created under another name than the agenda's (#241, see readAgendaText).
+  const importBulkSpeakers = useCallback((text, { aliases } = {}) => addReadRows(readAgendaLines(text, roleOptions, { aliases })), [addReadRows, roleOptions]);
 
   // One paste box, one reader (#111): whatever way the agenda is laid out, the
   // rows the reader finds are the rows that are added, so the count under the
   // box is the count in the toast. A text it cannot tell the rows of adds
   // nothing; the dialog asks what to do with it.
-  const importAgendaText = useCallback((text) => {
-    const read = readAgendaText(text, roleOptions);
+  const importAgendaText = useCallback((text, { aliases } = {}) => {
+    const read = readAgendaText(text, roleOptions, { aliases });
     if (!read.ok || read.items.length === 0) return { count: 0, needsRole: 0, leftOut: read.leftOut };
     return { ...addReadRows(read.items, { left_out_count: read.leftOut }), leftOut: read.leftOut };
   }, [roleOptions, addReadRows]);
@@ -337,7 +341,7 @@ export function TimerProvider({ children }) {
   // with no rules, and the Agenda tab asks for one (#91).
   const importAgendaItems = useCallback((items, { via = 'ai', source = 'paste', provider = null } = {}) => {
     const stamp = Date.now();
-    const newItems = (items ?? []).map(({ name, role, roleText, originalShortRole }, index) => {
+    const newItems = (items ?? []).map(({ name, role, roleText, originalShortRole, slotLength }, index) => {
       const listed = roleOptions.includes(role) ? role : null;
       const shortRole = originalShortRole || (listed === 'Short Roles' && roleText && roleText !== listed ? roleText : null);
       // With no role, the row shows the slot as the agenda worded it. Not when
@@ -351,6 +355,7 @@ export function TimerProvider({ children }) {
         role: listed ?? (roleOptions.includes(written) ? '' : written),
         ...(listed && roleRules[listed] && { rules: roleRules[listed] }),
         ...(listed && shortRole && { originalShortRole: shortRole }),
+        ...(!listed && slotLength && { slotLength }),
         completed: false,
       };
     });
@@ -459,6 +464,24 @@ export function TimerProvider({ children }) {
       saveRoleRules(updated);
       return updated;
     });
+    // A built-in the user had removed comes back as itself: off the hidden
+    // list, or the next load would drop it again (withoutHidden), and in its
+    // own place rather than among the custom roles.
+    if (role in DEFAULT_ROLE_RULES) {
+      setHiddenBuiltinRoles(prev => {
+        if (!prev.includes(role)) return prev;
+        const next = prev.filter((r) => r !== role);
+        saveHiddenBuiltinRoles(next);
+        return next;
+      });
+      setCustomRoleOrder(prev => {
+        if (!prev.includes(role)) return prev;
+        const next = prev.filter((r) => r !== role);
+        saveRoleOrder(next);
+        return next;
+      });
+      return;
+    }
     setCustomRoleOrder(prev => {
       if (prev.includes(role)) return prev;
       const next = [...prev, role];

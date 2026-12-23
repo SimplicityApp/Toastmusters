@@ -43,3 +43,9 @@ UNSUBSCRIBE_SIGNING_KEY=
 # link is sent and the Worker logs "Club magic link not sent". A real key sends
 # REAL mail from `wrangler dev`: test only with addresses you own.
 RESEND_API_KEY=
+# Signing secret (whsec_…) of the Resend webhook for bounces and spam reports
+# (worker/resend-webhook.js). Empty: /api/resend/webhook answers 503.
+RESEND_WEBHOOK_SECRET=
+# The sender's mailing address, shown under "Learn more" beside the Zoom app's
+# email switch (worker/email-updates.js). Empty: nobody is offered the switch.
+ANNOUNCE_POSTAL_ADDRESS=

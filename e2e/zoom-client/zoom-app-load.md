@@ -98,6 +98,7 @@ not this spec's.
 2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): ZL-01 and ZL-02 (curl) pass. ZL-03 passes: a cold open, GREEN at 00:37, then Reset. ZL-04 is not settled: after Refresh app the Worker tail shows GET / and no chunk, but the tail showed no chunk requests on the cold open either, and Observability was not read.
 
 ## Not covered
+- Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): `wrangler.jsonc` changes in a comment only (the ANNOUNCE_POSTAL_ADDRESS secret). Routing, headers and assets are untouched; no step changes.
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
   production `WEB_ORIGIN` becomes `https://www.toastmusters.com` and `ZOOM_APP_HOME_URL`
   `https://zoom.timer.toastmusters.com`, the values Zoom's approval makes live. Dev's vars do not
@@ -155,6 +156,11 @@ not this spec's.
   route, host, header or asset binding changed; how the app loads is untouched and no step
   moves. `worker/club-magic.test.js` and `worker/flags.test.js` ("gated endpoints") stand in.
   Not rerun.
+- Reviewed against `feat/296-campaign-safety` (2026-12-22): `wrangler.jsonc` changes a comment
+  only, naming the new `RESEND_WEBHOOK_SECRET` secret. `worker/index.js` gains
+  `/api/resend/webhook`, a signed POST beside Stripe's. No binding, var, host or header changed;
+  how the app loads is untouched and no step moves. `worker/routing.test.js`
+  ("/api/resend/webhook") and `worker/resend-webhook.test.js` stand in. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).

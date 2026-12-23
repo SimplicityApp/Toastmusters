@@ -1,5 +1,6 @@
 import { contactKey } from './contact.js';
 import { moveKey } from './settings-move.js';
+import { optInKey } from './email-updates.js';
 import { mailLogKey, optOutKey } from './unsubscribe.js';
 
 /**
@@ -10,10 +11,10 @@ import { mailLogKey, optOutKey } from './unsubscribe.js';
  * the new address (worker/settings-move.js) and the card artwork are theirs,
  * and the Zoom account email and name (worker/contact.js) came from Zoom,
  * which requires deleting it after deauthorization; all four go. So do the
- * email opt-out and the log of which announcements were sent to the user
- * (worker/unsubscribe.js): they describe that same contact and go with it, so
- * a user who adds the app again is a new contact with no opt-out on record
- * (docs/EMAIL_ANNOUNCEMENTS.md). The Stripe customer link and any subscription
+ * yes to email updates (worker/email-updates.js), the email opt-out and the log
+ * of which announcements were sent to the user (worker/unsubscribe.js): they
+ * describe that same contact and go with it, so a user who adds the app again
+ * is a new contact with no answer on record (docs/EMAIL_ANNOUNCEMENTS.md). The Stripe customer link and any subscription
  * record are ours (billing history we are obliged to keep), so those stay.
  *
  * Every step is best-effort and independent: a failed R2 delete must not stop
@@ -68,14 +69,15 @@ export async function purgeUserData(env, uid) {
       console.error('Failed to delete the settings-move copy for', uid, error?.message || error);
     }
 
-    // Two keys, each tried whatever happens to the other.
+    // Three keys, each tried whatever happens to the others.
     const mailing = await Promise.allSettled([
+      env.PROFILES.delete(optInKey(uid)),
       env.PROFILES.delete(optOutKey(uid)),
       env.PROFILES.delete(mailLogKey(uid)),
     ]);
     const failed = mailing.find((outcome) => outcome.status === 'rejected');
     if (failed) {
-      console.error('Failed to delete the email opt-out or send log for', uid, failed.reason?.message || failed.reason);
+      console.error('Failed to delete the email answer, opt-out or send log for', uid, failed.reason?.message || failed.reason);
     } else {
       result.mailingDeleted = true;
     }

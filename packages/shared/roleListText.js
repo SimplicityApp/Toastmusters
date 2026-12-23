@@ -163,6 +163,37 @@ function parseTimeList(text) {
   return listed ? { green: seconds[0], yellow: seconds[1], red: seconds[2] } : rangeToRules(seconds[0], seconds[1]);
 }
 
+// A slot's length ends in its unit: "2-3 min", "4:00-6:00 min", "90s-2min".
+const SLOT_UNIT_END = new RegExp(`(?:\\d|\\s)(?:${MINUTES}|${SECONDS})$`, 'i');
+/** No agenda writes a slot's length longer than this ("1 hour 30 minutes to 2 hours"). */
+const SLOT_TEXT_MAX = 40;
+
+/**
+ * How long an agenda gives a slot, as the two ends of a range in seconds, or
+ * null. "2-3 min", "(4:00-6:00 min)", "1 to 2 minutes", "90s-2min": a range
+ * that ends in its unit, in brackets or not.
+ *
+ * The unit is required: a schedule's "7:05-7:10" is two clock times, not a
+ * slot of five seconds. A single length ("3 min") is no range and gives no
+ * times either; nothing here guesses the green and yellow of a slot from its
+ * red. Create these roles (agendaRoles.js) turns a range into times by the
+ * same rule as the format (rangeToRules).
+ *
+ * @param {string} text
+ * @returns {{min: number, max: number}|null}
+ */
+export function parseSlotLength(text) {
+  let value = String(text ?? '').trim();
+  if (!value || value.length > SLOT_TEXT_MAX) return null;
+  if (value.startsWith('(') && value.endsWith(')')) value = value.slice(1, -1).trim();
+  value = value.replace(/\.$/, '');
+  if (!SLOT_UNIT_END.test(value) || LIST_MARK.test(value) || value.includes('+')) return null;
+  const times = parseTimeList(value);
+  if (!times) return null;
+  const { green: min, red: max } = times;
+  return min >= 1 && max > min && max <= ROLE_TIME_MAX_SECONDS ? { min, max } : null;
+}
+
 /**
  * The times part of a line, everything after the name's colon:
  * "0:30 / 0:45 / 1:00", "5 / 6 / 7 min", "1–2 min", "1 to 2 minutes",
@@ -213,8 +244,14 @@ export function parseRoleLine(line) {
   return null;
 }
 
-/** Why a row's times cannot be used, or null. */
-function timesProblem({ green, yellow, red, graceAfterRed }) {
+/**
+ * Why a role's times cannot be used, or null. The checks Save runs in the
+ * rules editor, in words; Create these roles (agendaRoles.js) runs them too.
+ *
+ * @param {{green: number, yellow: number, red: number, graceAfterRed?: number|null}} times - seconds
+ * @returns {string|null}
+ */
+export function roleTimesProblem({ green, yellow, red, graceAfterRed = null }) {
   if (!(green > 0)) return 'Green must be more than 0:00.';
   if (!(yellow > green)) return 'Yellow must be after green.';
   if (!(red > yellow)) return 'Red must be after yellow.';
@@ -300,7 +337,7 @@ export function readRoleList(text, roleNames = []) {
       const earlier = firstLineOf.get(key);
       if (earlier === undefined) firstLineOf.set(key, line);
 
-      const badTimes = timesProblem(times);
+      const badTimes = roleTimesProblem(times);
       if (existing === null && name.length > AGENDA_ROLE_TEXT_MAX) fail('name', `A role name can be at most ${AGENDA_ROLE_TEXT_MAX} characters.`);
       else if (isBreakName(name)) fail('break', 'Break is set by its length on the Live tab, not here.');
       else if (badTimes) fail('times', badTimes);

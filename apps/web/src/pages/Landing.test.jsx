@@ -3,6 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Landing from './Landing';
 import { TOOLS } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
+import clubs from '../data/clubs.json';
 
 const TEST_ZOOM_URL = 'https://zoom.us/oauth/authorize?test=true';
 
@@ -65,7 +66,7 @@ describe('Landing', () => {
 
   // The December 2026 campaign (packages/shared/reconnectCampaign.js) runs from
   // 2026-12-20 until 2027-04-19; ReconnectBanner.test.jsx covers its copy and links.
-  describe('the reconnect banner', () => {
+  describe('the reconnect note', () => {
     afterEach(() => vi.useRealTimers());
 
     const renderOn = (ms) => {
@@ -81,34 +82,37 @@ describe('Landing', () => {
     it('shows while the scope-update campaign runs', () => {
       renderOn(Date.UTC(2027, 0, 10));
 
-      expect(screen.getByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).toBeInTheDocument();
+      const note = screen.getByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+      // It points at the hero's button, so it goes where the button goes.
+      const [, hero] = screen.getAllByRole('link', { name: 'Add to Zoom' });
+      expect(note).toHaveAttribute('href', hero.getAttribute('href'));
+      expect(note.parentElement).toContainElement(hero);
     });
 
     it('is gone once the campaign is over', () => {
       renderOn(Date.UTC(2027, 4, 1));
 
-      expect(screen.queryByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Approve in Zoom' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Already use Toastmusters Timer in Zoom/ })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'Add to Zoom' }).length).toBeGreaterThan(1);
     });
   });
 
-  it('shows the clubs in the "Trusted by" strip, with the loop copy hidden from screen readers', () => {
+  // ClubsSection.test.jsx covers the section; here, that the page has it and no
+  // longer has the strip it replaced (#295).
+  it('lists every club once, with no placeholder club', () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>
     );
 
-    // The marquee renders the list several times for the seamless loop; only
-    // one copy may be exposed to assistive tech.
-    const chips = screen.getAllByText('Jacaranda Chinese English Toastmasters');
-    expect(chips.length).toBeGreaterThanOrEqual(2);
-    const exposed = chips.filter((chip) => !chip.closest('[aria-hidden="true"]'));
-    expect(exposed).toHaveLength(1);
-
-    expect(screen.getAllByText('Women LEAD Toastmasters')).not.toHaveLength(0);
-    expect(screen.getAllByText('Sapphire City Toastmasters')).not.toHaveLength(0);
-    expect(screen.getAllByText('Malabar Toastmasters')).not.toHaveLength(0);
+    const section = screen.getByRole('region', { name: 'Clubs around the world' });
+    for (const { name } of clubs) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+      expect(within(section).getByText(name)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Your Club Here')).not.toBeInTheDocument();
+    expect(screen.queryByText(/trusted by/i)).not.toBeInTheDocument();
   });
 
   it('shows the baked usage numbers in the hero when /api/stats is unreachable', async () => {
@@ -205,7 +209,7 @@ describe('Landing demo placement', () => {
     expect(clip).toHaveAttribute('autoplay');
     expect(clip).toHaveAttribute('playsinline');
     expect(clip).toHaveAttribute('poster', '/video/hero-loop-poster.jpg');
-    const clubs = screen.getByRole('region', { name: /clubs using toastmusters timer/i });
+    const clubs = screen.getByRole('region', { name: 'Clubs around the world' });
     expect(clip.compareDocumentPosition(clubs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

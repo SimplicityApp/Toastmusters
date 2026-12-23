@@ -172,7 +172,9 @@ describe('ContactCapture card', () => {
     expect(card()).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve in Zoom' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
-    expect(card()).toHaveTextContent(/opt out of these emails at any time/i);
+    expect(card()).toHaveTextContent(/share your name and email address/i);
+    // Approving is not a yes to email: that is a switch of its own.
+    expect(card()).toHaveTextContent(/only email you about new features if you switch that on/i);
   });
 
   it('shows at the next idle moment after the automatic ask is skipped', async () => {

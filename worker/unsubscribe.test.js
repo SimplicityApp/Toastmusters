@@ -125,6 +125,23 @@ describe('GET /unsubscribe', () => {
 describe('POST /unsubscribe', () => {
   const env = () => ({ PROFILES: makeKv(), UNSUBSCRIBE_SIGNING_KEY: SECRET });
 
+  it('keeps what Resend reported beside the person\'s own unsubscribe, whichever came first, and counts each once', async () => {
+    const reportedFirst = makeKv();
+    expect(await recordOptOut(reportedFirst, 'u1', 5, 'complained')).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await reportedFirst.get('optout:zoom:u1', 'json')).toEqual({ optedOutAt: 5, reason: 'complained' });
+    expect(await recordOptOut(reportedFirst, 'u1', 6, 'bounced')).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await recordOptOut(reportedFirst, 'u1', 7)).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await recordOptOut(reportedFirst, 'u1', 8)).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await reportedFirst.get('optout:zoom:u1', 'json')).toEqual({ optedOutAt: 5, reason: 'complained', own: true });
+
+    const ownFirst = makeKv();
+    expect(await recordOptOut(ownFirst, 'u1', 5)).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await recordOptOut(ownFirst, 'u1', 6, 'complained')).toEqual({ recorded: true, optedOutAt: 5 });
+    expect(await recordOptOut(ownFirst, 'u1', 7)).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await recordOptOut(ownFirst, 'u1', 8, 'complained')).toEqual({ recorded: false, optedOutAt: 5 });
+    expect(await ownFirst.get('optout:zoom:u1', 'json')).toEqual({ optedOutAt: 5, reason: 'complained', own: true });
+  });
+
   it("records the opt-out from the page's button", async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const e = env();

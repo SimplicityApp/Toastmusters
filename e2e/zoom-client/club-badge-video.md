@@ -80,7 +80,19 @@ Timer + Camera had the same shape, about 0.5 s sooner. The club's set showed the
 at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt the same day was
 blocked before any click (the Mac was in use).
 
+Run 2026-12-22 (83a3c01, the count-up's own lane, merged locally with dev b6cf0d0, #281 and #294; dev ec56a738 with
+FLAGS_FORCE "1,new_look=0"; `readout_lane` on): BV-03 passes. After ⋯ → Refresh app in Timer + Camera the badge
+with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom raised no prompt. BV-01, BV-02
+and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
+
 ## Not covered
+- Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
+- Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
+  Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
+  prompt no count-up push held back behind it is left standing on the video. The badge rides the
+  same layer and follows it; no step moves.
+- Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): with the `readout_lane` flag on, the foreground layer the badge rides in Timer + Camera is pushed on a lane of its own, beside the card change, and a badge repaint (BV-03) goes there too. What the layer shows is unchanged. Rerun BV-03 with the flag on (dev's FLAGS_FORCE "1,new_look=0" has it); `status: stale` until then. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. The badge rides the same pushes, unchanged; no step moves. `zoomSdk.test.js` stands in.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
 - Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
   (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").
@@ -98,3 +110,4 @@ blocked before any click (the Mac was in use).
   `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
   merged with it (43a5543).
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). The badge rides the foreground layer, which is unchanged, so no step moves. `zoomSdk.test.js` "still pushes built-in cards by fileUrl with a club active" now covers phones and tablets. Not rerun; [timer-core](timer-core.md) TC-20 covers the new way.

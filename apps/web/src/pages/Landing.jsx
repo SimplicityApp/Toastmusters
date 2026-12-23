@@ -15,6 +15,7 @@ import { PATRON_URL, RECONNECT_SOURCE, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } fro
 import DemoDialog from '../components/DemoDialog'
 import ReconnectBanner from '../components/ReconnectBanner'
 import AccountMenu from '../components/AccountMenu'
+import ClubsSection from '../components/ClubsSection'
 
 /**
  * A tutorial screenshot.
@@ -197,18 +198,6 @@ const TIPS = [
     src: '/zoom/tutorial/tip-clear-video.jpg',
     hint: 'Live tab with the Clear Background button',
   },
-]
-
-// Clubs we know are running their meetings with the timer, from the in-app club
-// survey and direct conversations. Add a club here as soon as it confirms —
-// name it exactly the way the club names itself.
-const TRUSTED_CLUBS = [
-  { name: 'Jacaranda Chinese English Toastmasters', place: 'District 129' },
-  { name: 'Women LEAD Toastmasters', place: 'District 101' },
-  { name: 'Sapphire City Toastmasters', place: 'District 70' },
-  { name: 'Malabar Toastmasters', place: 'Calicut, India' },
-  // Placeholders — swap in real clubs as they confirm.
-  { name: 'Your Club Here', place: 'Anywhere in the world', placeholder: true },
 ]
 
 // The feature grid. Each card is one thing the timer does, said once; the
@@ -469,59 +458,6 @@ function HeroStats() {
 }
 
 /**
- * The rolling "Trusted by" strip.
- *
- * The track renders the club list twice and slides one copy's width before
- * restarting, which reads as an endless loop. The second copy is decoration, so
- * it is hidden from screen readers; they get the list once, in order. Hovering
- * pauses the roll, and prefers-reduced-motion stops it entirely (the CSS side
- * of this lives in index.css next to the keyframes).
- */
-function TrustedBy() {
-  const chips = (hidden) => (
-    <ul
-      aria-hidden={hidden || undefined}
-      className="flex items-center gap-4 pr-4 flex-shrink-0"
-    >
-      {TRUSTED_CLUBS.map((club) => (
-        <li
-          key={club.name}
-          className={`flex flex-col items-center whitespace-nowrap rounded-full border px-6 py-2.5 ${
-            club.placeholder
-              ? 'border-dashed border-stone-300 bg-transparent'
-              : 'border-stone-200 bg-white shadow-sm'
-          }`}
-        >
-          <span className={`text-sm font-medium ${club.placeholder ? 'text-stone-400' : 'text-ink'}`}>
-            {club.name}
-          </span>
-          <span className="text-xs text-stone-500">{club.place}</span>
-        </li>
-      ))}
-    </ul>
-  )
-
-  return (
-    <section aria-label="Clubs using Toastmusters Timer" className="py-14">
-      <h2 className="text-center font-display text-2xl sm:text-3xl font-extrabold tracking-tight mb-8">
-        Trusted by Toastmasters clubs worldwide
-      </h2>
-      <div className="overflow-hidden" style={{ maskImage: 'linear-gradient(90deg, transparent, black 8%, black 92%, transparent)', WebkitMaskImage: 'linear-gradient(90deg, transparent, black 8%, black 92%, transparent)' }}>
-        {/* Four copies, not two: the loop slides half the track, so the half
-            must be wider than any viewport or a blank gap rolls through. Two
-            copies of a short club list only cover ~1250px. */}
-        <div className="flex w-max animate-marquee">
-          {chips(false)}
-          {chips(true)}
-          {chips(true)}
-          {chips(true)}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/**
  * John's portrait, with the same graceful fallback the tutorial screenshots
  * use: until the photo lands in apps/web/public/people/, show his initials
  * instead of a broken image, so shipping the section never waits on the file.
@@ -691,9 +627,6 @@ export default function Landing() {
             }}
           />
           <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 text-center">
-            {/* Only while a Zoom scope update's campaign runs (#246): first
-                thing on the page for whoever Zoom sent here to approve it. */}
-            <ReconnectBanner />
             {/* Live adoption where a static tagline used to be: real numbers
                 are the stronger opener, and unlike a pricing promise they
                 can't go stale. */}
@@ -711,10 +644,14 @@ export default function Landing() {
               An independent app, not affiliated with Toastmasters International.{' '}
               <a href="/about" className="font-medium text-ink underline underline-offset-4 decoration-stone-300 hover:decoration-ink transition-colors">About us</a>
             </p>
-            <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
-              <a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'hero')} className={BTN_PRIMARY}>
-                Add to Zoom
-              </a>
+            <div className="mt-9 flex flex-col sm:flex-row sm:items-end min-[900px]:items-stretch gap-3 justify-center">
+              {/* Only while a Zoom scope update's campaign runs (#246): a note
+                  for whoever Zoom sent here to approve the app again. */}
+              <ReconnectBanner>
+                <a href={ADD_TO_ZOOM_URL} target="_blank" rel="noopener noreferrer" onClick={trackCta('add_to_zoom', 'hero')} className={BTN_PRIMARY}>
+                  Add to Zoom
+                </a>
+              </ReconnectBanner>
               <Link to="/timer/app" onClick={trackCta('web_timer', 'hero')} className={BTN_SECONDARY}>
                 Use in Browser &rarr;
               </Link>
@@ -744,13 +681,13 @@ export default function Landing() {
         </section>
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <TrustedBy />
+          <ClubsSection />
         </div>
 
         <section id="ambassador" className="scroll-mt-24 max-w-3xl mx-auto px-4 sm:px-6 pb-20">
           <figure className="rounded-3xl border border-stone-200 bg-white px-8 py-10 sm:px-12 shadow-sm text-center">
             {/* A real heading, not decoration: it names the section for the
-                page outline the way "Trusted by" names the strip above. */}
+                page outline. */}
             <h2 className="inline-flex items-center gap-2 rounded-full bg-stone-100 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-stone-600 mb-6">
               Our Founding Ambassador
             </h2>

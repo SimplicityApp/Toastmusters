@@ -130,8 +130,9 @@ Evidence: KV value.
 Do: remove the app from Zoom (run last, it removes the app).
 Expect: `wrangler tail --env dev` logs `Purged user data on deauthorization: <uid>` with
 `"contactDeleted":true` and `"mailingDeleted":true`; the `contact:zoom:<uid>`,
-`profile:zoom:<uid>`, `move:zoom:<uid>`, `optout:zoom:<uid>` and `maillog:zoom:<uid>` keys are
-gone (the last two exist only if the user opted out of, or was sent, announcement email).
+`profile:zoom:<uid>`, `move:zoom:<uid>`, `optin:zoom:<uid>`, `optout:zoom:<uid>` and
+`maillog:zoom:<uid>` keys are gone (the last three exist only if the user said yes to, opted out
+of, or was sent, announcement email).
 Billing records (`entitlement:zoom:<uid>`, Stripe links) are kept on purpose.
 Evidence: tail output; `kv key get` finds nothing.
 
@@ -139,7 +140,15 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): `purgeUserData` (`worker/user-data.js`) also deletes `optin:zoom:<uid>`, the user's yes to email, as part of `mailingDeleted`; CC-10 names the key. The "Stay in touch" card's text now says approving shares the name and address, and that email about new features is a switch of its own; its title and buttons are the same. The capture doors save exactly as before. `worker/user-data.test.js` and `ContactCapture.test.jsx` stand in. Not rerun. The switch itself is [email-updates](email-updates.md).
+- Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
+- Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
+  Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
+  prompt no count-up push held back behind it is left standing on the video. Nothing here
+  switches modes; no step moves.
+- Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): the `zoomSdk.js` change is when the count-up's foreground push runs beside a card change, behind the `readout_lane` flag. The authorize code and contact capture are untouched; no step moves.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` change is overlay timing only (card and reset events, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version from `config()`). The authorize code and contact capture are untouched; no step moves.
 - 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the
   Worker's exchange with the bare origin (`https://zoom.timer-dev.toastmusters.com`) got 400
   twice (Workers Logs 10:13:18 and 11:19:55 EST), with In-client OAuth off and then on. The app
@@ -170,3 +179,4 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   unchanged; the capture doors save exactly as before.
 - Reviewed against the settings move (`feat/zoom-origin-move`, 2026-12-15): `purgeUserData` (`worker/user-data.js`) also deletes `move:zoom:<uid>`, the copy of the user's settings kept for the move to the new address, and reports it as `moveDeleted`. The contact delete and its order are unchanged; the uninstall step gains one more key to check gone where it reads KV. `worker/user-data.test.js` stands in. Not rerun.
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. The club-join approve in `UpgradeModal.jsx` ignores the result as before, and `authorize` / `onAuthorized` are untouched, so no step moves (`UpgradeModal.clubJoin.test.jsx` mocks the new shape). [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about the authorization code or its timing changes, so no step moves. Not rerun.
