@@ -97,3 +97,4 @@ blocked before any click (the Mac was in use).
   2026-12-10): its `zoomSdk.js` change is `requestZoomAuthorizeCode` returning Zoom's
   `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
   merged with it (43a5543).
+- Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.

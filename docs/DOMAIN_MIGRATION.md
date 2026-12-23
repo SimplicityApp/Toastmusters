@@ -287,8 +287,7 @@ quarter at the time of writing, so the downside is small.
       the next regular Marketplace release.
 - [ ] Keep `simple-tech.app` registered and the three old routes on the Worker
       indefinitely; redirects are cheap and old links live forever.
-- [ ] Update `docs/outreach/README.md` and any links already placed in club
-      channels or directories.
+- [ ] Update any links already placed in club channels or directories.
 - [ ] Update `wrangler.jsonc` comments, `README.md`, and the memory note for
       the dev server / Search Console property.
 

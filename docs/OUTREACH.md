@@ -1,0 +1,230 @@
+# Club outreach
+
+How we find clubs near one that already uses the timer, and write to them a few at a time,
+with the owner reading every message first (#296). The command keeps the records and refuses
+what the rules below forbid. **It never sends anything**: the owner sends each message from
+their own mailbox and tells the ledger.
+
+- Command: `npm run outreach -- help` (`scripts/outreach.mjs`, logic in `scripts/lib/outreach/`).
+- The ledger's shape: `scripts/outreach/migrations/0001_ledger.sql`.
+- Message templates: `scripts/outreach/templates.json`.
+- The rules in code: `scripts/lib/outreach/rules.mjs`.
+
+Email to people who already use the Zoom app is another system: [EMAIL_ANNOUNCEMENTS.md](EMAIL_ANNOUNCEMENTS.md).
+
+## Where the data lives
+
+**Never in this repository, which is public.** The ledger is one SQLite file on the owner's Mac:
+
+```
+~/Library/Application Support/Toastmusters/
+  outreach.db          the ledger
+  club-registry.csv    the club registry of #295
+  imports/             the lists that were imported, as they were
+  backups/             copies made by "backup"
+```
+
+`OUTREACH_DB` points the command at another file. It refuses to open one inside a git
+checkout, links included, and only the owner's account can read the files. The schema is plain SQLite that
+Cloudflare D1 also takes, so the ledger can move there with #244.
+
+People who authorised the Zoom app are **not** copied into the ledger. They stay in the
+Worker's KV, where removing the app deletes them. The command reads them only to learn two
+things about addresses already in the ledger: who unsubscribed, and which clubs use the timer.
+
+## The rules
+
+These are a careful reading of the sources, not legal advice. Have a lawyer read them before
+sending more than the limits below allow.
+
+### Who may be written to
+
+A contact needs a recorded reason, with its evidence and date. With none it is blocked, and
+every imported address starts that way.
+
+| Basis | What it means | Holds for |
+|---|---|---|
+| `express` | They said yes | until they stop it |
+| `customer` | The club bought Pro | 720 days (the law: 2 years) |
+| `inquiry` | They asked us about buying or using it | 180 days (the law: 6 months) |
+| `published` | The club publishes the address for itself, with no word against such messages | 90 days, then look at the page again |
+
+`published` is the weak one. Canada accepts it only when the club itself put the address where
+all can see it, the page carries no refusal, and the message concerns the club's role; and the
+sender has to prove all three. So:
+
+- **By country**: Canada and the US only, and France for a general inbox on the club's own
+  domain. Everywhere else needs a yes first. German law always wants prior consent, UK law
+  protects unincorporated clubs like private persons, and other countries have not been checked.
+- **Never a person's own address** without that person's yes, wherever it is published.
+- **Never anything from toastmasters.org**. Its terms refuse robots, collecting users' contact
+  details, and visits for a commercial purpose without written consent, and its club contact
+  form says "Solicitations are not allowed". The command never fetches the directory, and
+  refuses its addresses and its form.
+- **A web form counts as an email.** No regulator says otherwise.
+
+Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
+[FTC on CAN-SPAM](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business),
+[Toastmasters conditions of use](https://www.toastmasters.org/footer/conditions-of-use),
+[German UWG, section 7](https://www.gesetze-im-internet.de/englisch_uwg/englisch_uwg.html),
+[UK ICO](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/).
+
+### What a message may say
+
+- A reference club is named only when `reference <club> --yes` records who agreed and when.
+  Showing a club on the public globe (#295) is another question with its own field; it does
+  not allow naming the club in a message. When a club takes its yes back, messages that name
+  it stop, approved or not.
+- No other club that uses the timer may be named, and nothing about how a club uses it.
+- Nothing that reads as an endorsement by Toastmasters International or a district.
+- Every message ends with who sent it, the business, its mailing address, why this club gets
+  it, that we are independent of Toastmasters International, and how to stop.
+
+### How much, and when to stop
+
+| Limit | Value |
+|---|---|
+| Cold messages | 5 a day, 15 a week, all campaigns together |
+| Messages to one club | 1, then at most 2 follow-ups at least 7 days apart |
+| Before a club hears from another campaign | 180 days cold, 30 days warm |
+| Cold outreach pauses itself at | 1 spam report, 2 bounces or 3 stops since a person last looked |
+| Contacts that led nowhere are deleted after | 12 months (`purge --apply`) |
+
+A stop is for good. It covers the club, all its addresses, every club that shares one of them,
+and every campaign. A decline counts as a stop. A bounce blocks only the address that bounced.
+Two clubs with one inbox are one reader: they share the limits, and one campaign writes to
+only one of them.
+
+### Who it comes from
+
+| Mail | Sender |
+|---|---|
+| Club admin links and receipts | Resend, `updates.toastmusters.com` |
+| News to people who use the app | Resend, the same domain ([EMAIL_ANNOUNCEMENTS.md](EMAIL_ANNOUNCEMENTS.md)) |
+| Outreach to clubs, cold or warm | The owner's own mailbox at Zoho, on another domain |
+
+The command refuses a cold sender on `toastmusters.com`, so a complaint can't hurt the domain
+that carries club admin links. **Never send cold mail through Resend**: its
+[acceptable use policy](https://resend.com/legal/acceptable-use) bans it, and it can close the
+account that sends the admin links.
+
+## Doing it
+
+### Once
+
+```bash
+npm run outreach -- settings sender_name="…" business_name="…" postal_address="…" sender_address="…"
+npm run outreach -- import clubs.csv
+```
+
+`import` takes a CSV file with a name column and whatever else is known (city, country, club
+number, district, website, …). It fills blanks and never overwrites unless told to. A row that
+might be another club, such as a known number under a new name, is left out and reported.
+
+### Learn about a club
+
+```bash
+npm run outreach -- club "River Speakers"
+npm run outreach -- set "River Speakers" verified_on=2026-12-22 meeting="Tue 19:00" follow_up_on=2027-01-15
+npm run outreach -- clubs --due
+```
+
+`verified_on` means a person looked at the club's own site or spoke to the club that day. A
+cold message needs one from the last 90 days.
+
+Look for clubs on their own sites, their district's site, or ask the reference club. Not in
+the toastmasters.org directory, by hand or by script.
+
+### 1. Ask the reference club
+
+A club that uses the timer has to agree before anything names it. Ask in person, or with the
+`reference-ask` template. Then record that it uses the timer, and its answer:
+
+A club shown as `signed_up` is not one of these: someone from it added the app, and no use is
+on record. It gets no cold message, no message may name it, and it can't be a reference until
+it has used the timer.
+
+```bash
+npm run outreach -- set "Harbour Lights" usage=active
+npm run outreach -- reference "Harbour Lights" --yes --note "yes by email from the president" --on 2026-12-22
+```
+
+### 2. Find the clubs near it
+
+```bash
+npm run outreach -- near "Harbour Lights"
+```
+
+It ranks the clubs in the ledger out of 100 and says why, how to reach each one, and what
+still needs a look:
+
+| Points | For |
+|---|---|
+| up to 40 | the closest tie: same area 40, within 15 km 35, same division 32, same city 30, within 50 km 28, same district 25, within 150 km 15 |
+| 10 each | a known link between the clubs, a shared language, meeting online or hybrid |
+| 10 or 3 | an address we may write to, or one not cleared yet |
+| 5 each | same format, same type of club, details checked lately, the reference club agreed to be named |
+
+Left out, with the reason shown: clubs that use the timer, clubs written to in the last 180
+days or already in an open campaign, clubs that asked to stop, closed clubs, and clubs with no
+public way in. A shared officer or a visit counts once it is recorded
+(`evidence <club> --kind warm_path --with <reference club> --note "…"`).
+
+**Try the routes in the order shown.** An introduction by the reference club comes first, then
+visiting a meeting as a guest. Email is last.
+
+### 3. Clear an address
+
+Open the page the club publishes it on and read the whole page. If anything there says no
+solicitation, stop: that club can't be written to.
+
+```bash
+npm run outreach -- contact "River Speakers" --kind club_inbox --address … --source https://…/contact
+npm run outreach -- basis <contact id> --basis published --url https://…/contact --no-refusal-on-page --on 2026-12-22
+```
+
+### 4. Write, approve, send
+
+```bash
+npm run outreach -- campaign 2027-01-river --template nearby-club --reference "Harbour Lights"
+npm run outreach -- pick 2027-01-river "River Speakers" --hook "…"
+npm run outreach -- review 2027-01-river
+npm run outreach -- approve 2027-01-river --by "…"
+npm run outreach -- next 2027-01-river
+npm run outreach -- sent <message id>
+```
+
+`--hook` is one sentence no other club could get: what their page says, who told us about them.
+`approve` shows every message in full and asks the owner to type how many there are; it needs a
+person at a terminal. Approval covers the exact words and address, so an edit takes it back.
+`edit` keeps the last lines (who sends it, how to stop) as they are.
+`next` checks unsubscribes against the app's records first, and stops if it can't.
+
+### 5. Record what came back
+
+```bash
+npm run outreach -- outcome "River Speakers" replied --note "wants a demo in January"
+npm run outreach -- report 2027-01-river
+```
+
+Outcomes are `replied`, `declined`, `bounced`, `complained`, `opted_out`, `referred`,
+`demo_booked`, `installed`, `first_timer_start`, `activated` and `pro_started`. Any of them
+drops the follow-ups. Look in the mailbox for answers before sending a follow-up.
+
+Someone who asks to stop in any other way is recorded with `stop <club or address> --reason "…"`,
+which counts towards the pause too. They may also get the announcement email: opt them out there too
+([EMAIL_ANNOUNCEMENTS.md](EMAIL_ANNOUNCEMENTS.md#opting-someone-out-by-hand)).
+
+Links carry `?source=outreach_<campaign>`, so a purchase can be credited to the campaign
+(`entry_source` in PostHog). Nothing in the link says which club followed it.
+
+A visit, an introduction or an email sent another way is recorded with
+`log <club> --channel visit --note "…"`.
+
+## The first pilot
+
+1. One reference club that said yes, in an area where the ledger already knows its neighbours.
+2. 10 to 20 clubs from `near`, each looked at by hand that week.
+3. The introduction or the visit first; the email only to clubs with a cleared address.
+4. Three weeks after the last message, `report` and a decision: go on, change the offer, or
+   stop. Judge by replies, demos and first timer starts. Opens are not measured.
