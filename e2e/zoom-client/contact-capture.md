@@ -147,6 +147,8 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. Nothing here
   switches modes; no step moves.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode`, `clearPipelinesQueued` and `pushReadoutLayer` change. The contact, its consent and the authorize code are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): in `zoomSdk.js` only
   `setOverlayMode` changes. Nothing about the contact, its consent or the authorize code; no step moves.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): the `zoomSdk.js` change is when the count-up's foreground push runs beside a card change, behind the `readout_lane` flag. The authorize code and contact capture are untouched; no step moves.

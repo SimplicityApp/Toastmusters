@@ -371,6 +371,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a colour
+  that comes due while the eraser's prompt is open is no longer lost to the next second's count-up, and a mode pressed
+  again while the prompt is open counts, so the last press wins. TC-22 and TC-23 are new. `zoomSdk.test.js` covers
+  both for Allow, Don't Allow and no answer within 10 seconds, away to Timer Only and to the stage, FINISH meanwhile,
+  and a slow card or count-up push, with `readout_lane` on and off.
 - Reviewed against the card picked after the prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): a switch away from Timer + Camera, and
   leaving the stage, now ask for the card once the old mode is down, so a colour that came due while Zoom's prompt
   was open reaches the video, and FINISH, RESET or the eraser pressed meanwhile brings none back. TC-21 is new.
@@ -542,3 +547,39 @@ the speeches that ran that far. FINISH left the blue card without a time, also w
   organizer's own camera shows for a moment before the card.
 Not run: "Show my own background" on, RESET, the full-screen stage. Logs:
 test-runs/2026-12-23-mode-switch-prompt/run.md and test-runs/2026-12-23-mode-switch-prompt-windows/run.md.
+
+### TC-22 · auto · A colour that comes due while the eraser's prompt is open
+What the eraser promises: the card that was up comes off, or stays if the organizer refuses, and the next colour to
+come due shows either way. It does not wait for the colour after that.
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00.
+Do:
+1. Start. At about 0:25 press the eraser (Clear Background). Leave Zoom's "reset your virtual background" prompt
+   open until the panel is green (0:30), then press Don't Allow within 10 seconds of the press. Let it run past
+   yellow, then Finish.
+2. The same again, but press Allow.
+3. The same again, but do not answer. The SDK gives up on the call 10 seconds after the press and the app goes on
+   with the prompt still open. Let it run to about 0:40, then press Allow.
+4. Start, press the eraser at about 0:10 and Allow at once.
+Expect:
+- 1 and 2: within about a second of the answer the video shows the green card with one live time. Yellow follows at
+  its threshold. After Allow the organizer's own video may show for a moment first.
+- 3: the green card goes up at about 0:35, behind the open prompt.
+- 4: the video stays clear until green comes due at 0:30.
+Evidence: screenshots with the prompt open (panel green, video still blue) and after the answer. PostHog
+`card_color_applied` for each speech has `status: green`, `overlay_mode: camera`; in 1 to 3 also `busy_with: removal`.
+
+### TC-23 · auto · A display mode pressed away and back while Zoom's prompt is open
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. With the prompt open
+the first click in the panel may only focus it, so check that the mode menu really opened and that the panel says
+Timer + Camera again before answering.
+Do:
+1. Start. At about 0:24, Display mode → Timer Only. With Zoom's prompt open, Display mode → Timer + Camera. Once the
+   panel is green, press Don't Allow, within 10 seconds of the first press. Let it run past yellow, then Finish.
+2. The same again, but press Allow.
+3. The same again, away to the full-screen stage and back with its close button, then Allow.
+Expect:
+- The panel and the video agree: Timer + Camera, the organizer's face in front of the green card, with one live time,
+  within about a second of the answer. Never the full Timer Only card, not even for a moment.
+- Yellow follows at its threshold, in Timer + Camera. Only one prompt is shown.
+Evidence: screenshots with the prompt open and the panel back on Timer + Camera, and after the answer. PostHog
+`card_color_applied` for green and yellow has `overlay_mode: camera`.
