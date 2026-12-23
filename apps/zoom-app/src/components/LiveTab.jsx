@@ -25,6 +25,13 @@ const PromptDebugControls = DEBUG_PANEL_ENABLED
   ? lazy(() => import('./PromptDebugControls'))
   : null;
 
+// The colour benchmark (utils/colorBench.js) takes its own explicit build
+// flag, VITE_ENABLE_COLOR_BENCH=true, and is off on the dev server too: it
+// pushes to the video on its own, so no ordinary build or test may carry it.
+const ColorBenchPanel = import.meta.env.VITE_ENABLE_COLOR_BENCH === 'true'
+  ? lazy(() => import('./ColorBenchPanel'))
+  : null;
+
 const PREVIEW_COLORS = [
   { color: 'blue', bg: 'bg-blue-500', ring: 'ring-blue-300', label: 'Blue' },
   { color: 'green', bg: 'bg-green-500', ring: 'ring-green-300', label: 'Green' },
@@ -360,6 +367,12 @@ export default memo(function LiveTab({ onStartTour }) {
           </div>
           )}
         </div>
+      )}
+
+      {ColorBenchPanel && (
+        <Suspense fallback={null}>
+          <ColorBenchPanel />
+        </Suspense>
       )}
 
       <div data-tour="speaker">

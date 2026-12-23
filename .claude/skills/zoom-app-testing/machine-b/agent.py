@@ -28,7 +28,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "2"
+VERSION = "3"
 HUMAN_QUIET_S = 20       # refuse input if the user touched the PC this recently
 
 
@@ -103,6 +103,78 @@ class Base:
             "cdp": cdp, "awake_until": time.strftime("%H:%M", time.localtime(self.awake_until))
             if self.awake_until > time.time() else None,
         }
+
+    # -- colour benchmark (../references/bench.md): sample a few screen regions fast.
+    # Each region is shrunk to a small tile by the system (grab_tiles), so this
+    # loop only ever touches a few hundred pixels a frame. Same rows as the Mac's
+    # bench-capture.mjs: {t, swatch, video, ld, rd}.
+    BENCH_TILES = {"swatch": 8, "video": 8, "label": 96, "readout": 96}
+    BENCH_TILE_H = 32
+
+    def bench_start(self, regions, secs, fps):
+        cur = getattr(self, "_bench", None)
+        if cur and cur["state"] == "running":
+            raise Refused(409, "a bench sample is already running: b.sh bench-result, or b.sh bench-stop")
+        for name in regions:
+            if name not in self.BENCH_TILES:
+                raise ValueError(f"unknown region {name!r}")
+        if "swatch" not in regions or "video" not in regions:
+            raise ValueError("regions swatch and video are required")
+        if ("label" in regions) != ("readout" in regions):
+            raise ValueError("label and readout go together")
+        secs, fps = max(1.0, min(900.0, float(secs))), max(1.0, min(60.0, float(fps)))
+        bench = {"state": "running", "frames": [], "started": time.time(), "error": None, "stop": False}
+        self._bench = bench
+
+        def tile_mean(rgb, npx):
+            return [round(sum(rgb[0::3]) / npx), round(sum(rgb[1::3]) / npx), round(sum(rgb[2::3]) / npx)]
+
+        def run():
+            prev, n, period = {}, 0, 1.0 / fps
+            t0 = time.perf_counter()
+            try:
+                while not bench["stop"]:
+                    at = time.perf_counter()
+                    if at - t0 >= secs:
+                        break
+                    row = {"t": round((at - t0) * 1000, 2)}
+                    for name, (w, h, rgb) in self.grab_tiles(regions).items():
+                        if name in ("swatch", "video"):
+                            row[name] = tile_mean(rgb, w * h)
+                            continue
+                        # Whiteness: the readout's white digits have it, no card colour does,
+                        # so a card change behind the digits is not a readout update.
+                        grey = [max(0, min(rgb[i], rgb[i + 1], rgb[i + 2]) - 160) for i in range(0, len(rgb), 3)]
+                        before = prev.get(name)
+                        prev[name] = grey
+                        row["ld" if name == "label" else "rd"] = (
+                            None if before is None else round(sum(abs(a - b) for a, b in zip(grey, before)) / len(grey), 2))
+                    bench["frames"].append(row)
+                    n += 1
+                    wait = t0 + n * period - time.perf_counter()
+                    if wait > 0:
+                        time.sleep(wait)
+                bench["state"] = "done"
+            except Exception as e:  # noqa: BLE001 — reported by bench_result
+                log.exception("bench sample failed")
+                bench["state"], bench["error"] = "error", repr(e)
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"ok": True, "secs": secs, "fps": fps}
+
+    def bench_stop(self):
+        cur = getattr(self, "_bench", None)
+        if cur:
+            cur["stop"] = True
+        return {"ok": True}
+
+    def bench_result(self):
+        cur = getattr(self, "_bench", None)
+        if not cur:
+            return {"state": "none"}
+        if cur["state"] == "running":
+            return {"state": "running", "frames": len(cur["frames"])}
+        return {"state": cur["state"], "error": cur["error"], "started": cur["started"], "frames": cur["frames"]}
 
     def pick_window(self, exe, title):
         wins = [w for w in self.windows(exe) if not title or title.lower() in w["title"].lower()]
@@ -206,6 +278,10 @@ class Win(Base):
         fn(g, "BitBlt", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
            W.HDC, ctypes.c_int, ctypes.c_int, W.DWORD)
         fn(g, "GetDIBits", ctypes.c_int, W.HDC, W.HBITMAP, W.UINT, W.UINT, W.LPVOID, P(BMI), W.UINT)
+        fn(g, "StretchBlt", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+           W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.DWORD)
+        fn(g, "SetStretchBltMode", ctypes.c_int, W.HDC, ctypes.c_int)
+        fn(g, "SetBrushOrgEx", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, W.LPVOID)
         fn(g, "DeleteObject", W.BOOL, W.HGDIOBJ)
         fn(g, "DeleteDC", W.BOOL, W.HDC)
         fn(k, "OpenProcess", W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
@@ -344,6 +420,39 @@ class Win(Base):
         rgb = bytearray(w * h * 3)
         rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
         return png_encode(rgb, w, h)
+
+    def grab_tiles(self, regions):
+        """Each region shrunk to its bench tile by GDI (HALFTONE averages): name -> (w, h, rgb)."""
+        hs = self.u.GetDC(None)
+        out = {}
+        try:
+            for name, (x, y, w, h) in regions.items():
+                tw, th = self.BENCH_TILES[name], self.BENCH_TILE_H
+                hm = self.g.CreateCompatibleDC(hs)
+                hb = self.g.CreateCompatibleBitmap(hs, tw, th)
+                old = self.g.SelectObject(hm, hb)
+                try:
+                    self.g.SetStretchBltMode(hm, 4)  # HALFTONE
+                    self.g.SetBrushOrgEx(hm, 0, 0, None)
+                    self.g.StretchBlt(hm, 0, 0, tw, th, hs, x, y, w, h, 0x00CC0020 | 0x40000000)
+                    bmi = self.BMI()
+                    bmi.bmiHeader.biSize = ctypes.sizeof(bmi.bmiHeader)
+                    bmi.bmiHeader.biWidth, bmi.bmiHeader.biHeight = tw, -th
+                    bmi.bmiHeader.biPlanes, bmi.bmiHeader.biBitCount = 1, 32
+                    buf = ctypes.create_string_buffer(tw * th * 4)
+                    if not self.g.GetDIBits(hm, hb, 0, th, buf, ctypes.byref(bmi), 0):
+                        raise OSError("GetDIBits failed")
+                finally:
+                    self.g.SelectObject(hm, old)
+                    self.g.DeleteObject(hb)
+                    self.g.DeleteDC(hm)
+                bgra = buf.raw
+                rgb = bytearray(tw * th * 3)
+                rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
+                out[name] = (tw, th, rgb)
+        finally:
+            self.u.ReleaseDC(None, hs)
+        return out
 
     # -- input
     def _mouse(self, flags, data=0, dx=0, dy=0):
@@ -495,6 +604,17 @@ class Fake(Base):
         rows = b"".join(bytes(((y + r) * 255 // 900, 90, 200)) * w for r in range(h))
         return png_encode(rows, w, h)
 
+    def grab_tiles(self, regions):
+        # A green swatch and card, and readouts whose digits change every second.
+        tick = int(time.time()) % 2
+        colors = {"swatch": (22, 163, 74), "video": (45, 142, 83)}
+        out = {}
+        for name in regions:
+            tw, th = self.BENCH_TILES[name], self.BENCH_TILE_H
+            c = colors.get(name, (200 * tick, 200 * tick, 200 * tick))
+            out[name] = (tw, th, bytearray(bytes(c) * (tw * th)))
+        return out
+
     def click(self, x, y, double=False, button="left"):
         self.actions.append(["click", x, y, double, button])
 
@@ -618,7 +738,17 @@ def make_routes(B):
         B.zoom_quit()
         return {"ok": True}
 
+    def bench_start(q, body):
+        req = json.loads(body.decode("utf-8") or "{}")
+        regions = {}
+        for name, r in (req.get("regions") or {}).items():
+            x, y, w, h = B.clamp({"x": r[0], "y": r[1], "w": r[2], "h": r[3]})
+            regions[name] = (x, y, w, h)
+        return B.bench_start(regions, req.get("secs", 60), req.get("fps", 30))
+
     routes = {
+        ("POST", "/bench/start"): bench_start, ("POST", "/bench/stop"): lambda q, _: B.bench_stop(),
+        ("GET", "/bench/result"): lambda q, _: B.bench_result(),
         ("GET", "/ping"): ping, ("GET", "/snap"): snap, ("GET", "/windows"): windows,
         ("GET", "/cdp"): lambda q, _: B.cdp_ports(),
         ("POST", "/front"): front, ("POST", "/click"): click, ("POST", "/type"): type_,
