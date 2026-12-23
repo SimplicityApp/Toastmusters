@@ -6,9 +6,9 @@
  * build (vite.config.js) and the tests, and so does anything that looks like a
  * contact detail. README.md here says how to add, correct or remove a club.
  */
-const REQUIRED = ['name', 'number', 'city', 'country', 'district', 'lat', 'lon', 'status', 'lastVerified', 'permission'];
+const REQUIRED = ['name', 'number', 'city', 'country', 'district', 'division', 'area', 'lat', 'lon', 'status', 'lastVerified', 'permission'];
 const OPTIONAL = ['region', 'onlineOnly'];
-const TEXT = ['name', 'number', 'city', 'region', 'country', 'district', 'status', 'lastVerified', 'permission'];
+const TEXT = ['name', 'number', 'city', 'region', 'country', 'district', 'division', 'area', 'status', 'lastVerified', 'permission'];
 
 /** The statuses a club on the homepage can have. The private registry knows more (README.md). */
 export const SHOWN_STATUSES = ['confirmed_active', 'known_user', 'signed_up'];
@@ -45,6 +45,9 @@ function problemsWith(club) {
   }
   if (club.lat === 0 && club.lon === 0) problems.push('0, 0 is not a city');
   if (club.number && !/^[1-9]\d*$/.test(club.number)) problems.push('"number" must be the club number');
+  if (club.district && !/^[1-9]\d*$/.test(club.district)) problems.push('"district" must be the district number');
+  if (club.division && !/^[A-Z]{1,2}$/.test(club.division)) problems.push('"division" must be its letter, like G');
+  if (club.area && !/^[1-9]\d*$/.test(club.area)) problems.push('"area" must be the area number, without the division');
   if (club.onlineOnly !== undefined && club.onlineOnly !== true) problems.push('"onlineOnly" is true or left out');
   if (club.status && !SHOWN_STATUSES.includes(club.status)) problems.push(`"${club.status}" clubs are not shown`);
   if (club.permission && !SHOWN_PERMISSIONS.includes(club.permission)) problems.push(`permission "${club.permission}" does not allow showing the club`);
@@ -77,6 +80,15 @@ export function clubPlace({ city, country, onlineOnly }) {
   return `${onlineOnly ? 'Online club, ' : ''}${city}, ${country}`;
 }
 
+/**
+ * Where Toastmasters International files a club: "District 61 · Area G63 ·
+ * Club 4311". The area carries its division's letter, as districts write it,
+ * because some number their areas from 1 in each division.
+ */
+export function clubUnit({ district, division, area, number }, { short = false } = {}) {
+  return `${short ? 'D' : 'District '}${district} · Area ${division}${area} · Club ${number}`;
+}
+
 export const countriesOf = (clubs) => [...new Set(clubs.map((club) => club.country))];
 
 export const byName = (clubs) => [...clubs].sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -86,7 +98,7 @@ const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<'
 /** The clubs for index.html's static page, which readers without JavaScript and crawlers get. */
 export function clubListHtml(clubs) {
   const items = byName(clubs).map(
-    (club) => `<li><span class="static-dot" style="background:#22c55e"></span>${escapeHtml(`${club.name}, ${clubPlace(club)}, District ${club.district}`)}</li>`,
+    (club) => `<li><span class="static-dot" style="background:#22c55e"></span>${escapeHtml(`${club.name}, ${clubPlace(club)}, ${clubUnit(club)}`)}</li>`,
   );
   return `<ul class="static-features">\n${items.map((item) => `              ${item}`).join('\n')}\n            </ul>`;
 }

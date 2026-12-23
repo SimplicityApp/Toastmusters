@@ -145,7 +145,7 @@ describe('Reconnect', () => {
   });
 
   // How the visitor got here (#246): the Worker's redirect for a marked
-  // browser, the homepage's link, or its campaign banner. The mark itself is
+  // browser, the homepage's link, or its old banner's. The mark itself is
   // an HttpOnly cookie, so marked_root is the only way the page knows of it.
   it.each([
     ['marked_root', 'marked_root'],

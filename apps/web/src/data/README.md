@@ -5,8 +5,8 @@ list" (`src/components/ClubsSection.jsx`). The same list goes into the static
 page in `index.html` at build time.
 
 **Everything in it is public**: it ships in the homepage, and this repository is
-public. It holds a club's name, number, city and country, and nothing else about
-how we know the club. The evidence is in a private registry (below).
+public. It holds a club's name, number, place and district, division and area,
+and nothing about how we know the club. The evidence is in a private registry (below).
 
 `npm test` and every build check the file against the rules in `clubs.js`. An
 unknown field, anything that looks like a contact detail, a duplicate, a
@@ -21,6 +21,8 @@ showing the club fails both.
 | `number` | Its club number, as text, without leading zeros |
 | `city`, `region` (optional), `country` | Where it meets. `region` is the state or province, and names a group of clubs that share a marker |
 | `district` | District number, as text |
+| `division` | The division's letter, like `G` |
+| `area` | The area's number inside the division, as text. Clubs know it with the letter: area `63` in division `G` is "Area G63" |
 | `lat`, `lon` | The **city's** centre, to one decimal (about 10 km). Never the meeting place |
 | `onlineOnly` (optional) | `true` for a club with no meeting place; it is shown at the city it is listed under |
 | `status` | `confirmed_active`, `known_user` or `signed_up` |
@@ -58,8 +60,8 @@ shows about a club and how we learn its name. Change it first if either changes.
 
 ## Changing the list
 
-1. **Add**: check the club's name, number, city and district, write one line in
-   `clubs.json`, and record the evidence in the private registry.
+1. **Add**: check the club's name, number, city, district, division and area,
+   write one line in `clubs.json`, and record the evidence in the private registry.
 2. **Correct**: edit the line and set `lastVerified`.
 3. **Remove, when a club asks**: delete its line, set its `display_status` to
    `declined` in the registry, and deploy the same day.
@@ -98,6 +100,10 @@ total, which is why the page says there are more.
 
 Look clubs up by hand. The Toastmasters International website's terms don't
 allow scripts to collect its club directory.
+
+**Every July**, check `district`, `division` and `area` again: districts redraw
+their areas for the year that starts on July 1. The ones here are from December
+2026, looked up on ToastHost, which copies them from Toastmasters International.
 
 ## The private registry
 

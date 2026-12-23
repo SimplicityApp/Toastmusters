@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import clubs from '../data/clubs.json';
-import { byName, clubPlace, countriesOf } from '../data/clubs';
+import { byName, clubPlace, clubUnit, countriesOf } from '../data/clubs';
 import { trackEvent } from '../utils/posthog';
 
 const CLUBS = byName(clubs);
@@ -13,7 +13,7 @@ const SUGGEST_URL = `mailto:hello@toastmusters.com?subject=${encodeURIComponent(
     'Club number, if you know it:',
     'City and country:',
     '',
-    'You may show my club\'s name, city and country on www.toastmusters.com.',
+    'You may show my club\'s name, city and country, and its district, area and club number, on www.toastmusters.com.',
     '(To correct or remove a club that is already there, delete that line and tell us what to change.)',
   ].join('\n'),
 )}`;
@@ -38,7 +38,8 @@ function useReducedMotion() {
 
 /**
  * The clubs whose members use the timer or have signed up for it: a slowly
- * turning globe, and the same clubs as a list.
+ * turning globe, and the same clubs as a list, each with its district, area and
+ * club number.
  *
  * The list is the real content. It is what a screen reader, a keyboard, a
  * browser without canvas and a visitor who asked for less motion get, and
@@ -160,7 +161,8 @@ export default function ClubsSection() {
           {CLUBS.map((club) => (
             <li key={club.number}>
               <p className="text-sm font-medium">{club.name}</p>
-              <p className="text-sm text-stone-600">{clubPlace(club)} · District {club.district}</p>
+              <p className="text-sm text-stone-600">{clubPlace(club)}</p>
+              <p className="text-sm text-stone-600">{clubUnit(club)}</p>
             </li>
           ))}
         </ul>
