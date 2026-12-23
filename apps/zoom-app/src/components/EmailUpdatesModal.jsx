@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { EMAIL_UPDATES_SENDER, EMAIL_UPDATES_WORDING, EMAIL_UPDATES_WORDINGS } from '@toastmaster-timer/shared';
 import { getEmailUpdates, saveEmailUpdates } from '../utils/emailUpdates';
+import { useToast } from '../context/ToastContext';
 import { useLook } from '../b/LookContext';
 import Sheet from '../b/Sheet';
 import { useDialogFocus } from '../b/useDialogFocus';
 
 const WORDS = EMAIL_UPDATES_WORDINGS[EMAIL_UPDATES_WORDING];
+const FAILED_AFTER_CLOSE = "Your answer about email updates didn't save. You can change it under Feedback, Email updates.";
 const BUTTON = 'px-4 py-2 font-semibold rounded-lg transition-colors text-sm disabled:opacity-60';
 const PLAIN = `${BUTTON} bg-gray-200 hover:bg-gray-300 text-gray-800`;
 const MAIN = `${BUTTON} bg-blue-600 hover:bg-blue-700 text-white`;
@@ -32,6 +34,7 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
   const [failed, setFailed] = useState(false);
   const [answer, setAnswer] = useState(null);
   const look = useLook();
+  const { showToast } = useToast();
 
   // The thank-you closes itself; closing it by hand first cancels that.
   const onAnsweredRef = useRef(onAnswered);
@@ -42,10 +45,21 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
     return () => clearTimeout(timer);
   }, [answer]);
 
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const save = async (on) => {
     setSaving(true);
     setFailed(false);
     const saved = await saveEmailUpdates(on, source);
+    if (!mountedRef.current) {
+      // Closed before we knew. Nobody may go on believing the emails stopped.
+      if (!saved) showToast(FAILED_AFTER_CLOSE, 'error', 6000);
+      return;
+    }
     setSaving(false);
     if (!saved) {
       setFailed(true);
@@ -55,7 +69,7 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
   };
 
   // Works while a save is on its way too: a slow connection must not keep this
-  // over the timer, and the answer still counts once it is saved.
+  // over the timer. The answer still counts, and a failure shows as a toast.
   const close = () => {
     if (answer === null) onDismiss();
     else onAnswered(answer);

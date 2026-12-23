@@ -38,10 +38,12 @@ export function useDialogFocus(ref, { open, onClose }) {
       }
       const firstEl = focusable[0];
       const lastEl = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === firstEl) {
+      // Focus is outside when the control that had it was disabled or removed.
+      const outside = !dialog.contains(document.activeElement);
+      if (event.shiftKey && (outside || document.activeElement === firstEl)) {
         event.preventDefault();
         lastEl.focus();
-      } else if (!event.shiftKey && document.activeElement === lastEl) {
+      } else if (!event.shiftKey && (outside || document.activeElement === lastEl)) {
         event.preventDefault();
         firstEl.focus();
       }

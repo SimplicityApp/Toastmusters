@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EMAIL_PROMPT, EMAIL_UPDATES_WORDING, loadPromptState, recordSpeechFinished, resetFlagsForTests } from '@toastmaster-timer/shared';
 import EmailUpdatesModal from './EmailUpdatesModal';
@@ -42,10 +43,16 @@ describe('the question', () => {
   function open(status, look = 'classic') {
     setEmailUpdates(at(status));
     const handlers = { onAnswered: vi.fn(), onDismiss: vi.fn() };
+    // Closes as its two doors do: by taking the dialog away.
+    function Door() {
+      const [open, setOpen] = useState(true);
+      const leave = (then) => (...args) => { then(...args); setOpen(false); };
+      return open && <EmailUpdatesModal source="menu" onAnswered={leave(handlers.onAnswered)} onDismiss={leave(handlers.onDismiss)} />;
+    }
     render(
-      <LookContext.Provider value={look}>
-        <EmailUpdatesModal source="menu" {...handlers} />
-      </LookContext.Provider>
+      <ToastProvider>
+        <LookContext.Provider value={look}><Door /></LookContext.Provider>
+      </ToastProvider>
     );
     return handlers;
   }
@@ -116,10 +123,25 @@ describe('the question', () => {
     expect(screen.getByRole('button', { name: 'Yes, email me' })).toBeDisabled();
     press('Close');
     expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(question()).toBeNull();
 
+    // The window is gone, so a toast says it: nobody may believe an answer that was lost.
     await act(async () => vi.advanceTimersByTime(8000));
-    expect(await screen.findByRole('alert')).toHaveTextContent("didn't save");
+    expect(await screen.findByText(/answer about email updates didn't save/)).toBeInTheDocument();
     expect(getEmailUpdates().status).toBe('ask');
+  });
+
+  it('keeps Tab inside after a save disabled the button that had focus', async () => {
+    answers.ok = false;
+    open('ask');
+    press('Yes, email me');
+    await screen.findByRole('alert');
+    document.activeElement.blur();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toHaveAccessibleName('Close');
+    document.activeElement.blur();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toHaveAccessibleName('Yes, email me');
   });
 
   it('says so when the answer did not save, and can be tried again', async () => {
@@ -136,13 +158,16 @@ describe('the question', () => {
     expect(await screen.findByRole('status')).toBeInTheDocument();
   });
 
-  it('lets someone who said yes stop the emails, or keep them', async () => {
+  it('lets someone who said yes keep the emails', () => {
     const { onDismiss } = open('on');
     expect(screen.getByRole('dialog', { name: 'Email updates are on' })).toBeInTheDocument();
     press('Keep them');
     expect(onDismiss).toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
 
+  it('stops the emails for someone who said yes', async () => {
+    open('on');
     press('Stop the emails');
     expect(await screen.findByRole('status')).toHaveTextContent("we won't email you");
     expect(sent()[0][2]).toEqual({ on: false });
@@ -168,7 +193,7 @@ describe('when it is asked', () => {
   it('comes after three speeches, a moment after Finish, and a yes ends it for good', async () => {
     clubAnswered();
     setEmailUpdates(at('ask'));
-    render(<PeriodicPrompts />);
+    render(<ToastProvider><PeriodicPrompts /></ToastProvider>);
     finish(2);
     wait();
     expect(question()).toBeNull();
@@ -187,7 +212,7 @@ describe('when it is asked', () => {
   it('No thanks ends it for good too', async () => {
     clubAnswered();
     setEmailUpdates(at('ask'));
-    render(<PeriodicPrompts />);
+    render(<ToastProvider><PeriodicPrompts /></ToastProvider>);
     finish(3);
     wait();
     await waitFor(() => expect(question()).toBeInTheDocument());
@@ -200,7 +225,7 @@ describe('when it is asked', () => {
   it.each([['nothing to offer', null], ['already yes', at('on')], ['already no', at('off')]])('is not asked with %s', (_label, state) => {
     clubAnswered();
     setEmailUpdates(state);
-    render(<PeriodicPrompts />);
+    render(<ToastProvider><PeriodicPrompts /></ToastProvider>);
     finish(8);
     wait();
     expect(question()).toBeNull();

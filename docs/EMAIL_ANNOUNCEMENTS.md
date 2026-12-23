@@ -186,7 +186,14 @@ npx wrangler kv key get --binding PROFILES --remote 'maillog:zoom:<uid>'
 ### Opting someone out by hand
 
 The privacy policy also promises an opt-out by writing to us. Find the uid whose contact
-has their address, then:
+has their address, then look for an opt-out they already have:
+
+```bash
+npx wrangler kv key get --binding PROFILES --remote 'optout:zoom:<uid>'
+```
+
+If there is one, leave it: it already stops every send, and writing over it would lose its
+`reason`. If there is none:
 
 ```bash
 npx wrangler kv key put --binding PROFILES --remote "optout:zoom:<uid>" "{\"optedOutAt\":$(date +%s000)}"
