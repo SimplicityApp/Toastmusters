@@ -53,6 +53,9 @@ for it, and the page has to say it that way while any club is `signed_up`. It is
 not permission to use the club as a reference, to quote it, or to say it
 endorses the app. Those need a separate yes.
 
+The privacy policy (`apps/zoom-app/public/privacy.html`) says what the homepage
+shows about a club and how we learn its name. Change it first if either changes.
+
 ## Changing the list
 
 1. **Add**: check the club's name, number, city and district, write one line in
