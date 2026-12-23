@@ -39,7 +39,7 @@ describe('ReconnectBanner', () => {
     vi.useRealTimers();
   });
 
-  const note = () => screen.queryByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+  const note = () => screen.queryByRole('link', { name: 'Zoom sent you here? We updated the app. Add it to Zoom again' });
 
   it.each([
     ['before the approval day', Date.UTC(2027, 0, 4, 23, 59)],
