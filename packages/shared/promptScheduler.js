@@ -40,6 +40,11 @@ export const NEW_LOOK_PROMPT = 'new_look';
 // The app enables it only on today's panel, where the switch lands.
 export const NEW_LOOK_REVERT_PROMPT = 'new_look_revert';
 
+// "Email me about new features?": the app enables it only while the Worker says
+// this Zoom account has not answered yet (worker/email-updates.js), so an answer
+// on one device ends the ask on all of them.
+export const EMAIL_PROMPT = 'email_updates';
+
 /** The prompts kept in DEVICE_KEY rather than in the synced state. */
 const DEVICE_PROMPTS = [NEW_LOOK_PROMPT, NEW_LOOK_REVERT_PROMPT];
 
@@ -74,6 +79,14 @@ export const PROMPT_RULES = {
     daysBetweenAsks: 30,
     maxAsks: 3,
   },
+  // Two asks a month apart. Yes and No thanks both end it; only closing the
+  // dialog leaves the second ask open.
+  [EMAIL_PROMPT]: {
+    firstAskAfterSpeeches: 3,
+    speechesBetweenAsks: 5,
+    daysBetweenAsks: 30,
+    maxAsks: 2,
+  },
   // An announcement, not a question: shown once, after the first speech the
   // device finishes while it is eligible, and never again.
   [PRO_LAUNCH_PROMPT]: {
@@ -103,18 +116,19 @@ export const PROMPT_RULES = {
 // "What made you switch back?" answers a click the user just made, so it goes
 // first. The Pro announcement is time-bound news, and so is the new look's
 // question while it is opt-in. Among the rest, the club question takes one line
-// to answer, so it goes before the review ask.
+// to answer, so it goes first; then the email question, then the review ask.
 export const PROMPT_ORDER = [
   NEW_LOOK_REVERT_PROMPT,
   PRO_LAUNCH_PROMPT,
   NEW_LOOK_PROMPT,
   CLUB_PROMPT,
+  EMAIL_PROMPT,
   REVIEW_PROMPT,
 ];
 
 // What selectDuePrompt considers when the caller names no list: the prompts
-// that need no release gate. The Pro announcement is never in here; an app
-// adds it while Pro is released.
+// that need no gate. The Pro announcement and the email question are never in
+// here; an app adds them while they apply.
 export const DEFAULT_PROMPTS = [CLUB_PROMPT, REVIEW_PROMPT];
 
 // How long the footer keeps its "New" badge after the announcement was shown.

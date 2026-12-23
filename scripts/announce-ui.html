@@ -204,7 +204,7 @@
       </div>
 
       <div class="sub">
-        <label for="limit">Send to everyone <span class="opt">(limit: blank for all, 100 a day on Resend Free)</span></label>
+        <label for="limit">Send to everyone who said yes <span class="opt">(limit: blank for all, 100 a day on Resend Free)</span></label>
         <input id="limit" type="number" min="1" step="1" placeholder="All">
         <div class="when">
           <label><input type="radio" name="when" value="now" checked> Now</label>
@@ -240,6 +240,7 @@
           <option value="recipient">Will get it</option>
           <option value="already-sent">Already sent or scheduled</option>
           <option value="opted-out">Opted out</option>
+          <option value="no-opt-in">Hasn't said yes to email</option>
           <option value="too-soon">Had another campaign lately</option>
           <option value="not-in-segment">Not in this campaign's segment</option>
           <option value="duplicate">Same address as another</option>
@@ -491,6 +492,7 @@
       ...(c.badId ? [["Id a link can't be signed for", c.badId]] : []),
       ['Opted out', c.optedOut],
       ['Already sent or scheduled this campaign', c.alreadySent],
+      ["Hasn't said yes to email", c.noOptIn],
       ...(c.notInSegment ? [["Not in this campaign's segment", c.notInSegment]] : []),
       ...(c.tooSoon ? [['Had another campaign too lately', c.tooSoon]] : []),
       ['Same address as another contact', c.duplicate],
@@ -517,6 +519,7 @@
     recipient: 'Will get it',
     'already-sent': 'Already sent',
     'opted-out': 'Opted out',
+    'no-opt-in': "Hasn't said yes",
     'too-soon': 'Had another campaign',
     'not-in-segment': "Not in the segment",
     duplicate: 'Same address as another',

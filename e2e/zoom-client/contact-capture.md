@@ -130,8 +130,9 @@ Evidence: KV value.
 Do: remove the app from Zoom (run last, it removes the app).
 Expect: `wrangler tail --env dev` logs `Purged user data on deauthorization: <uid>` with
 `"contactDeleted":true` and `"mailingDeleted":true`; the `contact:zoom:<uid>`,
-`profile:zoom:<uid>`, `move:zoom:<uid>`, `optout:zoom:<uid>` and `maillog:zoom:<uid>` keys are
-gone (the last two exist only if the user opted out of, or was sent, announcement email).
+`profile:zoom:<uid>`, `move:zoom:<uid>`, `optin:zoom:<uid>`, `optout:zoom:<uid>` and
+`maillog:zoom:<uid>` keys are gone (the last three exist only if the user said yes to, opted out
+of, or was sent, announcement email).
 Billing records (`entitlement:zoom:<uid>`, Stripe links) are kept on purpose.
 Evidence: tail output; `kv key get` finds nothing.
 
@@ -139,6 +140,7 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): `purgeUserData` (`worker/user-data.js`) also deletes `optin:zoom:<uid>`, the user's yes to email updates, as part of `mailingDeleted`; CC-10 names the key. The capture doors save exactly as before. `worker/user-data.test.js` stands in. Not rerun. The question itself is [email-updates](email-updates.md).
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` change is overlay timing only (card and reset events, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version from `config()`). The authorize code and contact capture are untouched; no step moves.
 - 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the

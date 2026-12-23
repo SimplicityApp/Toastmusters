@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   CLUB_PROMPT,
+  EMAIL_PROMPT,
   PRO_LAUNCH_PROMPT,
   PROMPT_ORDER,
   PROMPT_RULES,
@@ -21,6 +22,7 @@ const LABELS = {
   [PRO_LAUNCH_PROMPT]: 'Pro launch',
   [NEW_LOOK_PROMPT]: 'New look rating',
   [CLUB_PROMPT]: 'Club survey',
+  [EMAIL_PROMPT]: 'Email updates',
   [REVIEW_PROMPT]: 'Review ask',
 };
 

@@ -42,6 +42,7 @@ describe('resolveZoomIdentity', () => {
         entitlement: { plan: 'pro', entitled: true },
         flags: { pro: true },
         contactKnown: true,
+        emailUpdates: { status: 'ask', postalAddress: '1 Main St' },
       })
     );
 
@@ -57,6 +58,7 @@ describe('resolveZoomIdentity', () => {
       entitlement: { plan: 'pro', entitled: true },
       flags: { pro: true },
       contactKnown: true,
+      emailUpdates: { status: 'ask', postalAddress: '1 Main St' },
     });
     expect(getSessionToken()).toBe('tok-1');
   });
@@ -104,6 +106,7 @@ describe('resolveZoomIdentity', () => {
       // A guest has no entitlement but does get flags: the everyone position.
       flags: { pro: false },
       contactKnown: false,
+      emailUpdates: null,
     });
     expect(getSessionToken()).toBeNull();
   });

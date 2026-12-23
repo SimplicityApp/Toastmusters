@@ -37,6 +37,7 @@ const ANONYMOUS = Object.freeze({
   // Null, not a guess: the flag store reads it as "answered, all off".
   flags: null,
   contactKnown: false,
+  emailUpdates: null,
 });
 
 /**
@@ -122,6 +123,9 @@ async function resolveOnce() {
       // Whether the Worker already holds this user's Zoom email and name.
       // Only the yes/no; it decides whether utils/contactCapture.js asks.
       contactKnown: session.contactKnown === true,
+      // Whether to ask about email updates, or the answer already given
+      // (utils/emailUpdates.js). Null: nothing to offer.
+      emailUpdates: session.emailUpdates ?? null,
     };
   } catch {
     // Offline, the Worker is down, or local development with no endpoint. The
@@ -140,7 +144,7 @@ async function resolveOnce() {
  * @returns {Promise<{identified: boolean, isGuest: boolean, uid: string|null,
  *   token: string|null, authStatus: string|null, role: string|null,
  *   contextType: string|null, meetingId: string|null, entitlement: Object|null,
- *   flags: Object|null, contactKnown: boolean}>} never rejects
+ *   flags: Object|null, contactKnown: boolean, emailUpdates: Object|null}>} never rejects
  */
 export function resolveZoomIdentity() {
   if (!identityPromise) {

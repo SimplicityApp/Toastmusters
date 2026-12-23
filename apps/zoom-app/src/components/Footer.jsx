@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense, memo } from 'react';
-import { Coffee, MessageSquare, Sparkles, Star } from 'lucide-react';
+import { Coffee, Mail, MessageSquare, Sparkles, Star } from 'lucide-react';
+import { useEmailUpdates } from '../hooks/useEmailUpdates';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import {
@@ -19,6 +20,7 @@ import { useToast } from '../context/ToastContext';
 import { moveFocusWithArrows, usePopover } from '../b/usePopover';
 import ProComingSoon from './ProComingSoon';
 const FeedbackModal = lazy(() => import('./FeedbackModal'));
+const EmailUpdatesModal = lazy(() => import('./EmailUpdatesModal'));
 // The Pro panel is where a club code is typed, so it opens on the click itself
 // rather than a chunk-load later: kept out of the first paint, fetched right
 // after it, and rendered directly once it has arrived.
@@ -36,14 +38,16 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
 
 /**
  * The panel's footer, in both looks (#160): three equal columns, left to
- * right, Feedback (a small menu: Send feedback, Rate the app), the Pro slot and
- * Buy me a coffee. The coffee is a thank-you only: it unlocks nothing.
+ * right, Feedback (a small menu: Send feedback, Rate the app, and Email updates
+ * where the Worker offers them), the Pro slot and Buy me a coffee. The coffee is a thank-you only: it unlocks nothing.
  *
  * @param {{look?: 'classic' | 'new'}} props
  */
 export default memo(function Footer({ look = 'classic' }) {
   const { showToast } = useToast();
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showEmailUpdates, setShowEmailUpdates] = useState(false);
+  const emailUpdates = useEmailUpdates();
   const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
   const feedbackButtonRef = useRef(null);
   const feedbackMenuRef = useRef(null);
@@ -155,6 +159,12 @@ export default memo(function Footer({ look = 'classic' }) {
                 <Star className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
                 Rate the app
               </button>
+              {emailUpdates && (
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={chooseFeedbackItem(() => setShowEmailUpdates(true))}>
+                  <Mail className="h-4 w-4 flex-shrink-0 text-slate-500" aria-hidden="true" />
+                  {emailUpdates.status === 'on' ? 'Email updates: on' : 'Email updates: off'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -206,6 +216,15 @@ export default memo(function Footer({ look = 'classic' }) {
       {OpenUpgradeModal && (
         <Suspense fallback={null}>
           <OpenUpgradeModal isOpen onClose={() => setOpenUpgradeModal(null)} source="footer" />
+        </Suspense>
+      )}
+      {showEmailUpdates && (
+        <Suspense fallback={null}>
+          <EmailUpdatesModal
+            source="menu"
+            onAnswered={() => setShowEmailUpdates(false)}
+            onDismiss={() => setShowEmailUpdates(false)}
+          />
         </Suspense>
       )}
       {showFeedbackModal && (

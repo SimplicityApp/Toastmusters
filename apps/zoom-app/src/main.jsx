@@ -9,6 +9,7 @@ import { initializeZoomSdk, preloadBackgroundImages, setOverlayTimingReporter, g
 import { initCardImages, initProfileSync, syncCardAssets, setEntitlement, subscribeEntitlement, FREE_ENTITLEMENT, setFlags, syncClubWithIdentity, warmClubLogo, drainOutbox, setArchiveReporter, startClubCardSync } from '@toastmaster-timer/shared'
 import { initPostHog, identifyUser, setUserProperties, registerSessionProperties, trackEvent } from './utils/posthog'
 import { resolveZoomIdentity, getSessionToken } from './utils/zoomIdentity'
+import { setEmailUpdates } from './utils/emailUpdates'
 import { joinWithPendingCode } from './utils/pendingClubCode'
 import { isFreshDevice } from './utils/firstOpen'
 import {
@@ -158,6 +159,9 @@ identityReady
     // flag-gated control and an entitlement-gated one appear together. Held
     // for the whole session; nothing re-asks.
     setFlags(flags);
+
+    // Whether to ask about email updates, or what this user already answered.
+    setEmailUpdates(identity.emailUpdates);
 
     // The zoom: prefix keeps the ID out of PostHog's anonymous namespace —
     // identifying with a value that was once an anonymous distinct_id is the

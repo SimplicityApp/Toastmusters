@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import {
   CLUB_PROMPT,
+  EMAIL_PROMPT,
   NEW_LOOK_PROMPT,
   NEW_LOOK_REVERT_PROMPT,
   PRO_LAUNCH_PROMPT,
@@ -14,6 +15,7 @@ import {
   subscribeToPromptState,
 } from '@toastmaster-timer/shared';
 import { useTimerTick } from '../context/TimerContext';
+import { useEmailUpdates } from '../hooks/useEmailUpdates';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useFlag } from '../hooks/useFlag';
 import { useNewLookChoice } from '../hooks/useNewLook';
@@ -21,6 +23,7 @@ import { useLook } from '../b/LookContext';
 import { trackEvent } from '../utils/posthog';
 
 const ClubSurveyModal = lazy(() => import('./ClubSurveyModal'));
+const EmailUpdatesModal = lazy(() => import('./EmailUpdatesModal'));
 const ReviewPromptModal = lazy(() => import('./ReviewPromptModal'));
 const ProLaunchModal = lazy(() => import('./ProLaunchModal'));
 const NewLookFeedbackModal = lazy(() => import('./NewLookFeedbackModal'));
@@ -32,7 +35,8 @@ const BASE_PROMPTS = [CLUB_PROMPT, REVIEW_PROMPT];
 // Plus the Pro announcement, once Pro is released and only to devices that are
 // not Pro already: nobody is told about something they have. Plus, on design B,
 // "How do you like the new look?"; and on today's panel, for a device that
-// went back to it, "What made you switch back?".
+// went back to it, "What made you switch back?". Plus the email question, while
+// the Worker says this account has an address and has not answered yet.
 
 // Breathing room after "Finish" before a modal appears: the user has just
 // stopped a speech and may be lining up the next speaker. If they start the
@@ -40,8 +44,8 @@ const BASE_PROMPTS = [CLUB_PROMPT, REVIEW_PROMPT];
 const SHOW_DELAY_MS = 2500;
 
 /**
- * Shows an occasional prompt (club question, Zoom review, the one-time Pro
- * announcement, the new look's two questions) once the user has timed enough
+ * Shows an occasional prompt (club question, email updates, Zoom review, the
+ * one-time Pro announcement, the new look's two questions) once the user has timed enough
  * speeches. Cadence and history
  * live in the shared prompt scheduler; this component only decides which
  * prompts apply and when it is polite to interrupt.
@@ -52,6 +56,7 @@ export default function PeriodicPrompts() {
   const { enabled: proReleased, known: flagsKnown } = useFlag('pro');
   const look = useLook();
   const lookChoice = useNewLookChoice();
+  const emailUpdates = useEmailUpdates();
   // Queued: due, but waiting for a safe moment. Visible: actually on screen.
   const [queued, setQueued] = useState(null);
   const [visible, setVisible] = useState(null);
@@ -64,6 +69,7 @@ export default function PeriodicPrompts() {
   const enabledRef = useRef(BASE_PROMPTS);
   const enabled = [...BASE_PROMPTS];
   if (proLaunchEligible) enabled.push(PRO_LAUNCH_PROMPT);
+  if (emailUpdates?.status === 'ask') enabled.push(EMAIL_PROMPT);
   if (look === 'b') enabled.push(NEW_LOOK_PROMPT);
   else if (lookChoice === 'old') enabled.push(NEW_LOOK_REVERT_PROMPT);
   enabledRef.current = enabled;
@@ -148,6 +154,13 @@ export default function PeriodicPrompts() {
           onAnswered={() => handleAnswered(CLUB_PROMPT)}
           onDismiss={() => handleDismiss(CLUB_PROMPT)}
           onDecline={() => handleDecline(CLUB_PROMPT)}
+        />
+      )}
+      {visible === EMAIL_PROMPT && (
+        <EmailUpdatesModal
+          source="prompt"
+          onAnswered={(on) => (on ? handleAnswered(EMAIL_PROMPT) : handleDecline(EMAIL_PROMPT))}
+          onDismiss={() => handleDismiss(EMAIL_PROMPT)}
         />
       )}
       {visible === REVIEW_PROMPT && (
