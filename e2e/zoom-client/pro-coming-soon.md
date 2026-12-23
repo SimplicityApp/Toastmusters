@@ -65,7 +65,7 @@ Evidence: screenshot of the footer.
 2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): in Zoom for Mac, PC-01 to PC-03 pass with FLAGS_FORCE "0", and PC-04 passes after the restore to "1,new_look=0,polls_zoom=0".
 
 ## Not covered
-- Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): `Footer.jsx`'s Feedback menu may gain an "Email updates" item. The Pro slot is untouched; no step changes. `apps/zoom-app/src/components/Footer.test.jsx` stands in.
+- Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): `Footer.jsx`'s Feedback menu may gain an "Email updates" item, and nothing else in it changed. The Pro slot is untouched; no step changes. `apps/zoom-app/src/components/Footer.test.jsx` stands in.
 - Reviewed against Pro, explained (`feat/pro-help`, 2026-12-08): `Footer.jsx`'s Pro button gains `data-tour="pro-footer"`, where the Pro tour ends. Before the release the slot is still "Pro coming soon", locked; no step moves.
 - The web app, whose header has no Pro button of this kind.
 - Touch: the Zoom desktop client is mouse-driven, and a click works the same as a tap.

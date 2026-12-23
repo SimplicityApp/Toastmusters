@@ -78,6 +78,9 @@ Evidence: `reqs.sh` session response; screenshot of the menu.
   Worker's own code: "asked after the third speech…" in both looks (EU-01 to EU-03), "No thanks is
   kept as an opt-out…" (EU-03), "nothing is asked or offered while…" (EU-04). That it waits while a
   speech runs is `PeriodicPrompts`' rule for every prompt.
+- A bad connection: the window can be closed while an answer is on its way, the save gives up after
+  8 s, and a failure shows in the window or, once it is closed, as a toast. Also the keyboard (focus
+  moves in, Tab stays, Escape closes). `EmailUpdatesModal.test.jsx` covers both, in both looks.
 - Deleting the answer on uninstall: [contact-capture](contact-capture.md) CC-10.
 - Sending the email itself: `scripts/lib/announce.test.js`.
 - The website, which does not ask yet.
