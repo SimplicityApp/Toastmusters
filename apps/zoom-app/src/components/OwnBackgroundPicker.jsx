@@ -97,6 +97,7 @@ export default function OwnBackgroundPicker({ onChange }) {
         {
           removed: 'Removed — your video is back to your camera.',
           declined: 'Removed. Zoom needs your confirmation to take it off your video.',
+          unanswered: 'Removed. Zoom is still waiting for your answer before it takes it off your video.',
           busy: 'Removed. Your video changes when the timer clears.',
           unavailable: 'Removed. The timer will put back whatever Zoom reports instead.',
         }[removed],

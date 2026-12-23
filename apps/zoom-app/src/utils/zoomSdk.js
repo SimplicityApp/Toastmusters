@@ -1453,9 +1453,10 @@ export async function applyOwnBackground() {
  *
  * Zoom always asks the organizer to confirm a removal, so declining is a normal
  * outcome rather than a failure: the setting is still gone, and only their video
- * is unchanged. Reported separately so the caller can say which happened.
+ * is unchanged. So is not having answered yet. Each is reported separately so the
+ * caller can say which happened.
  *
- * @returns {Promise<'removed'|'declined'|'busy'|'unavailable'>}
+ * @returns {Promise<'removed'|'declined'|'unanswered'|'busy'|'unavailable'>}
  */
 export async function removeOwnBackground() {
   await initializeZoomSdk();
@@ -1470,9 +1471,10 @@ export async function removeOwnBackground() {
         log('Took the organizer\'s own background off their video', 'info');
         outcome = 'removed';
       } catch (error) {
-        if (error.code === ERROR_REMOVAL_DECLINED) {
-          log('The organizer declined Zoom\'s removal confirmation; their video is unchanged', 'info');
-          outcome = 'declined';
+        const answer = removalPromptOutcome(error);
+        if (answer) {
+          log(`Zoom's removal confirmation was ${answer}; the organizer's video is unchanged`, 'info');
+          outcome = answer;
         } else if (error.code === ERROR_NOTHING_APPLIED) {
           // Already bare, which is the state being asked for.
           outcome = 'removed';
@@ -4314,7 +4316,24 @@ async function restoreOrRemoveBackground(timing = null) {
   return { lost, via: 'remove' };
 }
 // removeVirtualBackground always asks the user to confirm. This is them saying no.
-const ERROR_REMOVAL_DECLINED = 10017;
+const ERROR_REMOVAL_DECLINED = '10017';
+
+/**
+ * What a failed removal says about Zoom's confirmation prompt, or null when it
+ * failed for another reason.
+ *
+ * Compared as text: the SDK documents 10017 as a number and passes on whatever
+ * the client sent, which on Zoom for Mac is the string '10017' (2026-12-23).
+ * 'unanswered' is the SDK giving up after 10 s. Zoom's prompt stays open, and a
+ * later Allow still takes the background off without the app being told.
+ *
+ * @returns {'declined'|'unanswered'|null}
+ */
+function removalPromptOutcome(error) {
+  const kind = sdkErrorKind(error);
+  if (kind === ERROR_REMOVAL_DECLINED) return 'declined';
+  return kind === 'timeout' ? 'unanswered' : null;
+}
 
 /**
  * Clear the video pipelines: the timer card, and any virtual background of ours.
@@ -4369,12 +4388,14 @@ const ERROR_REMOVAL_DECLINED = 10017;
  *
  * @param {{trigger: 'reset'|'clear'}} [meta] - Why, when a button asked for
  *   it: the clear is then timed and reported as card_reset_applied.
- * @returns {Promise<{ok: boolean, declined: boolean, ungranted: string[], lostBackground: boolean}>}
+ * @returns {Promise<{ok: boolean, declined: boolean, unanswered: boolean, ungranted: string[], lostBackground: boolean}>}
  *   ok is false only when something we believed was applied would not come off;
  *   declined is true when the user dismissed Zoom's removal confirmation, which
- *   changed nothing; ungranted names the pipelines this client refuses to let the
- *   app touch while something of ours is believed to be on them; lostBackground
- *   is true when the user's own image could not be put back.
+ *   changed nothing; unanswered is true when that confirmation is still open
+ *   and the SDK has stopped waiting for it; ungranted names the pipelines this
+ *   client refuses to let the app touch while something of ours is believed to
+ *   be on them; lostBackground is true when the user's own image could not be
+ *   put back.
  */
 export async function clearVideoPipelines(meta) {
   return clearPipelinesQueued({ meta });
@@ -4395,7 +4416,7 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
   // enqueueOverlayOp reports a failed op by resolving, not rejecting, so the
   // result has to come out through a binding. This default is what a caller
   // sees if the body somehow never runs — the same shape, claiming nothing.
-  let outcome = { ok: false, declined: false, ungranted: [], lostBackground: false };
+  let outcome = { ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false };
   const report = meta?.trigger ? timingReport(meta) : null;
   await enqueueOverlayOp(
     async (timing) => {
@@ -4429,7 +4450,7 @@ async function clearVideoPipelinesInternal(timing = null) {
     markVirtualBackgroundApplied(false);
     markVirtualForegroundApplied(false);
     markVideoFilterApplied(false);
-    return { ok: false, declined: false, ungranted: [], lostBackground: false };
+    return { ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false };
   }
 
   // Ask the video rather than the record, where the client will answer. Only a
@@ -4506,6 +4527,7 @@ async function clearVideoPipelinesInternal(timing = null) {
 
   let ok = true;
   let declined = false;
+  let unanswered = false;
   const ungranted = [];
   // Only forget a pipeline once it is genuinely clear: a declined, refused or
   // failed removal leaves it up, and the next attempt still needs to know that.
@@ -4535,9 +4557,13 @@ async function clearVideoPipelinesInternal(timing = null) {
       log(`Cleared ${what}`, 'info');
     } catch (error) {
       const code = error.code ?? 'none';
-      if (error.code === ERROR_REMOVAL_DECLINED) {
-        log(`User declined to remove the ${what}`, 'info');
-        declined = true;
+      // Zoom asks nothing before the readout comes off, so there a timeout is
+      // just a failure.
+      const answer = step === 'fg' ? null : removalPromptOutcome(error);
+      if (answer) {
+        log(`Zoom's confirmation to remove the ${what} was ${answer}`, 'info');
+        if (answer === 'declined') declined = true;
+        else unanswered = true;
         stillThere(what);
       } else if (error.code === ERROR_NOTHING_APPLIED || !expected) {
         log(`No ${what} to clear (code ${code})`, 'info');
@@ -4563,7 +4589,7 @@ async function clearVideoPipelinesInternal(timing = null) {
   }
   if (filterGone) markVideoFilterApplied(false);
   if (foregroundGone) markVirtualForegroundApplied(false);
-  return { ok, declined, ungranted, lostBackground };
+  return { ok, declined, unanswered, ungranted, lostBackground };
 }
 
 /**

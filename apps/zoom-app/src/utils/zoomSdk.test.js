@@ -91,6 +91,14 @@ function renderedLabels(operations) {
   return operations.filter(([op]) => op === 'fillText').map(([, text]) => text);
 }
 
+/**
+ * How the SDK itself fails a call Zoom has not answered: a plain Error with no
+ * code. Zoom may still have a prompt open for it.
+ */
+function sdkTimedOut(apiName) {
+  return new Error(`${apiName} took longer than 10000ms to respond.\n requestId: abc`);
+}
+
 /** Whether a color band was drawn onto the frame. */
 function drewBand(operations) {
   return operations.some(([op]) => op === 'fillRect');
@@ -1841,7 +1849,7 @@ describe('clearing the video on request', () => {
     // Asking to remove a background that was never applied costs the user a
     // confirmation dialog and then fails.
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('touches neither pipeline when the video is already the user\'s own', async () => {
@@ -1855,7 +1863,7 @@ describe('clearing the video on request', () => {
     // organizer's own filter down with it.
     expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('does not ask about a virtual background in camera mode when none is ours', async () => {
@@ -1872,7 +1880,7 @@ describe('clearing the video on request', () => {
     // puts a "remove your virtual background?" dialog in front of someone who
     // does not have one.
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('reports success when a pipeline we never touched refuses to clear', async () => {
@@ -1884,7 +1892,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('no filter'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('reports failure when something we did apply will not come off', async () => {
@@ -1896,7 +1904,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('busy'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('removes a background applied in camera mode, and only asks once', async () => {
@@ -1907,7 +1915,7 @@ describe('clearing the video on request', () => {
     await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
     sdkMock.removeVirtualBackground.mockClear();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalledTimes(1);
 
     // Already gone: clearing again must not re-prompt.
@@ -1916,7 +1924,11 @@ describe('clearing the video on request', () => {
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
   });
 
-  it('reports a declined confirmation as declined, not as a failure', async () => {
+  it.each([
+    // What Zoom for Mac sends (2026-12-23): the documented code, as a string.
+    ['as a string', '10017'],
+    ['as a number, as documented', 10017],
+  ])('reports a declined confirmation as declined, not as a failure (code %s)', async (_name, code) => {
     const { initializeZoomSdk, setOverlayMode, clearVideoPipelines, OVERLAY_MODE_CAMERA } =
       await loadModule();
     await initializeZoomSdk();
@@ -1924,15 +1936,40 @@ describe('clearing the video on request', () => {
     await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
     // 10017: the user dismissed Zoom's "remove background?" dialog.
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('declined'), { code: 10017 })
+      Object.assign(new Error('declined'), { code })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: true, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: true, unanswered: false, ungranted: [], lostBackground: false });
 
     // Still up, so a second press must try again rather than assume it is gone.
     sdkMock.removeVirtualBackground.mockClear();
     await clearVideoPipelines();
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
+  });
+
+  it('reports a prompt nobody answered in time as unanswered, neither refused nor failed', async () => {
+    const { initializeZoomSdk, setOverlayMode, clearVideoPipelines, OVERLAY_MODE_CAMERA } =
+      await loadModule();
+    await initializeZoomSdk();
+    stubImage();
+    await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
+    sdkMock.removeVirtualBackground.mockRejectedValueOnce(sdkTimedOut('removeVirtualBackground'));
+
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: true, ungranted: [], lostBackground: false });
+
+    // Zoom's prompt is still open and the card still up: the next press asks again.
+    sdkMock.removeVirtualBackground.mockClear();
+    await clearVideoPipelines();
+    expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
+  });
+
+  it('calls a count-up that times out a failure, since Zoom asks nothing before removing it', async () => {
+    localStorage.setItem('toastmaster_zoom_virtual_foreground_applied', 'true');
+    const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.removeVirtualForeground.mockRejectedValueOnce(sdkTimedOut('removeVirtualForeground'));
+
+    expect(await clearVideoPipelines()).toMatchObject({ ok: false, unanswered: false });
   });
 
   it('still finds a background left behind by an earlier session', async () => {
@@ -1943,7 +1980,7 @@ describe('clearing the video on request', () => {
     const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
     await initializeZoomSdk();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
     expect(localStorage.getItem('toastmaster_zoom_virtual_background_applied')).toBeNull();
   });
@@ -1959,7 +1996,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('busy'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     // Still up, so the record must survive for the next attempt.
     expect(localStorage.getItem('toastmaster_zoom_video_filter_applied')).toBe('true');
   });
@@ -1977,6 +2014,7 @@ describe('clearing the video on request', () => {
     expect(await clearVideoPipelines()).toEqual({
       ok: true,
       declined: false,
+      unanswered: false,
       ungranted: ['virtual background'],
       lostBackground: false,
     });
@@ -1992,7 +2030,7 @@ describe('clearing the video on request', () => {
 
     // No filter of ours is up, so a missing removal API costs the organizer
     // nothing and is not worth a red toast.
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('falls back to setVideoFilter(null) when only the deleter is refused', async () => {
@@ -2001,7 +2039,7 @@ describe('clearing the video on request', () => {
     const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
     await initializeZoomSdk();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
     expect(sdkMock.setVideoFilter).toHaveBeenCalledWith({ fileUrl: null });
   });
@@ -3302,17 +3340,19 @@ describe('an own background the organizer set in the app', () => {
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
   });
 
-  it('reports a declined removal as declined, not as a failure', async () => {
+  it.each([
+    ['a refusal, coded as a string', () => Object.assign(new Error('declined'), { code: '10017' }), 'declined'],
+    ['a refusal, coded as a number', () => Object.assign(new Error('declined'), { code: 10017 }), 'declined'],
+    ['no answer within 10 s', () => sdkTimedOut('removeVirtualBackground'), 'unanswered'],
+  ])('tells the answer to Zoom\'s prompt apart from a failure: %s', async (_name, error, outcome) => {
     // Zoom always asks before removing a background. Saying no leaves the
     // video alone, which is a normal outcome — the setting is gone either way.
     const { initializeZoomSdk, removeOwnBackground } = await loadModule();
     await initializeZoomSdk();
     stubImage();
-    sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('declined'), { code: 10017 })
-    );
+    sdkMock.removeVirtualBackground.mockRejectedValueOnce(error());
 
-    expect(await removeOwnBackground()).toBe('declined');
+    expect(await removeOwnBackground()).toBe(outcome);
   });
 
   it('treats an already-bare camera as removed, since that is the state asked for', async () => {
@@ -6125,7 +6165,7 @@ describe("the readout's own lane (#266)", () => {
 
   /**
    * Hold the next background removal at Zoom's prompt. Resolves the removal on
-   * 'allow' and refuses it as Zoom does (10017) on 'deny'. 'timeout' is nobody
+   * 'allow' and refuses it as Zoom does ('10017') on 'deny'. 'timeout' is nobody
    * answering: the prompt stays open, but the SDK fails the call after 10 s.
    */
   function holdPrompt() {
@@ -6136,8 +6176,8 @@ describe("the readout's own lane (#266)", () => {
           if (answer === 'allow') return resolve({});
           return reject(
             answer === 'timeout'
-              ? new Error('removeVirtualBackground took longer than 10000ms to respond.\n requestId: abc')
-              : Object.assign(new Error('declined'), { code: 10017 })
+              ? sdkTimedOut('removeVirtualBackground')
+              : Object.assign(new Error('declined'), { code: '10017' })
           );
         };
       })

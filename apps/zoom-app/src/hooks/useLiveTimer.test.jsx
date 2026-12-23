@@ -1,8 +1,8 @@
-import { render, renderHook, act } from '@testing-library/react';
+import { render, renderHook, act, screen } from '@testing-library/react';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
 import { useLiveTimer } from './useLiveTimer';
-import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode } from '../utils/zoomSdk';
+import { applyOverlay, clearVideoPipelines, getSdkStatus, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode } from '../utils/zoomSdk';
 import {
   BREAK_ROLE,
   DEFAULT_ROLE_RULES,
@@ -22,7 +22,7 @@ vi.mock('../utils/zoomSdk', () => ({
   setVideoState: vi.fn(),
   applyOverlay: vi.fn(),
   removeOverlay: vi.fn(),
-  clearVideoPipelines: vi.fn().mockResolvedValue({ ok: true, declined: false, ungranted: [], lostBackground: false }),
+  clearVideoPipelines: vi.fn().mockResolvedValue({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false }),
   isOverlayActive: vi.fn(() => false),
   getBackgroundUrl: vi.fn((color) => `/backgrounds/${color}.png`),
   getSdkStatus: vi.fn(() => ({ initialized: true, available: false, sdkExists: false, missingApis: [], apiCount: 0 })),
@@ -123,6 +123,26 @@ describe('useLiveTimer', () => {
     });
 
     expect(clearVideoPipelines).toHaveBeenCalledWith({ trigger: 'clear' });
+  });
+
+  it.each([
+    ['the organizer refuses', { declined: true }, /needs your confirmation to remove the background/],
+    ['nobody answers within 10 s', { unanswered: true }, /still waiting for your answer/],
+    ['Zoom really fails', { ok: false }, /would not clear your video/],
+  ])('says what became of the eraser\'s prompt when %s', async (_name, outcome, message) => {
+    getSdkStatus.mockReturnValueOnce({ initialized: true, available: true, sdkExists: true, missingApis: [], apiCount: 1 });
+    clearVideoPipelines.mockResolvedValueOnce({
+      ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false, ...outcome,
+    });
+    const { result } = renderHook(() => useLiveTimer(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleClearVideo();
+    });
+
+    // One message, and the right one.
+    const said = screen.getAllByText(/Zoom|Cleared/).map((node) => node.textContent);
+    expect(said).toEqual([expect.stringMatching(message)]);
   });
 
   it('hands both looks the same set of controls', () => {
