@@ -388,9 +388,10 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `zoomSdk.js` now
-  recognises Don't Allow when Zoom sends its code as the string "10017", which it does on the Mac, and tells a prompt nobody
-  answered within 10 seconds apart from a failure. Only what the panel says changes: TC-22 has the messages. RESET shares
-  them, and removing My background in Card Images has its own two (`OwnBackgroundPicker.test.jsx`). When a call runs and
+  recognises Don't Allow when Zoom sends its code as the string "10017", which it does on Mac and Windows, and tells a
+  prompt nobody answered within 10 seconds apart from a failure. "Nothing to remove" is the string "10195" and is read
+  the same way: pressing the eraser with no card left showed the red message, and showed it again on every press. What
+  the panel says changes: TC-22 has the messages. RESET shares them, and removing My background in Card Images has its own two (`OwnBackgroundPicker.test.jsx`). When a call runs and
   what it is given are unchanged. `zoomSdk.test.js` and `useLiveTimer.test.jsx` cover each answer.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a colour
   that comes due while the eraser's prompt is open is no longer lost to the next second's count-up, and a mode pressed
@@ -602,6 +603,14 @@ the prompt was out of the way. After Don't Allow the panel says "Zoom would not 
 your confirmation": older than this step, and not part of it.
 Not run: Zoom for Windows, Timer Only, RESET, "Show my own background" on. Log:
 test-runs/2026-12-23-overlay-prompt-gaps/run.md.
+Last run of the messages (2026-12-23, dev 696de62, partial: this step), Zoom for Mac, `readout_lane` off: all four parts
+pass, each with its message; `bg_error` is `10017` in 1 and `timeout` in 3. Zoom for Windows asks to delete the video
+filter instead: Don't Allow in Timer Only gives the first message (dev 696de62 and 5236792; `filter_error: 10017`, sent
+by Zoom as a string), and a prompt left open after a mode switch gave the "still waiting" one (696de62). Seen there:
+refused while blue, the time on the video stands still until the next colour, because the count-up waits for it even when
+nothing was cleared. Not run: RESET's message ("Show my own background" is off on the Mac), and Windows' own prompt to
+reset the background, which that PC does not raise: its own background is the blue card.
+Log: test-runs/2026-12-23-eraser-refusal-message/run.md.
 
 ### TC-23 · auto · A display mode pressed away and back while Zoom's prompt is open
 Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. With the prompt open
@@ -625,3 +634,19 @@ Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-22), Zoom for Mac: 
 Timer + Camera with one prompt. In parts 1 and 2 with the lane off nobody was in front of the camera, so there PostHog
 (`overlay_mode: camera`) shows the mode, not the screenshots.
 Not run: Zoom for Windows, no answer within 10 seconds. Log: test-runs/2026-12-23-overlay-prompt-gaps/run.md.
+
+### TC-24 · auto · The eraser when Zoom has nothing left to take off
+Zoom took the card off without telling the app: a late Allow, or the organizer turned it off in Zoom's own settings.
+Zoom for Windows, Timer Only, camera on.
+Do:
+1. Start and press the eraser. Leave Zoom's "delete your video filter" prompt open for more than 10 seconds, then press
+   Allow. Finish, and do not start again.
+2. Press the eraser. Then press it once more.
+Expect:
+- 1: "Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video."
+- 2: no prompt, and "Cleared the timer from your video." both times. Never the red "Zoom would not clear your video".
+Evidence: screenshots within 3 seconds of each press. PostHog `card_reset_applied` has `filter_error: 10195` for the first
+press in 2 and none for the second.
+Last run (2026-12-23), Zoom for Windows: red on every press on dev 696de62; on 5236792 the first press passes. The stale
+card came from a mode switch whose prompt was allowed late, not from part 1 as written. Log:
+test-runs/2026-12-23-eraser-refusal-message/run.md.
