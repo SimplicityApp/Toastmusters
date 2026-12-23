@@ -19,6 +19,7 @@ import {
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard';
 import { trackEvent } from '../utils/posthog';
 import { openExternalUrl, promptZoomAuthorize, readZoomUserSummary } from '../utils/zoomSdk';
+import { openWebPage } from '../utils/webHandoff';
 import { getSessionToken, refreshZoomIdentity, resolveZoomIdentity } from '../utils/zoomIdentity';
 import { clearPendingClubCode, readPendingClubCode, savePendingClubCode } from '../utils/pendingClubCode';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -418,10 +419,13 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
     requestPanel('pro-tour');
   };
 
+  // Signed in (worker/auth-handoff.js), so the page's "open your account" link
+  // lands on the account rather than on a sign-in screen.
   const handleProPage = async () => {
-    trackEvent('pro_page_opened', { surface: 'zoom', source });
     setPageError(null);
-    if (!(await openExternalUrl(PRO_URL))) {
+    const { opened, signedIn, reason } = await openWebPage('/pro', PRO_URL);
+    trackEvent('pro_page_opened', { surface: 'zoom', source, signed_in: signedIn, handoff_reason: reason });
+    if (!opened) {
       setPageError('Could not open the browser. Everything in Pro is explained at toastmusters.com/pro.');
     }
   };
@@ -449,9 +453,12 @@ export default function UpgradeModal({ isOpen, onClose, source = 'unknown', onUp
     </div>
   );
 
+  // The console opens signed in as this Zoom account (worker/auth-handoff.js);
+  // without a hand-off it opens as before, on its own sign-in screen.
   const handleManageClub = async (adminUrl) => {
-    trackEvent('club_admin_opened', { surface: 'zoom', via: 'upgrade_modal' });
-    if (!(await openExternalUrl(adminUrl))) {
+    const { opened, signedIn, reason } = await openWebPage('/club/admin', adminUrl);
+    trackEvent('club_admin_opened', { surface: 'zoom', via: 'upgrade_modal', signed_in: signedIn, handoff_reason: reason });
+    if (!opened) {
       setSetupError('Could not open your browser. Open the timer’s web site and go to Manage your club.');
     }
   };

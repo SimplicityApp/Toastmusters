@@ -1,5 +1,5 @@
 import zoomSdk from '@zoom/appssdk';
-import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, zoomOpenableUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale } from '@toastmaster-timer/shared';
+import { loadOverlayMode, loadOverlayTimeReadout, saveOverlayTimeReadout, resolveCardImage, CARD_ASSET_VERSION, hasOwnBackground, getOwnBackgroundUrl, zoomOpenableUrl, clubBadgeState, clubBadgePlacement, saveClubBadgeOverride, clearClubBadgeOverride, hasClubBadgeOverride, clubKit, drawClubBadge, clubBadgeRect, badgeUnchanged, clampBadgeScale, isFlagOn } from '@toastmaster-timer/shared';
 
 // Production base URL for background images
 const PRODUCTION_BASE_URL = 'https://www.timer.simple-tech.app';
@@ -380,7 +380,7 @@ function repaintOverlayFrame() {
   // the background here instead would hand the Zoom client an image to save
   // to the user's disk once a second.
   if (backgroundPipelineActive()) {
-    enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
+    pushReadoutLayer();
     return;
   }
   if (activeOverlay?.url) applyOverlay(activeOverlay.url);
@@ -1002,9 +1002,10 @@ function markVirtualForegroundApplied(applied) {
  * or take the layer off when there is nothing left to show.
  *
  * Never throws — the readout is a bonus, and failing to draw the time must
- * never take the color signal down with it. Runs inside the overlay queue:
- * applyOverlayInternal and removeOverlayInternal call it from their own
- * queued turns, and repaintOverlayFrame enqueues it directly.
+ * never take the color signal down with it. Runs on the foreground lane (see
+ * foregroundLane): a card change runs it there once its background is up, and
+ * the per-second pushes ask for it there too, or in the overlay queue while
+ * the readout_lane flag is off.
  *
  * @param {Object} [timing] - A color op's timing record, which times the push
  *   as part of that color change. Without one this is a per-second readout
@@ -1824,13 +1825,59 @@ let overlayQueue = Promise.resolve();
 
 // The kind of op the queue is running right now ('readout', 'color', 'removal'
 // or 'own_background'), or null while it is idle. Read at enqueue time so a
-// color change can say what it had to wait behind.
+// color change can say what it had to wait behind. 'readout' only while the
+// readout_lane flag is off: on, the readout has a lane of its own (below).
 let runningKind = null;
+
+// The time readout's own lane to Zoom (#266), for Timer + Camera.
+//
+// The readout is a virtual foreground and the card a virtual background: two
+// layers, two calls. Through one queue, the per-second readout push waited
+// behind every card change, and Zoom for Windows takes about 2 s (sometimes
+// much longer) to apply a background, so the time on the video froze at every
+// green, yellow and red. On the lane, the readout keeps going while the card
+// is on its way.
+//
+// Every foreground call runs here, one at a time: the per-second pushes, and
+// the push a card change makes once its background is up. That keeps the two
+// from overtaking each other, which matters most over a video background,
+// where the foreground carries the color band itself.
+//
+// What must stay in order does. A removal or an own-background push
+// (pipelineChangesPending) waits for whatever is on the lane to land before it
+// starts, and no readout push starts while one is pending: the ticks that
+// arrive meanwhile are deferred to a single push once it settles, which reads
+// the video as the removal left it. So a readout can never land over a
+// background that has just been handed back. This is what the shared queue
+// guaranteed by running everything in order.
+//
+// Behind the readout_lane release flag, so Zoom for Windows can be checked on
+// named accounts first. Off, the per-second push is queued with the cards as
+// before; only the card change's own foreground push goes through the lane,
+// which is then always idle.
+let foregroundLane = Promise.resolve();
+// Foreground calls queued or running on the lane.
+let foregroundLaneDepth = 0;
+// A per-second push is waiting for its turn on the lane. A tick that finds one
+// waiting adds nothing: the waiting push reads the newest label when it runs.
+let readoutPushQueued = false;
+// Removals and own-background pushes enqueued and not yet settled.
+let pipelineChangesPending = 0;
+// A tick arrived while one was pending; push once they have all settled.
+let readoutPushDeferred = false;
 
 // Where a threshold color change reports how long it took to reach the video
 // (card_color_applied). Injected rather than imported, so this module keeps no
 // analytics dependency of its own; main.jsx wires it to trackEvent.
 let overlayTimingReporter = null;
+
+// Called with the same events as the reporter, beside it. Only the colour
+// benchmark (components/ColorBenchPanel.jsx, dev builds) adds one.
+const overlayTimingListeners = new Set();
+
+// Set by the colour benchmark to run with the readout lane on or off whatever
+// the readout_lane flag says; null follows the flag.
+let readoutLaneOverride = null;
 
 // The most recently enqueued apply, until it settles:
 //   { url, requestId, promise, started, inputs, report }
@@ -2585,7 +2632,7 @@ export function handleMyMediaChange(event) {
     // for the old camera size — and the foreground is composited 1:1, so a
     // wrong size lands the readout in the wrong place. The sync compares
     // sizes itself and repaints only when they differ.
-    enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
+    pushReadoutLayer();
   }
 }
 
@@ -3551,22 +3598,39 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
   // An apply still waiting for its turn can never start now: this op is newer.
   // When this op takes the video somewhere else, the threshold that apply was
   // carrying never reaches the video, so it has nothing to report.
-  if ((kind === 'removal' || kind === 'own_background') && tailApply && !tailApply.started) {
+  // Removals and own-background pushes change what the video is built from, so
+  // the readout lane holds still from now until they settle (foregroundLane).
+  const changesPipeline = kind === 'removal' || kind === 'own_background';
+  if (changesPipeline && tailApply && !tailApply.started) {
     tailApply.report = null;
   }
+  if (changesPipeline) pipelineChangesPending++;
+  let settled = false;
+  const pipelineSettled = () => {
+    if (!changesPipeline || settled) return;
+    settled = true;
+    pipelineChangeSettled();
+  };
   const run = () => {
     if (supersedable && requestId !== overlayRequestId) {
       log('Skipping overlay request superseded by a newer one', 'info');
+      pipelineSettled();
       return undefined;
     }
     timing.startedAt = now();
     runningKind = kind;
     const settle = () => {
       runningKind = null;
+      pipelineSettled();
     };
     let result;
     try {
-      result = op(timing);
+      // A readout push already on its way lands first, so the removal is
+      // what the video ends on.
+      result =
+        changesPipeline && foregroundLaneDepth > 0
+          ? waitForForegroundLane(timing).then(() => op(timing))
+          : op(timing);
     } catch (error) {
       settle();
       throw error;
@@ -3579,6 +3643,129 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
 }
 
 /**
+ * Whether the per-second readout runs on its own lane rather than in the
+ * overlay queue. See foregroundLane.
+ * @returns {boolean}
+ */
+function readoutLaneOn() {
+  return readoutLaneOverride ?? isFlagOn('readout_lane');
+}
+
+/**
+ * Run with the readout lane on or off whatever the readout_lane flag says, so
+ * the colour benchmark can compare both in one session. Anything but a boolean
+ * goes back to following the flag.
+ * @param {boolean|null} value
+ */
+export function setReadoutLaneOverride(value) {
+  readoutLaneOverride = typeof value === 'boolean' ? value : null;
+}
+
+/**
+ * Run a foreground call on the lane, after every foreground call before it.
+ * Resolves or rejects with the call; the lane itself keeps going either way.
+ * @param {Function} work
+ * @returns {Promise<*>}
+ */
+function onForegroundLane(work) {
+  const idle = foregroundLaneDepth === 0;
+  foregroundLaneDepth++;
+  let result;
+  if (idle) {
+    // Nothing ahead of it: start now rather than a turn later, so a lane that
+    // is never contended runs exactly as a direct call would.
+    try {
+      result = Promise.resolve(work());
+    } catch (error) {
+      result = Promise.reject(error);
+    }
+  } else {
+    const run = () => work();
+    result = foregroundLane.then(run, run);
+  }
+  const done = () => {
+    foregroundLaneDepth--;
+  };
+  foregroundLane = result.then(done, done);
+  return result;
+}
+
+/**
+ * Bring the readout layer up to date, in Timer + Camera: on the lane when
+ * the readout_lane flag is on, else in the overlay queue behind the cards.
+ */
+function pushReadoutLayer() {
+  if (readoutLaneOn()) requestReadoutPush();
+  else enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
+}
+
+/**
+ * Ask for a per-second readout push on the lane. At most one waits at a time,
+ * and none starts while a removal is pending (see foregroundLane).
+ */
+function requestReadoutPush() {
+  if (pipelineChangesPending > 0) {
+    readoutPushDeferred = true;
+    return;
+  }
+  if (readoutPushQueued) return;
+  readoutPushQueued = true;
+  onForegroundLane(() => {
+    readoutPushQueued = false;
+    // A removal was enqueued while this push waited its turn.
+    if (pipelineChangesPending > 0) {
+      readoutPushDeferred = true;
+      return undefined;
+    }
+    return syncForegroundReadout();
+  });
+}
+
+/**
+ * A removal or own-background push settled. Once none is left, a readout
+ * deferred behind them goes out, reading the video as they left it.
+ */
+function pipelineChangeSettled() {
+  pipelineChangesPending = Math.max(0, pipelineChangesPending - 1);
+  if (pipelineChangesPending === 0 && readoutPushDeferred) {
+    readoutPushDeferred = false;
+    requestReadoutPush();
+  }
+}
+
+/**
+ * Wait for the lane to empty. A removal does this before it starts, so a
+ * readout push already on its way lands before the layer is taken down, not
+ * after. The wait is timed into the op as fg_wait.
+ * @param {Object|null} timing
+ */
+async function waitForForegroundLane(timing) {
+  if (foregroundLaneDepth === 0) return;
+  await timedStep(timing, 'fg_wait', () => foregroundLane);
+}
+
+/**
+ * A card change's own foreground push, once its background is up: on the
+ * lane, so it lands after any per-second push already on its way. The wait
+ * for that push is timed into the change as fg_wait.
+ * @param {Object|null} timing - The color op's timing record
+ * @param {{fresh?: boolean}} [options] - fresh forgets what the layer showed,
+ *   so the push goes out even if it looks identical
+ */
+async function syncForegroundOnLane(timing, { fresh = false } = {}) {
+  const queuedAt = foregroundLaneDepth > 0 ? now() : null;
+  return onForegroundLane(() => {
+    if (queuedAt !== null && timing) {
+      timing.steps.fg_wait = (timing.steps.fg_wait ?? 0) + (now() - queuedAt);
+    }
+    // Here rather than before queueing: a push that lands first would
+    // otherwise record its own layer and defeat the forcing.
+    if (fresh) activeForeground = null;
+    return syncForegroundReadout(timing);
+  });
+}
+
+/**
  * Route the timing events (card_color_applied, card_reset_applied) somewhere.
  * Same shape as the shared package's setArchiveReporter: anything that is not a
  * function unsets it.
@@ -3586,6 +3773,20 @@ function enqueueOverlayOp(op, { supersedable = true, kind = 'color' } = {}) {
  */
 export function setOverlayTimingReporter(fn) {
   overlayTimingReporter = typeof fn === 'function' ? fn : null;
+}
+
+/**
+ * Also hear the timing events, beside the reporter. For the colour benchmark,
+ * which reads each change's SDK timings as it settles.
+ * @param {Function} fn - Called as fn(eventName, properties)
+ * @returns {() => void} Stops listening
+ */
+export function addOverlayTimingListener(fn) {
+  if (typeof fn !== 'function') return () => {};
+  overlayTimingListeners.add(fn);
+  return () => {
+    overlayTimingListeners.delete(fn);
+  };
 }
 
 /**
@@ -3761,7 +3962,7 @@ function reportThresholdColor(report, timing) {
   const durations = readoutPushDurations.splice(0);
   const lags = readoutLagSamples.splice(0);
   const reporter = overlayTimingReporter;
-  if (!reporter || timing.calls.length === 0) return;
+  if ((!reporter && overlayTimingListeners.size === 0) || timing.calls.length === 0) return;
 
   const perCall = {};
   let encodeTotal = 0;
@@ -3818,6 +4019,9 @@ function reportThresholdColor(report, timing) {
     readout_lag_ms_p50: lagSorted.length ? wholeMs(lagSorted[Math.ceil(lagSorted.length / 2) - 1]) : null,
     readout_lag_ms_max: lagSorted.length ? wholeMs(lagSorted[lagSorted.length - 1]) : null,
     readout_lag_count: lagSorted.length,
+    // Whether the readout had its own lane (#266), for comparing the lag with
+    // the flag on and off.
+    readout_lane: readoutLaneOn(),
     detected_at: report.meta.detectedAt ?? null,
     ...imageProperties(timing),
     ...stepProperties(timing),
@@ -3845,7 +4049,7 @@ function reportThresholdColor(report, timing) {
  */
 function reportCardReset(report, timing, action) {
   const reporter = overlayTimingReporter;
-  if (!reporter || timing.calls.length === 0) return;
+  if ((!reporter && overlayTimingListeners.size === 0) || timing.calls.length === 0) return;
 
   const perCall = {};
   for (const call of timing.calls) {
@@ -3888,10 +4092,13 @@ function callErrors(timing) {
  */
 function sendTimingEvent(reporter, name, properties) {
   setTimeout(() => {
-    try {
-      reporter(name, properties);
-    } catch {
-      // Measurement must never cost the timer anything.
+    for (const fn of [reporter, ...overlayTimingListeners]) {
+      if (!fn) continue;
+      try {
+        fn(name, properties);
+      } catch {
+        // Measurement must never cost the timer anything.
+      }
     }
   }, 0);
 }
@@ -3919,12 +4126,18 @@ export async function setOverlayMode(mode, currentImageUrl) {
   } else if (!isVideoOverlayMode(mode)) {
     // Entering the stage: clear both pipelines rather than just unwinding the
     // previous one, and do it outside the queue so no concurrent push can drop it.
-    await clearVideoPipelines();
+    await clearPipelinesQueued({ nextMode: mode });
   } else {
     // Only the outgoing mode's pipeline: the incoming one is about to overwrite
     // its own, and setVirtualBackground replaces without a removal first.
     await enqueueOverlayOp(
-      () => removeOverlayInternal(pipelinesForMode(previousMode), previousMode),
+      async () => {
+        await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
+        // Within the removal's turn: a count-up push held back behind it goes
+        // out as soon as it settles, and when the user declined the removal it
+        // would still find a card up, and leave the time standing on the video.
+        currentOverlayMode = mode;
+      },
       { supersedable: false, kind: 'removal' }
     );
   }
@@ -4125,6 +4338,15 @@ const ERROR_REMOVAL_DECLINED = 10017;
  *   is true when the user's own image could not be put back.
  */
 export async function clearVideoPipelines(meta) {
+  return clearPipelinesQueued({ meta });
+}
+
+/**
+ * clearVideoPipelines, and for a switch to the stage also the mode change:
+ * `nextMode` takes over within the removal's turn, before anything queued
+ * behind it reads the mode (see setOverlayMode).
+ */
+async function clearPipelinesQueued({ meta, nextMode = null }) {
   await initializeZoomSdk();
   // Dropped now rather than inside the queued turn: a push that lands between
   // this call and its turn must not be treated as still showing.
@@ -4140,6 +4362,7 @@ export async function clearVideoPipelines(meta) {
       try {
         outcome = await clearVideoPipelinesInternal(timing);
       } finally {
+        if (nextMode) currentOverlayMode = nextMode;
         if (report) reportCardReset(report, timing, 'remove');
       }
     },
@@ -4714,9 +4937,8 @@ async function applyOverlayInternal(imageUrl, timing) {
           // Forced past the identical-layer check: an explicit apply always
           // re-pushes, because the organizer can wipe the layer from Zoom's own
           // UI without a word to the app.
-          activeForeground = null;
           timing.pipeline = 'band';
-          await syncForegroundReadout(timing);
+          await syncForegroundOnLane(timing, { fresh: true });
           log(`Applied the camera band in ${cameraBandColor || 'no color'}`, 'info');
           lastError = null;
           return;
@@ -4778,7 +5000,7 @@ async function applyOverlayInternal(imageUrl, timing) {
         activeOverlay = { url: imageUrl, mode: currentOverlayMode, budget, pipeline: 'background' };
         markVirtualBackgroundApplied(true);
         lastError = null;
-        await syncForegroundReadout(timing);
+        await syncForegroundOnLane(timing);
         return;
       } else {
         // Card pipeline: setVideoFilter covers the entire video. Both Timer

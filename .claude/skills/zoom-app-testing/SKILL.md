@@ -113,6 +113,10 @@ For every step:
 Long waits (a speech through green/yellow/red): `$S/capture-timeline.sh --start X,Y --region
 x,y,w,h 8:blue 36:green 50:yellow 66:red` in the background, then Read the shots.
 
+How long a colour or the readout takes to show on the video (the delay we optimise):
+`references/bench.md` — the colour benchmark panel, `$S/bench-capture.mjs` on the Mac,
+`$S/b.sh bench-start` on machine B, `scripts/bench/analyze-color-bench.mjs`.
+
 Before calling something a bug, get **client-side** proof too: the server log alone once
 missed a request. E.g. an upload is only "stuck" if `localStorage` still holds the entry and
 the UI says so; replay the same request by hand to split client fault from server fault.

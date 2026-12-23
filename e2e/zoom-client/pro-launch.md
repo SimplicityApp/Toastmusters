@@ -118,6 +118,9 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 
 ## Not covered
 - Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): `PeriodicPrompts.jsx` and `promptScheduler.js` gain a sixth prompt, asked after the club question and before the review ask. The Pro announcement still goes ahead of it, and the three-day gap between two prompts holds for both. `Footer.jsx` changed only in its Feedback menu; the Upgrade button and its "New" mark are as they were. No step changes. `packages/shared/__tests__/promptScheduler.test.js`, `apps/zoom-app/src/components/PeriodicPrompts.test.jsx` and `e2e/zoom.pro-launch.spec.js` stand in.
+- Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20, `UpgradeModal.jsx`):
+  only the two links out of the Upgrade dialog changed ([web-handoff](web-handoff.md)); the window,
+  the hand-off to the dialog and the red dot are untouched, so no PL step moves. Not rerun.
 - Reviewed against the Pro launch promotion (`feat/pro-launch-promotion`, 2026-12-16,
   `UpgradeModal.jsx`): while `pro` is on and the launch offer in `packages/shared/promotion.js`
   is live, one green line sits above the Monthly / Yearly buttons ("Launch price applied at
