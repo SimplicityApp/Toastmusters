@@ -203,7 +203,7 @@ describe('the dot on Feedback', () => {
     expect(dot()).toBeNull();
     finish(1);
     expect(dot()).toBeInTheDocument();
-    expect(feedback()).toHaveAccessibleName('Feedback New');
+    expect(feedback()).toHaveAccessibleName('Feedback, new');
     fireEvent.click(feedback());
     expect(dot()).toBeNull();
 

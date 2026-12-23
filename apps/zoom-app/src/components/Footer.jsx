@@ -41,7 +41,7 @@ const EMAIL_DOT_AFTER_SPEECHES = 3;
 
 const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
 
-// Pairs with a visually hidden "New" in the button, which screen readers get.
+// For the eye only: the button says "New" to screen readers itself.
 function NewDot({ testId }) {
   return (
     <span aria-hidden="true" data-testid={testId} className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white" />
@@ -155,6 +155,7 @@ export default memo(function Footer({ look = 'classic' }) {
             id="feedback-button"
             type="button"
             onClick={() => (feedbackMenuOpen ? setFeedbackMenuOpen(false) : openFeedbackMenu())}
+            aria-label={showEmailDot ? 'Feedback, new' : undefined}
             aria-haspopup="menu"
             aria-expanded={feedbackMenuOpen}
             className={`${FOOTER_COLUMN} text-gray-600 hover:bg-gray-50 hover:text-gray-900 ${feedbackMenuOpen ? 'bg-gray-100' : ''}`}
@@ -164,7 +165,6 @@ export default memo(function Footer({ look = 'classic' }) {
               {showEmailDot && <NewDot testId="feedback-new-dot" />}
             </span>
             <span>Feedback</span>
-            {showEmailDot && <span className="sr-only">{' New'}</span>}
           </button>
           {feedbackMenuOpen && (
             <div
