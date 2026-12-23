@@ -204,6 +204,18 @@ export function TimerProvider({ children }) {
   // Keep a ref to currentSpeaker so the rAF callback always sees the latest value
   const currentSpeakerRef = useRef(currentSpeaker);
   useEffect(() => { currentSpeakerRef.current = currentSpeaker; }, [currentSpeaker]);
+  const isRunningRef = useRef(isRunning);
+  useEffect(() => { isRunningRef.current = isRunning; }, [isRunning]);
+
+  /**
+   * The timer as it stands now rather than at the caller's last render: whether
+   * a speech is under way (a pause counts) and its color. For work that waited
+   * on Zoom, and may have outlived the Timer tab, which unmounts on a tab switch.
+   */
+  const readTimerNow = useCallback(() => ({
+    speechActive: isRunningRef.current || liveElapsedRef.current > 0,
+    status: previousStatusRef.current,
+  }), []);
 
   // --- memoized roleOptions (1e) ---
   const roleOptions = useMemo(() => {
@@ -832,6 +844,7 @@ export function TimerProvider({ children }) {
     reports,
     roleRules,
     roleOptions,
+    readTimerNow,
     startTimer,
     stopTimer,
     resetTimer,
@@ -869,6 +882,7 @@ export function TimerProvider({ children }) {
     reports,
     roleRules,
     roleOptions,
+    readTimerNow,
     startTimer,
     stopTimer,
     resetTimer,

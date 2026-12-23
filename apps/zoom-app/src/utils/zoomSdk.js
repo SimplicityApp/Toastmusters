@@ -4112,11 +4112,19 @@ function sendTimingEvent(reporter, name, properties) {
  * share is always something they pressed a button for. Leaving the stage does
  * unwind both, since neither should outlive the view that offered it.
  *
+ * Leaving Timer + Camera waits for the organizer to answer Zoom's removal
+ * prompt, or for the SDK to give up on the call after its default 10 s with the
+ * prompt still open, and the speech goes on behind it. Pass the card as a
+ * function to have it picked once the old mode is down: one picked at the press
+ * would replace a color that came due meanwhile, or put a card back after
+ * FINISH.
+ *
  * @param {string} mode - New overlay mode ('card', 'camera' or 'stage')
- * @param {string|null} currentImageUrl - Current image URL to reapply, or null to skip reapply
+ * @param {string|null|(() => string|null)} card - The card to bring up in the
+ *   new mode, as an image URL or a function returning one; null brings up none
  * @returns {Promise<void>}
  */
-export async function setOverlayMode(mode, currentImageUrl) {
+export async function setOverlayMode(mode, card) {
   if (mode === currentOverlayMode) return;
   // Remove overlay using the old mode, captured now because currentOverlayMode
   // changes before the queued operation runs.
@@ -4143,9 +4151,9 @@ export async function setOverlayMode(mode, currentImageUrl) {
   }
   currentOverlayMode = mode;
 
-  // Reapply with new mode if an image URL is provided
-  if (currentImageUrl) {
-    await applyOverlay(currentImageUrl);
+  const imageUrl = typeof card === 'function' ? card() : card;
+  if (imageUrl) {
+    await applyOverlay(imageUrl);
   }
 }
 
