@@ -22,7 +22,7 @@ import { trackEvent } from '../utils/posthog'
  * sent here by the Worker when it opens a bare / (worker/reconnect.js), which
  * is where Zoom drops a user whose approval lapsed (marked_root); anyone else
  * can follow the homepage's "Already use the Zoom app? Reconnect it" line
- * (homepage_link) or, while a scope update's campaign runs, its banner
+ * (homepage_link), or an old link from the banner it had until December 2026
  * (homepage_banner). Every click here reports that source.
  * Same light look as the homepage, so it reads as part of the same site.
  */

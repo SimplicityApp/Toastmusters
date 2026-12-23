@@ -66,7 +66,7 @@ describe('Landing', () => {
 
   // The December 2026 campaign (packages/shared/reconnectCampaign.js) runs from
   // 2026-12-20 until 2027-04-19; ReconnectBanner.test.jsx covers its copy and links.
-  describe('the reconnect banner', () => {
+  describe('the reconnect note', () => {
     afterEach(() => vi.useRealTimers());
 
     const renderOn = (ms) => {
@@ -82,14 +82,18 @@ describe('Landing', () => {
     it('shows while the scope-update campaign runs', () => {
       renderOn(Date.UTC(2027, 0, 10));
 
-      expect(screen.getByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).toBeInTheDocument();
+      const note = screen.getByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+      // It points at the hero's button, so it goes where the button goes.
+      const [, hero] = screen.getAllByRole('link', { name: 'Add to Zoom' });
+      expect(note).toHaveAttribute('href', hero.getAttribute('href'));
+      expect(note.parentElement).toContainElement(hero);
     });
 
     it('is gone once the campaign is over', () => {
       renderOn(Date.UTC(2027, 4, 1));
 
-      expect(screen.queryByRole('heading', { name: 'Already use Toastmusters Timer in Zoom?' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Approve in Zoom' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Already use Toastmusters Timer in Zoom/ })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'Add to Zoom' }).length).toBeGreaterThan(1);
     });
   });
 

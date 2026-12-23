@@ -61,7 +61,7 @@ assumption.
 
 The mark is host-only, so it is missing in another browser, after cleared cookies, and on
 `www.toastmusters.com` for a mark set on the old host. For the months after a Zoom scope update,
-the homepage therefore shows every visitor a reconnect banner (`ReconnectBanner.jsx`), from the
+the homepage therefore shows every visitor a note beside **Add to Zoom** (`ReconnectBanner.jsx`), from the
 day Zoom approves the update until 30 days after existing grants lapse
 (`packages/shared/reconnectCampaign.js`, docs/ZOOM_SCOPE_UPDATE_RUNBOOK.md). RL-05 checks it.
 
@@ -191,20 +191,21 @@ Last run (2026-11-01, dev f30c40a): as expected on dev. B approved from the Apps
 browser opened `https://www.timer.simple-tech.app` and no request reached `timer-dev`
 (same as 2026-09-25, docs/ZOOM_AUTH_AND_REDIRECTS.md).
 
-### RL-05 · auto · While a scope-update campaign runs, the homepage shows every visitor the reconnect banner
+### RL-05 · auto · While a scope-update campaign runs, the homepage points every returning user at Add to Zoom
 Do: only while a campaign runs (from the day `approvedOn` is set, for 120 days). In the profile
-with no cookies, open `https://www.timer-dev.toastmusters.com/`. Read the banner, then click
-**Why is Zoom asking?**. Back on the homepage, check where **Approve in Zoom** points (do not
-click it unless Zoom's consent can be finished, which is human).
-Expect: above the usage numbers, a banner titled "Already use Toastmusters Timer in Zoom?",
-saying "If Zoom sent you here instead of opening the timer, approve our update once, then go back
-to your meeting. Your agendas, roles and reports are safe." It is there in the first paint, with
-no jump of the hero after load. **Approve in Zoom** points at Zoom's install screen for the dev
-app (`client_id=kgpoX2A6TY2BvdctzK9iw`, `redirect_uri` on `www.timer-dev.simple-tech.app`), in
-the same tab. **Why is Zoom asking?** opens `/reconnect?source=homepage_banner`.
-Evidence: final URLs (`osascript`); the `href` of **Approve in Zoom**; PostHog `cta_clicked` with
-`location: reconnect_banner`, `cta: reconnect`, `campaign` set to the campaign id, then the
-reconnect page's own clicks with `source: homepage_banner`.
+with no cookies, open `https://www.timer-dev.toastmusters.com/` in a wide window. Read the red
+note beside **Add to Zoom** and check where its **Click here** points (do not click it unless
+Zoom's consent can be finished, which is human). Then narrow the window to a phone's width.
+Expect: to the left of **Add to Zoom**, in red, "Already use Toastmusters Timer in Zoom? Click
+here", with a drawn line from it to a ring around the button. It is there in the first paint,
+with no jump of the hero after load, and covers no other text. **Click here** points where **Add
+to Zoom** does: Zoom's install screen for the dev app (`client_id=kgpoX2A6TY2BvdctzK9iw`,
+`redirect_uri` on `www.timer-dev.simple-tech.app`), in the same tab. In the narrow window the note
+sits above the button with a short arrow down to it, and no ring. Why Zoom asks is one click
+away: "Already use the Zoom app? **Reconnect it**" under the buttons.
+Evidence: a screenshot at each width; the `href` of **Click here**; PostHog `cta_clicked` with
+`location: reconnect_banner`, `cta: approve_in_zoom` and `campaign` set to the campaign id, if it
+was clicked.
 
 ## Notes
 - Reviewed after merging dev (2026-11-01): dev only swapped the demo video on the landing and
@@ -230,6 +231,15 @@ reconnect page's own clicks with `source: homepage_banner`.
   and the reconnect page are unchanged; no step moves and no real run needed (website hosts
   only). `worker/routing.test.js` ("moves every page the sitemap lists") stands in.
 
+- Reviewed (`feat/homepage-clubs-and-reconnect`, 2026-12-23): the banner above the usage numbers
+  becomes the note beside **Add to Zoom**, so RL-05's steps are new. Its "Why is Zoom asking?"
+  link is gone, so nothing links to `/reconnect?source=homepage_banner` any more; the page still
+  accepts it. The campaign's dates, the Worker's redirects and the reconnect page are unchanged.
+  Website only, so no real run needed. Standing in: `ReconnectBanner.test.jsx` (window, link,
+  event), `Landing.test.jsx` (it goes where the hero's button goes) and `e2e/web.reconnect.spec.js`
+  ("the homepage points returning users at "Add to Zoom" while the campaign runs", at four widths,
+  and no note once it is over).
+
 ## Not covered
 - The redirect rules (back or new, the `zoom.` host left alone, cookie attributes, the code
   dropped; for `/`, only a bare `/` with the mark): `worker/reconnect.test.js` and
@@ -246,8 +256,8 @@ reconnect page's own clicks with `source: homepage_banner`.
 - Browsers that added the app before the mark existed, or a different browser: they get
   "installed successfully" on their next re-add, and the plain homepage at `/`, by design. The
   homepage's "Already use the Zoom app? Reconnect it" line is their way to the reconnect page,
-  and while a scope-update campaign runs, the homepage banner (RL-05).
-- The banner in a real browser outside a campaign window: it renders nothing, which
+  and while a scope-update campaign runs, the note beside **Add to Zoom** (RL-05).
+- The note in a real browser outside a campaign window: only the button renders, which
   `ReconnectBanner.test.jsx` and `e2e/web.reconnect.spec.js` prove.
 - What the Zoom client does with a lapsed user's click on the app itself (as opposed to the
   guest-mode approve in RL-04): Zoom offers no way to force a lapsed grant on demand. A scope

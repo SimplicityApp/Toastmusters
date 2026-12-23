@@ -30,13 +30,18 @@ function labels(page) {
   });
 }
 
-/** A marker several clubs share, from the labels on show: how many clubs, where it is, and its label. */
-async function shownGroup(page) {
-  const group = (await labels(page)).find(({ text }) => /^\d+ clubs/.test(text));
-  const [, count, place] = group.text.match(/^(\d+) clubs\s+(.+)/);
-  const label = stage(page).locator('[data-label]').filter({ hasText: new RegExp(`^${count} clubs\\s*${place}`) });
-  return { ...group, count: Number(count), names: label.locator('li') };
-}
+/** The clubs that share a marker and are on show, by their list's names: a card or a line each. */
+const sharedOnShow = (page, each) => stage(page).evaluate((el, selector) => [...el.querySelectorAll('[data-label]')]
+  .filter((label) => label.style.opacity === '1' && label.dataset.label.includes('-'))
+  .map((label) => ({
+    numbers: label.dataset.label.split('-'),
+    parts: [...label.querySelectorAll(selector)].map((part) => {
+      const { left, right, top, bottom } = part.getBoundingClientRect();
+      return { text: part.innerText, left, right, top, bottom };
+    }),
+  })), each);
+
+const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 
 /** How far the globe turned in `ms`, in px at a marker. */
 async function travel(page, ms = 700) {
@@ -128,14 +133,33 @@ test.describe('the club globe', () => {
     await expect(section(page).getByRole('button', { name: /the globe/ })).toHaveCount(0);
     await expect(section(page).getByRole('listitem')).toHaveCount(clubs.length);
 
-    // It faces the Americas, where most of the clubs are, and some share a marker.
-    const group = await shownGroup(page);
-    await expect(group.names).toHaveCount(0);
-    await page.mouse.move(group.x, group.y);
-    await expect(group.names).toHaveCount(group.count);
-    for (const name of await group.names.allTextContents()) expect(clubs.map((club) => club.name)).toContain(name);
+    // Pointing at a marker puts its label over the others.
+    const [first] = await labels(page);
+    const onTop = () => stage(page).locator('[data-label]').evaluateAll((els) => els.filter((el) => el.style.zIndex === '1').map((el) => el.innerText));
+    expect(await onTop()).toEqual([]);
+    await page.mouse.move(first.x, first.y);
+    await expect.poll(onTop).toHaveLength(1);
     await page.keyboard.press('Escape');
-    await expect(group.names).toHaveCount(0);
+    await expect.poll(onTop).toEqual([]);
+  });
+
+  // The visitor doesn't have to point at anything: it faces the Americas, where some clubs share a marker.
+  test('fans out the clubs that share a marker, a card each, none over another', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openGlobe(page);
+    const groups = await sharedOnShow(page, '[data-card]');
+    expect(groups.length).toBeGreaterThan(0);
+    for (const { numbers, parts } of groups) {
+      expect(parts).toHaveLength(numbers.length);
+      for (const number of numbers) {
+        const club = clubs.find((one) => one.number === number);
+        const card = parts.find(({ text }) => text.startsWith(club.name));
+        expect(card.text).toContain(`${club.city}, ${club.country}`);
+        expect(card.text).toContain(`D${club.district} · Area ${club.division}${club.area} · Club ${number}`);
+      }
+    }
+    const cards = groups.flatMap(({ parts }) => parts);
+    cards.forEach((card, i) => cards.slice(i + 1).forEach((other) => expect(apart(card, other)).toBe(true)));
   });
 
   test('leaves the list, open, when the browser has no canvas', async ({ page }) => {
@@ -174,16 +198,21 @@ test.describe('the club globe', () => {
 test.describe('the club globe on a phone', () => {
   test.use({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true });
 
-  test('opens a group with a tap, closes it with another, and has room for a thumb', async ({ page }) => {
+  test('names the clubs that share a marker without a tap, holds one with a tap, and has room for a thumb', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openGlobe(page);
-    const group = await shownGroup(page);
-    // 20 px off the marker's middle still counts: a target of more than 44 px, except
-    // towards a neighbour, where the nearer marker wins. These groups have theirs to the south.
-    await page.touchscreen.tap(group.x - 14, group.y - 14);
-    await expect(group.names).toHaveCount(group.count);
-    await page.touchscreen.tap(group.x, group.y);
-    await expect(group.names).toHaveCount(0);
+    const groups = await sharedOnShow(page, 'li');
+    expect(groups.length).toBeGreaterThan(0);
+    for (const { numbers, parts } of groups) {
+      expect(parts.map(({ text }) => text).sort()).toEqual(clubs.filter((club) => numbers.includes(club.number)).map((club) => club.name).sort());
+    }
+
+    const [first] = await labels(page);
+    const held = () => stage(page).locator('[data-label]').evaluateAll((els) => els.filter((el) => el.style.zIndex === '1').length);
+    await page.touchscreen.tap(first.x, first.y);
+    await expect.poll(held).toBe(1);
+    await page.touchscreen.tap(first.x, first.y);
+    await expect.poll(held).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     for (const control of [page.getByRole('button', { name: 'Pause the globe' }), section(page).getByText(/as a list/), section(page).getByRole('link')]) {
