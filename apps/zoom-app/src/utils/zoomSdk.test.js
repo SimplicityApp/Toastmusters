@@ -6125,14 +6125,21 @@ describe("the readout's own lane (#266)", () => {
 
   /**
    * Hold the next background removal at Zoom's prompt. Resolves the removal on
-   * 'allow' and refuses it as Zoom does (10017) on 'deny'.
+   * 'allow' and refuses it as Zoom does (10017) on 'deny'. 'timeout' is nobody
+   * answering: the prompt stays open, but the SDK fails the call after 10 s.
    */
   function holdPrompt() {
     const prompt = {};
     sdkMock.removeVirtualBackground.mockImplementationOnce(
       () => new Promise((resolve, reject) => {
-        prompt.answer = (answer) =>
-          answer === 'allow' ? resolve({}) : reject(Object.assign(new Error('declined'), { code: 10017 }));
+        prompt.answer = (answer) => {
+          if (answer === 'allow') return resolve({});
+          return reject(
+            answer === 'timeout'
+              ? new Error('removeVirtualBackground took longer than 10000ms to respond.\n requestId: abc')
+              : Object.assign(new Error('declined'), { code: 10017 })
+          );
+        };
       })
     );
     return prompt;
@@ -6143,6 +6150,8 @@ describe("the readout's own lane (#266)", () => {
     ["Don't Allow, lane on", 'deny', true],
     ['Allow, lane off', 'allow', false],
     ["Don't Allow, lane off", 'deny', false],
+    ['no answer within 10 s, lane on', 'timeout', true],
+    ['no answer within 10 s, lane off', 'timeout', false],
   ];
 
   // 2026-12-23, Zoom for Mac: green came due while Zoom's prompt for a mode

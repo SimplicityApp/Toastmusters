@@ -4113,10 +4113,11 @@ function sendTimingEvent(reporter, name, properties) {
  * unwind both, since neither should outlive the view that offered it.
  *
  * Leaving Timer + Camera waits for the organizer to answer Zoom's removal
- * prompt, however long that takes, and the speech goes on behind it. Pass the
- * card as a function to have it picked once the old mode is down: one picked at
- * the press would replace a color that came due meanwhile, or put a card back
- * after FINISH.
+ * prompt, or for the SDK to give up on the call after its default 10 s with the
+ * prompt still open, and the speech goes on behind it. Pass the card as a
+ * function to have it picked once the old mode is down: one picked at the press
+ * would replace a color that came due meanwhile, or put a card back after
+ * FINISH.
  *
  * @param {string} mode - New overlay mode ('card', 'camera' or 'stage')
  * @param {string|null|(() => string|null)} card - The card to bring up in the
