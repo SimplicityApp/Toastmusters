@@ -1,7 +1,7 @@
 ---
 id: club-badge-video
 title: Club badge on the video, including after a reload
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/utils/zoomSdk.js
@@ -79,6 +79,11 @@ the card with a name-only badge for ~0.3 s, then badge and logo from 1.5 s on, s
 Timer + Camera had the same shape, about 0.5 s sooner. The club's set showed the name-only badge
 at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt the same day was
 blocked before any click (the Mac was in use).
+
+Run 2026-12-22 (83a3c01, the count-up's own lane, merged locally with dev b6cf0d0, #281 and #294; dev ec56a738 with
+FLAGS_FORCE "1,new_look=0"; `readout_lane` on): BV-03 passes. After ⋯ → Refresh app in Timer + Camera the badge
+with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom raised no prompt. BV-01, BV-02
+and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
 ## Not covered
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.

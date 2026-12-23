@@ -341,6 +341,12 @@ Evidence: the timeline shots with timestamps. PostHog `card_color_applied` for e
 `readout_lane: true`, `readout_lag_ms_max` under 300 (it was about the card's own
 `bg_reply_ms` before the lane), one `setVirtualBackground` per colour in the debug log, and no
 "Could not push the count-up readout" warning.
+Run 2026-12-22 (83a3c01 merged locally with dev b6cf0d0, #281 and #294; dev ec56a738 with FLAGS_FORCE
+"1,new_look=0"; Zoom on macOS; ChairToast1 0:30/0:45/1:00): TC-02, TC-03, TC-04 and TC-16 pass. The video was
+filmed at 30 frames a second for a whole speech (2,338 frames): the longest gap between two updates of the time
+was 1,100 ms. Green, yellow and red showed on the video within 70 ms of the panel. `readout_lane: true`,
+`readout_lag_ms_max` 145, 72 and 64 ms, `total_ms` 57 to 87. FINISH left the blue card with no time on it. The
+other steps were not run. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
 ### TC-17 · human · The same on Zoom for Windows (#266)
 Needs `readout_lane` on for the Windows account. The Windows test PC (machine B) runs the
@@ -352,6 +358,10 @@ a card (`bg_reply_ms` p50 1.9 s, 2026-11-17 to 2026-12-17), and before the lane 
 stood still for that long at every colour.
 Evidence: machine B screenshots across a change, and its `card_color_applied` events:
 `readout_lane: true`, `readout_lag_ms_max` well under `bg_reply_ms`.
+Run 2026-12-22 (machine B in the dev app, so no production flag was needed; a build of all the open PRs together,
+#298 included; Table Topics 1:00/1:30/2:00): passes. Longest gap 1,066 ms, `readout_lag_ms_max` 99, 98 and 49 ms.
+With #298 a card takes about 0.15 s there, so this run did not hold the count-up against a slow card; #294's
+benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
 ## Not covered
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
