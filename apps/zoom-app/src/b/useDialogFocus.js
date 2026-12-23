@@ -44,13 +44,15 @@ export function useDialogFocus(ref, { open, onClose }) {
       }
       const firstEl = focusable[0];
       const lastEl = focusable[focusable.length - 1];
-      // Nothing has focus once the control that had it was disabled or removed.
-      // Focus in some other window over this one is that window's own business.
-      const lost = !document.activeElement || document.activeElement === document.body;
-      if (event.shiftKey && (lost || document.activeElement === firstEl)) {
+      // No control has focus once the one that had it was disabled or removed,
+      // or after a press on the dialog's own text. Focus in some other window
+      // over this one is that window's own business.
+      const active = document.activeElement;
+      const lost = !active || active === document.body || active === dialog;
+      if (event.shiftKey && (lost || active === firstEl)) {
         event.preventDefault();
         lastEl.focus();
-      } else if (!event.shiftKey && (lost || document.activeElement === lastEl)) {
+      } else if (!event.shiftKey && (lost || active === lastEl)) {
         event.preventDefault();
         firstEl.focus();
       }

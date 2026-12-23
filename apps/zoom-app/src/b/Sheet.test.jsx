@@ -109,6 +109,19 @@ describe('Sheet', () => {
     expect(upload).toHaveFocus();
   });
 
+  it('keeps Tab inside after a press on the sheet\'s own text', () => {
+    render(<Harness />);
+    openSheet();
+    // What the browser focuses for a press on a title: the sheet itself.
+    screen.getByRole('dialog').focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(screen.getByRole('button', { name: 'Modern' })).toHaveFocus();
+
+    screen.getByRole('dialog').focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+
   it('with a second sheet on top, only that one answers the keyboard', () => {
     const closeUnder = vi.fn();
     const closeTop = vi.fn();
