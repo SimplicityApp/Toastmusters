@@ -1791,7 +1791,11 @@ describe('the client owns the background, so our record of it goes stale', () =>
     expect(isOverlayActive()).toBe(false);
   });
 
-  it('stops believing in a background the user has already cleared themselves', async () => {
+  it.each([
+    // What Zoom for Windows sends (2026-12-23): the documented code, as a string.
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('stops believing in a background the user has already cleared themselves (code %s)', async (_name, code) => {
     localStorage.setItem('toastmaster_zoom_virtual_background_applied', 'true');
     const { initializeZoomSdk, setOverlayMode, isOverlayActive, removeOverlay, OVERLAY_MODE_CAMERA } =
       await loadModule();
@@ -1799,7 +1803,7 @@ describe('the client owns the background, so our record of it goes stale', () =>
     await setOverlayMode(OVERLAY_MODE_CAMERA, null);
     // 10195: there was nothing to remove, because they cleared it in Zoom.
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('none'), { code: 10195 })
+      Object.assign(new Error('none'), { code })
     );
 
     await removeOverlay();
@@ -1925,7 +1929,7 @@ describe('clearing the video on request', () => {
   });
 
   it.each([
-    // What Zoom for Mac sends (2026-12-23): the documented code, as a string.
+    // What Zoom sends on Mac and Windows (2026-12-23): the documented code, as a string.
     ['as a string', '10017'],
     ['as a number, as documented', 10017],
   ])('reports a declined confirmation as declined, not as a failure (code %s)', async (_name, code) => {
@@ -1945,6 +1949,28 @@ describe('clearing the video on request', () => {
     sdkMock.removeVirtualBackground.mockClear();
     await clearVideoPipelines();
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
+  });
+
+  it.each([
+    // What Zoom for Windows sends (2026-12-23): the documented code, as a string.
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('counts a filter that is already gone as cleared (code %s)', async (_name, code) => {
+    localStorage.setItem('toastmaster_zoom_video_filter_applied', 'true');
+    const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.deleteVideoFilter.mockRejectedValueOnce(
+      Object.assign(new Error('No video filter exists.'), { code })
+    );
+
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
+
+    expect(sdkMock.deleteVideoFilter).toHaveBeenCalledTimes(1);
+
+    // Forgotten, so the next press does not ask for it, and fail, again.
+    sdkMock.deleteVideoFilter.mockClear();
+    await clearVideoPipelines();
+    expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
   });
 
   it('reports a prompt nobody answered in time as unanswered, neither refused nor failed', async () => {
@@ -1970,6 +1996,23 @@ describe('clearing the video on request', () => {
     sdkMock.removeVirtualForeground.mockRejectedValueOnce(sdkTimedOut('removeVirtualForeground'));
 
     expect(await clearVideoPipelines()).toMatchObject({ ok: false, unanswered: false });
+  });
+
+  it.each([
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('forgets a count-up that is already gone on a mode switch (code %s)', async (_name, code) => {
+    localStorage.setItem('toastmaster_zoom_virtual_foreground_applied', 'true');
+    const { initializeZoomSdk, setOverlayMode, OVERLAY_MODE_STAGE } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.removeVirtualForeground.mockRejectedValueOnce(
+      Object.assign(new Error('nothing applied'), { code })
+    );
+
+    await setOverlayMode(OVERLAY_MODE_STAGE, null);
+
+    expect(sdkMock.removeVirtualForeground).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('toastmaster_zoom_virtual_foreground_applied')).toBeNull();
   });
 
   it('still finds a background left behind by an earlier session', async () => {
@@ -3355,12 +3398,15 @@ describe('an own background the organizer set in the app', () => {
     expect(await removeOwnBackground()).toBe(outcome);
   });
 
-  it('treats an already-bare camera as removed, since that is the state asked for', async () => {
+  it.each([
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('treats an already-bare camera as removed, since that is the state asked for (code %s)', async (_name, code) => {
     const { initializeZoomSdk, removeOwnBackground } = await loadModule();
     await initializeZoomSdk();
     stubImage();
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('nothing applied'), { code: 10195 })
+      Object.assign(new Error('nothing applied'), { code })
     );
 
     expect(await removeOwnBackground()).toBe('removed');

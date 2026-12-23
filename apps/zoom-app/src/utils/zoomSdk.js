@@ -1127,7 +1127,7 @@ async function removeForegroundReadout() {
     markVirtualForegroundApplied(false);
     log('Removed the count-up readout', 'info');
   } catch (error) {
-    if (error.code === ERROR_NOTHING_APPLIED) {
+    if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
       markVirtualForegroundApplied(false);
     } else {
       log(`Could not remove the count-up readout: ${error.message || error.name}`, 'warn');
@@ -1475,7 +1475,7 @@ export async function removeOwnBackground() {
         if (answer) {
           log(`Zoom's removal confirmation was ${answer}; the organizer's video is unchanged`, 'info');
           outcome = answer;
-        } else if (error.code === ERROR_NOTHING_APPLIED) {
+        } else if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
           // Already bare, which is the state being asked for.
           outcome = 'removed';
         } else {
@@ -4191,8 +4191,10 @@ export async function setOverlayMode(mode, card) {
 }
 
 // Zoom's code for "there was nothing applied", which is a normal outcome here,
-// not a failure.
-const ERROR_NOTHING_APPLIED = 10195;
+// not a failure. Text, for sdkErrorKind: the SDK documents its codes as numbers
+// and passes on what the client sent, which on Mac and Windows is a string
+// (2026-12-23).
+const ERROR_NOTHING_APPLIED = '10195';
 
 /**
  * Which API putting the user's background back will actually need.
@@ -4322,8 +4324,7 @@ const ERROR_REMOVAL_DECLINED = '10017';
  * What a failed removal says about Zoom's confirmation prompt, or null when it
  * failed for another reason.
  *
- * Compared as text: the SDK documents 10017 as a number and passes on whatever
- * the client sent, which on Zoom for Mac is the string '10017' (2026-12-23).
+ * Compared as text, for the reason given at ERROR_NOTHING_APPLIED.
  * 'unanswered' is the SDK giving up after 10 s. Zoom's prompt stays open, and a
  * later Allow still takes the background off without the app being told.
  *
@@ -4565,7 +4566,7 @@ async function clearVideoPipelinesInternal(timing = null) {
         if (answer === 'declined') declined = true;
         else unanswered = true;
         stillThere(what);
-      } else if (error.code === ERROR_NOTHING_APPLIED || !expected) {
+      } else if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED || !expected) {
         log(`No ${what} to clear (code ${code})`, 'info');
       } else {
         log(`Could not clear ${what} (code ${code}): ${error.message || error.name}`, 'warn');
@@ -4710,7 +4711,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
     log(`Failed to remove overlay (mode: ${mode}): ${error.message || error.name}`, 'error');
     if (error.code) {
       log(`Error code: ${error.code}`, 'error');
-      if (error.code === ERROR_NOTHING_APPLIED) {
+      if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
         log('No overlay exists to remove', 'warn');
         // Nothing was there, so stop recording one. Otherwise a flag left true
         // by an overlay the user cleared themselves would ask Zoom to remove it
