@@ -5970,10 +5970,10 @@ describe("the readout's own lane (#266)", () => {
     expect(event).toMatchObject({ status: 'yellow', readout_lane: false, readout_lag_ms_max: 2000 });
   });
 
-  it('never drops a card change that is waiting behind a slow one', async () => {
+  it.each([['on', true], ['off', false]])('never drops a card change that is waiting behind a slow one (lane %s)', async (_name, lane) => {
     // Two thresholds inside one slow background push: the second card waits
     // its turn, and the ticks in between must not push it out of the queue.
-    const { mod, reporter } = await speech();
+    const { mod, reporter } = await speech({ lane });
     const yellow = hold(sdkMock.setVirtualBackground);
 
     const toYellow = tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
@@ -6209,6 +6209,275 @@ describe("the readout's own lane (#266)", () => {
     expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
     expect(sdkMock.setVirtualBackground.mock.calls.length).toBe(backgrounds);
     expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  // The eraser mid-speech. A color that comes due after the press goes up once
+  // the prompt is out of the way, whatever the answer. With the lane off, each
+  // second's readout used to push the waiting card out of the queue, and the
+  // old card stood until the next color.
+  it.each(LANES_AND_ANSWERS)('shows the color that came due during the prompt of the eraser (%s)', async (_name, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    const card = tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    // The Live tab pushes the same color a moment later.
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:01');
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }]]);
+
+    prompt.answer(answer);
+    await Promise.all([cleared, card]);
+    await drain();
+
+    // Yellow, once, with the time as it stands now.
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }], [{ fileUrl: YELLOW }]]);
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'camera', busy_with: 'removal' }),
+    ]);
+
+    // And the count-up goes on from there.
+    tick(mod, '01:03');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('01:03');
+  });
+
+  it.each(LANES_AND_ANSWERS)('puts no card up after the eraser when no color came due (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00');
+    await drain();
+    prompt.answer(answer);
+    await cleared;
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    // Refused or unanswered, the old card is still there, and so is its time.
+    expect(mod.isOverlayActive()).toBe(answer !== 'allow');
+    if (answer !== 'allow') expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(LANES_AND_ANSWERS)('shows no color that came due after the eraser once the speech is over (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    tick(mod, '01:01');
+    await drain();
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    prompt.answer(answer);
+    await Promise.all([cleared, finished]);
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it.each([['on', true], ['off', false]])('keeps a readout hidden that was hidden while a card waited (lane %s)', async (_name, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    mod.setOverlayTimeVisible(false);
+    await drain();
+    const pushes = sdkMock.setVirtualForeground.mock.calls.length;
+    prompt.answer('deny');
+    await cleared;
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: YELLOW });
+    expect(sdkMock.setVirtualForeground.mock.calls.length).toBe(pushes);
+
+    mod.setOverlayTimeVisible(true);
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it('never drops a card change that is waiting behind a slow readout with the lane off', async () => {
+    const { mod } = await speech({ lane: false });
+    const readout = hold(sdkMock.setVirtualForeground);
+    tick(mod, '01:00');
+    await drain();
+    expect(readout.started).toBe(true);
+    const toYellow = tick(mod, '01:01', { url: YELLOW, status: 'yellow' });
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+    readout.release();
+    await toYellow;
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: YELLOW });
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+  });
+
+  // Pressed away and straight back while Zoom's prompt is open. The way back
+  // used to be ignored, because the old mode was still the current one, and the
+  // first press then won: the video in Timer Only, the panel on Timer + Camera.
+  const AWAY_AND_BACK = ['card', 'stage'].flatMap((mode) =>
+    LANES_AND_ANSWERS.map(([name, answer, lane]) => [`${mode}, ${name}`, mode, answer, lane])
+  );
+
+  it.each(AWAY_AND_BACK)('stays in Timer + Camera when the mode is switched away and back during the prompt (%s)', async (_name, away, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const cardDue = () => due;
+    const left = mod.setOverlayMode(away, cardDue);
+    // The Live tab pushes the color again whenever the mode changes.
+    if (away === 'card') mod.applyOverlay(due);
+    await drain();
+    tick(mod, '01:00');
+    const back = mod.setOverlayMode('camera', cardDue);
+    mod.applyOverlay(due);
+    await drain();
+    due = YELLOW;
+    const card = tick(mod, '01:01', { url: YELLOW, status: 'yellow' });
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+
+    prompt.answer(answer);
+    await Promise.all([left, back, card]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.removeVirtualBackground).toHaveBeenCalledTimes(1);
+    // Never the other mode's card, not even for a moment.
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }], [{ fileUrl: YELLOW }]]);
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'camera' }),
+    ]);
+
+    await tick(mod, '01:03', { url: RED, status: 'red' });
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: RED });
+    expect(renderedLabels(operations).at(-1)).toBe('01:03');
+  });
+
+  it.each(AWAY_AND_BACK)('has the same card up after away and back when no color came due (%s)', async (_name, away, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const left = mod.setOverlayMode(away, () => GREEN);
+    await drain();
+    const back = mod.setOverlayMode('camera', () => GREEN);
+    tick(mod, '01:00');
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([left, back]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: GREEN });
+    expect(lastCall(sdkMock.setVirtualBackground)).toBeGreaterThan(lastCall(sdkMock.removeVirtualBackground));
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(AWAY_AND_BACK)('brings no card back when the speech ends after away and back (%s)', async (_name, away, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const left = mod.setOverlayMode(away, () => due);
+    await drain();
+    const back = mod.setOverlayMode('camera', () => due);
+    await drain();
+    due = null;
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    prompt.answer(answer);
+    await Promise.all([left, back, finished]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it.each(LANES_AND_ANSWERS)('ends in the mode pressed last: away, back and away again (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const presses = [];
+    for (const mode of ['card', 'camera', 'card']) {
+      presses.push(mod.setOverlayMode(mode, () => GREEN));
+      await drain();
+    }
+    prompt.answer(answer);
+    await Promise.all(presses);
+    await drain();
+    tick(mod, '01:00');
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('card');
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalled();
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(LANES_AND_ANSWERS)('ends on the stage when it was pressed after Timer Only (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const toCard = mod.setOverlayMode('card', () => GREEN);
+    await drain();
+    const toStage = mod.setOverlayMode('stage', () => GREEN);
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([toCard, toStage]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('stage');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['on', true], ['off', false]])('stays on the stage when it is left and entered again while its share stops (lane %s)', async (_name, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    await mod.setOverlayMode('stage', null);
+    await mod.setAppShare(true);
+    const stop = hold(sdkMock.shareApp);
+    const left = mod.setOverlayMode('card', () => GREEN);
+    await drain();
+    expect(stop.started).toBe(true);
+    const back = mod.setOverlayMode('stage', () => GREEN);
+    await drain();
+    stop.release();
+    await Promise.all([left, back]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('stage');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+  });
+
+  it.each([['on', true], ['off', false]])('ends the share of a stage left again during its prompt (lane %s)', async (_name, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const toStage = mod.setOverlayMode('stage', null);
+    await drain();
+    // The stage is on screen while the prompt is open, Share button and all.
+    await mod.setAppShare(true);
+    const back = mod.setOverlayMode('camera', () => GREEN);
+    await drain();
+    prompt.answer('allow');
+    await Promise.all([toStage, back]);
+    await drain();
+
+    expect(mod.isAppShareActive()).toBe(false);
+    expect(mod.getOverlayMode()).toBe('camera');
   });
 
   it.each([

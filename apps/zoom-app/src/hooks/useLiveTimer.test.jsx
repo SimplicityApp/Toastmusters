@@ -814,6 +814,20 @@ describe("useLiveTimer: a mode switch waiting on Zoom's prompt", () => {
     expect(shown).toEqual([card('blue')]);
   });
 
+  it('passes the way back on while the prompt is open, with the color due now', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => {
+      live.current.handleModeSwitch('camera');
+    });
+    expect(live.current.overlayMode).toBe('camera');
+    expect(setOverlayMode.mock.calls.map(([mode]) => mode)).toEqual(['card', 'camera']);
+    runFor(10);
+    // zoomSdk.test.js proves what the overlay layer makes of the two presses.
+    expect(setOverlayMode.mock.calls[1][1]()).toBe(card('green'));
+    await answer();
+    expect(live.current.overlayMode).toBe('camera');
+  });
+
   it('follows a held swatch, not the timer', async () => {
     const { live } = switchBeforeGreen();
     act(() => live.current.handleStop());
