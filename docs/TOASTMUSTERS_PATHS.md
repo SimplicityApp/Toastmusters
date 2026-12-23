@@ -112,7 +112,7 @@ events, none of them about the visitor:
   `marker_hover`, `marker_tap`, `cluster_expand`, `pause`, `list_open`
 - `club_globe_labels_shown` {`clubs`, `countries`, `count`}: the clubs whose
   names the globe showed, sent together when the visitor scrolls on or leaves.
-  A group of clubs counts once it is opened, because its closed label names none
+  Clubs that share a marker are all named without opening it, so they count too
 
 Which clubs are on it, and how to change them: `apps/web/src/data/README.md`.
 

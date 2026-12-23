@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { byName, clubPlace } from '../../data/clubs';
-import { clusterClubs, sharedPlace } from './globe';
+import { byName, clubPlace, clubUnit } from '../../data/clubs';
+import { FAN_FROM_PX, clusterClubs, sharedPlace } from './globe';
 import { RADIUS, createGlobeView } from './globeView';
 
 /**
@@ -79,40 +79,61 @@ export default function ClubGlobe({ clubs, held, still, onInteract, onShown, onF
     >
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
       {clusters.map(({ id, clubs: here }) => (
-        <div
+        <Label
           key={id}
-          ref={(element) => { if (element) labels.current.set(id, element); else labels.current.delete(id); }}
+          clubs={here}
+          fan={here.length > 1 && size >= FAN_FROM_PX}
+          attach={(element) => { if (element) labels.current.set(id, element); else labels.current.delete(id); }}
           data-label={id}
-          style={{ opacity: 0 }}
-          className={`pointer-events-none absolute left-0 top-0 w-max ${open?.id === id ? 'max-w-[15rem]' : 'max-w-[11.5rem] sm:max-w-[15rem]'} rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-center [text-wrap:balance] shadow-md transition-opacity duration-200 motion-reduce:transition-none`}
-        >
-          <Label clubs={here} open={open?.id === id} />
-        </div>
+        />
       ))}
     </div>
   );
 }
 
-function Label({ clubs, open }) {
-  if (clubs.length === 1) {
+const CARD = 'rounded-xl border border-stone-200 bg-white/95 shadow-md';
+const LABEL = 'pointer-events-none absolute left-0 top-0 w-max transition-opacity duration-200 motion-reduce:transition-none';
+
+/**
+ * One marker's label. Clubs that share a marker are all named, without having
+ * to point at it: a card each, fanned out beside the marker (globeView.js draws
+ * the lines), or one list where the stage is too narrow for that.
+ */
+function Label({ clubs, fan, attach, ...rest }) {
+  if (fan) {
     return (
-      <>
-        <p className="text-sm font-semibold leading-tight text-ink">{clubs[0].name}</p>
-        <p className="mt-0.5 text-xs text-stone-600">{clubPlace(clubs[0])}</p>
-      </>
+      <div ref={attach} {...rest} style={{ opacity: 0 }} className={`${LABEL} flex max-w-[13.5rem] flex-col gap-1.5`}>
+        {byName(clubs).map((club) => (
+          <div key={club.number} data-card className={`${CARD} px-2.5 py-1.5`}>
+            <ClubLines club={club} />
+          </div>
+        ))}
+      </div>
     );
   }
   return (
-    <>
-      <p className="text-sm font-semibold leading-tight text-ink">{clubs.length} clubs</p>
-      <p className="mt-0.5 text-xs text-stone-600">{sharedPlace(clubs)}</p>
-      {open && (
-        <ul className="mt-1.5 space-y-1 border-t border-stone-200 pt-1.5 text-left text-xs text-ink [text-wrap:wrap]">
-          {byName(clubs).map((club) => (
-            <li key={club.number}>{club.name}</li>
-          ))}
-        </ul>
+    <div ref={attach} {...rest} style={{ opacity: 0 }} className={`${LABEL} ${CARD} max-w-[12.5rem] max-[359px]:max-w-[11rem] px-3 py-2 text-center [text-wrap:balance] sm:max-w-[15rem]`}>
+      {clubs.length === 1 ? <ClubLines club={clubs[0]} /> : (
+        <>
+          <p className="text-sm font-semibold leading-tight text-ink">{clubs.length} clubs</p>
+          <p className="mt-0.5 text-xs text-stone-600">{sharedPlace(clubs)}</p>
+          <ul className="mt-1.5 space-y-1 border-t border-stone-200 pt-1.5 text-left text-xs leading-tight text-ink [text-wrap:wrap]">
+            {byName(clubs).map((club) => (
+              <li key={club.number}>{club.name}</li>
+            ))}
+          </ul>
+        </>
       )}
+    </div>
+  );
+}
+
+function ClubLines({ club }) {
+  return (
+    <>
+      <p className="text-[13px] font-semibold leading-tight text-ink">{club.name}</p>
+      <p className="mt-0.5 text-[11px] leading-snug text-stone-600">{clubPlace(club)}</p>
+      <p className="text-[11px] leading-snug text-stone-600">{clubUnit(club, { short: true })}</p>
     </>
   );
 }
