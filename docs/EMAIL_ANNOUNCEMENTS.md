@@ -155,7 +155,7 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
 | `optin:zoom:<uid>` | `{ optedInAt, wording }` | a Yes in the Zoom app (`worker/email-updates.js`) | on uninstall |
-| `optout:zoom:<uid>` | `{ optedOutAt, reason? }` | `/unsubscribe`, a No in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` | on uninstall |
+| `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, a No in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
 `maillog` is the log of who was sent what: when, to which address, and Resend's message id.
@@ -509,7 +509,8 @@ The Zoom app asks "Email me about new features?" in a window with **Yes, email m
 - **Changing it.** In the footer, Feedback → "Email updates: on" or "off", at any time.
 - **What is kept.** A yes: the date and the id of the words they saw. A no: the same opt-out
   note as an unsubscribe, so no later send reaches them. Saying yes again after a no or an
-  unsubscribe counts. After a spam report or a dead address the app offers nothing.
+  unsubscribe counts. After a spam report or a dead address the app offers nothing, even if the
+  person also unsubscribed.
 - **Counting.** PostHog gets `email_updates_answered` with `answer` (`yes` or `no`) and `source`
   (`prompt` or `menu`), and the `periodic_prompt_*` events with `prompt: email_updates`. Count
   the list itself with the dry run, or:
@@ -520,15 +521,15 @@ The Zoom app asks "Email me about new features?" in a window with **Yes, email m
 
 **Switching it on** (once per environment). The question names who is asking and their mailing
 address, as a request for consent has to under CASL. That address is not in this public
-repository, so **nobody is asked, and the menu has no Email updates, until the Worker has it**.
-Use the address the emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)); everyone
+repository, so **nobody is asked until the Worker has it**. Use the address the emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)); everyone
 who is asked can read it:
 
 ```bash
 npx wrangler secret put ANNOUNCE_POSTAL_ADDRESS
 ```
 
-Deleting that secret stops the asking again; the answers stay.
+Deleting that secret stops the asking again. The answers stay, and someone who said yes can still
+stop the emails from the menu.
 
 **Changing the words.** They are in `packages/shared/emailUpdates.js`, each version under its own
 id. Never edit one that has been out: add a new one, so a stored yes still shows what it was a

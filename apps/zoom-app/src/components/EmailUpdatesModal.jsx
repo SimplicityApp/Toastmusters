@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { EMAIL_UPDATES_SENDER, EMAIL_UPDATES_WORDING, EMAIL_UPDATES_WORDINGS } from '@toastmaster-timer/shared';
 import { getEmailUpdates, saveEmailUpdates } from '../utils/emailUpdates';
+import { useLook } from '../b/LookContext';
+import Sheet from '../b/Sheet';
+import { useDialogFocus } from '../b/useDialogFocus';
 
 const WORDS = EMAIL_UPDATES_WORDINGS[EMAIL_UPDATES_WORDING];
 const BUTTON = 'px-4 py-2 font-semibold rounded-lg transition-colors text-sm disabled:opacity-60';
@@ -28,6 +31,7 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [answer, setAnswer] = useState(null);
+  const look = useLook();
 
   // The thank-you closes itself; closing it by hand first cancels that.
   const onAnsweredRef = useRef(onAnswered);
@@ -50,8 +54,9 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
     setAnswer(on);
   };
 
+  // Works while a save is on its way too: a slow connection must not keep this
+  // over the timer, and the answer still counts once it is saved.
   const close = () => {
-    if (saving) return;
     if (answer === null) onDismiss();
     else onAnswered(answer);
   };
@@ -61,60 +66,91 @@ export default function EmailUpdatesModal({ source, onAnswered, onDismiss }) {
   // no, so the button that changes nothing just closes.
   const refuse = opened?.status === 'off' ? close : () => save(false);
 
+  const title = isOn ? 'Email updates are on' : WORDS.title;
+  const body = (
+    <>
+      {answer !== null ? (
+        <p className="py-4 text-center font-medium text-green-700" role="status">
+          {answer ? "Thank you! We'll be in touch when there's something new." : "OK, we won't email you about the app."}
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-gray-700">
+            {isOn ? "You said yes to emails about the app. They go to the email address on your Zoom account." : WORDS.body}
+          </p>
+          {!isOn && (
+            <p className="mb-4 text-xs text-gray-600">
+              {WORDS.withdraw} From {EMAIL_UPDATES_SENDER.name}, {opened?.postalAddress}, {EMAIL_UPDATES_SENDER.contactEmail}.
+            </p>
+          )}
+          {failed && (
+            <p className="mb-3 text-sm text-red-700" role="alert">
+              That didn&apos;t save. Check your connection and try again.
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {isOn ? (
+              <>
+                <button type="button" className={PLAIN} disabled={saving} onClick={() => save(false)}>
+                  Stop the emails
+                </button>
+                <button type="button" className={MAIN} disabled={saving} onClick={close}>
+                  Keep them
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={PLAIN} disabled={saving} onClick={refuse}>
+                  {WORDS.no}
+                </button>
+                <button type="button" className={MAIN} disabled={saving} onClick={() => save(true)}>
+                  {WORDS.yes}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+
+  // Design B (plan 13): the same question as a sheet from the bottom edge.
+  if (look === 'b') {
+    return (
+      <Sheet open onClose={close} title={title}>
+        {body}
+      </Sheet>
+    );
+  }
+  return (
+    <ClassicDialog title={title} onClose={close}>
+      {body}
+    </ClassicDialog>
+  );
+}
+
+function ClassicDialog({ title, onClose, children }) {
+  const ref = useRef(null);
+  useDialogFocus(ref, { open: true, onClose });
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="email-updates-title" className="w-full max-w-md rounded-lg bg-white p-6">
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="email-updates-title"
+        tabIndex={-1}
+        className="w-full max-w-md rounded-lg bg-white p-6 outline-none"
+      >
         <div className="mb-3 flex items-start justify-between gap-2">
           <h3 id="email-updates-title" className="text-lg font-semibold">
-            {isOn ? 'Email updates are on' : WORDS.title}
+            {title}
           </h3>
-          <button type="button" onClick={close} className="flex-shrink-0 text-gray-400 hover:text-gray-600" aria-label="Close">
+          <button type="button" onClick={onClose} className="flex-shrink-0 text-gray-400 hover:text-gray-600" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
-
-        {answer !== null ? (
-          <p className="py-4 text-center font-medium text-green-700" role="status">
-            {answer ? "Thank you! We'll be in touch when there's something new." : "OK, we won't email you about the app."}
-          </p>
-        ) : (
-          <>
-            <p className="mb-3 text-sm text-gray-700">
-              {isOn ? "You said yes to emails about the app. They go to the email address on your Zoom account." : WORDS.body}
-            </p>
-            {!isOn && (
-              <p className="mb-4 text-xs text-gray-600">
-                {WORDS.withdraw} From {EMAIL_UPDATES_SENDER.name}, {opened?.postalAddress}, {EMAIL_UPDATES_SENDER.contactEmail}.
-              </p>
-            )}
-            {failed && (
-              <p className="mb-3 text-sm text-red-700" role="alert">
-                That didn&apos;t save. Check your connection and try again.
-              </p>
-            )}
-            <div className="flex flex-wrap justify-end gap-2">
-              {isOn ? (
-                <>
-                  <button type="button" className={PLAIN} disabled={saving} onClick={() => save(false)}>
-                    Stop the emails
-                  </button>
-                  <button type="button" className={MAIN} disabled={saving} onClick={close}>
-                    Keep them
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className={PLAIN} disabled={saving} onClick={refuse}>
-                    {WORDS.no}
-                  </button>
-                  <button type="button" className={MAIN} disabled={saving} onClick={() => save(true)}>
-                    {WORDS.yes}
-                  </button>
-                </>
-              )}
-            </div>
-          </>
-        )}
+        {children}
       </div>
     </div>
   );

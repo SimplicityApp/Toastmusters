@@ -65,8 +65,9 @@ Evidence: KV values; screenshots of the menu in both states.
 
 ### EU-04 · auto · Nothing without a mailing address
 Do: delete the ANNOUNCE_POSTAL_ADDRESS secret on dev and reopen the app.
-Expect: the session answers `emailUpdates: null`; the Feedback menu has only Send feedback and Rate
-the app; no question after three speeches.
+Expect: for an account without a yes, the session answers `emailUpdates: null`; the Feedback menu
+has only Send feedback and Rate the app; no question after three speeches. An account that said yes
+still sees **Email updates: on** and can stop them.
 Evidence: `reqs.sh` session response; screenshot of the menu.
 
 ## Not covered

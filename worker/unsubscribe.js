@@ -98,19 +98,28 @@ export function unsubscribeUrl(origin, secret, uid, campaign) {
 }
 
 /**
- * Record one user's opt-out. Idempotent: a second confirmation keeps the first
- * time and spends no write. A person's own unsubscribe takes the place of one
- * recorded for them after a bounce or a complaint. Rejects when KV does.
+ * Record one user's opt-out: { optedOutAt, reason?, own? }. Idempotent: the
+ * first time is kept, and a repeat spends no write.
+ *
+ * `reason` says Resend reported a bounce or a complaint. Once recorded it
+ * stays, whichever came first, because a later yes in the app must not clear
+ * it (worker/email-updates.js). `own` marks that the person also unsubscribed
+ * themselves, so that is counted once too. Rejects when KV does.
  *
  * @param {string} [reason] - why, when it was not the person's own unsubscribe
- * @returns {Promise<{recorded: boolean, optedOutAt: number}>}
+ * @returns {Promise<{recorded: boolean, optedOutAt: number}>} recorded: whether this added anything
  */
 export async function recordOptOut(store, uid, now = Date.now(), reason) {
   const existing = await store.get(optOutKey(uid), 'json');
   const known = existing && typeof existing.optedOutAt === 'number';
-  if (known && (reason || !existing.reason)) return { recorded: false, optedOutAt: existing.optedOutAt };
+  // No reason on a record means it was the person's own.
+  const own = known && (!existing.reason || existing.own === true);
+  if (known && (reason ? existing.reason : own)) return { recorded: false, optedOutAt: existing.optedOutAt };
+
   const optedOutAt = known ? existing.optedOutAt : now;
-  await store.put(optOutKey(uid), JSON.stringify({ optedOutAt, ...(reason ? { reason } : {}) }));
+  const reported = reason || (known && existing.reason);
+  const record = reported ? { optedOutAt, reason: reported, ...(own || !reason ? { own: true } : {}) } : { optedOutAt };
+  await store.put(optOutKey(uid), JSON.stringify(record));
   return { recorded: true, optedOutAt };
 }
 

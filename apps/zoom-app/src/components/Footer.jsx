@@ -39,7 +39,8 @@ const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
 /**
  * The panel's footer, in both looks (#160): three equal columns, left to
  * right, Feedback (a small menu: Send feedback, Rate the app, and Email updates
- * where the Worker offers them), the Pro slot and Buy me a coffee. The coffee is a thank-you only: it unlocks nothing.
+ * where the Worker offers them), the Pro slot and Buy me a coffee. The coffee is
+ * a thank-you only: it unlocks nothing.
  *
  * @param {{look?: 'classic' | 'new'}} props
  */

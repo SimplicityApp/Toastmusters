@@ -19,9 +19,9 @@ import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
  *
  * An opt-out always wins over a yes, so taking a yes back is the opt-out every
  * send already honours, whichever way it came. Saying yes again after an
- * unsubscribe clears that opt-out. An opt-out that stands only because Resend
- * reported a spam complaint or a dead address (its `reason`) is never cleared
- * here: those people are offered nothing.
+ * unsubscribe clears that opt-out. One that carries a `reason`, because Resend
+ * reported a spam complaint or a dead address, is never cleared here: those
+ * people are offered nothing.
  */
 
 export const OPT_IN_PREFIX = 'optin:zoom:';
@@ -48,21 +48,21 @@ function statusOf({ contact, optIn, optOut }) {
 
 /**
  * What the app may offer this user, for /api/zoom/session. Null offers
- * nothing: no address on file, an address Resend told us to leave alone, a
- * failed read, or no mailing address set on this deployment, which the
- * question has to show.
+ * nothing: no address on file, an address Resend told us to leave alone, or a
+ * failed read. The question has to show our mailing address, so without one
+ * set on this deployment nobody is asked; a yes can still be taken back.
  *
  * @param {Object} env - PROFILES, ANNOUNCE_POSTAL_ADDRESS
  * @param {string} uid
- * @returns {Promise<{status: 'ask'|'on'|'off', postalAddress: string}|null>} never rejects
+ * @returns {Promise<{status: 'ask'|'on'|'off', postalAddress: string|null}|null>} never rejects
  */
 export async function readEmailUpdates(env, uid) {
   const store = env?.PROFILES;
-  const postalAddress = env?.ANNOUNCE_POSTAL_ADDRESS?.trim();
-  if (!store || !uid || !postalAddress) return null;
+  const postalAddress = env?.ANNOUNCE_POSTAL_ADDRESS?.trim() || null;
+  if (!store || !uid) return null;
   try {
     const status = statusOf(await readRecords(store, uid));
-    return status && { status, postalAddress };
+    return status === 'on' || (status && postalAddress) ? { status, postalAddress } : null;
   } catch (error) {
     console.error('Failed to read email updates for', uid, error?.message || error);
     return null;

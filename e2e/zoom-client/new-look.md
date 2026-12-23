@@ -605,7 +605,7 @@ read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "
 "rows need a role" banner too") stand in.
 
 ## Not covered
-- Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): the footer's Feedback menu gains a third item, "Email updates: on" or "off", only where the Worker offers it (a mailing address set, a stored contact), so on dev as deployed the menu is unchanged. The three columns and their labels do not change; no NL step moves. `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` (the footer's Feedback menu at 360 and 400 px) stand in.
+- Reviewed against the email question (`feat/296-email-opt-in`, 2026-12-22, #296): the footer's Feedback menu gains a third item, "Email updates: on" or "off", only where the Worker offers it (a mailing address set, a stored contact), so on dev as deployed the menu is unchanged. The three columns and their labels do not change. `b/Sheet.jsx`'s keyboard handling moved as it was into `b/useDialogFocus.js`, which the email question shares; no NL step moves. `apps/zoom-app/src/b/Sheet.test.jsx`, `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` (the footer's Feedback menu at 360 and 400 px) stand in.
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
   `appLinks.js`'s install fallback (`ZOOM_INSTALL_URL`) and the two support help links move from
   `www.timer.simple-tech.app` to `www.toastmusters.com`. No NL step opens them: the help links

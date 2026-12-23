@@ -64,10 +64,15 @@ describe('what the app may offer', () => {
     expect(await readEmailUpdates(makeEnv(seed), UID)).toBeNull();
   });
 
-  it('offers nothing, and reads nothing, until the mailing address the question must show is set', async () => {
-    const env = makeEnv({ [CONTACT]: contact }, { ANNOUNCE_POSTAL_ADDRESS: ' ' });
-    expect(await readEmailUpdates(env, UID)).toBeNull();
-    expect(env.PROFILES.get).not.toHaveBeenCalled();
+  it('asks nobody without the mailing address the question must show, but still lets a yes be taken back', async () => {
+    const unset = { ANNOUNCE_POSTAL_ADDRESS: ' ' };
+    const yes = { [CONTACT]: contact, [OPT_IN]: { optedInAt: 1 } };
+    expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact }, unset), UID)).toBeNull();
+    expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact, [OPT_OUT]: { optedOutAt: 2 } }, unset), UID)).toBeNull();
+    expect(await readEmailUpdates(makeEnv(yes, unset), UID)).toEqual({ status: 'on', postalAddress: null });
+    const env = makeEnv(yes, unset);
+    await handleEmailUpdates(post({ on: false }), env, { now: NOW });
+    expect(env.stored(OPT_OUT)).toEqual({ optedOutAt: NOW });
   });
 
   it('offers nothing when the store is missing or down', async () => {
@@ -116,6 +121,19 @@ describe('POST /api/zoom/email-updates', () => {
     expect(res.status).toBe(409);
     expect(env.PROFILES.put).not.toHaveBeenCalled();
     expect(env.PROFILES.delete).not.toHaveBeenCalled();
+  });
+
+  it('never clears a spam report, whether the person said no here before it or after', async () => {
+    for (const order of [['complained', null], [null, 'complained']]) {
+      const env = makeEnv({ [CONTACT]: contact, [OPT_IN]: { optedInAt: 1, wording: EMAIL_UPDATES_WORDING } });
+      for (const reason of order) {
+        if (reason) await recordOptOut(env.PROFILES, UID, 2, reason);
+        else await handleEmailUpdates(post({ on: false }), env, { now: NOW });
+      }
+      expect(await status(env)).toBeNull();
+      expect((await handleEmailUpdates(post(YES), env, { now: NOW })).status).toBe(409);
+      expect(env.stored(OPT_OUT)).toMatchObject({ reason: 'complained' });
+    }
   });
 
   it('someone whose yes is only half saved stays opted out', async () => {

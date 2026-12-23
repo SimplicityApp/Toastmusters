@@ -5,6 +5,7 @@ import EmailUpdatesModal from './EmailUpdatesModal';
 import Footer from './Footer';
 import PeriodicPrompts from './PeriodicPrompts';
 import { ToastProvider } from '../context/ToastContext';
+import { LookContext } from '../b/LookContext';
 import { getEmailUpdates, setEmailUpdates } from '../utils/emailUpdates';
 import { trackEvent } from '../utils/posthog';
 
@@ -38,10 +39,14 @@ afterEach(() => {
 const sent = () => fetch.mock.calls.map(([url, init]) => [url, init.headers.Authorization, JSON.parse(init.body)]);
 
 describe('the question', () => {
-  function open(status) {
+  function open(status, look = 'classic') {
     setEmailUpdates(at(status));
     const handlers = { onAnswered: vi.fn(), onDismiss: vi.fn() };
-    render(<EmailUpdatesModal source="menu" {...handlers} />);
+    render(
+      <LookContext.Provider value={look}>
+        <EmailUpdatesModal source="menu" {...handlers} />
+      </LookContext.Provider>
+    );
     return handlers;
   }
 
@@ -89,6 +94,32 @@ describe('the question', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onAnswered).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['classic', 'b'])('works from the keyboard in the %s look: focus moves in, Escape closes and answers nothing', (look) => {
+    const { onAnswered, onDismiss } = open('ask', look);
+    expect(question()).toContainElement(document.activeElement);
+    // Landing on Yes would let a stray Enter or Space say it.
+    expect(document.activeElement).toHaveAccessibleName('Close');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('a stalled connection never holds the dialog: it can be closed, and the save gives up', async () => {
+    fetch.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    }));
+    const { onDismiss } = open('ask');
+    press('Yes, email me');
+    expect(screen.getByRole('button', { name: 'Yes, email me' })).toBeDisabled();
+    press('Close');
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    await act(async () => vi.advanceTimersByTime(8000));
+    expect(await screen.findByRole('alert')).toHaveTextContent("didn't save");
+    expect(getEmailUpdates().status).toBe('ask');
   });
 
   it('says so when the answer did not save, and can be tried again', async () => {
@@ -202,6 +233,16 @@ describe('the Feedback menu', () => {
 describe('what the session answered', () => {
   it.each([undefined, null, {}, { status: 'maybe', postalAddress: 'x' }, { status: 'ask' }])('offers nothing for %j', (value) => {
     setEmailUpdates(value);
+    expect(getEmailUpdates()).toBeNull();
+  });
+
+  it('keeps a yes that can be taken back even where nobody is asked, then offers nothing more', async () => {
+    setEmailUpdates({ status: 'on', postalAddress: null });
+    render(<ToastProvider><Footer /></ToastProvider>);
+    press('Feedback');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Email updates: on' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop the emails' }));
+    expect(await screen.findByRole('status')).toHaveTextContent("we won't email you");
     expect(getEmailUpdates()).toBeNull();
   });
 });

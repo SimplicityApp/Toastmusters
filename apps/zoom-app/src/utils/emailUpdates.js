@@ -6,7 +6,8 @@ import { getSessionToken } from './zoomIdentity';
  * Where this Zoom account stands on email about the app, as the Worker said
  * (worker/email-updates.js): 'ask', 'on' or 'off', with the sender's mailing
  * address that the question has to show. Null offers nothing: a guest, an
- * account whose address we don't have, or a deployment with no mailing address.
+ * account whose address we don't have, or no mailing address to ask with. 'on'
+ * needs none, so a yes can always be taken back.
  *
  * Held in memory only. The Worker keeps the answer, so it follows the account
  * to every device and none can disagree with it for longer than one open.
@@ -14,10 +15,13 @@ import { getSessionToken } from './zoomIdentity';
 
 const STATUSES = ['ask', 'on', 'off'];
 
+// A dead connection fails here, not whenever the webview gives up.
+const SAVE_TIMEOUT_MS = 8000;
+
 let current = null;
 const listeners = new Set();
 
-/** @returns {{status: 'ask'|'on'|'off', postalAddress: string}|null} */
+/** @returns {{status: 'ask'|'on'|'off', postalAddress: string|null}|null} */
 export const getEmailUpdates = () => current;
 
 export function subscribeEmailUpdates(listener) {
@@ -27,7 +31,8 @@ export function subscribeEmailUpdates(listener) {
 
 /** Take what the session answered. Anything unexpected offers nothing. */
 export function setEmailUpdates(next) {
-  current = STATUSES.includes(next?.status) && next.postalAddress ? next : null;
+  const usable = STATUSES.includes(next?.status) && (next.status === 'on' || next.postalAddress);
+  current = usable ? next : null;
   listeners.forEach((listener) => listener());
 }
 
@@ -42,16 +47,21 @@ export function setEmailUpdates(next) {
 export async function saveEmailUpdates(on, source) {
   const token = getSessionToken();
   if (!token) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
   try {
     const response = await fetch(EMAIL_UPDATES_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(on ? { on: true, wording: EMAIL_UPDATES_WORDING } : { on: false }),
       cache: 'no-store',
+      signal: controller.signal,
     });
     if (!response.ok) return false;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
   if (current) setEmailUpdates({ ...current, status: on ? 'on' : 'off' });
   trackEvent('email_updates_answered', { answer: on ? 'yes' : 'no', source });
