@@ -1,7 +1,7 @@
 ---
 id: web-handoff
 title: Signed in on the website from the Zoom app (one-time hand-off link)
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/utils/webHandoff.js
   - apps/zoom-app/src/components/UpgradeModal.jsx
@@ -19,9 +19,10 @@ needs:
   - FLAGS_FORCE "1,new_look=0" (dev's default "1" also works; the steps name today's panel)
   - the test device is the admin of its dev club (Claude Test Club), so the Pro sheet shows "Manage your club"
   - the default browser (Chrome) signed out of the dev web host before each step: on
-    `https://www.timer-dev.simple-tech.app/account` press Sign out if it shows a Zoom account
-verified_at: never
-verified_on: never
+    `https://www.timer-dev.simple-tech.app/account` press Sign out if it shows a Zoom account. Check it in
+    the Chrome profile Zoom opens links in, which may not be the one Claude in Chrome drives
+verified_at: fff6d09
+verified_on: 2026-12-22 (Zoom on macOS, account A as the admin of Claude Test Club; fff6d09 merged locally with dev b6cf0d0 and #271, #294 (0aa6053, not pushed), dev ec56a738, FLAGS_FORCE "1,new_look=0")
 ---
 
 # Signed in on the website from the Zoom app
@@ -50,8 +51,11 @@ uid; PostHog `web_handoff_succeeded` for `zoom:<uid>` with `seconds` (time from 
 the Zoom host, then `GET /api/auth/handoff` 302. Never paste the `t=` value into the run log.
 
 ### WH-02 · auto · The link works once
-Do: after WH-01, press Sign out on `/account` in that browser. Open Chrome's history (⌘Y), find the
-`/api/auth/handoff?t=…` entry from WH-01 and open it again (or paste the URL from the Worker tail).
+Do: open the link from Zoom as in WH-01 and keep the `marketplace.zoom.us/z/…` address Chrome shows
+for a moment (poll the active tab with `osascript`; it forwards to `/api/auth/handoff?t=…`; the Worker
+tail hides the `t=` value). Press Sign out on `/account` in that browser, then open the kept address
+again **within a minute of the first click**: later, the link has expired as well, and the step no
+longer shows that it works only once.
 Expect: Chrome lands on `/club/admin?signin=failed&reason=handoff_expired`, signed out, with the
 amber notice "The sign-in link from the Zoom app has expired. Sign in with Zoom to continue." and a
 "Sign in with Zoom" button that goes back to `/club/admin`. No second session: `/api/me` answers
@@ -78,7 +82,15 @@ production: dev's web host is not under toastmusters.com, so dev never takes the
 
 Run blocked 2026-12-20 (17:09): this branch (b9413ca, merged with origin/dev) was deployed to dev
 (1eee44af), but when Zoom started the Mac was in use, so no step ran; dev was rolled back to
-81b585ea. `status: stale` until WH-01 to WH-03 run.
+81b585ea.
+Run 2026-12-22 (fff6d09 merged locally with dev b6cf0d0, #271 and #294; dev ec56a738; Zoom on macOS): WH-01 to
+WH-03 pass. WH-01: `/club/admin` 0.8 s after the click, signed in, the roster showing, no `t=` in the
+address. WH-02: the link opened again 10 s after the click, signed out, landed on
+`/club/admin?signin=failed&reason=handoff_expired` with the notice and its button; the Worker logged
+`not_found`, signed out. WH-03: `/pro` in 0.9 s, and "open your account" showed the account signed in.
+WH-04 ⏭ until this is in production. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
+Same day on Zoom for Windows (machine B, a build of all the open PRs together, a temporary Pro grant): WH-03
+passes, and the spent link again answered a 302 to `/pro?signin=failed&reason=handoff_expired` with no cookie.
 
 ## Not covered
 - Added 2026-12-20 (`feat/zoom-web-handoff`). The fallbacks are Playwright's, with the SDK mocked:
@@ -89,5 +101,5 @@ Run blocked 2026-12-20 (17:09): this branch (b9413ca, merged with origin/dev) wa
   token in KV keys, PostHog or logs) are `worker/auth-handoff.test.js`.
 - A link that has expired after a minute without being opened in Zoom: unit-tested only (the
   real client opens it within a second or two).
-- Zoom for Windows (machine B) is not a club admin of a dev club, so it has no "Manage your club";
-  its `openUrl` path is the same one new-look NL-11 and NL-23 prove for other links.
+- Zoom for Windows (machine B) is not a club admin of a dev club, so it has no "Manage your club"
+  (WH-01, WH-02); WH-03 passed there on 2026-12-22 (above).
