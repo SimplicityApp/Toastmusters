@@ -6,7 +6,7 @@
  * ClubGlobe.jsx owns the labels' content and says what is open; this moves the
  * label elements every frame without a React render.
  */
-import { LABEL_POP, busiestLongitude, countTurns, landVectors, markerAt, markersIn, placeLabels, rotation, smoothstep, turn } from './globe.js';
+import { FAN_FROM_PX, LABEL_POP, busiestLongitude, countTurns, landVectors, markerAt, markersIn, placeLabels, rotation, smoothstep, turn } from './globe.js';
 import { LAND_BITS } from './landDots.js';
 
 /** The globe's radius as a part of the square stage it sits in. */
@@ -22,6 +22,7 @@ const DRAG_PX = 6;
 // Fingers get 28 px around a marker, a target of 56; a mouse gets 22.
 const REACH = { mouse: 22, touch: 28 };
 const LAND_SHADES = 5;
+const FAN_OUT_S = 0.45; // a fan of cards takes this long to open
 
 const INK = '87, 83, 78';
 const PIN = '#059669';
@@ -53,6 +54,7 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
   let markers = [];
   let placed = new Map();
   const had = new Map(); // seconds each label has been on screen
+  const fans = new Map(); // each fan on screen: { side, open }, and open goes from 0 to 1
   let lon = START_LON;
   let speed = 0; // degrees a second, eastwards like the Earth: places move right
   let frame = 0;
@@ -86,12 +88,24 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
     }
     paint();
     countTurns(had, markers, placed, dt);
-    if (goal || (speed && !drag)) {
+    const opening = openFans(dt);
+    if (goal || opening || (speed && !drag)) {
       last = now;
       wake();
     } else {
       last = 0;
     }
+  }
+
+  /** Move every fan on screen on by `dt` seconds; true while one is still opening. */
+  function openFans(dt) {
+    let opening = false;
+    for (const [id, fan] of fans) {
+      if (!placed.has(id)) fans.delete(id);
+      else fan.open = Math.min(1, fan.open + dt / FAN_OUT_S);
+      if (fan.open < 1) opening = true;
+    }
+    return opening;
   }
 
   function paint() {
@@ -102,10 +116,11 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
     ctx.clearRect(0, 0, size, size);
     paintLand(rotation(view), center, radius);
     markers = markersIn(clusters, view, { radius, center });
+    // Labels first: their fans' lines go under the markers.
+    paintLabels(open?.id ?? null);
     // The nearest to the viewer goes on top.
     for (const marker of [...markers].sort((a, b) => a.z - b.z)) if (marker.z > 0) paintMarker(marker, marker.cluster.id === open?.id);
     ctx.globalAlpha = 1;
-    paintLabels(size, open?.id ?? null);
   }
 
   function paintLand(spin, center, radius) {
@@ -132,7 +147,7 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
   function paintMarker({ cluster, x, y, z, pop, footX, footY }, isOpen) {
     const count = cluster.clubs.length;
     const grown = isOpen ? 1 : pop;
-    const r = count > 1 ? 8 + 4 * grown : 3 + 4 * grown;
+    const r = count > 1 ? 7 + 4 * grown : 3 + 4 * grown;
     ctx.globalAlpha = smoothstep(0, 0.3, z);
     if (grown > 0.05) {
       ctx.beginPath();
@@ -162,11 +177,41 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
     }
   }
 
-  function paintLabels(size, openId) {
+  /**
+   * The lines from a marker to the cards fanned out beside it, one a club, each
+   * with a pin of its own at the card.
+   */
+  function paintFan({ x, y }, { left, side }, { width, rows }, ends) {
+    const edge = side === 'left' ? left + width : left;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = GROUP;
+    ctx.fillStyle = PIN;
+    const pins = rows.map((row) => [x + (edge - x) * ends.scale, y + (ends.top + row - y) * ends.scale]);
+    ctx.beginPath();
+    for (const [toX, toY] of pins) {
+      const bend = x + (toX - x) * 0.5;
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(bend, y, bend, toY, toX, toY);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    for (const [toX, toY] of pins) {
+      ctx.beginPath();
+      ctx.arc(toX, toY, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  const labelRoom = () => ({
+    width: state.size,
+    limit: state.size < FAN_FROM_PX ? 2 : 3,
+    sizeOf: (id) => sizes.get(id) ?? { width: 0, height: 0 },
+  });
+
+  function paintLabels(openId) {
     placed = placeLabels(markers, {
-      width: size,
-      limit: size < 440 ? 2 : 3,
-      sizeOf: (id) => sizes.get(id) ?? { width: 0, height: 0 },
+      ...labelRoom(),
       openId,
       shown: placed,
       had,
@@ -177,12 +222,19 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
       const spot = placed.get(cluster.id);
       label.style.opacity = spot ? '1' : '0';
       if (!spot) continue;
-      const scale = cluster.id === openId || state.still ? 1 : 0.8 + 0.2 * smoothstep(LABEL_POP, 0.9, pop);
+      const measured = sizes.get(cluster.id);
+      let scale = cluster.id === openId || state.still ? 1 : 0.8 + 0.2 * smoothstep(LABEL_POP, 0.9, pop);
+      if (measured?.fan) {
+        // Its cards start at the marker and move out to their places.
+        // Again when it changes sides, or it would jump across.
+        if (fans.get(cluster.id)?.side !== spot.side) fans.set(cluster.id, { side: spot.side, open: state.still ? 1 : 0 });
+        scale *= 0.25 + 0.75 * (1 - (1 - fans.get(cluster.id).open) ** 3);
+        paintFan({ x, y }, spot, measured, { scale, top: spot.top });
+      }
       label.style.transformOrigin = `${x - spot.left}px ${y - spot.top}px`;
       label.style.transform = `translate(${spot.left}px, ${spot.top}px) scale(${scale})`;
       label.style.zIndex = cluster.id === openId ? '1' : '';
-      // A closed group's label counts its clubs but names none of them.
-      if (cluster.clubs.length === 1 || cluster.id === openId) onShown(cluster.clubs);
+      onShown(cluster.clubs);
     }
   }
 
@@ -309,19 +361,25 @@ export function createGlobeView({ stage, canvas, labelOf, onOpen, onInteract, on
 
   return {
     update(next) {
-      const stilled = next.still && !state.still;
+      const stilled = next.still && (!state.still || next.clusters !== state.clusters);
       state = next;
       sharpen();
-      if (stilled) {
-        lon = busiestLongitude(next.clusters, TILT);
-        speed = 0;
-      }
       sizes = new Map(
         next.clusters.map(({ id }) => {
           const label = labelOf(id);
-          return [id, { width: label?.offsetWidth ?? 0, height: label?.offsetHeight ?? 0 }];
+          const cards = [...(label?.querySelectorAll('[data-card]') ?? [])];
+          return [id, {
+            width: label?.offsetWidth ?? 0,
+            height: label?.offsetHeight ?? 0,
+            fan: cards.length > 0,
+            rows: cards.map((card) => card.offsetTop + card.offsetHeight / 2),
+          }];
         }),
       );
+      if (stilled && next.size) {
+        lon = busiestLongitude(next.clusters, TILT, { ...labelRoom(), radius: next.size * RADIUS });
+        speed = 0;
+      }
       wake();
     },
     destroy() {

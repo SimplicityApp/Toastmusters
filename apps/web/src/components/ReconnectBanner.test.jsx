@@ -1,5 +1,4 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared';
 import ReconnectBanner from './ReconnectBanner';
 import { trackEvent } from '../utils/posthog';
@@ -10,24 +9,16 @@ const INSTALL_URL =
   'https://zoom.us/oauth/authorize?response_type=code&client_id=kgpoX2A6TY2BvdctzK9iw' +
   '&redirect_uri=https://www.timer-dev.simple-tech.app/oauth/redirect';
 
-// Approved on 5 January 2027: the banner runs until 5 May (deadline 5 April,
+// Approved on 5 January 2027: the note runs until 5 May (deadline 5 April,
 // plus a month), packages/shared/reconnectCampaign.js.
 const CAMPAIGN = Object.freeze({ id: 'scopes-test', approvedOn: '2027-01-05' });
-
-function WhereAmI() {
-  const { pathname, search } = useLocation();
-  return <p data-testid="location">{`${pathname}${search}`}</p>;
-}
 
 const renderAt = (now, campaign = CAMPAIGN) => {
   vi.setSystemTime(now);
   return render(
-    <MemoryRouter initialEntries={['/']}>
-      <Routes>
-        <Route path="/" element={<ReconnectBanner campaign={campaign} />} />
-        <Route path="*" element={<WhereAmI />} />
-      </Routes>
-    </MemoryRouter>
+    <ReconnectBanner campaign={campaign}>
+      <button>Add to Zoom</button>
+    </ReconnectBanner>
   );
 };
 
@@ -48,34 +39,32 @@ describe('ReconnectBanner', () => {
     vi.useRealTimers();
   });
 
+  const note = () => screen.queryByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+
   it.each([
     ['before the approval day', Date.UTC(2027, 0, 4, 23, 59)],
     ['once the month after the deadline is over', Date.UTC(2027, 4, 5)],
-  ])('shows nothing %s', (_label, now) => {
+  ])('leaves the button alone %s', (_label, now) => {
     const { container } = renderAt(now);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(container.innerHTML).toBe('<button>Add to Zoom</button>');
   });
 
-  it('shows nothing when no campaign is running', () => {
+  it('leaves the button alone when no campaign is running', () => {
     const { container } = renderAt(Date.UTC(2027, 1, 1), { id: 'scopes-test', approvedOn: null });
 
-    expect(container).toBeEmptyDOMElement();
+    expect(container.innerHTML).toBe('<button>Add to Zoom</button>');
   });
 
   it.each([
     ['on the approval day', Date.UTC(2027, 0, 5)],
     ['on the deadline', Date.UTC(2027, 3, 5)],
     ['in the month after it', Date.UTC(2027, 4, 4, 23, 59)],
-  ])('tells a returning Zoom user how to approve the update %s', (_label, now) => {
+  ])('stands beside the button %s', (_label, now) => {
     renderAt(now);
 
-    const banner = screen.getByRole('complementary', { name: 'Already use Toastmusters Timer in Zoom?' });
-    // Worded so it is true for a first-time visitor too: the site cannot tell
-    // who Zoom sent here.
-    expect(banner).toHaveTextContent(
-      'If Zoom sent you here instead of opening the timer, approve our update once, then go back to your meeting. Your agendas, roles and reports are safe.'
-    );
+    expect(note()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to Zoom' })).toBeInTheDocument();
   });
 
   // Same tab, like the reconnect page: Zoom's approval screen comes back to
@@ -83,11 +72,10 @@ describe('ReconnectBanner', () => {
   it("approves through the build's Zoom install screen, in the same tab, and tracks the click", () => {
     renderAt(Date.UTC(2027, 1, 1));
 
-    const approve = screen.getByRole('link', { name: 'Approve in Zoom' });
-    expect(approve).toHaveAttribute('href', INSTALL_URL);
-    expect(approve).not.toHaveAttribute('target');
+    expect(note()).toHaveAttribute('href', INSTALL_URL);
+    expect(note()).not.toHaveAttribute('target');
 
-    fireEvent.click(approve);
+    fireEvent.click(note());
 
     expect(trackEvent).toHaveBeenCalledTimes(1);
     expect(trackEvent).toHaveBeenCalledWith('cta_clicked', {
@@ -102,20 +90,12 @@ describe('ReconnectBanner', () => {
     vi.stubEnv('VITE_ZOOM_OAUTH_REDIRECT', '');
     renderAt(Date.UTC(2027, 1, 1));
 
-    expect(screen.getByRole('link', { name: 'Approve in Zoom' })).toHaveAttribute('href', ZOOM_MARKETPLACE_LISTING_URL);
+    expect(note()).toHaveAttribute('href', ZOOM_MARKETPLACE_LISTING_URL);
   });
 
-  it('explains on the reconnect page, which reports the banner as its source', () => {
-    renderAt(Date.UTC(2027, 1, 1));
+  it('keeps its drawing from screen readers', () => {
+    const { container } = renderAt(Date.UTC(2027, 1, 1));
 
-    fireEvent.click(screen.getByRole('link', { name: 'Why is Zoom asking?' }));
-
-    expect(trackEvent).toHaveBeenCalledWith('cta_clicked', {
-      cta: 'reconnect',
-      location: 'reconnect_banner',
-      page: '/',
-      campaign: 'scopes-test',
-    });
-    expect(screen.getByTestId('location')).toHaveTextContent('/reconnect?source=homepage_banner');
+    for (const drawing of container.querySelectorAll('svg')) expect(drawing).toHaveAttribute('aria-hidden', 'true');
   });
 });

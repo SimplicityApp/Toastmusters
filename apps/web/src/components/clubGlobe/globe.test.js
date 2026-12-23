@@ -1,10 +1,12 @@
-import clubs from '../../data/clubs.json';
+import list from '../../data/clubs.json';
+import { byName } from '../../data/clubs';
 import {
-  LABEL_POP, MARKER_GAP_PX, busiestLongitude, clusterClubs, countTurns, gridPoints, landVectors, markerAt, markersIn,
+  FAN_FROM_PX, LABEL_POP, MARKER_GAP_PX, busiestLongitude, clusterClubs, countTurns, gridPoints, landVectors, markerAt, markersIn,
   placeLabels, popOf, rotation, sharedPlace, toVector, turn,
 } from './globe';
 import { LAND_BITS } from './landDots';
 
+const clubs = byName(list); // as the page gives them to the globe
 const near = (vector, expected) => vector.forEach((n, axis) => expect(n).toBeCloseTo(expected[axis], 6));
 const place = (lat, lon, more) => ({ name: `Club ${lat} ${lon}`, number: `${lat}${lon}`, city: 'Here', country: 'There', lat, lon, ...more });
 const stage = (width) => ({ radius: width * 0.42, center: width / 2 });
@@ -123,18 +125,20 @@ describe('placeLabels', () => {
   const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
   // The real clubs, on a small phone, a phone and a desktop, over one whole turn.
-  // The sizes are the browser's: a group's label is short, and a long name takes
-  // a third line on a phone.
-  it.each([[288, 1, 2, 184], [343, 2, 2, 184], [540, 2, 3, 240]])(
-    'on a %i px globe, shows every marker\'s label for at least %i s a turn, covering nothing',
+  // The sizes are about the browser's: clubs that share a marker get a card each
+  // on a desktop, and one list on a phone; a long name takes a second line.
+  it.each([[288, 1.5, 2, 176], [343, 1.5, 2, 200], [540, 2.5, 3, 240]])(
+    'on a %i px globe, names every club for at least %f s a turn, and covers no label or its marker',
     (width, least, limit, widest) => {
       const clusters = clusterClubs(clubs, stage(width).radius);
       const seconds = new Map(clusters.map((c) => [c.id, 0]));
       const had = new Map();
       const sizeOf = (id) => {
         const here = clusters.find((c) => c.id === id).clubs;
-        if (here.length > 1) return { width: 173, height: 54 };
-        return { width: widest, height: widest < 240 && here[0].name.length > 36 ? 105 : 71 };
+        const lines = here.reduce((sum, { name }) => sum + (name.length > 28 ? 2 : 1), 0);
+        if (here.length === 1) return { width: widest, height: 50 + 17 * lines };
+        if (width < FAN_FROM_PX) return { width: widest, height: 62 + 15 * lines + 4 * here.length };
+        return { width: 216, height: 45 * here.length + 17 * lines + 6 * (here.length - 1), fan: true };
       };
       const perStep = 0.05; // s, at 8 degrees a second
       let shown = new Map();
@@ -148,7 +152,7 @@ describe('placeLabels', () => {
           seconds.set(box.id, seconds.get(box.id) + perStep);
           expect(box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= width).toBe(true);
           placed.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false));
-          markers.filter((m) => m.pop >= LABEL_POP && m.cluster.id !== box.id)
+          markers.filter((m) => m.cluster.id !== box.id && shown.has(m.cluster.id))
             .forEach(({ x, y }) => expect(overlap(box, { left: x - 8, right: x + 8, top: y - 8, bottom: y + 8 })).toBe(false));
         });
       }
@@ -156,6 +160,44 @@ describe('placeLabels', () => {
       expect(rare).toEqual([]);
     },
   );
+
+  describe('a fan of cards', () => {
+    const three = { width: 216, height: 200, fan: true };
+    const at = (lon, options) => {
+      const clusters = clusterClubs([place(0, 0)], 210);
+      const markers = markersIn(clusters, { lon, tilt: 0 }, stage(500));
+      return { marker: markers[0], id: clusters[0].id, ...placeLabels(markers, { width: 500, limit: 3, sizeOf: () => three, ...options }).get(clusters[0].id) };
+    };
+
+    it('sits beside its marker, on whichever side has room, with space for the lines', () => {
+      const onTheRight = at(-20);
+      expect(onTheRight.side).toBe('left');
+      expect(onTheRight.marker.x - (onTheRight.left + three.width)).toBeGreaterThan(30);
+      const onTheLeft = at(20);
+      expect(onTheLeft.side).toBe('right');
+      expect(onTheLeft.left - onTheLeft.marker.x).toBeGreaterThan(30);
+    });
+
+    it('waits when neither side has room, unless it is pointed at', () => {
+      const wide = { ...three, width: 230 };
+      expect(at(0, { sizeOf: () => wide }).left).toBeUndefined();
+      const pointedAt = at(0, { sizeOf: () => wide, openId: at(0).id });
+      expect(pointedAt.left).toBeGreaterThanOrEqual(0);
+      expect(pointedAt.left + wide.width).toBeLessThanOrEqual(500);
+    });
+  });
+
+  it('may cover a neighbour with no label up, which then stays quiet', () => {
+    // Too tall for above or below, and a neighbour on each side.
+    const clusters = clusterClubs([place(0, 0), place(0, 14), place(0, -14)], 210);
+    const [middle] = clusters;
+    const markers = markersIn(clusters, { lon: 0, tilt: 0 }, stage(500));
+    const shown = placeLabels(markers, { width: 500, limit: 3, sizeOf: (id) => (id === middle.id ? { width: 100, height: 240 } : { width: 60, height: 40 }) });
+    const box = shown.get(middle.id);
+    const hidden = markers.filter(({ cluster, x }) => cluster.id !== middle.id && x > box.left && x < box.left + 100);
+    expect(hidden).toHaveLength(1);
+    expect(shown.has(hidden[0].cluster.id)).toBe(false);
+  });
 
   it('puts the marker being pointed at first, even near the edge', () => {
     const clusters = clusterClubs([place(0, 0), place(0, 70)], 210);
@@ -177,7 +219,7 @@ describe('placeLabels', () => {
       countTurns(had, at(lon), shown, 1);
       return [...shown.keys()];
     };
-    expect([1, 2, 3, 4].map(() => pass(0))).toEqual([[near], [near], [near], [near]]);
+    expect([1, 2, 3].map(() => pass(0))).toEqual([[near], [near], [near]]);
     expect(pass(0)).toEqual([waiting]);
     pass(180);
     expect(had.size).toBe(0);
@@ -202,8 +244,11 @@ describe('placeLabels', () => {
   });
 });
 
-it('stops a globe that does not turn where the most clubs are in view', () => {
-  const lon = busiestLongitude(clusterClubs([place(37, -122), place(40, -83), place(45, -73), place(35, 139)], 200), 16);
+it('stops a globe that does not turn where it can name the most clubs', () => {
+  const clusters = clusterClubs([place(37, -122), place(40, -83), place(45, -73), place(35, 139)], 200);
+  const room = { width: 480, radius: 200, limit: 3, sizeOf: () => ({ width: 120, height: 50 }) };
+  const lon = busiestLongitude(clusters, 16, room);
+  expect(placeLabels(markersIn(clusters, { lon, tilt: 16 }, { radius: 200, center: 240 }), room).size).toBe(3);
   expect(lon).toBeGreaterThan(-120);
   expect(lon).toBeLessThan(-70);
 });
