@@ -44,11 +44,12 @@ async function postJson(path, body) {
 export default function Account() {
   const identity = useWebIdentity()
   const { entitlement, isPro, known } = useEntitlement()
-  // The plan and prices, the signed-out Sign in with Zoom card, and the ways
-  // into a club all stay dark until pro is released, and are hidden until the
-  // flags have landed too, so nothing appears and then vanishes. What is
-  // already real is not: a signed-in visitor keeps Sign out, and a browser
-  // already in a club still sees it and can still leave it.
+  // The plan and prices and the ways into a club stay dark until pro is
+  // released, and are hidden until the flags have landed too, so nothing
+  // appears and then vanishes. Sign-in never is (owner, 2026-12-20): the flags
+  // are asked for an account only once it has signed in. What is already real
+  // stays too: a signed-in visitor keeps Sign out, and a browser already in a
+  // club still sees it and can still leave it.
   const { enabled: proEnabled, known: flagsKnown } = useFlag('pro')
   const proReleased = flagsKnown && proEnabled
   const { club } = useClub()
@@ -296,21 +297,21 @@ export default function Account() {
         {identity === null ? (
           <p className="mt-6 text-gray-300">Loading…</p>
         ) : !identity.identified ? (
-          proReleased && (
-            <div className="mt-6 rounded-2xl bg-black/30 border border-white/10 px-6 py-8" data-testid="account-sign-in">
-              <p className="text-gray-200">
-                Sign in with your Zoom account to see your plan and to have your settings follow you
-                between this browser and the Zoom app. No password: Zoom confirms who you are.
-              </p>
-              <a
-                href={signInUrl('/account')}
-                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 font-semibold text-gray-900 hover:bg-gray-100 no-underline"
-                data-testid="sign-in-with-zoom"
-              >
-                Sign in with Zoom
-              </a>
-            </div>
-          )
+          <div className="mt-6 rounded-2xl bg-black/30 border border-white/10 px-6 py-8" data-testid="account-sign-in">
+            <p className="text-gray-200">
+              {proReleased
+                ? 'Sign in with your Zoom account to see your plan and to have your settings follow you between this browser and the Zoom app.'
+                : 'Sign in with the Zoom account you use for the timer.'}{' '}
+              No password: Zoom confirms who you are.
+            </p>
+            <a
+              href={signInUrl('/account')}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 font-semibold text-gray-900 hover:bg-gray-100 no-underline"
+              data-testid="sign-in-with-zoom"
+            >
+              Sign in with Zoom
+            </a>
+          </div>
         ) : (
           <>
             {proReleased && (

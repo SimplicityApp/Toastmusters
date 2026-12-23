@@ -172,6 +172,17 @@ and `b.sh ping` there.
 - Sound (TS-07) is not captured yet.
 
 ## 6. B is a guest of the dev app
+**Changed by 2026-12-17:** B has the dev app now. Its Marketplace → My library lists
+"Toastmasters Timer (Development)", subscribed 2026-12-17, so B opens it as `authorized`: no
+banner, no Allow prompts. Check before a guest step with `b.sh js
+'zoomSdk.getUserContext().then(c=>c.status)'` (the page exposes `zoomSdk`). To make B a guest
+again, remove the app from B: Zoom → 更多 → 市场 → My library → the dev row's ⋯ → Remove →
+Remove. That deletes B's dev data through the deauthorization webhook, so ask the owner first.
+Then open it from A's share; the invitation now carries Zoom's guest-mode note. To make B
+approved again, use Approve in Zoom → 添加 on Zoom's toast → Allow on the consent page, all in
+the panel (`test-runs/2026-12-21-247-reauth-funnel/run.md`). The rest of this section describes
+the state before that change.
+
 The dev app is unpublished, and an unpublished Zoom app can only be added (authorized) by the
 Zoom account that created it. Account B can't add it, so on dev **B is always a guest**: it
 opens the app from A's invitation and never approves it. The owner accepted this on

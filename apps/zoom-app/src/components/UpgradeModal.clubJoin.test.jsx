@@ -47,7 +47,7 @@ function lenientMock(known) {
 vi.mock('../utils/zoomSdk', () =>
   lenientMock({
     openExternalUrl: vi.fn(async () => true),
-    promptZoomAuthorize: vi.fn(async () => true),
+    promptZoomAuthorize: vi.fn(async () => ({ prompted: true, listening: true })),
     setUserStatusChangeCallback: vi.fn(),
   })
 );
@@ -147,7 +147,7 @@ beforeEach(() => {
   zoomIdentity.resolveZoomIdentity.mockResolvedValue(AUTHORIZED);
   zoomIdentity.refreshZoomIdentity.mockResolvedValue(AUTHORIZED);
   zoomIdentity.getSessionToken.mockReturnValue('session-token');
-  zoomSdk.promptZoomAuthorize.mockResolvedValue(true);
+  zoomSdk.promptZoomAuthorize.mockResolvedValue({ prompted: true, listening: true });
   global.fetch = vi.fn(async () => json({}, 500));
 });
 

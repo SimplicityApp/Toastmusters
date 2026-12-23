@@ -111,6 +111,18 @@ describe('useLiveTimer', () => {
     expect(result.current.elapsedTime).toBe(0);
     // Reveals on: Reset hands the video back through the same path as the eraser.
     expect(clearVideoPipelines).toHaveBeenCalledTimes(1);
+    // Tagged, so the overlay layer times it (card_reset_applied).
+    expect(clearVideoPipelines).toHaveBeenCalledWith({ trigger: 'reset' });
+  });
+
+  it('tags the eraser apart from RESET, for the timing it reports', async () => {
+    const { result } = renderHook(() => useLiveTimer(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleClearVideo();
+    });
+
+    expect(clearVideoPipelines).toHaveBeenCalledWith({ trigger: 'clear' });
   });
 
   it('hands both looks the same set of controls', () => {

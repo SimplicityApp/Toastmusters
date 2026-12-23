@@ -234,6 +234,7 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   10017 and Allow at once, so the 120 s limit only matters for a prompt left open. B's half
   ran on 2026-12-21 (Zoom for Windows): B got the invitation after Allow, opened the app on
   Vote now and voted.
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` and `useLiveTimer.js` changes are overlay timing only (FINISH/RESET/eraser timing, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version). Polls and their authorize code are untouched; no step moves.
 - The next poll on the POLL tab (`fix/poll-tab-next-poll`, 2026-12-12, #196): a voter left on POLL
   after a poll closed never saw the next one, because the ballot asked `POST /api/polls/current`
   once, on mount, and the 15 s check ran only in the banner, off the tab. `PollVote.jsx` now asks
@@ -327,3 +328,5 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   Stood in for by `e2e/zoom.meeting-polls.spec.js` "this meeting's choices survive a reload of the
   app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
   is given are unchanged; only the stored setting moved.
+- Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about polls or the chat calls changes, so no step moves. Not rerun.

@@ -81,6 +81,7 @@ at 1 s and the logo by 3 s; Classic had badge and logo at 1 s. The first attempt
 blocked before any click (the Mac was in use).
 
 ## Not covered
+- Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. The badge rides the same pushes, unchanged; no step moves. `zoomSdk.test.js` stands in.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).
 - Moving, resizing and hiding the badge from the preview: [new-look](new-look.md) NL-10
   (design B) and the unit tests in `zoomSdk.test.js` ("the club's badge").
@@ -97,3 +98,5 @@ blocked before any click (the Mac was in use).
   2026-12-10): its `zoomSdk.js` change is `requestZoomAuthorizeCode` returning Zoom's
   `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
   merged with it (43a5543).
+- Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). The badge rides the foreground layer, which is unchanged, so no step moves. `zoomSdk.test.js` "still pushes built-in cards by fileUrl with a club active" now covers phones and tablets. Not rerun; [timer-core](timer-core.md) TC-20 covers the new way.
