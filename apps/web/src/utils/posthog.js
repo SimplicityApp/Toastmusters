@@ -63,11 +63,13 @@ export function initPostHog() {
  *
  * @param {string} eventName - Event name in snake_case (e.g., 'timer_started')
  * @param {Object} properties - Event properties
+ * @param {Object} [options] - PostHog's capture options, for an event sent as
+ *   the page goes away (ClubsSection.jsx)
  */
-export function trackEvent(eventName, properties = {}) {
+export function trackEvent(eventName, properties = {}, options = undefined) {
   try {
     if (posthog && posthog.__loaded) {
-      posthog.capture(eventName, properties);
+      posthog.capture(eventName, properties, options);
     }
   } catch (error) {
     if (import.meta.env.DEV) {

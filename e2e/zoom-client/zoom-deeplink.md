@@ -47,6 +47,10 @@ unchanged, so no step changes.
 Reviewed 2026-11-24 against the reconnect page's new ways home (header logo, header
 **Homepage**, all to `/?home`): "Approve in Zoom" and "Open in Zoom" are unchanged, so no step
 changes.
+Reviewed 2026-12-22 against #295 (the club globe replaces the "Trusted by" strip on the landing
+page): the section has no Zoom link and calls nothing in Zoom, so no step changes and no real run
+is needed. `Landing.test.jsx` still checks every "Add to Zoom" href; `e2e/web.club-globe.spec.js`
+covers the section.
 Last run (2026-11-25, dev 3955a0a, PR #176): PASS. Landing: four "Add to Zoom" hrefs and the one in the
 demo dialog all carry `kgpoX2A6TY2BvdctzK9iw`; `/reconnect`'s "Approve in Zoom" and "Already
 approved? Open in Zoom" too; the production id appears nowhere on either page.
