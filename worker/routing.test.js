@@ -1758,6 +1758,27 @@ describe('/vote/<id>', () => {
   });
 });
 
+describe('/api/resend/webhook', () => {
+  it('answers a signed delivery where it lands, on the apex too', async () => {
+    const { makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    const { signResendPayload } = await import('./resend-webhook.js');
+    const secret = `whsec_${btoa('routing-resend-key')}`;
+    const env = { ...makeEnv(['/index.html']), PROFILES: makeFullKv({ 'contact:zoom:u1': { email: 'one@example.com' } }), RESEND_WEBHOOK_SECRET: secret };
+    const body = JSON.stringify({ type: 'email.complained', data: { to: ['one@example.com'], tags: { campaign: 'launch', uid: 'u1' } } });
+    const res = await worker.fetch(
+      new Request('https://toastmusters.com/api/resend/webhook', {
+        method: 'POST',
+        headers: { host: 'toastmusters.com', 'cf-visitor': JSON.stringify({ scheme: 'https' }), ...signResendPayload(body, secret, { timestamp: Math.floor(Date.now() / 1000) }) },
+        body,
+      }),
+      env,
+      ctx
+    );
+    expect(res.status).toBe(200);
+    expect(env.PROFILES.store.has('optout:zoom:u1')).toBe(true);
+  });
+});
+
 describe('/unsubscribe', () => {
   afterEach(() => vi.restoreAllMocks());
 

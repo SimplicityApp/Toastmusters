@@ -27,6 +27,7 @@ import { handleSharedReport } from './club-share.js';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
 import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
+import { RESEND_WEBHOOK_PATH, handleResendWebhook } from './resend-webhook.js';
 import { UNSUBSCRIBE_PATH, handleUnsubscribe } from './unsubscribe.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
@@ -284,6 +285,11 @@ export default {
     // Stripe webhook: a 301 would drop the signed body, exactly like Zoom's.
     if (pathname === '/api/stripe/webhook') {
       return handleStripeWebhook(request, env, { ctx });
+    }
+
+    // Resend's bounces and spam reports (worker/resend-webhook.js), signed too.
+    if (pathname === RESEND_WEBHOOK_PATH) {
+      return handleResendWebhook(request, env, { ctx });
     }
 
     // The unsubscribe link in announcement email (worker/unsubscribe.js). A

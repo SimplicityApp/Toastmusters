@@ -125,6 +125,7 @@ flow or URL changes. CN-02's Evidence and the new CN-05 hold the real-client hal
 `zoomSdk.test.js` ("guest mode: re-approving the app from inside Zoom") stand in for the logic.
 
 ## Not covered
+- Reviewed against the colour benchmark (#294, merged to dev 2026-12-22, #266): `zoomSdk.js` adds `addOverlayTimingListener` and `setReadoutLaneOverride`, used only by a dev-only bench panel. `promptZoomAuthorize`, the user context and the notice are untouched; no step changes. `zoomSdk.test.js` stands in.
 - CN-02 and CN-05 on Zoom for macOS: the Mac's account A is the developer account and holds the
   dev app. A guest on the Mac would need the app removed from A, which deletes A's dev data.
   Production data stands in for now: every Mac click since 2026-11-15 was taken by Zoom (#247).

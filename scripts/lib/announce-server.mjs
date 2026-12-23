@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { campaignProblems, cancelScheduled, loadAudience, parseScheduleTime, sendAnnouncement, sendProblems } from './announce.mjs';
+import { campaignProblems, cancelScheduled, loadAudience, parseScheduleTime, scheduledSends, sendAnnouncement, sendProblems } from './announce.mjs';
 import { checkUnsubscribeLink, maskEmail, recordCancels, recordSends, renderAll, sampleMessage, stoppedAdvice, survey } from './announce-actions.mjs';
 import { posthogRecorder } from './posthog-events.mjs';
 
@@ -294,11 +294,19 @@ export function createAnnounceApp({
         return { summary, scheduledAt: scheduledAt ?? null, lines, advice: summary.stopped ? stoppedAdvice(summary) : '' };
       }),
 
+    // What a cancel would call back. Not through survey: calling a send back
+    // must work even when its segment's list is gone.
+    'POST /api/scheduled': async (body) => {
+      const { audience } = await readAudience(true);
+      return scheduledView(scheduledSends(audience.mailLogs, readCampaign(body.file).id, now()));
+    },
+
     'POST /api/cancel': (body) =>
       exclusively(async () => {
         const campaign = readCampaign(body.file);
         if (!settings.apiKey) throw new HttpError(422, 'Enter the Resend API key first.', { blockers: ['RESEND_API_KEY is not set.'] });
-        const { audience, scheduled } = await survey(store, campaign, { now: now() });
+        const audience = await loadAudience(store);
+        const scheduled = scheduledSends(audience.mailLogs, campaign.id, now());
         if (!scheduled.pending.length) throw new HttpError(400, 'Nothing scheduled is waiting to go out.');
         if (Number(body.expectCount) !== scheduled.pending.length) {
           throw new HttpError(409, `Type ${scheduled.pending.length} to confirm.`, { count: scheduled.pending.length });

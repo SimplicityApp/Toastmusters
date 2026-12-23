@@ -240,6 +240,8 @@
           <option value="recipient">Will get it</option>
           <option value="already-sent">Already sent or scheduled</option>
           <option value="opted-out">Opted out</option>
+          <option value="too-soon">Had another campaign lately</option>
+          <option value="not-in-segment">Not in this campaign's segment</option>
           <option value="duplicate">Same address as another</option>
           <option value="no-email">No usable email</option>
           <option value="bad-id">Id can't be linked</option>
@@ -345,7 +347,7 @@
     }
   }
 
-  // Unknown fields (draftNotes, anything added by hand) are kept as they are.
+  // Fields the form does not show (draftNotes, segment, minDaysSinceLast) are kept as they are.
   function fromForm() {
     const c = structuredClone(current.campaign ?? {});
     const text = (name) => field(name).value.trim();
@@ -489,6 +491,8 @@
       ...(c.badId ? [["Id a link can't be signed for", c.badId]] : []),
       ['Opted out', c.optedOut],
       ['Already sent or scheduled this campaign', c.alreadySent],
+      ...(c.notInSegment ? [["Not in this campaign's segment", c.notInSegment]] : []),
+      ...(c.tooSoon ? [['Had another campaign too lately', c.tooSoon]] : []),
       ['Same address as another contact', c.duplicate],
       ...(c.notSelected ? [['Left out by the test address', c.notSelected]] : []),
     ];
@@ -513,6 +517,8 @@
     recipient: 'Will get it',
     'already-sent': 'Already sent',
     'opted-out': 'Opted out',
+    'too-soon': 'Had another campaign',
+    'not-in-segment': "Not in the segment",
     duplicate: 'Same address as another',
     'no-email': 'No usable email',
     'bad-id': "Id can't be linked",
@@ -521,6 +527,7 @@
   const shortDate = (ms) => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 
   function statusLabel(row) {
+    if (row.status === 'too-soon') return `${STATUS['too-soon']} ${shortDate(row.lastAt)}`;
     if (row.status !== 'already-sent') return STATUS[row.status] ?? row.status;
     if (row.scheduledFor) return `${Date.parse(row.scheduledFor) > Date.now() ? 'Scheduled for' : 'Sent'} ${shortDate(Date.parse(row.scheduledFor))}`;
     return row.sentAt ? `Sent ${shortDate(row.sentAt)}` : STATUS['already-sent'];
@@ -615,9 +622,9 @@
   async function cancelFlow() {
     if (!requireSaved()) return;
     await busyWhile(async () => {
-      const audience = await api('POST', '/api/audience', { file: current.file });
-      showCounts(audience);
-      const n = audience.scheduled.pending;
+      const scheduled = await api('POST', '/api/scheduled', { file: current.file });
+      showScheduled(scheduled);
+      const n = scheduled.pending;
       if (!n) return log('Nothing scheduled is waiting to go out.');
       const typed = await askToType(n, `Cancel ${n} scheduled email(s)?`, 'They are cancelled in Resend and taken out of the log, so you can schedule or send this campaign to them again.');
       if (typed === null) return log('Not confirmed; nothing cancelled.');

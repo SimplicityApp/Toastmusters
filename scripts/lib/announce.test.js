@@ -89,6 +89,17 @@ describe('the campaign file', () => {
     expect(problems.join(' ')).toMatch(/"id".*"from".*"subject".*"paragraphs".*"cta".*"sender.name".*"sender.contactEmail"/);
   });
 
+  it('takes a pause in whole days and a segment by name only', () => {
+    expect(campaignProblems({ ...campaign, minDaysSinceLast: 0, segment: 'early-users' })).toEqual([]);
+    for (const bad of [{ minDaysSinceLast: '14' }, { minDaysSinceLast: -1 }, { segment: '../list' }, { segment: '' }, { segment: null }]) {
+      expect(campaignProblems({ ...campaign, ...bad })).toHaveLength(1);
+    }
+  });
+
+  it('names a field it does not know, so a misspelled segment never means everyone', () => {
+    expect(campaignProblems({ ...campaign, segments: 'early', minDaySinceLast: 30 })).toEqual(['Not a campaign field: "segments", "minDaySinceLast".']);
+  });
+
   it('a live send also needs the mailing address (CASL), the signing key and the provider key', () => {
     expect(sendProblems(campaign, { postalAddress: ' ', signingKey: '', apiKey: '' })).toHaveLength(3);
     expect(sendProblems(campaign, { postalAddress: '1 Main St', signingKey: 'k', apiKey: 'k' })).toEqual([]);
@@ -118,7 +129,7 @@ describe('who gets it', () => {
     });
     const { recipients, counts } = selectRecipients(a, 'test-campaign');
     expect(recipients).toEqual([{ uid: 'u1', uids: ['u1'], email: 'one@example.com', firstName: 'One' }]);
-    expect(counts).toEqual({ contacts: 5, noEmail: 2, badId: 0, optedOut: 1, alreadySent: 1, duplicate: 0, notSelected: 0, recipients: 1 });
+    expect(counts).toEqual({ contacts: 5, noEmail: 2, badId: 0, optedOut: 1, alreadySent: 1, notInSegment: 0, tooSoon: 0, duplicate: 0, notSelected: 0, recipients: 1 });
   });
 
   it('sends one message per address, and an opt-out under either uid covers the address', async () => {
@@ -148,6 +159,47 @@ describe('who gets it', () => {
     expect(selectRecipients(a, 'c', { only: 'u2' }).recipients.map((r) => r.uid)).toEqual(['u2']);
     expect(selectRecipients(a, 'c', { only: 'ONE@example.com' }).recipients.map((r) => r.uid)).toEqual(['u1']);
     expect(selectRecipients(a, 'c', { only: 'u3' }).recipients).toEqual([]);
+  });
+
+  it('leaves alone anyone another campaign wrote to lately, or is about to, under any uid at the address', async () => {
+    const now = Date.parse('2027-02-01T12:00:00Z');
+    const daysAgo = (days) => now - days * 86_400_000;
+    const a = await audience({
+      'contact:zoom:fresh': contact('fresh@example.com'),
+      'contact:zoom:recent': contact('recent@example.com'),
+      'contact:zoom:long-ago': contact('long-ago@example.com'),
+      'contact:zoom:waiting': contact('waiting@example.com'),
+      'contact:zoom:pair-1': contact('pair@example.com', null, 2),
+      'contact:zoom:pair-2': contact('pair@example.com', null, 1),
+      'maillog:zoom:recent': { older: { at: daysAgo(13) } },
+      'maillog:zoom:long-ago': { older: { at: daysAgo(15) } },
+      // Scheduled a month ago for tomorrow: what counts is when it arrives.
+      'maillog:zoom:waiting': { older: { at: daysAgo(29), scheduledFor: '2027-02-02T12:00:00.000Z' } },
+      'maillog:zoom:pair-2': { older: { at: daysAgo(1) } },
+    });
+    const { recipients, counts, rows } = selectRecipients(a, 'c', { minDaysSinceLast: 14, now });
+    expect(recipients.map((r) => r.uid)).toEqual(['fresh', 'long-ago']);
+    expect(counts).toMatchObject({ tooSoon: 4, duplicate: 0, recipients: 2 });
+    expect(rows.find((r) => r.uid === 'recent')).toMatchObject({ status: 'too-soon', lastAt: daysAgo(13) });
+    expect(selectRecipients(a, 'c', { minDaysSinceLast: 0, now }).counts.tooSoon).toBe(0);
+    // A test send names its one person.
+    expect(selectRecipients(a, 'c', { minDaysSinceLast: 14, now, only: 'recent' }).recipients.map((r) => r.uid)).toEqual(['recent']);
+  });
+
+  it('keeps to a segment, and a test send still reaches the one person it names', async () => {
+    const a = await audience({
+      'contact:zoom:in': contact('in@example.com'),
+      'contact:zoom:out': contact('out@example.com'),
+      'contact:zoom:gone': contact('gone@example.com'),
+      'optout:zoom:gone': { optedOutAt: 1 },
+    });
+    const segment = new Set(['in', 'gone', 'never-stored']);
+    const { recipients, counts, rows } = selectRecipients(a, 'c', { segment });
+    expect(recipients.map((r) => r.uid)).toEqual(['in']);
+    expect(counts).toMatchObject({ optedOut: 1, notInSegment: 1, recipients: 1 });
+    expect(rows.find((r) => r.uid === 'out').status).toBe('not-in-segment');
+    expect(selectRecipients(a, 'c', { segment, only: 'out' }).recipients.map((r) => r.uid)).toEqual(['out']);
+    expect(selectRecipients(a, 'c', { segment, only: 'gone' }).recipients).toEqual([]);
   });
 
   it("leaves out, and counts, a uid no unsubscribe link can be signed for, so the dry run shows it", async () => {
@@ -207,7 +259,11 @@ describe('the message', () => {
       'List-Unsubscribe': '<https://www.toastmusters.com/unsubscribe?u=u1&s=sig>',
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     });
-    expect(message.tags).toEqual([{ name: 'campaign', value: 'test-campaign' }]);
+    // What Resend hands back with a bounce or a complaint (worker/resend-webhook.js).
+    expect(message.tags).toEqual([
+      { name: 'campaign', value: 'test-campaign' },
+      { name: 'uid', value: 'u1' },
+    ]);
     for (const body of [message.text, message.html]) {
       expect(body).toContain('Hi Ana,');
       expect(body).toContain('1 Main St, Montreal QC');
