@@ -517,7 +517,9 @@ Do:
    press Finish and answer Zoom's prompts.
 2. Display mode → Timer + Camera. The same again, but press Allow.
 3. Display mode → Timer + Camera. Start, and at about 0:10 Display mode → Timer Only. With the prompt open, press
-   Finish, then answer every prompt.
+   Finish, then answer every prompt. The first click in the panel only focuses it while the prompt is open, so
+   check that the panel went back to 00:00 (`click.sh --activate`). Switching at about 0:32, once the video is
+   green, is the harder check: the green card must not come back.
 Expect:
 - 1 and 2: within about a second of the answer the video shows the green card with one live time, not the blue one
   that was up at the press. Yellow follows at its threshold. No second, frozen time stays on the video.
@@ -526,3 +528,10 @@ Expect:
 Evidence: screenshots before the press, with the prompt open (panel green, video still blue), and after the answer.
 PostHog `card_color_applied` for the speech of steps 1 and 2 has `status: green`, `overlay_mode: card` and
 `busy_with: removal`; its `total_ms` includes the wait for the answer. None was sent before the fix (2026-12-23).
+Last run (2026-12-23, dev db71c75, Zoom for Mac, partial: this step, and TC-02 to TC-04 with the lane off): all three
+parts pass with `readout_lane` off, as production has it, and on. The green card and a live time were on the video
+in the first or second screenshot after either answer (within 2 s), and yellow followed on time in the three
+speeches that ran that far. After Allow the
+organizer's own camera shows for a moment before the card. FINISH left the blue card without a time, also when the
+video was green at the switch. Not run: Windows, "Show my own background" on, RESET, the full-screen stage.
+Log: test-runs/2026-12-23-mode-switch-prompt/run.md.
