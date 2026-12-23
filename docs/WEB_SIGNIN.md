@@ -97,7 +97,8 @@ key into copy (`apps/web/src/utils/signinFailure.js`); an unknown key shows the
 generic "Sign-in did not finish" line.
 
 Every failure notice offers **Sign in again** (`SignInFailureActions`;
-**Sign in with Zoom** after `expired`, where nothing went wrong). It
+**Sign in with Zoom** after `expired` and the Zoom app's `handoff_expired`,
+where nothing went wrong). It
 restarts `/api/auth/zoom/start` with the current page as `returnTo`, minus
 `signin` and `reason`. The Worker also strips those two params from `returnTo`
 on success, so a retry that works never lands back on the old failure, even
@@ -123,6 +124,7 @@ stays one click away (constants in `packages/shared/appLinks.js`):
 | `reason` | Cause |
 |---|---|
 | `expired` | The state we signed expired before Zoom sent the browser back (more than an hour); checked before the nonce cookie, which expires with it. The button says **Sign in with Zoom** |
+| `handoff_expired` | Not from this callback: the Zoom app's one-time sign-in link (`/api/auth/handoff`, `worker/auth-handoff.js`) was spent, older than a minute, or not ours. The button says **Sign in with Zoom** |
 | `state_mismatch` | The `tt_oauth` nonce cookie is missing or differs (another sign-in in a later tab, other host) |
 | `denied` | The user declined Zoom's consent screen (`error=access_denied`) |
 | `no_code` | Zoom came back with no `code` for any other reason |

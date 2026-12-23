@@ -11,6 +11,7 @@ import { handleAsset } from './assets.js';
 import { handleMe } from './me.js';
 import { handlePromotion } from './promotion.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
+import { HANDOFF_PATH, handleHandoff } from './auth-handoff.js';
 import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
@@ -302,6 +303,13 @@ export default {
     }
     if (pathname === '/api/auth/logout') {
       return handleLogout(request);
+    }
+    // The Zoom app's signed-in link to the website (worker/auth-handoff.js):
+    // POST mints it with the app's bearer, GET spends it in the browser. Ahead
+    // of the apex and www redirects, so a link opened on the allow-listed apex
+    // is moved to WEB_ORIGIN by the handler itself, token untouched.
+    if (pathname === HANDOFF_PATH) {
+      return handleHandoff(request, url, env, { ctx });
     }
     if (pathname === '/oauth/redirect' && url.searchParams.has('state')) {
       const signedIn = await handleOAuthCallback(request, url, env, { ctx });

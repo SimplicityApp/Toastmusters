@@ -454,7 +454,52 @@ describe('setting up a club', () => {
     initClubFromCache();
     renderModal();
 
+    global.fetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: 'Not found' }) });
     await user.click(await screen.findByRole('button', { name: /manage your club/i }));
-    expect(openExternalUrl).toHaveBeenCalledWith('https://www.example.test/club/admin');
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith('https://www.example.test/club/admin'));
+  });
+
+  // The browser shares no cookie with Zoom, so the console opens through a
+  // one-time link that signs it in as this account (worker/auth-handoff.js).
+  it('opens the console signed in when the Worker hands off, and plain when it cannot', async () => {
+    const user = userEvent.setup();
+    const { openExternalUrl } = await import('../utils/zoomSdk');
+    openExternalUrl.mockResolvedValue(true);
+    localStorage.setItem(
+      CLUB_STORAGE_KEY,
+      JSON.stringify({
+        uid: 'u-1',
+        lastRefreshAt: Date.now(),
+        ...clubState({ role: 'admin', code: 'DTSP-7K2QM9', shareUrl: 'https://www.example.test/pro/DTSP-7K2QM9' }),
+      })
+    );
+    initClubFromCache();
+    renderModal();
+
+    const signedIn = 'https://www.example.test/api/auth/handoff?t=abc&to=%2Fclub%2Fadmin';
+    global.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ url: signedIn }) });
+    await user.click(await screen.findByRole('button', { name: /manage your club/i }));
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(signedIn));
+    const [path, init] = global.fetch.mock.calls.find(([url]) => url === '/api/auth/handoff');
+    expect(path).toBe('/api/auth/handoff');
+    expect(JSON.parse(init.body)).toEqual({ returnTo: '/club/admin' });
+    expect(trackEvent).toHaveBeenCalledWith('club_admin_opened', {
+      surface: 'zoom',
+      via: 'upgrade_modal',
+      signed_in: true,
+      handoff_reason: null,
+    });
+
+    openExternalUrl.mockClear();
+    global.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(screen.getByRole('button', { name: /manage your club/i }));
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith('https://www.example.test/club/admin'));
+    expect(openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenLastCalledWith('club_admin_opened', {
+      surface: 'zoom',
+      via: 'upgrade_modal',
+      signed_in: false,
+      handoff_reason: 'network',
+    });
   });
 });

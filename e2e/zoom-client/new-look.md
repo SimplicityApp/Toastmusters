@@ -605,6 +605,9 @@ read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "
 "rows need a role" banner too") stand in.
 
 ## Not covered
+- Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20, `UpgradeModal.jsx`):
+  the Pro sheet's "See everything in Pro" and "Manage your club" open signed-in links
+  ([web-handoff](web-handoff.md)); what the sheet shows is unchanged, so no NL step moves. Not rerun.
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
   `appLinks.js`'s install fallback (`ZOOM_INSTALL_URL`) and the two support help links move from
   `www.timer.simple-tech.app` to `www.toastmusters.com`. No NL step opens them: the help links
