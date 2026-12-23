@@ -512,26 +512,33 @@ Numbered past TC-18 and TC-19, which an open branch uses.
 Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00 (or Table Topics
 1:00/1:30/2:00, with the times below moved to match).
 Do:
-1. Start. At about 0:23, Display mode → Timer Only. Leave Zoom's "reset your virtual background" prompt open
-   until the panel has been green for a few seconds (about 0:34), then press Don't Allow. Let it run past yellow,
-   press Finish and answer Zoom's prompts.
+1. Start. At about 0:26, Display mode → Timer Only. Leave Zoom's "reset your virtual background" prompt open
+   until the panel has been green for a few seconds (about 0:33), then press Don't Allow. Let it run past yellow,
+   press Finish and answer Zoom's prompts. Answer within 10 seconds of the switch: after that the SDK gives up on
+   the call and the app shows the card due with the prompt still open. If Zoom first asks to access the saved
+   backgrounds (seen on Windows), press Don't Allow at once.
 2. Display mode → Timer + Camera. The same again, but press Allow.
 3. Display mode → Timer + Camera. Start, and at about 0:10 Display mode → Timer Only. With the prompt open, press
    Finish, then answer every prompt. The first click in the panel only focuses it while the prompt is open, so
-   check that the panel went back to 00:00 (`click.sh --activate`). Switching at about 0:32, once the video is
-   green, is the harder check: the green card must not come back.
+   check that the panel went back to 00:00 (`click.sh --activate`; on Windows one click was enough). Switching at
+   about 0:32, once the video is green, is the harder check: the green card must not come back.
 Expect:
 - 1 and 2: within about a second of the answer the video shows the green card with one live time, not the blue one
   that was up at the press. Yellow follows at its threshold. No second, frozen time stays on the video.
+- Not answered within 10 seconds: the due card goes up behind the open prompt, and a late answer changes nothing.
 - 3: no colour card with a time comes back. With "Show my own background" off the video goes to the blue card with
   no time; with it on, to the organizer's own video.
 Evidence: screenshots before the press, with the prompt open (panel green, video still blue), and after the answer.
 PostHog `card_color_applied` for the speech of steps 1 and 2 has `status: green`, `overlay_mode: card` and
 `busy_with: removal`; its `total_ms` includes the wait for the answer. None was sent before the fix (2026-12-23).
-Last run (2026-12-23, dev db71c75, Zoom for Mac, partial: this step, and TC-02 to TC-04 with the lane off): all three
-parts pass with `readout_lane` off, as production has it, and on. The green card and a live time were on the video
-in the first or second screenshot after either answer (within 2 s), and yellow followed on time in the three
-speeches that ran that far. After Allow the
-organizer's own camera shows for a moment before the card. FINISH left the blue card without a time, also when the
-video was green at the switch. Not run: Windows, "Show my own background" on, RESET, the full-screen stage.
-Log: test-runs/2026-12-23-mode-switch-prompt/run.md.
+Last run (2026-12-23, dev db71c75, partial: this step, and TC-02 to TC-04 with the lane off), Zoom for Mac and Zoom
+for Windows: all three parts pass on both with `readout_lane` off, as production has it, and on. The green card and
+a live time were on the video in the first or second screenshot after either answer, and yellow followed on time in
+the speeches that ran that far. FINISH left the blue card without a time, also when the video was green at the switch.
+- Windows: answered 6 seconds after the switch in parts 1 and 2, so the answer brought the card. In one more speech
+  the prompt stayed open past 10 seconds: the green card came up behind it, and Allow at 0:34 changed nothing.
+- Mac: with the lane off, parts 1 and 2 were answered about 10 seconds after the switch, so that run does not show
+  whether the answer or the SDK's limit brought the card. With the lane on it was the answer. After Allow the
+  organizer's own camera shows for a moment before the card.
+Not run: "Show my own background" on, RESET, the full-screen stage. Logs:
+test-runs/2026-12-23-mode-switch-prompt/run.md and test-runs/2026-12-23-mode-switch-prompt-windows/run.md.
