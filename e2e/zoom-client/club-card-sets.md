@@ -158,6 +158,8 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 - Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): `main.jsx` hands the session's `emailUpdates` to a small store beside the flags. Card sets are untouched; no step changes. `e2e/zoom.email-updates.spec.js` stands in.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `main.jsx` registers the Zoom client version on events, and `useLiveTimer.js` tags RESET and the eraser for timing. Card sets, their sync and their pushes are untouched; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only what the
+  panel says after Don't Allow or no answer to Zoom's prompt. Card sets and their sync are untouched; no step moves.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): when a card waiting its turn goes
   up, and which mode wins when it is pressed twice. Card sets and their sync are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): a mode switch asks

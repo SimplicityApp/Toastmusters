@@ -184,6 +184,8 @@ Evidence: screenshots before and after Next.
 ## Not covered
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `useLiveTimer.js` tags RESET and the eraser so the overlay layer can time them. Sounds and when they play are untouched; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `useLiveTimer.js` changes
+  only what the panel says after Don't Allow or no answer to Zoom's prompt. Sounds and when they play are untouched; no step moves.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): `zoomSdk.js` changes which card
   goes up after the prompt. `useLiveTimer.js`, sounds and when they play are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): `useLiveTimer.js` changes which card a

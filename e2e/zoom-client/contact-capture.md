@@ -147,6 +147,8 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. Nothing here
   switches modes; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): in `zoomSdk.js` only
+  the two background removals read a refusal differently. The contact, its consent and the authorize code are untouched; no step moves.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): in `zoomSdk.js` only
   `setOverlayMode`, `clearPipelinesQueued` and `pushReadoutLayer` change. The contact, its consent and the authorize code are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): in `zoomSdk.js` only

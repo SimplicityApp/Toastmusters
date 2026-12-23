@@ -371,6 +371,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `zoomSdk.js` now
+  recognises Don't Allow when Zoom sends its code as the string "10017", which it does on the Mac, and tells a prompt nobody
+  answered within 10 seconds apart from a failure. Only what the panel says changes: TC-22 has the messages. RESET shares
+  them, and removing My background in Card Images has its own two (`OwnBackgroundPicker.test.jsx`). When a call runs and
+  what it is given are unchanged. `zoomSdk.test.js` and `useLiveTimer.test.jsx` cover each answer.
 - Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a colour
   that comes due while the eraser's prompt is open is no longer lost to the next second's count-up, and a mode pressed
   again while the prompt is open counts, so the last press wins. TC-22 and TC-23 are new. `zoomSdk.test.js` covers
@@ -567,8 +572,13 @@ Expect:
   background too: the organizer's own video with the live time on it, until yellow comes due. The SDK has already
   failed the call by then, so the app is not told.
 - 4: the video stays clear until green comes due at 0:30.
-Evidence: screenshots with the prompt open (panel green, video still blue) and after the answer. PostHog
-`card_color_applied` for each speech has `status: green`, `overlay_mode: camera`; in 1 to 3 also `busy_with: removal`.
+- What the panel says, once per press. 1, right after the answer, in blue: "Zoom needs your confirmation to remove the
+  background — nothing was changed." 2 and 4, in green: "Cleared the timer from your video." 3, about 10 seconds after
+  the press, in blue: "Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video." The late
+  Allow adds no message. Never the red "Zoom would not clear your video".
+Evidence: screenshots with the prompt open (panel green, video still blue) and within 5 seconds of the answer, with the
+message. PostHog `card_color_applied` for each speech has `status: green`, `overlay_mode: camera`; in 1 to 3 also
+`busy_with: removal`. `card_reset_applied` has `bg_error: 10017` in 1 and `timeout` in 3.
 Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-23), Zoom for Mac: all four parts pass with `readout_lane`
 off, as production has it, and on. In 1 and 2 the eraser was pressed at 0:25 and the prompt answered at 0:32; the green
 card with a live time was in the first screenshot after it, at 0:33. PostHog has the card up 0.07 to 0.3 seconds after
