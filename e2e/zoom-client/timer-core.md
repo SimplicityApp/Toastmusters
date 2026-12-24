@@ -387,6 +387,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in Timer Only, a card
+  Zoom leaves up after the eraser keeps its running time. `zoomSdk.js` used to forget the card at the press, and the time
+  is drawn on the card it remembers. TC-25 is new. `zoomSdk.test.js` ("the count-up on a Timer Only card after the
+  eraser's prompt") covers Don't Allow, Allow, no answer within 10 seconds, a colour due during the prompt or on its way
+  at the press, FINISH meanwhile, the time hidden, and another mode pressed meanwhile.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `zoomSdk.js` now
   recognises Don't Allow when Zoom sends its code as the string "10017", which it does on Mac and Windows, and tells a
   prompt nobody answered within 10 seconds apart from a failure. "Nothing to remove" is the string "10195" and is read
@@ -607,8 +612,7 @@ Last run of the messages (2026-12-23, dev 696de62, partial: this step), Zoom for
 pass, each with its message; `bg_error` is `10017` in 1 and `timeout` in 3. Zoom for Windows asks to delete the video
 filter instead: Don't Allow in Timer Only gives the first message (dev 696de62 and 5236792; `filter_error: 10017`, sent
 by Zoom as a string), and a prompt left open after a mode switch gave the "still waiting" one (696de62). Seen there:
-refused while blue, the time on the video stands still until the next colour, because the count-up waits for it even when
-nothing was cleared. Not run: RESET's message ("Show my own background" is off on the Mac), and Windows' own prompt to
+refused while blue, the time on the video stood still until the next colour (fixed since, TC-25). Not run: RESET's message ("Show my own background" is off on the Mac), and Windows' own prompt to
 reset the background, which that PC does not raise: its own background is the blue card.
 Log: test-runs/2026-12-23-eraser-refusal-message/run.md.
 
@@ -650,3 +654,18 @@ press in 2 and none for the second.
 Last run (2026-12-23), Zoom for Windows: red on every press on dev 696de62; on 5236792 the first press passes. The stale
 card came from a mode switch whose prompt was allowed late, not from part 1 as written. Log:
 test-runs/2026-12-23-eraser-refusal-message/run.md.
+
+### TC-25 · auto · The time on the video goes on after Don't Allow in Timer Only
+Zoom for Windows asks before the app deletes its own video filter. Refused, the card stays, and so must its running time.
+Zoom for Windows, Timer Only, camera on, count-up shown, a role whose green is at least 30 seconds away.
+Do:
+1. Start. At about 0:03 press the eraser (Clear Background). At about 0:06 press Don't Allow on Zoom's "delete your video
+   filter" prompt. Let it run 10 seconds.
+2. Press the eraser again and Allow at once. Let it run 10 seconds, then Finish.
+Expect:
+- 1: behind the open prompt the time on the video may stand still. Within about a second of Don't Allow it is the panel's
+  time again, and it keeps up with the panel, on the same blue card, with one time on the video.
+- 2: the card comes off, and neither it nor its time comes back before the next colour.
+Evidence: screenshots with the panel and the video in one picture: with the prompt open, within 2 seconds of the answer, and
+about 10 seconds later.
+Not run yet.
