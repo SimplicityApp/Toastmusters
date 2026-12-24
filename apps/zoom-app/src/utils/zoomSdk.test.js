@@ -4029,6 +4029,181 @@ describe('the count-up on the pushed card', () => {
   });
 });
 
+// 2026-12-23, Zoom for Windows: it asks before the app deletes its own video
+// filter. After Don't Allow the card stayed on the video with the time standing
+// still at 00:04 until the next color, because the eraser had already forgotten
+// the card each second's time is drawn on.
+describe("the count-up on a Timer Only card after the eraser's prompt", () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  let operations;
+  let loads;
+  beforeEach(() => {
+    loads = stubImage();
+    ({ operations } = stubCanvas());
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+    sdkMock.setVirtualBackground.mockResolvedValue({});
+  });
+
+  /**
+   * A Timer Only speech at 00:04 on blue, the eraser pressed, and Zoom's prompt
+   * open. answer() settles the prompt: 'allow', 'deny', 'timeout' (nobody
+   * answered, so the prompt is still open) or 'error'.
+   */
+  async function eraserPressed({ before } = {}) {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    mod.setOverlayTimeLabel('00:04');
+    await mod.applyOverlay(BLUE);
+    await before?.(mod);
+    let settle;
+    sdkMock.deleteVideoFilter.mockImplementationOnce(
+      () => new Promise((resolve, reject) => {
+        settle = {
+          allow: () => resolve({}),
+          deny: () => reject(Object.assign(new Error('declined'), { code: '10017' })),
+          timeout: () => reject(sdkTimedOut('deleteVideoFilter')),
+          error: () => reject(Object.assign(new Error('nope'), { code: '10055' })),
+        };
+      })
+    );
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    const answer = async (how) => {
+      settle[how]();
+      const outcome = await cleared;
+      await drain();
+      return outcome;
+    };
+    return { mod, answer };
+  }
+
+  it("moves on again as soon as the organizer presses Don't Allow, and keeps going", async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel('00:05');
+    mod.setOverlayTimeLabel('00:06');
+    await drain();
+    // Nothing goes up behind the open prompt: Allow would then not clear it.
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    expect(await answer('deny')).toMatchObject({ ok: true, declined: true });
+
+    // The seconds that passed meanwhile, at once: a speech paused behind the
+    // prompt has no next tick to bring them.
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:06']);
+    mod.setOverlayTimeLabel('00:07');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('00:07');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+  });
+
+  it('moves on when Zoom fails to take the card off', async () => {
+    const { mod, answer } = await eraserPressed();
+    expect(await answer('error')).toMatchObject({ ok: false, declined: false });
+    mod.setOverlayTimeLabel('00:05');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('00:05');
+  });
+
+  it.each([
+    ['the organizer allowed it', 'allow'],
+    // The SDK gave up, but Zoom's prompt still works: a time drawn now would
+    // put the card back right after a late Allow took it off.
+    ['nobody has answered yet', 'timeout'],
+  ])('draws no time while %s, until the next color', async (_name, how) => {
+    const { mod, answer } = await eraserPressed();
+    await answer(how);
+    mod.setOverlayTimeLabel('00:29');
+    await drain();
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    mod.setOverlayTimeLabel('00:30');
+    await mod.applyOverlay(GREEN);
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31']);
+  });
+
+  it('never puts the refused card back over a color that came due during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel('00:30');
+    mod.applyOverlay(GREEN);
+    await drain();
+    // Green is slow to go up, and the clock ticks meanwhile.
+    let greenUp;
+    sdkMock.setVideoFilter.mockImplementationOnce(() => new Promise((resolve) => { greenUp = resolve; }));
+    await answer('deny');
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    greenUp({ status: 'ok' });
+    await drain();
+    mod.setOverlayTimeLabel('00:32');
+    await drain();
+
+    // Blue once, before the press. Green, and its time, from then on.
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:32']);
+  });
+
+  it('goes on with the color that was still on its way at the press', async () => {
+    let greenUp;
+    const { mod, answer } = await eraserPressed({
+      before: async (m) => {
+        sdkMock.setVideoFilter.mockImplementationOnce(() => new Promise((resolve) => { greenUp = resolve; }));
+        m.setOverlayTimeLabel('00:30');
+        m.applyOverlay(GREEN);
+        await drain();
+      },
+    });
+    greenUp({ status: 'ok' });
+    await drain();
+    await answer('deny');
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31']);
+  });
+
+  it('draws nothing when the speech ended during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel(null);
+    await answer('deny');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the time hidden when it is hidden, and shows the current one when asked', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeVisible(false);
+    mod.setOverlayTimeLabel('00:05');
+    await answer('deny');
+    // The card still carries the time from before the press: it comes off.
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+    expect(renderedLabels(operations)).toEqual(['00:04']);
+
+    mod.setOverlayTimeVisible(true);
+    await drain();
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:05']);
+  });
+
+  it('does not bring the card into another mode asked for during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    const switched = mod.setOverlayMode('camera', null);
+    mod.setOverlayTimeLabel('00:05');
+    await answer('deny');
+    await switched;
+    await drain();
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    expect(sdkMock.setVirtualBackground).not.toHaveBeenCalled();
+  });
+});
+
 describe('switching video modes never drops the teardown', () => {
   it('still deletes the filter when a newer push supersedes the queued teardown', async () => {
     // Switching card -> camera queues the filter teardown. A status push
