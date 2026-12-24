@@ -186,6 +186,8 @@ Evidence: screenshots before and after Next.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `useLiveTimer.js` tags RESET and the eraser so the overlay layer can time them. Sounds and when they play are untouched; no step moves.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): only `zoomSdk.js` changes. Sounds and when they
   play are untouched; no step moves.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): only `zoomSdk.js` changes. Sounds and when they
+  play are untouched; no step moves.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): only `zoomSdk.js` changes.
   Sounds and when they play are untouched; no step moves.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `useLiveTimer.js` changes

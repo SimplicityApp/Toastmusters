@@ -392,6 +392,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   than a second was undone or never sent. TC-26 is new. `zoomSdk.test.js` ("a color that takes more than a second to reach
   the video, in Timer Only") covers a tick while the colour is on its way, a colour waiting behind a slow redraw, the
   camera size, a colour Zoom failed to show, one dropped by the eraser, and a client that never answers.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): once the app is shown again,
+  the redraw each second goes on with the card on record, which is no longer believed: the next push always runs. TC-27 is new.
+  In Timer + Camera the time has its own layer and never stopped. TC-24 to TC-26 have the app shown throughout; no step moves.
+  `zoomSdk.test.js` ("the count-up on a Timer Only card after the app was hidden and shown again") covers the next second, a
+  colour still on its way, a paused speech, a card the eraser took off, and Zoom's prompt answered in time or not.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in Timer Only, a card
   Zoom leaves up after the eraser keeps its running time. `zoomSdk.js` used to forget the card at the press, and the time
   is drawn on the card it remembers. TC-25 is new. `zoomSdk.test.js` ("the count-up on a Timer Only card after the
@@ -714,3 +719,22 @@ Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `read
 no time. Not run: this step as written, with the answers held back. Zoom for Mac has no DevTools port, and its webview
 inspector needs a Zoom preference changed and a restart.
 Log: test-runs/2026-12-23-mac-timer-only/run.md.
+
+### TC-27 · auto · The time on the video goes on after the app was hidden and shown again, in Timer Only
+Timer Only, camera on, count-up shown. Steps 1 to 4 need a role whose green is at least 30 seconds away; step 5 needs green
+at 0:30. "Hide" is opening another panel over the app in Zoom's side bar, and "show" is going back to the app.
+Do:
+1. Start. At about 0:05 hide the app, and show it at about 0:10. Let it run 10 seconds, then Finish.
+2. Start, press the eraser (Clear Background) and Allow at once. Hide and show the app. Let it run 5 seconds, then Finish.
+3. Start and press the eraser. With Zoom's prompt open, hide and show the app. Leave the prompt for more than 10 seconds in
+   all, press Allow, and hide and show the app again. Let it run 5 seconds, then Finish.
+4. Start and press the eraser. With the prompt open, hide and show the app, then press Don't Allow within 10 seconds of the
+   eraser. Let it run 5 seconds, then Finish.
+5. Start. Hide the app at about 0:20, show it at about 0:25, and let it run past 0:33, then Finish.
+Expect:
+- 1: after the show the time on the video is the panel's again within about a second, and it keeps up with the panel.
+- 2 and 3: the card comes off, and neither it nor its time comes back before the next colour, however often the app is hidden
+  and shown.
+- 4: the time stands still while the prompt is open, and is the panel's again within about a second of Don't Allow.
+- 5: green goes up at 0:30 with a live time.
+Evidence: screenshots with the panel and the video in one picture: before the hide, 2 and 6 seconds after the show.
