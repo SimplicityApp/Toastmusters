@@ -253,6 +253,11 @@ export function resolvePersistedOverlayMode() {
 // status change.
 let currentOverlayMode = resolvePersistedOverlayMode();
 
+// The mode last asked for. currentOverlayMode is the one the video is in, and it
+// follows only once the old mode is down, which can wait 10 s on Zoom's prompt.
+// A press is compared with this one, so that pressing back meanwhile counts.
+let requestedOverlayMode = currentOverlayMode;
+
 /**
  * Whether a mode drives the video pipeline. The stage shows the color through the
  * app's own UI, so pushing a background as well would put it in two places.
@@ -299,6 +304,12 @@ const imageLoadDetails = new WeakMap();
 // — background frames never carry one; camera mode's readout is a virtual
 // foreground tracked in activeForeground instead.
 let activeOverlay = null;
+
+// The card last asked for, whether or not it has reached the video: what a
+// repaint has to draw. activeOverlay is the card last seen up, so while a new
+// color is still on its way it is the old one, and a repaint of that would undo
+// the change.
+let requestedCardUrl = null;
 
 // The elapsed-time readout to render onto pushed frames, e.g. '02:35', or null
 // while no speech is being timed. In card mode the readout is baked into the
@@ -383,7 +394,9 @@ function repaintOverlayFrame() {
     pushReadoutLayer();
     return;
   }
-  if (activeOverlay?.url) applyOverlay(activeOverlay.url);
+  // Only with a card up. On a client that never answers a push, a redraw every
+  // second would hold the queue for ten seconds each time.
+  if (activeOverlay?.url) applyOverlay(requestedCardUrl);
 }
 
 /** @returns {{x: number, y: number}} Normalized center of the readout */
@@ -1122,7 +1135,7 @@ async function removeForegroundReadout() {
     markVirtualForegroundApplied(false);
     log('Removed the count-up readout', 'info');
   } catch (error) {
-    if (error.code === ERROR_NOTHING_APPLIED) {
+    if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
       markVirtualForegroundApplied(false);
     } else {
       log(`Could not remove the count-up readout: ${error.message || error.name}`, 'warn');
@@ -1448,9 +1461,10 @@ export async function applyOwnBackground() {
  *
  * Zoom always asks the organizer to confirm a removal, so declining is a normal
  * outcome rather than a failure: the setting is still gone, and only their video
- * is unchanged. Reported separately so the caller can say which happened.
+ * is unchanged. So is not having answered yet. Each is reported separately so the
+ * caller can say which happened.
  *
- * @returns {Promise<'removed'|'declined'|'busy'|'unavailable'>}
+ * @returns {Promise<'removed'|'declined'|'unanswered'|'busy'|'unavailable'>}
  */
 export async function removeOwnBackground() {
   await initializeZoomSdk();
@@ -1465,10 +1479,11 @@ export async function removeOwnBackground() {
         log('Took the organizer\'s own background off their video', 'info');
         outcome = 'removed';
       } catch (error) {
-        if (error.code === ERROR_REMOVAL_DECLINED) {
-          log('The organizer declined Zoom\'s removal confirmation; their video is unchanged', 'info');
-          outcome = 'declined';
-        } else if (error.code === ERROR_NOTHING_APPLIED) {
+        const answer = removalPromptOutcome(error);
+        if (answer) {
+          log(`Zoom's removal confirmation was ${answer}; the organizer's video is unchanged`, 'info');
+          outcome = answer;
+        } else if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
           // Already bare, which is the state being asked for.
           outcome = 'removed';
         } else {
@@ -2626,7 +2641,7 @@ export function handleMyMediaChange(event) {
     pushedSize &&
     (activeOverlay.pipeline === 'band' || pushedSize.width !== budgetNow.width || pushedSize.height !== budgetNow.height)
   ) {
-    applyOverlay(activeOverlay.url);
+    applyOverlay(requestedCardUrl);
   } else if (backgroundPipelineActive() && virtualForegroundApplied) {
     // The background needed nothing, but the readout layer is pixels rendered
     // for the old camera size — and the foreground is composited 1:1, so a
@@ -3691,12 +3706,26 @@ function onForegroundLane(work) {
 }
 
 /**
+ * Whether a card is waiting in the overlay queue and will still go up: its turn
+ * has not come, and nothing newer has superseded it.
+ * @returns {boolean}
+ */
+function cardWaiting() {
+  return Boolean(tailApply) && !tailApply.started && tailApply.requestId === overlayRequestId;
+}
+
+/**
  * Bring the readout layer up to date, in Timer + Camera: on the lane when
  * the readout_lane flag is on, else in the overlay queue behind the cards.
+ *
+ * In the queue, nothing is added while a card is waiting. The card brings the
+ * readout with it, as it stands when its turn comes, and a readout queued
+ * behind it would supersede it: a color that came due while Zoom's prompt for
+ * the eraser was open was lost to the next second's readout.
  */
 function pushReadoutLayer() {
   if (readoutLaneOn()) requestReadoutPush();
-  else enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
+  else if (!cardWaiting()) enqueueOverlayOp(() => syncForegroundReadout(), { kind: 'readout' });
 }
 
 /**
@@ -4112,46 +4141,68 @@ function sendTimingEvent(reporter, name, properties) {
  * share is always something they pressed a button for. Leaving the stage does
  * unwind both, since neither should outlive the view that offered it.
  *
+ * Leaving Timer + Camera waits for the organizer to answer Zoom's removal
+ * prompt, or for the SDK to give up on the call after its default 10 s with the
+ * prompt still open, and the speech goes on behind it. Pass the card as a
+ * function to have it picked once the old mode is down: one picked at the press
+ * would replace a color that came due meanwhile, or put a card back after
+ * FINISH.
+ *
+ * The mode can be pressed again during that wait, and the last press wins: an
+ * earlier one that is still waiting then changes neither the mode nor the card.
+ * Back to the mode the video is still in, there is nothing to take down, and the
+ * card is queued behind the removal under way, which may have taken it off.
+ *
  * @param {string} mode - New overlay mode ('card', 'camera' or 'stage')
- * @param {string|null} currentImageUrl - Current image URL to reapply, or null to skip reapply
+ * @param {string|null|(() => string|null)} card - The card to bring up in the
+ *   new mode, as an image URL or a function returning one; null brings up none
  * @returns {Promise<void>}
  */
-export async function setOverlayMode(mode, currentImageUrl) {
-  if (mode === currentOverlayMode) return;
+export async function setOverlayMode(mode, card) {
+  if (mode === requestedOverlayMode) return;
+  const leavingStage = !isVideoOverlayMode(requestedOverlayMode);
+  requestedOverlayMode = mode;
+  if (leavingStage) {
+    await leaveStage();
+    if (requestedOverlayMode !== mode) return;
+  }
   // Remove overlay using the old mode, captured now because currentOverlayMode
   // changes before the queued operation runs.
   const previousMode = currentOverlayMode;
-  if (!isVideoOverlayMode(previousMode)) {
-    await leaveStage();
-  } else if (!isVideoOverlayMode(mode)) {
-    // Entering the stage: clear both pipelines rather than just unwinding the
-    // previous one, and do it outside the queue so no concurrent push can drop it.
-    await clearPipelinesQueued({ nextMode: mode });
-  } else {
-    // Only the outgoing mode's pipeline: the incoming one is about to overwrite
-    // its own, and setVirtualBackground replaces without a removal first.
-    await enqueueOverlayOp(
-      async () => {
-        await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
-        // Within the removal's turn: a count-up push held back behind it goes
-        // out as soon as it settles, and when the user declined the removal it
-        // would still find a card up, and leave the time standing on the video.
-        currentOverlayMode = mode;
-      },
-      { supersedable: false, kind: 'removal' }
-    );
+  if (previousMode !== mode && isVideoOverlayMode(previousMode)) {
+    if (!isVideoOverlayMode(mode)) {
+      // Entering the stage: clear both pipelines rather than just unwinding the
+      // previous one, and do it outside the queue so no concurrent push can drop it.
+      await clearPipelinesQueued({ nextMode: mode });
+    } else {
+      // Only the outgoing mode's pipeline: the incoming one is about to overwrite
+      // its own, and setVirtualBackground replaces without a removal first.
+      await enqueueOverlayOp(
+        async () => {
+          await removeOverlayInternal(pipelinesForMode(previousMode), previousMode);
+          // Within the removal's turn: a count-up push held back behind it goes
+          // out as soon as it settles, and when the user declined the removal it
+          // would still find a card up, and leave the time standing on the video.
+          if (requestedOverlayMode === mode) currentOverlayMode = mode;
+        },
+        { supersedable: false, kind: 'removal' }
+      );
+    }
+    if (requestedOverlayMode !== mode) return;
   }
   currentOverlayMode = mode;
 
-  // Reapply with new mode if an image URL is provided
-  if (currentImageUrl) {
-    await applyOverlay(currentImageUrl);
+  const imageUrl = typeof card === 'function' ? card() : card;
+  if (imageUrl) {
+    await applyOverlay(imageUrl);
   }
 }
 
 // Zoom's code for "there was nothing applied", which is a normal outcome here,
-// not a failure.
-const ERROR_NOTHING_APPLIED = 10195;
+// not a failure. Text, for sdkErrorKind: the SDK documents its codes as numbers
+// and passes on what the client sent, which on Mac and Windows is a string
+// (2026-12-23).
+const ERROR_NOTHING_APPLIED = '10195';
 
 /**
  * Which API putting the user's background back will actually need.
@@ -4275,7 +4326,23 @@ async function restoreOrRemoveBackground(timing = null) {
   return { lost, via: 'remove' };
 }
 // removeVirtualBackground always asks the user to confirm. This is them saying no.
-const ERROR_REMOVAL_DECLINED = 10017;
+const ERROR_REMOVAL_DECLINED = '10017';
+
+/**
+ * What a failed removal says about Zoom's confirmation prompt, or null when it
+ * failed for another reason.
+ *
+ * Compared as text, for the reason given at ERROR_NOTHING_APPLIED.
+ * 'unanswered' is the SDK giving up after 10 s. Zoom's prompt stays open, and a
+ * later Allow still takes the background off without the app being told.
+ *
+ * @returns {'declined'|'unanswered'|null}
+ */
+function removalPromptOutcome(error) {
+  const kind = sdkErrorKind(error);
+  if (kind === ERROR_REMOVAL_DECLINED) return 'declined';
+  return kind === 'timeout' ? 'unanswered' : null;
+}
 
 /**
  * Clear the video pipelines: the timer card, and any virtual background of ours.
@@ -4330,12 +4397,14 @@ const ERROR_REMOVAL_DECLINED = 10017;
  *
  * @param {{trigger: 'reset'|'clear'}} [meta] - Why, when a button asked for
  *   it: the clear is then timed and reported as card_reset_applied.
- * @returns {Promise<{ok: boolean, declined: boolean, ungranted: string[], lostBackground: boolean}>}
+ * @returns {Promise<{ok: boolean, declined: boolean, unanswered: boolean, ungranted: string[], lostBackground: boolean}>}
  *   ok is false only when something we believed was applied would not come off;
  *   declined is true when the user dismissed Zoom's removal confirmation, which
- *   changed nothing; ungranted names the pipelines this client refuses to let the
- *   app touch while something of ours is believed to be on them; lostBackground
- *   is true when the user's own image could not be put back.
+ *   changed nothing; unanswered is true when that confirmation is still open
+ *   and the SDK has stopped waiting for it; ungranted names the pipelines this
+ *   client refuses to let the app touch while something of ours is believed to
+ *   be on them; lostBackground is true when the user's own image could not be
+ *   put back.
  */
 export async function clearVideoPipelines(meta) {
   return clearPipelinesQueued({ meta });
@@ -4344,25 +4413,28 @@ export async function clearVideoPipelines(meta) {
 /**
  * clearVideoPipelines, and for a switch to the stage also the mode change:
  * `nextMode` takes over within the removal's turn, before anything queued
- * behind it reads the mode (see setOverlayMode).
+ * behind it reads the mode, unless another mode was asked for since (see
+ * setOverlayMode).
  */
 async function clearPipelinesQueued({ meta, nextMode = null }) {
   await initializeZoomSdk();
   // Dropped now rather than inside the queued turn: a push that lands between
-  // this call and its turn must not be treated as still showing.
+  // this call and its turn must not be treated as still showing. Kept aside for
+  // a card Zoom then leaves up (see keepRefusedCard).
+  const showing = activeOverlay;
   activeOverlay = null;
 
   // enqueueOverlayOp reports a failed op by resolving, not rejecting, so the
   // result has to come out through a binding. This default is what a caller
   // sees if the body somehow never runs — the same shape, claiming nothing.
-  let outcome = { ok: false, declined: false, ungranted: [], lostBackground: false };
+  let outcome = { ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false };
   const report = meta?.trigger ? timingReport(meta) : null;
   await enqueueOverlayOp(
     async (timing) => {
       try {
-        outcome = await clearVideoPipelinesInternal(timing);
+        outcome = await clearVideoPipelinesInternal(timing, showing);
       } finally {
-        if (nextMode) currentOverlayMode = nextMode;
+        if (nextMode && requestedOverlayMode === nextMode) currentOverlayMode = nextMode;
         if (report) reportCardReset(report, timing, 'remove');
       }
     },
@@ -4372,16 +4444,42 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
 }
 
 /**
+ * Zoom left a filter card on the video after the eraser or RESET, most often
+ * because the organizer pressed Don't Allow (Zoom for Windows asks before a
+ * filter is deleted). Take its record back, since the time is redrawn each second
+ * only with a card on record: without one it stood still until the next color.
+ *
+ * Only a filter card needs this. In Timer + Camera the time has a layer of its
+ * own, which goes by the persisted background record.
+ *
+ * Not when something newer decides what the video shows: a color that came due
+ * during the prompt and is next in the queue, or another mode asked for since.
+ *
+ * @param {Object|null} card - The overlay record from before the removal
+ */
+function keepRefusedCard(card) {
+  if (card?.pipeline !== 'filter' || card.mode !== requestedOverlayMode || cardWaiting()) return;
+  activeOverlay = card;
+  // Catch up on the seconds that passed behind the prompt now: a speech paused
+  // meanwhile has no next tick to do it. Not once the speech is over.
+  if (overlayTimeLabel !== null) repaintOverlayFrame();
+}
+
+/**
  * The body of clearVideoPipelines, run on the overlay queue.
  * @param {Object|null} [timing] - The op's timing record; each removal is
  *   timed into it as fg, bg and filter, for card_reset_applied
+ * @param {Object|null} [showing] - The overlay record as it stood when the clear
+ *   was asked for
  */
-async function clearVideoPipelinesInternal(timing = null) {
+async function clearVideoPipelinesInternal(timing = null, showing = null) {
   // What we believe is on each pipeline. Both records are persisted, because
   // Zoom reloads the webview whenever the panel is reopened — which is exactly
   // when an organizer reaches for this button.
   const hadFilter = videoFilterApplied;
   let hadBackground = virtualBackgroundApplied;
+  // A push that was already running when the clear was asked for has landed since.
+  const card = activeOverlay ?? showing;
   activeOverlay = null;
 
   if (!sdkAvailable || !zoomSdk) {
@@ -4389,7 +4487,7 @@ async function clearVideoPipelinesInternal(timing = null) {
     markVirtualBackgroundApplied(false);
     markVirtualForegroundApplied(false);
     markVideoFilterApplied(false);
-    return { ok: false, declined: false, ungranted: [], lostBackground: false };
+    return { ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false };
   }
 
   // Ask the video rather than the record, where the client will answer. Only a
@@ -4466,12 +4564,16 @@ async function clearVideoPipelinesInternal(timing = null) {
 
   let ok = true;
   let declined = false;
+  let unanswered = false;
   const ungranted = [];
   // Only forget a pipeline once it is genuinely clear: a declined, refused or
   // failed removal leaves it up, and the next attempt still needs to know that.
   let backgroundGone = true;
   let filterGone = true;
   let foregroundGone = true;
+  // Zoom's prompt for the filter is still open, and a late Allow takes the card
+  // off without the app being told. A time drawn on it would put it back.
+  let filterPromptOpen = false;
 
   const stillThere = (what) => {
     if (what === 'virtual background') backgroundGone = false;
@@ -4495,11 +4597,16 @@ async function clearVideoPipelinesInternal(timing = null) {
       log(`Cleared ${what}`, 'info');
     } catch (error) {
       const code = error.code ?? 'none';
-      if (error.code === ERROR_REMOVAL_DECLINED) {
-        log(`User declined to remove the ${what}`, 'info');
-        declined = true;
+      // Zoom asks nothing before the readout comes off, so there a timeout is
+      // just a failure.
+      const answer = step === 'fg' ? null : removalPromptOutcome(error);
+      if (answer) {
+        log(`Zoom's confirmation to remove the ${what} was ${answer}`, 'info');
+        if (answer === 'declined') declined = true;
+        else unanswered = true;
+        if (answer === 'unanswered' && step === 'filter') filterPromptOpen = true;
         stillThere(what);
-      } else if (error.code === ERROR_NOTHING_APPLIED || !expected) {
+      } else if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED || !expected) {
         log(`No ${what} to clear (code ${code})`, 'info');
       } else {
         log(`Could not clear ${what} (code ${code}): ${error.message || error.name}`, 'warn');
@@ -4522,8 +4629,9 @@ async function clearVideoPipelinesInternal(timing = null) {
     // finds the video is already their own.
   }
   if (filterGone) markVideoFilterApplied(false);
+  else if (!filterPromptOpen) keepRefusedCard(card);
   if (foregroundGone) markVirtualForegroundApplied(false);
-  return { ok, declined, ungranted, lostBackground };
+  return { ok, declined, unanswered, ungranted, lostBackground };
 }
 
 /**
@@ -4644,7 +4752,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
     log(`Failed to remove overlay (mode: ${mode}): ${error.message || error.name}`, 'error');
     if (error.code) {
       log(`Error code: ${error.code}`, 'error');
-      if (error.code === ERROR_NOTHING_APPLIED) {
+      if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED) {
         log('No overlay exists to remove', 'warn');
         // Nothing was there, so stop recording one. Otherwise a flag left true
         // by an overlay the user cleared themselves would ask Zoom to remove it
@@ -4683,6 +4791,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
  */
 export function applyOverlay(imageUrl, meta) {
   const report = meta?.trigger ? timingReport(meta) : null;
+  requestedCardUrl = imageUrl;
 
   if (canJoinTailApply(imageUrl)) {
     // Same push, same outcome. The first threshold to ask is the one reported.

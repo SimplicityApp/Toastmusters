@@ -32,7 +32,7 @@ where each redirect lands) and, for the December 2026 update,
 | Zoom panel, `authorized` but missing a new scope | Nothing, unless the update adds `user:read:user` and contact capture is on: then `authorize()` at an idle moment, and a weekly **Approve in Zoom** card after a skip | `contactCapture.js`, flag `contact_capture` |
 | The Zoom host opened in a browser | The "not connected" notice; a browser that never ran the app reads it as **Add to Zoom** | `ZoomConnectionNotice.jsx` |
 | Website root, browser carrying `tt_approved` | 302 to `/reconnect?source=marked_root` | `worker/reconnect.js` |
-| Website root, any browser, while a campaign runs | A red note beside the homepage's **Add to Zoom**, with a line to a ring around that button: "Already use Toastmusters Timer in Zoom? Click here" | `ReconnectBanner.jsx` |
+| Website root, any browser, while a campaign runs | A red note beside the homepage's **Add to Zoom**, with a line to a ring around that button: "Zoom sent you here? We updated the app. Add it to Zoom again" | `ReconnectBanner.jsx` |
 | After approving in the browser | `/oauth/redirect?welcome=back`: "You're reconnected" with **Open in Zoom** | `OAuthRedirect.jsx` |
 
 `tt_approved` is host-only. A mark set on `www.timer.simple-tech.app` cannot be

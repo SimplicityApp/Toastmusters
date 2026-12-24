@@ -86,7 +86,7 @@ test.describe('reconnect page', () => {
       await page.clock.setFixedTime(Date.UTC(2027, 0, 10));
       await page.goto('/');
 
-      const note = page.getByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+      const note = page.getByRole('link', { name: 'Zoom sent you here? We updated the app. Add it to Zoom again' });
       await expect(note).toBeVisible();
       const button = page.getByRole('main').getByRole('link', { name: 'Add to Zoom', exact: true }).first();
       expect(await note.getAttribute('href')).toBe(await button.getAttribute('href'));
@@ -116,7 +116,7 @@ test.describe('reconnect page', () => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Already use Toastmusters Timer in Zoom/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Zoom sent you here/ })).toHaveCount(0);
   });
 
   // Where the Worker sends a marked browser's bare / (worker/reconnect.js).

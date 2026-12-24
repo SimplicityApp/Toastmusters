@@ -91,6 +91,14 @@ function renderedLabels(operations) {
   return operations.filter(([op]) => op === 'fillText').map(([, text]) => text);
 }
 
+/**
+ * How the SDK itself fails a call Zoom has not answered: a plain Error with no
+ * code. Zoom may still have a prompt open for it.
+ */
+function sdkTimedOut(apiName) {
+  return new Error(`${apiName} took longer than 10000ms to respond.\n requestId: abc`);
+}
+
 /** Whether a color band was drawn onto the frame. */
 function drewBand(operations) {
   return operations.some(([op]) => op === 'fillRect');
@@ -1783,7 +1791,11 @@ describe('the client owns the background, so our record of it goes stale', () =>
     expect(isOverlayActive()).toBe(false);
   });
 
-  it('stops believing in a background the user has already cleared themselves', async () => {
+  it.each([
+    // What Zoom for Windows sends (2026-12-23): the documented code, as a string.
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('stops believing in a background the user has already cleared themselves (code %s)', async (_name, code) => {
     localStorage.setItem('toastmaster_zoom_virtual_background_applied', 'true');
     const { initializeZoomSdk, setOverlayMode, isOverlayActive, removeOverlay, OVERLAY_MODE_CAMERA } =
       await loadModule();
@@ -1791,7 +1803,7 @@ describe('the client owns the background, so our record of it goes stale', () =>
     await setOverlayMode(OVERLAY_MODE_CAMERA, null);
     // 10195: there was nothing to remove, because they cleared it in Zoom.
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('none'), { code: 10195 })
+      Object.assign(new Error('none'), { code })
     );
 
     await removeOverlay();
@@ -1841,7 +1853,7 @@ describe('clearing the video on request', () => {
     // Asking to remove a background that was never applied costs the user a
     // confirmation dialog and then fails.
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('touches neither pipeline when the video is already the user\'s own', async () => {
@@ -1855,7 +1867,7 @@ describe('clearing the video on request', () => {
     // organizer's own filter down with it.
     expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('does not ask about a virtual background in camera mode when none is ours', async () => {
@@ -1872,7 +1884,7 @@ describe('clearing the video on request', () => {
     // puts a "remove your virtual background?" dialog in front of someone who
     // does not have one.
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(result).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('reports success when a pipeline we never touched refuses to clear', async () => {
@@ -1884,7 +1896,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('no filter'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('reports failure when something we did apply will not come off', async () => {
@@ -1896,7 +1908,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('busy'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('removes a background applied in camera mode, and only asks once', async () => {
@@ -1907,7 +1919,7 @@ describe('clearing the video on request', () => {
     await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
     sdkMock.removeVirtualBackground.mockClear();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalledTimes(1);
 
     // Already gone: clearing again must not re-prompt.
@@ -1916,7 +1928,11 @@ describe('clearing the video on request', () => {
     expect(sdkMock.removeVirtualBackground).not.toHaveBeenCalled();
   });
 
-  it('reports a declined confirmation as declined, not as a failure', async () => {
+  it.each([
+    // What Zoom sends on Mac and Windows (2026-12-23): the documented code, as a string.
+    ['as a string', '10017'],
+    ['as a number, as documented', 10017],
+  ])('reports a declined confirmation as declined, not as a failure (code %s)', async (_name, code) => {
     const { initializeZoomSdk, setOverlayMode, clearVideoPipelines, OVERLAY_MODE_CAMERA } =
       await loadModule();
     await initializeZoomSdk();
@@ -1924,15 +1940,79 @@ describe('clearing the video on request', () => {
     await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
     // 10017: the user dismissed Zoom's "remove background?" dialog.
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('declined'), { code: 10017 })
+      Object.assign(new Error('declined'), { code })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: true, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: true, unanswered: false, ungranted: [], lostBackground: false });
 
     // Still up, so a second press must try again rather than assume it is gone.
     sdkMock.removeVirtualBackground.mockClear();
     await clearVideoPipelines();
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
+  });
+
+  it.each([
+    // What Zoom for Windows sends (2026-12-23): the documented code, as a string.
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('counts a filter that is already gone as cleared (code %s)', async (_name, code) => {
+    localStorage.setItem('toastmaster_zoom_video_filter_applied', 'true');
+    const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.deleteVideoFilter.mockRejectedValueOnce(
+      Object.assign(new Error('No video filter exists.'), { code })
+    );
+
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
+
+    expect(sdkMock.deleteVideoFilter).toHaveBeenCalledTimes(1);
+
+    // Forgotten, so the next press does not ask for it, and fail, again.
+    sdkMock.deleteVideoFilter.mockClear();
+    await clearVideoPipelines();
+    expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
+  });
+
+  it('reports a prompt nobody answered in time as unanswered, neither refused nor failed', async () => {
+    const { initializeZoomSdk, setOverlayMode, clearVideoPipelines, OVERLAY_MODE_CAMERA } =
+      await loadModule();
+    await initializeZoomSdk();
+    stubImage();
+    await setOverlayMode(OVERLAY_MODE_CAMERA, 'https://zoom.example/backgrounds/green.png');
+    sdkMock.removeVirtualBackground.mockRejectedValueOnce(sdkTimedOut('removeVirtualBackground'));
+
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: true, ungranted: [], lostBackground: false });
+
+    // Zoom's prompt is still open and the card still up: the next press asks again.
+    sdkMock.removeVirtualBackground.mockClear();
+    await clearVideoPipelines();
+    expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
+  });
+
+  it('calls a count-up that times out a failure, since Zoom asks nothing before removing it', async () => {
+    localStorage.setItem('toastmaster_zoom_virtual_foreground_applied', 'true');
+    const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.removeVirtualForeground.mockRejectedValueOnce(sdkTimedOut('removeVirtualForeground'));
+
+    expect(await clearVideoPipelines()).toMatchObject({ ok: false, unanswered: false });
+  });
+
+  it.each([
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('forgets a count-up that is already gone on a mode switch (code %s)', async (_name, code) => {
+    localStorage.setItem('toastmaster_zoom_virtual_foreground_applied', 'true');
+    const { initializeZoomSdk, setOverlayMode, OVERLAY_MODE_STAGE } = await loadModule();
+    await initializeZoomSdk();
+    sdkMock.removeVirtualForeground.mockRejectedValueOnce(
+      Object.assign(new Error('nothing applied'), { code })
+    );
+
+    await setOverlayMode(OVERLAY_MODE_STAGE, null);
+
+    expect(sdkMock.removeVirtualForeground).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('toastmaster_zoom_virtual_foreground_applied')).toBeNull();
   });
 
   it('still finds a background left behind by an earlier session', async () => {
@@ -1943,7 +2023,7 @@ describe('clearing the video on request', () => {
     const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
     await initializeZoomSdk();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
     expect(localStorage.getItem('toastmaster_zoom_virtual_background_applied')).toBeNull();
   });
@@ -1959,7 +2039,7 @@ describe('clearing the video on request', () => {
       Object.assign(new Error('busy'), { code: 99999 })
     );
 
-    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: false, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     // Still up, so the record must survive for the next attempt.
     expect(localStorage.getItem('toastmaster_zoom_video_filter_applied')).toBe('true');
   });
@@ -1977,6 +2057,7 @@ describe('clearing the video on request', () => {
     expect(await clearVideoPipelines()).toEqual({
       ok: true,
       declined: false,
+      unanswered: false,
       ungranted: ['virtual background'],
       lostBackground: false,
     });
@@ -1992,7 +2073,7 @@ describe('clearing the video on request', () => {
 
     // No filter of ours is up, so a missing removal API costs the organizer
     // nothing and is not worth a red toast.
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
   });
 
   it('falls back to setVideoFilter(null) when only the deleter is refused', async () => {
@@ -2001,7 +2082,7 @@ describe('clearing the video on request', () => {
     const { initializeZoomSdk, clearVideoPipelines } = await loadModule();
     await initializeZoomSdk();
 
-    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, ungranted: [], lostBackground: false });
+    expect(await clearVideoPipelines()).toEqual({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false });
     expect(sdkMock.deleteVideoFilter).not.toHaveBeenCalled();
     expect(sdkMock.setVideoFilter).toHaveBeenCalledWith({ fileUrl: null });
   });
@@ -3302,25 +3383,30 @@ describe('an own background the organizer set in the app', () => {
     expect(sdkMock.removeVirtualBackground).toHaveBeenCalled();
   });
 
-  it('reports a declined removal as declined, not as a failure', async () => {
+  it.each([
+    ['a refusal, coded as a string', () => Object.assign(new Error('declined'), { code: '10017' }), 'declined'],
+    ['a refusal, coded as a number', () => Object.assign(new Error('declined'), { code: 10017 }), 'declined'],
+    ['no answer within 10 s', () => sdkTimedOut('removeVirtualBackground'), 'unanswered'],
+  ])('tells the answer to Zoom\'s prompt apart from a failure: %s', async (_name, error, outcome) => {
     // Zoom always asks before removing a background. Saying no leaves the
     // video alone, which is a normal outcome — the setting is gone either way.
     const { initializeZoomSdk, removeOwnBackground } = await loadModule();
     await initializeZoomSdk();
     stubImage();
-    sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('declined'), { code: 10017 })
-    );
+    sdkMock.removeVirtualBackground.mockRejectedValueOnce(error());
 
-    expect(await removeOwnBackground()).toBe('declined');
+    expect(await removeOwnBackground()).toBe(outcome);
   });
 
-  it('treats an already-bare camera as removed, since that is the state asked for', async () => {
+  it.each([
+    ['as a string', '10195'],
+    ['as a number, as documented', 10195],
+  ])('treats an already-bare camera as removed, since that is the state asked for (code %s)', async (_name, code) => {
     const { initializeZoomSdk, removeOwnBackground } = await loadModule();
     await initializeZoomSdk();
     stubImage();
     sdkMock.removeVirtualBackground.mockRejectedValueOnce(
-      Object.assign(new Error('nothing applied'), { code: 10195 })
+      Object.assign(new Error('nothing applied'), { code })
     );
 
     expect(await removeOwnBackground()).toBe('removed');
@@ -3940,6 +4026,334 @@ describe('the count-up on the pushed card', () => {
     expect(renderedLabels(operations)).not.toContain('00:05');
     expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
     expect(isOverlayActive()).toBe(true);
+  });
+});
+
+// 2026-12-23, Zoom for Windows: it asks before the app deletes its own video
+// filter. After Don't Allow the card stayed on the video with the time standing
+// still at 00:04 until the next color, because the eraser had already forgotten
+// the card each second's time is drawn on.
+describe("the count-up on a Timer Only card after the eraser's prompt", () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  let operations;
+  let loads;
+  beforeEach(() => {
+    loads = stubImage();
+    ({ operations } = stubCanvas());
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+    sdkMock.setVirtualBackground.mockResolvedValue({});
+  });
+
+  /**
+   * A Timer Only speech at 00:04 on blue, the eraser pressed, and Zoom's prompt
+   * open. answer() settles the prompt: 'allow', 'deny', 'timeout' (nobody
+   * answered, so the prompt is still open) or 'error'.
+   */
+  async function eraserPressed({ before } = {}) {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    mod.setOverlayTimeLabel('00:04');
+    await mod.applyOverlay(BLUE);
+    await before?.(mod);
+    let settle;
+    sdkMock.deleteVideoFilter.mockImplementationOnce(
+      () => new Promise((resolve, reject) => {
+        settle = {
+          allow: () => resolve({}),
+          deny: () => reject(Object.assign(new Error('declined'), { code: '10017' })),
+          timeout: () => reject(sdkTimedOut('deleteVideoFilter')),
+          error: () => reject(Object.assign(new Error('nope'), { code: '10055' })),
+        };
+      })
+    );
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    const answer = async (how) => {
+      settle[how]();
+      const outcome = await cleared;
+      await drain();
+      return outcome;
+    };
+    return { mod, answer };
+  }
+
+  it("moves on again as soon as the organizer presses Don't Allow, and keeps going", async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel('00:05');
+    mod.setOverlayTimeLabel('00:06');
+    await drain();
+    // Nothing goes up behind the open prompt: Allow would then not clear it.
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    expect(await answer('deny')).toMatchObject({ ok: true, declined: true });
+
+    // The seconds that passed meanwhile, at once: a speech paused behind the
+    // prompt has no next tick to bring them.
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:06']);
+    mod.setOverlayTimeLabel('00:07');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('00:07');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+  });
+
+  it('moves on when Zoom fails to take the card off', async () => {
+    const { mod, answer } = await eraserPressed();
+    expect(await answer('error')).toMatchObject({ ok: false, declined: false });
+    mod.setOverlayTimeLabel('00:05');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('00:05');
+  });
+
+  it.each([
+    ['the organizer allowed it', 'allow'],
+    // The SDK gave up, but Zoom's prompt still works: a time drawn now would
+    // put the card back right after a late Allow took it off.
+    ['nobody has answered yet', 'timeout'],
+  ])('draws no time while %s, until the next color', async (_name, how) => {
+    const { mod, answer } = await eraserPressed();
+    await answer(how);
+    mod.setOverlayTimeLabel('00:29');
+    await drain();
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    mod.setOverlayTimeLabel('00:30');
+    await mod.applyOverlay(GREEN);
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31']);
+  });
+
+  it('never puts the refused card back over a color that came due during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel('00:30');
+    mod.applyOverlay(GREEN);
+    await drain();
+    // Green is slow to go up, and the clock ticks meanwhile.
+    let greenUp;
+    sdkMock.setVideoFilter.mockImplementationOnce(() => new Promise((resolve) => { greenUp = resolve; }));
+    await answer('deny');
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    greenUp({ status: 'ok' });
+    await drain();
+    mod.setOverlayTimeLabel('00:32');
+    await drain();
+
+    // Blue once, before the press. Green, and its time, from then on.
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:32']);
+  });
+
+  it('goes on with the color that was still on its way at the press', async () => {
+    let greenUp;
+    const { mod, answer } = await eraserPressed({
+      before: async (m) => {
+        sdkMock.setVideoFilter.mockImplementationOnce(() => new Promise((resolve) => { greenUp = resolve; }));
+        m.setOverlayTimeLabel('00:30');
+        m.applyOverlay(GREEN);
+        await drain();
+      },
+    });
+    greenUp({ status: 'ok' });
+    await drain();
+    await answer('deny');
+    mod.setOverlayTimeLabel('00:31');
+    await drain();
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31']);
+  });
+
+  it('draws nothing when the speech ended during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeLabel(null);
+    await answer('deny');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the time hidden when it is hidden, and shows the current one when asked', async () => {
+    const { mod, answer } = await eraserPressed();
+    mod.setOverlayTimeVisible(false);
+    mod.setOverlayTimeLabel('00:05');
+    await answer('deny');
+    // The card still carries the time from before the press: it comes off.
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+    expect(renderedLabels(operations)).toEqual(['00:04']);
+
+    mod.setOverlayTimeVisible(true);
+    await drain();
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:05']);
+  });
+
+  it('does not bring the card into another mode asked for during the prompt', async () => {
+    const { mod, answer } = await eraserPressed();
+    const switched = mod.setOverlayMode('camera', null);
+    mod.setOverlayTimeLabel('00:05');
+    await answer('deny');
+    await switched;
+    await drain();
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    expect(sdkMock.setVirtualBackground).not.toHaveBeenCalled();
+  });
+});
+
+// The tick redraws the time on a Timer Only card once a second. It drew on the
+// card last seen on the video, so when a new color took longer than that second
+// to go up, the redraw put the old color back over it, or took its place in the
+// queue and the new color never went up at all.
+describe('a color that takes more than a second to reach the video, in Timer Only', () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Every frame handed to Zoom, in order, as 'card time'. */
+  let frames;
+  /** While true, a push waits for answer() instead of settling at once. */
+  let slow;
+  let waiting;
+
+  beforeEach(() => {
+    frames = [];
+    slow = false;
+    waiting = [];
+    // Pixels that remember which card they came from and the time drawn on them.
+    vi.stubGlobal('Image', class {
+      naturalWidth = 640;
+      naturalHeight = 360;
+      set src(value) {
+        this.card = value.match(/(\w+)\.png$/)[1];
+        queueMicrotask(() => this.onload?.());
+      }
+    });
+    let drawn = {};
+    const ctx = new Proxy({
+      drawImage: (image) => { drawn = { card: image.card }; },
+      putImageData: ({ card }) => { drawn = { card }; },
+      fillText: (time) => { drawn.time = time; },
+      measureText: () => ({ width: 40 }),
+      getImageData: (x, y, width, height) => ({ width, height, data: new Uint8ClampedArray(4), ...drawn }),
+    }, { get: (target, key) => target[key] ?? (() => {}), set: () => true });
+    vi.spyOn(document, 'createElement').mockImplementation(() => ({ width: 0, height: 0, getContext: () => ctx }));
+
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockImplementation(({ imageData }) => {
+      frames.push([imageData.card, imageData.time].filter(Boolean).join(' '));
+      if (!slow) return Promise.resolve({ status: 'ok' });
+      return new Promise((resolve, reject) => {
+        waiting.push({ ok: () => resolve({ status: 'ok' }), fail: reject });
+      });
+    });
+  });
+
+  /** Settle the push Zoom has had the longest. */
+  async function answer(error) {
+    const push = waiting.shift();
+    if (error) push.fail(error);
+    else push.ok();
+    await drain();
+  }
+
+  async function speechOnBlue() {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    mod.setOverlayTimeLabel('00:29');
+    await mod.applyOverlay(BLUE);
+    expect(frames).toEqual(['blue 00:29']);
+    slow = true;
+    return mod;
+  }
+
+  /** One second of the timer: the time first, then the color if one is due. */
+  async function tick(mod, time, card, meta) {
+    mod.setOverlayTimeLabel(time);
+    if (card) mod.applyOverlay(card, meta);
+    await drain();
+  }
+
+  it('stays on the new color when the clock ticks while it is going up', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    await tick(mod, '00:31');
+    await tick(mod, '00:32');
+    await answer();
+    await answer();
+    await tick(mod, '00:33');
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:32', 'green 00:33']);
+  });
+
+  it('still sends a color that waited behind a slow redraw of the time', async () => {
+    const mod = await speechOnBlue();
+    const reporter = vi.fn();
+    mod.setOverlayTimingReporter(reporter);
+    await tick(mod, '00:29.5');
+    await tick(mod, '00:30', GREEN, { trigger: 'threshold', status: 'green', detectLagMs: 0, detectedAt: 0 });
+    await tick(mod, '00:31');
+    await answer();
+    await answer();
+    await tick(mod, '00:32');
+
+    expect(frames).toEqual(['blue 00:29', 'blue 00:29.5', 'green 00:31', 'green 00:32']);
+    expect(reporter.mock.calls.filter(([name]) => name === 'card_color_applied')).toHaveLength(1);
+  });
+
+  it('stays on the new color when the camera changes size while it is going up', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    mod.handleMyMediaChange({ media: { video: { width: 480, height: 270 } }, timestamp: 1 });
+    await drain();
+    await answer();
+    await answer();
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:30']);
+  });
+
+  it('tries a color Zoom failed to show again with the next second', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    await answer(new Error('nope'));
+    await tick(mod, '00:31');
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:31']);
+  });
+
+  it("goes to the color dropped by the eraser when Zoom's prompt is refused", async () => {
+    const mod = await speechOnBlue();
+    sdkMock.deleteVideoFilter.mockRejectedValueOnce(Object.assign(new Error('declined'), { code: '10017' }));
+    await tick(mod, '00:29.5');
+    // Green waits behind that redraw when the eraser is pressed.
+    await tick(mod, '00:30', GREEN);
+    slow = false;
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    await answer();
+    expect(await cleared).toMatchObject({ declined: true });
+    await drain();
+
+    expect(frames).toEqual(['blue 00:29', 'blue 00:29.5', 'green 00:30']);
+  });
+
+  it('adds no redraws while Zoom has never answered with a card up', async () => {
+    // Zoom on an Android phone did not answer a single push of a whole meeting
+    // (2026-12-10). Each one holds the queue for ten seconds, so a redraw every
+    // second would make the next color wait behind it.
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    slow = true;
+    await tick(mod, '00:01', BLUE);
+    await tick(mod, '00:02');
+    await answer(sdkTimedOut('setVideoFilter'));
+    await tick(mod, '00:12');
+
+    expect(frames).toEqual(['blue 00:01']);
   });
 });
 
@@ -5970,10 +6384,10 @@ describe("the readout's own lane (#266)", () => {
     expect(event).toMatchObject({ status: 'yellow', readout_lane: false, readout_lag_ms_max: 2000 });
   });
 
-  it('never drops a card change that is waiting behind a slow one', async () => {
+  it.each([['on', true], ['off', false]])('never drops a card change that is waiting behind a slow one (lane %s)', async (_name, lane) => {
     // Two thresholds inside one slow background push: the second card waits
     // its turn, and the ticks in between must not push it out of the queue.
-    const { mod, reporter } = await speech();
+    const { mod, reporter } = await speech({ lane });
     const yellow = hold(sdkMock.setVirtualBackground);
 
     const toYellow = tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
@@ -6121,6 +6535,394 @@ describe("the readout's own lane (#266)", () => {
     // pushed now would stand still over the video, with nothing to take it off.
     expect(sdkMock.removeVirtualForeground).toHaveBeenCalled();
     expect(lastCall(sdkMock.removeVirtualForeground)).toBeGreaterThan(lastCall(sdkMock.setVirtualForeground));
+  });
+
+  /**
+   * Hold the next background removal at Zoom's prompt. Resolves the removal on
+   * 'allow' and refuses it as Zoom does ('10017') on 'deny'. 'timeout' is nobody
+   * answering: the prompt stays open, but the SDK fails the call after 10 s.
+   */
+  function holdPrompt() {
+    const prompt = {};
+    sdkMock.removeVirtualBackground.mockImplementationOnce(
+      () => new Promise((resolve, reject) => {
+        prompt.answer = (answer) => {
+          if (answer === 'allow') return resolve({});
+          return reject(
+            answer === 'timeout'
+              ? sdkTimedOut('removeVirtualBackground')
+              : Object.assign(new Error('declined'), { code: '10017' })
+          );
+        };
+      })
+    );
+    return prompt;
+  }
+
+  const LANES_AND_ANSWERS = [
+    ['Allow, lane on', 'allow', true],
+    ["Don't Allow, lane on", 'deny', true],
+    ['Allow, lane off', 'allow', false],
+    ["Don't Allow, lane off", 'deny', false],
+    ['no answer within 10 s, lane on', 'timeout', true],
+    ['no answer within 10 s, lane off', 'timeout', false],
+  ];
+
+  // 2026-12-23, Zoom for Mac: green came due while Zoom's prompt for a mode
+  // switch was open. The switch then put back the card picked at the press, and
+  // the video stood on blue until yellow.
+  it.each(LANES_AND_ANSWERS)('shows the color that came due during the prompt of a mode switch (%s)', async (_name, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const loads = stubImage();
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const cardDue = vi.fn(() => due);
+    const switched = mod.setOverlayMode('card', cardDue);
+    await drain();
+
+    due = YELLOW;
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    // The Live tab pushes the same color a moment later.
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:01');
+    await drain();
+    // Not asked before the answer: whatever it said would be stale by then.
+    expect(cardDue).not.toHaveBeenCalled();
+
+    prompt.answer(answer);
+    await switched;
+    await drain();
+
+    // Yellow alone, once: no flash of the card that was up at the press.
+    expect(loads).toEqual([YELLOW]);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    expect(renderedLabels(operations).at(-1)).toBe('01:01');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'card' }),
+    ]);
+  });
+
+  it.each(LANES_AND_ANSWERS)('brings no card back when the speech ends during the prompt of a mode switch (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const backgrounds = sdkMock.setVirtualBackground.mock.calls.length;
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const switched = mod.setOverlayMode('card', () => due);
+    await drain();
+
+    // FINISH: the label goes, then the card comes off.
+    due = null;
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([switched, finished]);
+    await drain();
+
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground.mock.calls.length).toBe(backgrounds);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  // The eraser mid-speech. A color that comes due after the press goes up once
+  // the prompt is out of the way, whatever the answer. With the lane off, each
+  // second's readout used to push the waiting card out of the queue, and the
+  // old card stood until the next color.
+  it.each(LANES_AND_ANSWERS)('shows the color that came due during the prompt of the eraser (%s)', async (_name, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    const card = tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    // The Live tab pushes the same color a moment later.
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:01');
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }]]);
+
+    prompt.answer(answer);
+    await Promise.all([cleared, card]);
+    await drain();
+
+    // Yellow, once, with the time as it stands now.
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }], [{ fileUrl: YELLOW }]]);
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'camera', busy_with: 'removal' }),
+    ]);
+
+    // And the count-up goes on from there.
+    tick(mod, '01:03');
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('01:03');
+  });
+
+  it.each(LANES_AND_ANSWERS)('puts no card up after the eraser when no color came due (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00');
+    await drain();
+    prompt.answer(answer);
+    await cleared;
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    // Refused or unanswered, the old card is still there, and so is its time.
+    expect(mod.isOverlayActive()).toBe(answer !== 'allow');
+    if (answer !== 'allow') expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(LANES_AND_ANSWERS)('shows no color that came due after the eraser once the speech is over (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    tick(mod, '01:01');
+    await drain();
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    prompt.answer(answer);
+    await Promise.all([cleared, finished]);
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it.each([['on', true], ['off', false]])('keeps a readout hidden that was hidden while a card waited (lane %s)', async (_name, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    mod.setOverlayTimeVisible(false);
+    await drain();
+    const pushes = sdkMock.setVirtualForeground.mock.calls.length;
+    prompt.answer('deny');
+    await cleared;
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: YELLOW });
+    expect(sdkMock.setVirtualForeground.mock.calls.length).toBe(pushes);
+
+    mod.setOverlayTimeVisible(true);
+    await drain();
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it('never drops a card change that is waiting behind a slow readout with the lane off', async () => {
+    const { mod } = await speech({ lane: false });
+    const readout = hold(sdkMock.setVirtualForeground);
+    tick(mod, '01:00');
+    await drain();
+    expect(readout.started).toBe(true);
+    const toYellow = tick(mod, '01:01', { url: YELLOW, status: 'yellow' });
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+    readout.release();
+    await toYellow;
+    await drain();
+
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: YELLOW });
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+  });
+
+  // Pressed away and straight back while Zoom's prompt is open. The way back
+  // used to be ignored, because the old mode was still the current one, and the
+  // first press then won: the video in Timer Only, the panel on Timer + Camera.
+  const AWAY_AND_BACK = ['card', 'stage'].flatMap((mode) =>
+    LANES_AND_ANSWERS.map(([name, answer, lane]) => [`${mode}, ${name}`, mode, answer, lane])
+  );
+
+  it.each(AWAY_AND_BACK)('stays in Timer + Camera when the mode is switched away and back during the prompt (%s)', async (_name, away, answer, lane) => {
+    const { mod, reporter } = await speech({ lane });
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const cardDue = () => due;
+    const left = mod.setOverlayMode(away, cardDue);
+    // The Live tab pushes the color again whenever the mode changes.
+    if (away === 'card') mod.applyOverlay(due);
+    await drain();
+    tick(mod, '01:00');
+    const back = mod.setOverlayMode('camera', cardDue);
+    mod.applyOverlay(due);
+    await drain();
+    due = YELLOW;
+    const card = tick(mod, '01:01', { url: YELLOW, status: 'yellow' });
+    mod.applyOverlay(YELLOW);
+    await drain();
+    tick(mod, '01:02');
+    await drain();
+
+    prompt.answer(answer);
+    await Promise.all([left, back, card]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.removeVirtualBackground).toHaveBeenCalledTimes(1);
+    // Never the other mode's card, not even for a moment.
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground.mock.calls).toEqual([[{ fileUrl: GREEN }], [{ fileUrl: YELLOW }]]);
+    expect(renderedLabels(operations).at(-1)).toBe('01:02');
+    expect(sent(reporter, 'card_color_applied')).toEqual([
+      expect.objectContaining({ status: 'yellow', overlay_mode: 'camera' }),
+    ]);
+
+    await tick(mod, '01:03', { url: RED, status: 'red' });
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: RED });
+    expect(renderedLabels(operations).at(-1)).toBe('01:03');
+  });
+
+  it.each(AWAY_AND_BACK)('has the same card up after away and back when no color came due (%s)', async (_name, away, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const left = mod.setOverlayMode(away, () => GREEN);
+    await drain();
+    const back = mod.setOverlayMode('camera', () => GREEN);
+    tick(mod, '01:00');
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([left, back]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenLastCalledWith({ fileUrl: GREEN });
+    expect(lastCall(sdkMock.setVirtualBackground)).toBeGreaterThan(lastCall(sdkMock.removeVirtualBackground));
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(AWAY_AND_BACK)('brings no card back when the speech ends after away and back (%s)', async (_name, away, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    let due = GREEN;
+    const left = mod.setOverlayMode(away, () => due);
+    await drain();
+    const back = mod.setOverlayMode('camera', () => due);
+    await drain();
+    due = null;
+    mod.setOverlayTimeLabel(null);
+    const finished = mod.removeOverlay({ trigger: 'finish' });
+    prompt.answer(answer);
+    await Promise.all([left, back, finished]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('camera');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(mod.isOverlayActive()).toBe(false);
+  });
+
+  it.each(LANES_AND_ANSWERS)('ends in the mode pressed last: away, back and away again (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const presses = [];
+    for (const mode of ['card', 'camera', 'card']) {
+      presses.push(mod.setOverlayMode(mode, () => GREEN));
+      await drain();
+    }
+    prompt.answer(answer);
+    await Promise.all(presses);
+    await drain();
+    tick(mod, '01:00');
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('card');
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalled();
+    expect(renderedLabels(operations).at(-1)).toBe('01:00');
+  });
+
+  it.each(LANES_AND_ANSWERS)('ends on the stage when it was pressed after Timer Only (%s)', async (_name, answer, lane) => {
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const toCard = mod.setOverlayMode('card', () => GREEN);
+    await drain();
+    const toStage = mod.setOverlayMode('stage', () => GREEN);
+    await drain();
+    prompt.answer(answer);
+    await Promise.all([toCard, toStage]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('stage');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['on', true], ['off', false]])('stays on the stage when it is left and entered again while its share stops (lane %s)', async (_name, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    await mod.setOverlayMode('stage', null);
+    await mod.setAppShare(true);
+    const stop = hold(sdkMock.shareApp);
+    const left = mod.setOverlayMode('card', () => GREEN);
+    await drain();
+    expect(stop.started).toBe(true);
+    const back = mod.setOverlayMode('stage', () => GREEN);
+    await drain();
+    stop.release();
+    await Promise.all([left, back]);
+    await drain();
+
+    expect(mod.getOverlayMode()).toBe('stage');
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+  });
+
+  it.each([['on', true], ['off', false]])('ends the share of a stage left again during its prompt (lane %s)', async (_name, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    const prompt = holdPrompt();
+    const toStage = mod.setOverlayMode('stage', null);
+    await drain();
+    // The stage is on screen while the prompt is open, Share button and all.
+    await mod.setAppShare(true);
+    const back = mod.setOverlayMode('camera', () => GREEN);
+    await drain();
+    prompt.answer('allow');
+    await Promise.all([toStage, back]);
+    await drain();
+
+    expect(mod.isAppShareActive()).toBe(false);
+    expect(mod.getOverlayMode()).toBe('camera');
+  });
+
+  it.each([
+    ['the color due by then, lane on', YELLOW, true],
+    ['the color due by then, lane off', YELLOW, false],
+    ['nothing once the speech is over, lane on', null, true],
+    ['nothing once the speech is over, lane off', null, false],
+  ])('leaves the stage for %s', async (_name, dueAfter, lane) => {
+    sdkMock.shareApp.mockResolvedValue({});
+    const { mod } = await speech({ lane });
+    await mod.setOverlayMode('stage', null);
+    await mod.setAppShare(true);
+    const loads = stubImage();
+    const stop = hold(sdkMock.shareApp);
+    let due = GREEN;
+    const switched = mod.setOverlayMode('card', () => due);
+    await drain();
+    expect(stop.started).toBe(true);
+
+    // The stage draws its own color, so a push while the share is stopping
+    // reaches no video: only the switch itself can bring the card up.
+    due = dueAfter;
+    if (dueAfter) tick(mod, '01:00', { url: YELLOW, status: 'yellow' });
+    else mod.setOverlayTimeLabel(null);
+    await drain();
+    stop.release();
+    await switched;
+    await drain();
+
+    expect(loads).toEqual(dueAfter ? [YELLOW] : []);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(dueAfter ? 1 : 0);
   });
 
   it('lands a band color after the readout push already on its way', async () => {

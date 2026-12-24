@@ -5,9 +5,9 @@ const INK = 'pointer-events-none absolute text-red-500'
 const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.25, strokeLinecap: 'round', strokeLinejoin: 'round' }
 
 /**
- * The homepage's reconnect note (#246): "Already use Toastmusters Timer in
- * Zoom? Click here", drawn beside the hero's "Add to Zoom" with a line to a ring
- * around that button, which approves the app again just the same. It shows while
+ * The homepage's reconnect note (#246): "Zoom sent you here? We updated the
+ * app. Add it to Zoom again", drawn beside the hero's "Add to Zoom" with a line to
+ * a ring around that button, which approves the app again just the same. It shows while
  * a Zoom scope update's campaign runs (packages/shared/reconnectCampaign.js):
  * from the day Zoom approves the update until a month after existing grants
  * lapse.
@@ -17,7 +17,9 @@ const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.25, stroke
  * /reconnect is host-only, and absent in another browser, after cleared
  * cookies, or on www.toastmusters.com for a mark set on the old host. So it
  * shows to everyone, and is short enough for a first-time visitor to read past.
- * Why Zoom asks again is on the reconnect page, linked under the buttons.
+ * They clicked the app and got a website, so it says what happened, why, and what
+ * to do, a line each. The longer why is on the reconnect page, linked under the
+ * buttons.
  *
  * Wrap the button in it. On a wide screen the note stands to the button's left,
  * out of the flow; on a narrower one it sits above the button. Decided at render
@@ -46,10 +48,11 @@ export default function ReconnectBanner({ children, campaign = RECONNECT_CAMPAIG
         onClick={onClick}
         className="group mx-auto mb-8 block w-max text-center text-sm font-medium leading-snug text-red-600 min-[900px]:absolute min-[900px]:bottom-full min-[900px]:right-full min-[900px]:-mr-3 min-[900px]:mb-1"
       >
-        Already use Toastmusters{' '}
+        Zoom sent you here?{' '}
         <br />
-        Timer in Zoom?{' '}
-        <span className="underline underline-offset-4 decoration-red-300 group-hover:decoration-red-600 transition-colors">Click here</span>
+        We updated the app.{' '}
+        <br />
+        <span className="underline underline-offset-4 decoration-red-300 group-hover:decoration-red-600 transition-colors">Add it to Zoom again</span>
       </a>
       <span className="relative flex flex-1 flex-col *:flex-1">
         {/* From the note to the button: an arrow down to it, or where there is

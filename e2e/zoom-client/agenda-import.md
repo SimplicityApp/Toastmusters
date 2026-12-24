@@ -564,9 +564,17 @@ creates roles that are not built-ins, from rows with the role in brackets. Stand
 `agendaRoles.test.js` "creating the roles an agenda names never loses anyone it named" and
 `TimerContext.test.jsx` "addRoleRules: a built-in role the user had removed". Not run in the real
 client: no Zoom-only surface.
+Part run 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", Zoom for Windows, a
+device in no club. IM-16 and IM-17 passed as written, except that the five lines were typed, not
+pasted. IM-19 passed on the one row IM-17 leaves without a role (Li Wei, Word of the Day) instead of
+starting over: renamed `Word-of-Day Report` with 0:05 / 0:10 / 0:15 from the red banner, and the real
+video turned green, yellow and red on time. IM-18 was skipped: no club. The other steps were not run,
+so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): `TimerContext.jsx` gains
+  `readTimerNow`, which only reads the running timer. The agenda import functions are untouched; no step moves.
 - Reviewed against #241, Bulk edit roles (`feat/241-roles-bulk-edit`, 2026-12-12): the generic
   parts of `worker/agenda-import.js` (reading the JSON or form input, telling a file's type, the
   document converter and its Markdown clean-up, the Workers AI and OpenRouter calls, the minute

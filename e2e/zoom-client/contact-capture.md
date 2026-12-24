@@ -147,6 +147,16 @@ frame only; nothing in authorize, `onAuthorized` or the contact flow. No step ch
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. Nothing here
   switches modes; no step moves.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): in `zoomSdk.js` only the redraw of a card already
+  up changes. The contact, its consent and the authorize code are untouched; no step moves.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in `zoomSdk.js` only
+  the eraser and RESET change. The contact, its consent and the authorize code are untouched; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): in `zoomSdk.js` only
+  taking our own card, count-up or background off reads Zoom's error codes differently. The contact, its consent and the authorize code are untouched; no step moves.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode`, `clearPipelinesQueued` and `pushReadoutLayer` change. The contact, its consent and the authorize code are untouched; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode` changes. Nothing about the contact, its consent or the authorize code; no step moves.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): the `zoomSdk.js` change is when the count-up's foreground push runs beside a card change, behind the `readout_lane` flag. The authorize code and contact capture are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): the `zoomSdk.js` change is overlay timing only (card and reset events, readout lag, where each card image came from, Zoom's background check and reads, call errors, the client version from `config()`). The authorize code and contact capture are untouched; no step moves.
 - 2026-12-10 (`fix/in-client-code-exchange`): the dev client returned a code silently and the

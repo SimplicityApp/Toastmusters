@@ -27,6 +27,7 @@ export function useLiveTimer() {
   const { isRunning, elapsedTime, currentStatus } = useTimerTick();
   const {
     currentSpeaker,
+    readTimerNow,
     startTimer,
     stopTimer,
     resetTimer,
@@ -335,6 +336,10 @@ export function useLiveTimer() {
   const initializedRef = useRef(false);
   const isLocalNameEdit = useRef(false);
   const lastClearGenerationRef = useRef(0);
+  // What the overlay effect last saw, for cardDueNow: the swatch held up, and
+  // whether the video was cleared with no color asked for since.
+  const heldSwatchRef = useRef(null);
+  const videoClearedRef = useRef(false);
 
   // Desktop only. Outside Zoom nothing is granted, so offer it anyway rather than
   // hiding a button the whole stage layout is being developed around.
@@ -509,10 +514,12 @@ export function useLiveTimer() {
   // no pixels, and removeOverlay there would tear down the share or the
   // popped-out window itself.
   useEffect(() => {
+    heldSwatchRef.current = previewColor;
     // The run triggered by a clear — the eraser, or RESET: leave the video as it
     // was just cleared to. Bumping the generation is what makes this run happen at
     // all, so the skip is always consumed and never swallows a later push.
-    if (lastClearGenerationRef.current !== clearGeneration) {
+    videoClearedRef.current = lastClearGenerationRef.current !== clearGeneration;
+    if (videoClearedRef.current) {
       lastClearGenerationRef.current = clearGeneration;
       return;
     }
@@ -1068,7 +1075,7 @@ export function useLiveTimer() {
     setClearGeneration((n) => n + 1);
     try {
       addDebugLog('Clearing all filters and backgrounds', 'info');
-      const { ok, declined, ungranted, lostBackground } = await clearVideoPipelines({ trigger });
+      const { ok, declined, unanswered, ungranted, lostBackground } = await clearVideoPipelines({ trigger });
       if (!sdkStatus?.available) {
         // Outside Zoom every SDK call is a no-op, so there is nothing to report.
       } else if (ungranted?.length) {
@@ -1082,6 +1089,10 @@ export function useLiveTimer() {
         );
       } else if (declined) {
         showToast('Zoom needs your confirmation to remove the background — nothing was changed.', 'info', 5000);
+      } else if (unanswered) {
+        // The SDK stops waiting after 10 s, but Zoom's prompt stays open and
+        // still works.
+        showToast('Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video.', 'info', 6000);
       } else if (!ok) {
         showToast('Zoom would not clear your video. Check Zoom\'s own background and filter settings.', 'error', 6000);
       } else if (lostBackground) {
@@ -1108,6 +1119,23 @@ export function useLiveTimer() {
     }));
   };
 
+  /**
+   * The card to carry into a new mode, read once the old one is down. Zoom's
+   * removal prompt can stand open for as long as the organizer likes, so nothing
+   * from the render that made the switch can be trusted here.
+   *
+   * Only if something should be showing: mid-speech, or while a preview swatch
+   * is held up. Carrying it unconditionally is what used to paint an idle
+   * organizer blue on arrival. And nothing right after the eraser or RESET,
+   * which a card brought up now would undo.
+   */
+  const cardDueNow = () => {
+    const { speechActive: inSpeech, status } = readTimerNow();
+    const swatch = heldSwatchRef.current;
+    if (videoClearedRef.current || !(inSpeech || swatch || !loadRevealFaceWhenIdle())) return null;
+    return getBackgroundUrl(swatch || status);
+  };
+
   // Switching modes can no longer be refused: opening the stage asks the client
   // for nothing, so there is no failure to roll back from. Sharing and popping
   // out can still be refused, and they say so at the point they are pressed.
@@ -1115,10 +1143,9 @@ export function useLiveTimer() {
     if (newMode === overlayMode) return;
     setOverlayModeLocal(newMode);
     saveOverlayMode(newMode);
-    // Carry the color into the new mode only if something should be showing:
-    // mid-speech, or while a preview swatch is held up. Passing it
-    // unconditionally is what used to paint an idle organizer blue on arrival.
-    await setOverlayMode(newMode, wantsColorNow ? getBackgroundUrl(desiredStatus) : null);
+    // A mode switch is a new ask for the color, whatever was cleared before it.
+    videoClearedRef.current = false;
+    await setOverlayMode(newMode, cardDueNow);
     // Leaving the stage stops its share and docks its window; reflect that.
     if (newMode !== OVERLAY_MODE_STAGE) {
       setIsSharing(false);

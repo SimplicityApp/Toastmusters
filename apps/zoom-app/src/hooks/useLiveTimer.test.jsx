@@ -1,8 +1,8 @@
-import { render, renderHook, act } from '@testing-library/react';
+import { render, renderHook, act, screen } from '@testing-library/react';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
 import { useLiveTimer } from './useLiveTimer';
-import { applyOverlay, clearVideoPipelines, isOverlayActive, removeOverlay, repaintClubBadge } from '../utils/zoomSdk';
+import { applyOverlay, clearVideoPipelines, getSdkStatus, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode } from '../utils/zoomSdk';
 import {
   BREAK_ROLE,
   DEFAULT_ROLE_RULES,
@@ -22,7 +22,7 @@ vi.mock('../utils/zoomSdk', () => ({
   setVideoState: vi.fn(),
   applyOverlay: vi.fn(),
   removeOverlay: vi.fn(),
-  clearVideoPipelines: vi.fn().mockResolvedValue({ ok: true, declined: false, ungranted: [], lostBackground: false }),
+  clearVideoPipelines: vi.fn().mockResolvedValue({ ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false }),
   isOverlayActive: vi.fn(() => false),
   getBackgroundUrl: vi.fn((color) => `/backgrounds/${color}.png`),
   getSdkStatus: vi.fn(() => ({ initialized: true, available: false, sdkExists: false, missingApis: [], apiCount: 0 })),
@@ -123,6 +123,26 @@ describe('useLiveTimer', () => {
     });
 
     expect(clearVideoPipelines).toHaveBeenCalledWith({ trigger: 'clear' });
+  });
+
+  it.each([
+    ['the organizer refuses', { declined: true }, /needs your confirmation to remove the background/],
+    ['nobody answers within 10 s', { unanswered: true }, /still waiting for your answer/],
+    ['Zoom really fails', { ok: false }, /would not clear your video/],
+  ])('says what became of the eraser\'s prompt when %s', async (_name, outcome, message) => {
+    getSdkStatus.mockReturnValueOnce({ initialized: true, available: true, sdkExists: true, missingApis: [], apiCount: 1 });
+    clearVideoPipelines.mockResolvedValueOnce({
+      ok: true, declined: false, unanswered: false, ungranted: [], lostBackground: false, ...outcome,
+    });
+    const { result } = renderHook(() => useLiveTimer(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleClearVideo();
+    });
+
+    // One message, and the right one.
+    const said = screen.getAllByText(/Zoom|Cleared/).map((node) => node.textContent);
+    expect(said).toEqual([expect.stringMatching(message)]);
   });
 
   it('hands both looks the same set of controls', () => {
@@ -666,5 +686,173 @@ describe('useLiveTimer after a tab switch', () => {
     });
 
     expect(live.current.currentSpeaker.rules).toEqual(edited);
+  });
+});
+
+/**
+ * Switching away from Timer + Camera waits for the organizer to answer Zoom's
+ * prompt, and the speech carries on behind it. On 2026-12-23, in Zoom for Mac,
+ * green came due during the prompt and the video then showed the card picked at
+ * the press, blue, until yellow.
+ */
+describe("useLiveTimer: a mode switch waiting on Zoom's prompt", () => {
+  const card = (color) => `/backgrounds/${color}.png`;
+  let shown;
+  let answerPrompt;
+
+  /** The hook in a tab that can be left, as App renders it. */
+  function renderLive() {
+    const live = { current: null };
+    function TimerTab() {
+      live.current = useLiveTimer();
+      return null;
+    }
+    const tree = (showTab) => (
+      <ToastProvider>
+        <TimerProvider>{showTab && <TimerTab />}</TimerProvider>
+      </ToastProvider>
+    );
+    const view = render(tree(true));
+    return { live, leaveTab: () => act(() => view.rerender(tree(false))) };
+  }
+
+  /** Let the running speech reach `seconds` more, in one frame. */
+  const runFor = (seconds) =>
+    act(() => {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+      vi.advanceTimersByTime(50);
+    });
+
+  const answer = () => act(async () => answerPrompt());
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'true');
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'],
+    });
+    // What the switch puts on the video once the prompt is answered.
+    shown = [];
+    setOverlayMode.mockImplementationOnce(async (_mode, cardDue) => {
+      await new Promise((resolve) => {
+        answerPrompt = resolve;
+      });
+      shown.push(typeof cardDue === 'function' ? cardDue() : cardDue);
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Standard Speech, green at 5:00, with the mode switched just before it. */
+  function switchBeforeGreen() {
+    const view = renderLive();
+    act(() => view.live.current.handleStart());
+    runFor(295);
+    act(() => {
+      view.live.current.handleModeSwitch('card');
+    });
+    return view;
+  }
+
+  it('shows the color that was up when nothing changed', async () => {
+    switchBeforeGreen();
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('shows the color that came due while the prompt was open', async () => {
+    switchBeforeGreen();
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('shows it too when the organizer went to another tab meanwhile', async () => {
+    const { leaveTab } = switchBeforeGreen();
+    leaveTab();
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('brings nothing back after FINISH', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => live.current.handleFinish());
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it('brings nothing back after RESET', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleReset();
+    });
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it.each(['handleFinish', 'handleReset'])('goes back to blue after %s with the card kept up between speeches', async (press) => {
+    localStorage.setItem('toastmaster_reveal_face_when_idle', 'false');
+    const { live } = switchBeforeGreen();
+    runFor(10);
+    await act(async () => {
+      await live.current[press]();
+    });
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('leaves the video clear after the eraser, until the next color', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleClearVideo();
+    });
+    await answer();
+    expect(shown).toEqual([null]);
+  });
+
+  it('shows a color that comes due after the eraser', async () => {
+    const { live } = switchBeforeGreen();
+    await act(async () => {
+      await live.current.handleClearVideo();
+    });
+    runFor(10);
+    await answer();
+    expect(shown).toEqual([card('green')]);
+  });
+
+  it('shows the card of a speech started while the prompt was open', async () => {
+    const { live } = renderLive();
+    // Idle, with a leftover card of ours to take down.
+    act(() => {
+      live.current.handleModeSwitch('card');
+    });
+    act(() => live.current.handleStart());
+    await answer();
+    expect(shown).toEqual([card('blue')]);
+  });
+
+  it('passes the way back on while the prompt is open, with the color due now', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => {
+      live.current.handleModeSwitch('camera');
+    });
+    expect(live.current.overlayMode).toBe('camera');
+    expect(setOverlayMode.mock.calls.map(([mode]) => mode)).toEqual(['card', 'camera']);
+    runFor(10);
+    // zoomSdk.test.js proves what the overlay layer makes of the two presses.
+    expect(setOverlayMode.mock.calls[1][1]()).toBe(card('green'));
+    await answer();
+    expect(live.current.overlayMode).toBe('camera');
+  });
+
+  it('follows a held swatch, not the timer', async () => {
+    const { live } = switchBeforeGreen();
+    act(() => live.current.handleStop());
+    act(() => live.current.handlePreviewColor('red'));
+    await answer();
+    expect(shown).toEqual([card('red')]);
   });
 });

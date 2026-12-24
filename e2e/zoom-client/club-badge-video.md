@@ -91,6 +91,21 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. The badge rides the
   same layer and follows it; no step moves.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): a badge that changes under a Timer Only card is
+  drawn on the card last asked for, not the one last seen up. The same card in every step here; no step moves.
+  timer-core TC-26 has the check.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): a Timer Only card
+  Zoom left up after the eraser is drawn again each second, badge included, instead of standing still until the next
+  colour. No step moves; timer-core TC-25 has the check.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only what the
+  panel says after Don't Allow or no answer to Zoom's prompt, or when there was nothing left to take off. Nothing about
+  the badge changes; no step moves.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a
+  count-up push is left out while a card is waiting its turn; the card brings the badge and the time with it. A mode
+  pressed again while the prompt is open now counts. Nothing about the badge changes; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): a mode switch carries over the
+  card due once the prompt is answered, not the one up at the press. It goes up through the same `applyOverlay`,
+  which draws the badge as before; no step moves.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): with the `readout_lane` flag on, the foreground layer the badge rides in Timer + Camera is pushed on a lane of its own, beside the card change, and a badge repaint (BV-03) goes there too. What the layer shows is unchanged. Rerun BV-03 with the flag on (dev's FLAGS_FORCE "1,new_look=0" has it); `status: stale` until then. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. The badge rides the same pushes, unchanged; no step moves. `zoomSdk.test.js` stands in.
 - The badge on the Full-Screen Timer stage: [stage-club-badge](stage-club-badge.md).

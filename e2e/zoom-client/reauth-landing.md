@@ -194,16 +194,16 @@ browser opened `https://www.timer.simple-tech.app` and no request reached `timer
 ### RL-05 · auto · While a scope-update campaign runs, the homepage points every returning user at Add to Zoom
 Do: only while a campaign runs (from the day `approvedOn` is set, for 120 days). In the profile
 with no cookies, open `https://www.timer-dev.toastmusters.com/` in a wide window. Read the red
-note beside **Add to Zoom** and check where its **Click here** points (do not click it unless
+note beside **Add to Zoom** and check where its **Add it to Zoom again** points (do not click it unless
 Zoom's consent can be finished, which is human). Then narrow the window to a phone's width.
-Expect: to the left of **Add to Zoom**, in red, "Already use Toastmusters Timer in Zoom? Click
-here", with a drawn line from it to a ring around the button. It is there in the first paint,
-with no jump of the hero after load, and covers no other text. **Click here** points where **Add
-to Zoom** does: Zoom's install screen for the dev app (`client_id=kgpoX2A6TY2BvdctzK9iw`,
+Expect: to the left of **Add to Zoom**, in red, "Zoom sent you here? We updated the app. Add it
+to Zoom again", with a drawn line from it to a ring around the button. It is there in the first paint,
+with no jump of the hero after load, and covers no other text. **Add it to Zoom again** points where
+**Add to Zoom** does: Zoom's install screen for the dev app (`client_id=kgpoX2A6TY2BvdctzK9iw`,
 `redirect_uri` on `www.timer-dev.simple-tech.app`), in the same tab. In the narrow window the note
 sits above the button with a short arrow down to it, and no ring. Why Zoom asks is one click
 away: "Already use the Zoom app? **Reconnect it**" under the buttons.
-Evidence: a screenshot at each width; the `href` of **Click here**; PostHog `cta_clicked` with
+Evidence: a screenshot at each width; the `href` of **Add it to Zoom again**; PostHog `cta_clicked` with
 `location: reconnect_banner`, `cta: approve_in_zoom` and `campaign` set to the campaign id, if it
 was clicked.
 
@@ -239,6 +239,11 @@ was clicked.
   event), `Landing.test.jsx` (it goes where the hero's button goes) and `e2e/web.reconnect.spec.js`
   ("the homepage points returning users at "Add to Zoom" while the campaign runs", at four widths,
   and no note once it is over).
+- Reviewed (`fix/reconnect-note-copy`, 2026-12-23): the note now reads "Zoom sent you here? We
+  updated the app. Add it to Zoom again", so RL-05 quotes the new words. Its link, window and place
+  are unchanged. Website only, so no real run needed. Standing in: `ReconnectBanner.test.jsx`,
+  `Landing.test.jsx` and `e2e/web.reconnect.spec.js` ("the homepage points returning users at "Add
+  to Zoom" while the campaign runs", at four widths).
 
 ## Not covered
 - The redirect rules (back or new, the `zoom.` host left alone, cookie attributes, the code

@@ -126,6 +126,16 @@ flow or URL changes. CN-02's Evidence and the new CN-05 hold the real-client hal
 
 ## Not covered
 - Reviewed against the colour benchmark (#294, merged to dev 2026-12-22, #266): `zoomSdk.js` adds `addOverlayTimingListener` and `setReadoutLaneOverride`, used only by a dev-only bench panel. `promptZoomAuthorize`, the user context and the notice are untouched; no step changes. `zoomSdk.test.js` stands in.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): in `zoomSdk.js` only the redraw of a card already
+  up changes. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in `zoomSdk.js` only
+  the eraser and RESET change. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): in `zoomSdk.js` only
+  taking our own card, count-up or background off reads Zoom's error codes differently. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode`, `clearPipelinesQueued` and `pushReadoutLayer` change. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): in `zoomSdk.js` only
+  `setOverlayMode` changes. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
 - CN-02 and CN-05 on Zoom for macOS: the Mac's account A is the developer account and holds the
   dev app. A guest on the Mac would need the app removed from A, which deletes A's dev data.
   Production data stands in for now: every Mac click since 2026-11-15 was taken by Zoom (#247).

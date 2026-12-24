@@ -219,6 +219,16 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 
 ## Not covered
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): only the redraw of a card already up. Chat, invite,
+  meeting context and the winners panel are untouched; no step moves.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): the eraser and RESET
+  only. Chat, invite, meeting context and the winners panel are untouched; no step moves.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only taking our
+  own card, count-up or background off reads Zoom's error codes differently. "Invite everyone" already read Zoom's code as text; no step moves.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): the video overlay's queue and the
+  display mode only. Chat, invite, meeting context and the winners panel are untouched; no step moves.
+- Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): `setOverlayMode` and the Live tab's
+  mode switch only. Chat, invite, meeting context and the winners panel are untouched; no step moves.
 - Reviewed against `fix/uninstall-event-person` (2026-12-21, `worker/zoom-webhook.js` and its tests): only the `app_deauthorized` branch changes, in what it sends to PostHog (`zoom_app_uninstalled` on `zoom:<uid>` with `user_data_retention` and `purge_requested`, plus `zoom_user_data_purged` after a purge). The webhook's answers, the meeting events and the poll cleanup are unchanged, so no step moves; `worker/zoom-webhook.test.js` ("records the uninstall on the user's own person…", "purges the profile…") stands in.
 - Invite everyone waits for Zoom's Allow prompt (`fix/197-poll-invite-pending`, 2026-12-20, #197):
   the SDK gives every call 10 s unless told otherwise, and drops a late answer, so an Allow after

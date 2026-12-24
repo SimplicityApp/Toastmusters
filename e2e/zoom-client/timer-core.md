@@ -364,6 +364,22 @@ With #298 a card takes about 0.15 s there, so this run did not hold the count-up
 benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
 ## Not covered
+- Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
+  `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
+  spec, so `verified_at`, `verified_on` and `status` stay as they are.
+  - TC-02 and TC-03, on both: the count-up runs from the first second, and green, yellow and red are
+    on the video within 100 ms of the panel. The longest gap between two updates of the time was
+    1.10 s on the Mac and 1.17 s on Windows. `card_color_applied`: 80 to 114 ms on the Mac, 159 to
+    307 ms on Windows, `readout_lane: false`, `pipeline: background_imagedata`.
+  - TC-04, on both: FINISH shows the blue card with no time. TC-20, on the Mac: the speech left
+    Zoom's saved backgrounds as they were.
+  - Not a step: Timer + Camera to Timer Only during a speech, with Don't Allow on Zoom's prompt. On
+    both, the count-up left the video at once, no frozen time stayed, and Timer Only then showed one
+    live time.
+  - Found: on the Mac, green came due while that prompt was open, and the video then showed the blue
+    card until yellow. `setOverlayMode` puts back the card that was up when the mode was pressed,
+    not the one due once the prompt is answered. Production had the same bug before this release.
+    Fixed by #307, which came after it: TC-21, passed on the Mac and on Windows the same day.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
@@ -371,6 +387,32 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): the redraw of the time in Timer Only, and the push
+  after the camera changes size, draw the card last asked for. They drew the one last seen up, so a colour that took more
+  than a second was undone or never sent. TC-26 is new. `zoomSdk.test.js` ("a color that takes more than a second to reach
+  the video, in Timer Only") covers a tick while the colour is on its way, a colour waiting behind a slow redraw, the
+  camera size, a colour Zoom failed to show, one dropped by the eraser, and a client that never answers.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in Timer Only, a card
+  Zoom leaves up after the eraser keeps its running time. `zoomSdk.js` used to forget the card at the press, and the time
+  is drawn on the card it remembers. TC-25 is new. `zoomSdk.test.js` ("the count-up on a Timer Only card after the
+  eraser's prompt") covers Don't Allow, Allow, no answer within 10 seconds, a colour due during the prompt or on its way
+  at the press, FINISH meanwhile, the time hidden, and another mode pressed meanwhile.
+- Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): `zoomSdk.js` now
+  recognises Don't Allow when Zoom sends its code as the string "10017", which it does on Mac and Windows, and tells a
+  prompt nobody answered within 10 seconds apart from a failure. "Nothing to remove" is the string "10195" and is read
+  the same way: pressing the eraser with no card left showed the red message, and showed it again on every press. What
+  the panel says changes: TC-22 has the messages. RESET shares them, and removing My background in Card Images has its own two (`OwnBackgroundPicker.test.jsx`). When a call runs and
+  what it is given are unchanged. `zoomSdk.test.js` and `useLiveTimer.test.jsx` cover each answer.
+- Reviewed against the two fixes around Zoom's open prompt (`fix/overlay-prompt-gaps`, 2026-12-23): with `readout_lane` off, a colour
+  that comes due while the eraser's prompt is open is no longer lost to the next second's count-up, and a mode pressed
+  again while the prompt is open counts, so the last press wins. TC-22 and TC-23 are new. `zoomSdk.test.js` covers
+  both for Allow, Don't Allow and no answer within 10 seconds, away to Timer Only and to the stage, FINISH meanwhile,
+  and a slow card or count-up push, with `readout_lane` on and off.
+- Reviewed against the card picked after the prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): a switch away from Timer + Camera, and
+  leaving the stage, now ask for the card once the old mode is down, so a colour that came due while Zoom's prompt
+  was open reaches the video, and FINISH, RESET or the eraser pressed meanwhile brings none back. TC-21 is new.
+  `zoomSdk.test.js` and `useLiveTimer.test.jsx` cover Allow, Don't Allow, the stage and another tab, with
+  `readout_lane` on and off.
 - Reviewed against the count-up's own lane (`fix/266-readout-lane`, 2026-12-19, #266): `zoomSdk.js` sends the per-second count-up push to Zoom on a lane of its own, beside the card change, when the `readout_lane` flag is on. Off, nothing changes. Every foreground call takes turns on that lane; FINISH, RESET, the eraser, a mode switch and an own-background push wait for a count-up push already on its way, and no count-up push starts while one of them is pending. This changes when two SDK calls run, so it needs the real client: TC-16 (Mac) and TC-17 (Windows) are new, and TC-02 to TC-04 are the ones to rerun with the flag on. `zoomSdk.test.js` ("the readout's own lane (#266)") covers the ordering: the count-up during a held card push, the threshold second before the card, a card waiting behind a slow one, a removal waiting for a push on its way, no push during a removal, a declined removal, a mode switch mid-change, the band over a video background, and the flag off.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): measurement only. `zoomSdk.js` times FINISH, RESET and the eraser (`card_reset_applied`), how far the count-up on the video falls behind (`readout_lag_ms_*`), where each card image came from and how long it took (`image_*`), Zoom's background check and reads (`check_ms`, `bg_read_ms`, `snapshot_ms`), SDK call failures (`<call>_error`, `timeout` for the 10 s SDK limit) and the Zoom client version (`config()`'s `clientVersion`, also a session property from `main.jsx`); `TimerContext.jsx` and `useLiveTimer.js` pass which button asked. No SDK call changes what it is given, when it runs, or in what order, so nothing the client shows changes and no real run is needed. TC-03 and TC-04 gain PostHog evidence; no step moves. `zoomSdk.test.js` ("the timings behind the performance dashboard"), `TimerContext.test.jsx` (FINISH tags), `useLiveTimer.test.jsx` and `LiveTab.test.jsx` (RESET and the eraser) stand in.
 - Reviewed against #241's Create these roles (`feat/241-create-roles`, 2026-12-15): `TimerContext.jsx`'s
@@ -501,3 +543,174 @@ Same day, the final version with no flag (39df265, dev 816ed988, Windows, Table 
 changed 68, -34 and 34 ms after the panel, `total_ms` 165 to 212, `background_imagedata`, no new card files. A run
 that had loaded an older build by mistake, sending by address, took 800, 800 and 833 ms. The final version was not
 run on the Mac, a phone or a tablet. Log: test-runs/2026-12-22-card-pixels-bench/run.md.
+
+### TC-21 · auto · A mode switch shows the colour due once Zoom's prompt is answered
+Numbered past TC-18 and TC-19, which an open branch uses.
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00 (or Table Topics
+1:00/1:30/2:00, with the times below moved to match).
+Do:
+1. Start. At about 0:26, Display mode → Timer Only. Leave Zoom's "reset your virtual background" prompt open
+   until the panel has been green for a few seconds (about 0:33), then press Don't Allow. Let it run past yellow,
+   press Finish and answer Zoom's prompts. Answer within 10 seconds of the switch: after that the SDK gives up on
+   the call and the app shows the card due with the prompt still open. If Zoom first asks to access the saved
+   backgrounds (seen on Windows), press Don't Allow at once.
+2. Display mode → Timer + Camera. The same again, but press Allow.
+3. Display mode → Timer + Camera. Start, and at about 0:10 Display mode → Timer Only. With the prompt open, press
+   Finish, then answer every prompt. The first click in the panel only focuses it while the prompt is open, so
+   check that the panel went back to 00:00 (`click.sh --activate`; on Windows one click was enough). Switching at
+   about 0:32, once the video is green, is the harder check: the green card must not come back.
+Expect:
+- 1 and 2: within about a second of the answer the video shows the green card with one live time, not the blue one
+  that was up at the press. Yellow follows at its threshold. No second, frozen time stays on the video.
+- Not answered within 10 seconds: the due card goes up behind the open prompt, and a late answer changes nothing.
+- 3: no colour card with a time comes back. With "Show my own background" off the video goes to the blue card with
+  no time; with it on, to the organizer's own video.
+Evidence: screenshots before the press, with the prompt open (panel green, video still blue), and after the answer.
+PostHog `card_color_applied` for the speech of steps 1 and 2 has `status: green`, `overlay_mode: card` and
+`busy_with: removal`; its `total_ms` includes the wait for the answer. None was sent before the fix (2026-12-23).
+Last run (2026-12-23, dev db71c75, partial: this step, and TC-02 to TC-04 with the lane off), Zoom for Mac and Zoom
+for Windows: all three parts pass on both with `readout_lane` off, as production has it, and on. The green card and
+a live time were on the video in the first or second screenshot after either answer, and yellow followed on time in
+the speeches that ran that far. FINISH left the blue card without a time, also when the video was green at the switch.
+- Windows: answered 6 seconds after the switch in parts 1 and 2, so the answer brought the card. In one more speech
+  the prompt stayed open past 10 seconds: the green card came up behind it, and Allow at 0:34 changed nothing.
+- Mac: with the lane off, parts 1 and 2 were answered about 10 seconds after the switch, so that run does not show
+  whether the answer or the SDK's limit brought the card. With the lane on it was the answer. After Allow the
+  organizer's own camera shows for a moment before the card.
+Not run: "Show my own background" on, RESET, the full-screen stage. Logs:
+test-runs/2026-12-23-mode-switch-prompt/run.md and test-runs/2026-12-23-mode-switch-prompt-windows/run.md.
+
+### TC-22 · auto · A colour that comes due while the eraser's prompt is open
+What the eraser promises: the card that was up comes off, or stays if the organizer refuses, and the next colour to
+come due shows either way. It does not wait for the colour after that.
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00.
+Do:
+1. Start. At about 0:25 press the eraser (Clear Background). Leave Zoom's "reset your virtual background" prompt
+   open until the panel is green (0:30), then press Don't Allow within 10 seconds of the press. Let it run past
+   yellow, then Finish.
+2. The same again, but press Allow.
+3. The same again, but do not answer. The SDK gives up on the call 10 seconds after the press and the app goes on
+   with the prompt still open. Let it run to about 0:40, then press Allow.
+4. Start, press the eraser at about 0:10 and Allow at once.
+Expect:
+- 1 and 2: within about a second of the answer the video shows the green card with one live time. Yellow follows at
+  its threshold. After Allow the organizer's own video may show for a moment first.
+- 3: the green card goes up at about 0:35, behind the open prompt. The late Allow then takes it off, since it is a
+  background too: the organizer's own video with the live time on it, until yellow comes due. The SDK has already
+  failed the call by then, so the app is not told.
+- 4: the video stays clear until green comes due at 0:30.
+- What the panel says, once per press. 1, right after the answer, in blue: "Zoom needs your confirmation to remove the
+  background — nothing was changed." 2 and 4, in green: "Cleared the timer from your video." 3, about 10 seconds after
+  the press, in blue: "Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video." The late
+  Allow adds no message. Never the red "Zoom would not clear your video".
+Evidence: screenshots with the prompt open (panel green, video still blue) and within 5 seconds of the answer, with the
+message. PostHog `card_color_applied` for each speech has `status: green`, `overlay_mode: camera`; in 1 to 3 also
+`busy_with: removal`. `card_reset_applied` has `bg_error: 10017` in 1 and `timeout` in 3.
+Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-23), Zoom for Mac: all four parts pass with `readout_lane`
+off, as production has it, and on. In 1 and 2 the eraser was pressed at 0:25 and the prompt answered at 0:32; the green
+card with a live time was in the first screenshot after it, at 0:33. PostHog has the card up 0.07 to 0.3 seconds after
+the prompt was out of the way. After Don't Allow the panel says "Zoom would not clear your video" instead of "Zoom needs
+your confirmation": older than this step, and not part of it.
+Not run: Zoom for Windows, Timer Only, RESET, "Show my own background" on. Log:
+test-runs/2026-12-23-overlay-prompt-gaps/run.md.
+Last run of the messages (2026-12-23, dev 696de62, partial: this step), Zoom for Mac, `readout_lane` off: all four parts
+pass, each with its message; `bg_error` is `10017` in 1 and `timeout` in 3. Zoom for Windows asks to delete the video
+filter instead: Don't Allow in Timer Only gives the first message (dev 696de62 and 5236792; `filter_error: 10017`, sent
+by Zoom as a string), and a prompt left open after a mode switch gave the "still waiting" one (696de62). Seen there:
+refused while blue, the time on the video stood still until the next colour (fixed since, TC-25). Not run: RESET's message ("Show my own background" is off on the Mac), and Windows' own prompt to
+reset the background, which that PC does not raise: its own background is the blue card.
+Log: test-runs/2026-12-23-eraser-refusal-message/run.md.
+
+### TC-23 · auto · A display mode pressed away and back while Zoom's prompt is open
+Timer + Camera, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. With the prompt open
+the first click in the panel may only focus it, so check that the mode menu really opened and that the panel says
+Timer + Camera again before answering.
+Do:
+1. Start. At about 0:24, Display mode → Timer Only. With Zoom's prompt open, Display mode → Timer + Camera. Once the
+   panel is green, press Don't Allow, within 10 seconds of the first press. Let it run past yellow, then Finish.
+2. The same again, but press Allow.
+3. The same again by way of the full-screen stage: Display mode → Full-Screen Timer, close it with its X, which goes to
+   Timer Only, then Display mode → Timer + Camera, and Allow. Click the X once: a second click lands on the tab behind.
+Expect:
+- The panel and the video agree: Timer + Camera, the organizer's face in front of the green card, with one live time,
+  within about a second of the answer. Never the full Timer Only card, not even for a moment.
+- Yellow follows at its threshold, in Timer + Camera. Only one prompt is shown.
+Evidence: screenshots with the prompt open and the panel back on Timer + Camera, and after the answer. PostHog
+`card_color_applied` for green and yellow has `overlay_mode: camera`.
+Last run (2026-12-23, dev 30fb4a4, partial: this step and TC-22), Zoom for Mac: all three parts pass with
+`readout_lane` off, as production has it, and on. Away at 0:24, back at 0:28 (0:29 by way of the stage), answered at
+0:32: the green card with a live time was in the first screenshot after the answer, and yellow followed at 0:45, all in
+Timer + Camera with one prompt. In parts 1 and 2 with the lane off nobody was in front of the camera, so there PostHog
+(`overlay_mode: camera`) shows the mode, not the screenshots.
+Not run: Zoom for Windows, no answer within 10 seconds. Log: test-runs/2026-12-23-overlay-prompt-gaps/run.md.
+
+### TC-24 · auto · The eraser when Zoom has nothing left to take off
+Zoom took the card off without telling the app: a late Allow, or the organizer turned it off in Zoom's own settings.
+Zoom for Windows or for Mac, Timer Only, camera on.
+Do:
+1. Start and press the eraser. Leave Zoom's "delete your video filter" prompt open for more than 10 seconds, then press
+   Allow. Finish, and do not start again.
+2. Press the eraser. Then press it once more.
+Expect:
+- 1: "Zoom is still waiting for your answer. Choose Allow in its prompt to clear your video."
+- 2: no prompt, and "Cleared the timer from your video." both times. Never the red "Zoom would not clear your video".
+Evidence: screenshots within 3 seconds of each press. PostHog `card_reset_applied` has `filter_error: 10195` for the first
+press in 2 and none for the second.
+Last run (2026-12-23), Zoom for Windows: red on every press on dev 696de62; on 5236792 the first press passes. The stale
+card came from a mode switch whose prompt was allowed late, not from part 1 as written. Log:
+test-runs/2026-12-23-eraser-refusal-message/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off: both parts pass, with no speech
+started in part 1. PostHog has `filter_error: timeout` for part 1 and `10195` for the first press in 2.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.
+
+### TC-25 · auto · The time on the video goes on after Don't Allow in Timer Only
+Zoom asks before the app deletes its own video filter, on Windows and on the Mac. Refused, the card stays, and so must its
+running time. Timer Only, camera on, count-up shown. Steps 1 to 3 need a role whose green is at least 30 seconds
+away; step 4 needs green, yellow and red at 0:30/0:45/1:00.
+Do:
+1. Start. At about 0:03 press the eraser (Clear Background). At about 0:06 press Don't Allow on Zoom's "delete your video
+   filter" prompt. Let it run 10 seconds, then Finish.
+2. Start, press the eraser and Allow at once. Let it run 5 seconds, then Finish.
+3. Start and press the eraser. Do not answer for more than 10 seconds, then press Allow. Let it run 5 seconds, then Finish.
+4. Start. At about 0:26 press the eraser, and Don't Allow at 0:32. Let it run past yellow, then Finish.
+Expect:
+- 1: behind the open prompt the time on the video stands still. Within about a second of Don't Allow it is the panel's
+  time again, and it keeps up with the panel, on the same blue card, with one time on the video.
+- 2 and 3: the card comes off, and neither it nor its time comes back before the next colour. In 3 the time stands still
+  for as long as the prompt is open: one drawn meanwhile would put the card back after the late Allow.
+- 4: the green card with a live time right after the answer. The blue card does not come back. Yellow follows on time.
+Evidence: screenshots with the panel and the video in one picture: with the prompt open, within 2 seconds of the answer, and
+later. The calls to Zoom, if the DevTools port is up: `setVideoFilter` once a second after the refusal, none after an Allow.
+Last run (2026-12-23, dev 7b94be2, partial: this step), Zoom for Windows, `readout_lane` off: all four parts pass. In 1 the card was
+drawn again 25 ms after the refusal, and the video read 00:07, 00:11 and 00:16 with the panel.
+Log: test-runs/2026-12-23-video-time-freeze/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off: all four parts pass. Zoom for Mac
+raises the same "delete your video filter" prompt. In 1 the video read 00:03 behind the prompt, then 00:07, 00:11 and 00:16
+with the panel. In 4 green was up with 00:33 in the first screenshot after the answer; PostHog has it 0.1 s after the refusal.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.
+
+### TC-26 · auto · A slow colour change stays, in Timer Only
+Each second the time is drawn on the card again. With a client that takes longer than that to answer, the redraw must not
+bring the old colour back, or take the place of a new colour that is waiting.
+Timer Only, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. A computer answers in about
+0.1 s, so hold Zoom's answers back in the app's page (DevTools port): in a wrapper around `zoomSdk.native2js`, pass the
+answer to `setVideoFilter` on 2.5 seconds late.
+Do:
+1. Start. From about 0:25 hold the answers back. Let it run to 0:52, then stop holding them back and Finish.
+Expect:
+- 1: the video turns green within about 3 seconds of 0:30 and yellow within about 3 seconds of 0:45, and stays so: no blue
+  after green, no green after yellow. The time on the video runs behind the panel by a few seconds at most, and catches up
+  once the answers are no longer held back.
+- 1: FINISH leaves the blue card with no time on it.
+Evidence: screenshots with the panel and the video in one picture, one every 3 seconds from 0:28 to 0:52, and the calls to
+Zoom.
+Last run (2026-12-23, dev 87d745b, partial: this step), Zoom for Windows, `readout_lane` off: pass. Green was on the video at
+0:34 and yellow at 0:49, each until the next colour, the time caught up at 0:57, and FINISH left blue. At normal speed green
+was up at 0:30. The same script without the fix (dev 56aa87b): blue from 0:30 to FINISH, through green and yellow, also after
+the answers came at normal speed again.
+Log: test-runs/2026-12-23-old-colour-back/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off, at normal speed only: green at
+0:30, yellow at 0:45 and red at 1:00, the time on the video equal to the panel's in every screenshot, and FINISH left blue with
+no time. Not run: this step as written, with the answers held back. Zoom for Mac has no DevTools port, and its webview
+inspector needs a Zoom preference changed and a restart.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.

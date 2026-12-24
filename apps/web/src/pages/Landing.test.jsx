@@ -82,7 +82,7 @@ describe('Landing', () => {
     it('shows while the scope-update campaign runs', () => {
       renderOn(Date.UTC(2027, 0, 10));
 
-      const note = screen.getByRole('link', { name: 'Already use Toastmusters Timer in Zoom? Click here' });
+      const note = screen.getByRole('link', { name: 'Zoom sent you here? We updated the app. Add it to Zoom again' });
       // It points at the hero's button, so it goes where the button goes.
       const [, hero] = screen.getAllByRole('link', { name: 'Add to Zoom' });
       expect(note).toHaveAttribute('href', hero.getAttribute('href'));
@@ -92,7 +92,7 @@ describe('Landing', () => {
     it('is gone once the campaign is over', () => {
       renderOn(Date.UTC(2027, 4, 1));
 
-      expect(screen.queryByRole('link', { name: /Already use Toastmusters Timer in Zoom/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Zoom sent you here/ })).not.toBeInTheDocument();
       expect(screen.getAllByRole('link', { name: 'Add to Zoom' }).length).toBeGreaterThan(1);
     });
   });
