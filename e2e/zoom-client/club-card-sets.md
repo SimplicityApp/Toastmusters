@@ -160,6 +160,8 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `main.jsx` registers the Zoom client version on events, and `useLiveTimer.js` tags RESET and the eraser for timing. Card sets, their sync and their pushes are untouched; no step moves.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): only which card a repaint draws while a new one is
   on its way. Card sets and their sync are untouched; no step moves.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): only whether the time on a Timer Only card is
+  redrawn once the app is shown again. Card sets and their sync are untouched; no step moves.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): which card
   the time is drawn on after a refused eraser: the one already up. Card sets and their sync are untouched; no step moves.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only what the

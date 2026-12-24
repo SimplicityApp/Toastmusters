@@ -128,6 +128,9 @@ flow or URL changes. CN-02's Evidence and the new CN-05 hold the real-client hal
 - Reviewed against the colour benchmark (#294, merged to dev 2026-12-22, #266): `zoomSdk.js` adds `addOverlayTimingListener` and `setReadoutLaneOverride`, used only by a dev-only bench panel. `promptZoomAuthorize`, the user context and the notice are untouched; no step changes. `zoomSdk.test.js` stands in.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): in `zoomSdk.js` only the redraw of a card already
   up changes. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): in `zoomSdk.js` only what
+  `handleAppVisibilityChange` keeps about the card changes. `promptZoomAuthorize`, the user context and the notice are
+  untouched; no step moves.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in `zoomSdk.js` only
   the eraser and RESET change. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): in `zoomSdk.js` only
