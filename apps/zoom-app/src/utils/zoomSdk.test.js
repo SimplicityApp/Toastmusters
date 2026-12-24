@@ -4211,7 +4211,8 @@ describe("the count-up on a Timer Only card after the eraser's prompt", () => {
 describe('the count-up on a Timer Only card after the app was hidden and shown again', () => {
   const BLUE = 'https://zoom.example/backgrounds/blue.png';
   const GREEN = 'https://zoom.example/backgrounds/green.png';
-  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // Long enough for a card's image to load again, which a new camera size asks for.
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 10));
 
   let operations;
   let loads;
@@ -4334,16 +4335,33 @@ describe('the count-up on a Timer Only card after the app was hidden and shown a
     expect(renderedLabels(operations)).toEqual(drawn);
   });
 
+  // A new camera size sends a card known to be up again. After a while away the
+  // organizer may have taken it off, so nothing goes up unasked.
+  const smallerCamera = { media: { video: { width: 480, height: 270 } }, timestamp: 1 };
+
   it('leaves the video alone between speeches', async () => {
     const mod = await speechOnBlue();
     mod.setOverlayTimeLabel(null);
     await mod.applyOverlay(BLUE);
     sdkMock.setVideoFilter.mockClear();
     await awayAndBack(mod);
-    // Moving the time redraws a card that is known to be up. This one may be gone.
-    mod.setOverlayTimePosition({ x: 0.5, y: 0.5 });
+    mod.handleMyMediaChange(smallerCamera);
     await drain();
     expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+  });
+
+  it('leaves the background of Timer + Camera alone, where the time never stopped', async () => {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    await mod.setOverlayMode('camera', null);
+    mod.setOverlayTimeLabel('00:04');
+    // A club's own card goes up as pixels, sized for the camera.
+    await mod.applyOverlay('data:image/png;base64,AAAA');
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
+    await awayAndBack(mod);
+    mod.handleMyMediaChange(smallerCamera);
+    await drain();
+    expect(sdkMock.setVirtualBackground).toHaveBeenCalledTimes(1);
   });
 });
 
