@@ -697,4 +697,8 @@ Expect:
 - 1: FINISH leaves the blue card with no time on it.
 Evidence: screenshots with the panel and the video in one picture, one every 3 seconds from 0:28 to 0:52, and the calls to
 Zoom.
-Not run yet.
+Last run (2026-12-23, dev 87d745b, partial: this step), Zoom for Windows, `readout_lane` off: pass. Green was on the video at
+0:34 and yellow at 0:49, each until the next colour, the time caught up at 0:57, and FINISH left blue. At normal speed green
+was up at 0:30. The same script without the fix (dev 56aa87b): blue from 0:30 to FINISH, through green and yellow, also after
+the answers came at normal speed again. Not run: Zoom for Mac.
+Log: test-runs/2026-12-23-old-colour-back/run.md.
