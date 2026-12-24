@@ -91,6 +91,9 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
   prompt no count-up push held back behind it is left standing on the video. The badge rides the
   same layer and follows it; no step moves.
+- Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): a Timer Only card
+  Zoom left up after the eraser is drawn again each second, badge included, instead of standing still until the next
+  colour. No step moves; timer-core TC-25 has the check.
 - Reviewed against the eraser's message after a refusal (`fix/eraser-refusal-message`, 2026-12-23): only what the
   panel says after Don't Allow or no answer to Zoom's prompt, or when there was nothing left to take off. Nothing about
   the badge changes; no step moves.

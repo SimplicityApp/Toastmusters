@@ -4411,7 +4411,9 @@ export async function clearVideoPipelines(meta) {
 async function clearPipelinesQueued({ meta, nextMode = null }) {
   await initializeZoomSdk();
   // Dropped now rather than inside the queued turn: a push that lands between
-  // this call and its turn must not be treated as still showing.
+  // this call and its turn must not be treated as still showing. Kept aside for
+  // a card Zoom then leaves up (see keepRefusedCard).
+  const showing = activeOverlay;
   activeOverlay = null;
 
   // enqueueOverlayOp reports a failed op by resolving, not rejecting, so the
@@ -4422,7 +4424,7 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
   await enqueueOverlayOp(
     async (timing) => {
       try {
-        outcome = await clearVideoPipelinesInternal(timing);
+        outcome = await clearVideoPipelinesInternal(timing, showing);
       } finally {
         if (nextMode && requestedOverlayMode === nextMode) currentOverlayMode = nextMode;
         if (report) reportCardReset(report, timing, 'remove');
@@ -4434,16 +4436,42 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
 }
 
 /**
+ * Zoom left a filter card on the video after the eraser or RESET, most often
+ * because the organizer pressed Don't Allow (Zoom for Windows asks before a
+ * filter is deleted). Take its record back, since each second's time is drawn on
+ * the card on record: without one the time stood still until the next color.
+ *
+ * Only a filter card needs this. In Timer + Camera the time has a layer of its
+ * own, which goes by the persisted background record.
+ *
+ * Not when something newer decides what the video shows: a color that came due
+ * during the prompt and is next in the queue, or another mode asked for since.
+ *
+ * @param {Object|null} card - The overlay record from before the removal
+ */
+function keepRefusedCard(card) {
+  if (card?.pipeline !== 'filter' || card.mode !== requestedOverlayMode || cardWaiting()) return;
+  activeOverlay = card;
+  // Catch up on the seconds that passed behind the prompt now: a speech paused
+  // meanwhile has no next tick to do it. Not once the speech is over.
+  if (overlayTimeLabel !== null) repaintOverlayFrame();
+}
+
+/**
  * The body of clearVideoPipelines, run on the overlay queue.
  * @param {Object|null} [timing] - The op's timing record; each removal is
  *   timed into it as fg, bg and filter, for card_reset_applied
+ * @param {Object|null} [showing] - The overlay record as it stood when the clear
+ *   was asked for
  */
-async function clearVideoPipelinesInternal(timing = null) {
+async function clearVideoPipelinesInternal(timing = null, showing = null) {
   // What we believe is on each pipeline. Both records are persisted, because
   // Zoom reloads the webview whenever the panel is reopened — which is exactly
   // when an organizer reaches for this button.
   const hadFilter = videoFilterApplied;
   let hadBackground = virtualBackgroundApplied;
+  // A push that was already running when the clear was asked for has landed since.
+  const card = activeOverlay ?? showing;
   activeOverlay = null;
 
   if (!sdkAvailable || !zoomSdk) {
@@ -4535,6 +4563,9 @@ async function clearVideoPipelinesInternal(timing = null) {
   let backgroundGone = true;
   let filterGone = true;
   let foregroundGone = true;
+  // Zoom's prompt for the filter is still open, and a late Allow takes the card
+  // off without the app being told. A time drawn on it would put it back.
+  let filterPromptOpen = false;
 
   const stillThere = (what) => {
     if (what === 'virtual background') backgroundGone = false;
@@ -4565,6 +4596,7 @@ async function clearVideoPipelinesInternal(timing = null) {
         log(`Zoom's confirmation to remove the ${what} was ${answer}`, 'info');
         if (answer === 'declined') declined = true;
         else unanswered = true;
+        if (answer === 'unanswered' && step === 'filter') filterPromptOpen = true;
         stillThere(what);
       } else if (sdkErrorKind(error) === ERROR_NOTHING_APPLIED || !expected) {
         log(`No ${what} to clear (code ${code})`, 'info');
@@ -4589,6 +4621,7 @@ async function clearVideoPipelinesInternal(timing = null) {
     // finds the video is already their own.
   }
   if (filterGone) markVideoFilterApplied(false);
+  else if (!filterPromptOpen) keepRefusedCard(card);
   if (foregroundGone) markVirtualForegroundApplied(false);
   return { ok, declined, unanswered, ungranted, lostBackground };
 }
