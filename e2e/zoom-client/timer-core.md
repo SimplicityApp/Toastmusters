@@ -657,15 +657,22 @@ test-runs/2026-12-23-eraser-refusal-message/run.md.
 
 ### TC-25 · auto · The time on the video goes on after Don't Allow in Timer Only
 Zoom for Windows asks before the app deletes its own video filter. Refused, the card stays, and so must its running time.
-Zoom for Windows, Timer Only, camera on, count-up shown, a role whose green is at least 30 seconds away.
+Zoom for Windows, Timer Only, camera on, count-up shown. Steps 1 to 3 need a role whose green is at least 30 seconds
+away; step 4 needs green, yellow and red at 0:30/0:45/1:00.
 Do:
 1. Start. At about 0:03 press the eraser (Clear Background). At about 0:06 press Don't Allow on Zoom's "delete your video
-   filter" prompt. Let it run 10 seconds.
-2. Press the eraser again and Allow at once. Let it run 10 seconds, then Finish.
+   filter" prompt. Let it run 10 seconds, then Finish.
+2. Start, press the eraser and Allow at once. Let it run 5 seconds, then Finish.
+3. Start and press the eraser. Do not answer for more than 10 seconds, then press Allow. Let it run 5 seconds, then Finish.
+4. Start. At about 0:26 press the eraser, and Don't Allow at 0:32. Let it run past yellow, then Finish.
 Expect:
-- 1: behind the open prompt the time on the video may stand still. Within about a second of Don't Allow it is the panel's
+- 1: behind the open prompt the time on the video stands still. Within about a second of Don't Allow it is the panel's
   time again, and it keeps up with the panel, on the same blue card, with one time on the video.
-- 2: the card comes off, and neither it nor its time comes back before the next colour.
+- 2 and 3: the card comes off, and neither it nor its time comes back before the next colour. In 3 the time stands still
+  for as long as the prompt is open: one drawn meanwhile would put the card back after the late Allow.
+- 4: the green card with a live time right after the answer. The blue card does not come back. Yellow follows on time.
 Evidence: screenshots with the panel and the video in one picture: with the prompt open, within 2 seconds of the answer, and
-about 10 seconds later.
-Not run yet.
+later. The calls to Zoom, if the DevTools port is up: `setVideoFilter` once a second after the refusal, none after an Allow.
+Last run (2026-12-23, dev 7b94be2, partial: this step), Zoom for Windows, `readout_lane` off: all four parts pass. In 1 the card was
+drawn again 25 ms after the refusal, and the video read 00:07, 00:11 and 00:16 with the panel. Not run: Zoom for Mac.
+Log: test-runs/2026-12-23-video-time-freeze/run.md.
