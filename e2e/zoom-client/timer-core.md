@@ -387,6 +387,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   prompt no count-up push held back behind it is left standing on the video. No step declines
   the prompt during a switch, so none moves; `zoomSdk.test.js` "leaves no frozen time behind when
   the removal is declined" covers Timer Only and the stage, with `readout_lane` on and off.
+- Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): the redraw of the time in Timer Only, and the push
+  after the camera changes size, draw the card last asked for. They drew the one last seen up, so a colour that took more
+  than a second was undone or never sent. TC-26 is new. `zoomSdk.test.js` ("a color that takes more than a second to reach
+  the video, in Timer Only") covers a tick while the colour is on its way, a colour waiting behind a slow redraw, the
+  camera size, a colour Zoom failed to show, one dropped by the eraser, and a client that never answers.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in Timer Only, a card
   Zoom leaves up after the eraser keeps its running time. `zoomSdk.js` used to forget the card at the press, and the time
   is drawn on the card it remembers. TC-25 is new. `zoomSdk.test.js` ("the count-up on a Timer Only card after the
@@ -676,3 +681,20 @@ later. The calls to Zoom, if the DevTools port is up: `setVideoFilter` once a se
 Last run (2026-12-23, dev 7b94be2, partial: this step), Zoom for Windows, `readout_lane` off: all four parts pass. In 1 the card was
 drawn again 25 ms after the refusal, and the video read 00:07, 00:11 and 00:16 with the panel. Not run: Zoom for Mac.
 Log: test-runs/2026-12-23-video-time-freeze/run.md.
+
+### TC-26 · auto · A slow colour change stays, in Timer Only
+Each second the time is drawn on the card again. With a client that takes longer than that to answer, the redraw must not
+bring the old colour back, or take the place of a new colour that is waiting.
+Timer Only, camera on, count-up shown, a role with green, yellow and red at 0:30/0:45/1:00. A computer answers in about
+0.1 s, so hold Zoom's answers back in the app's page (DevTools port): in a wrapper around `zoomSdk.native2js`, pass the
+answer to `setVideoFilter` on 2.5 seconds late.
+Do:
+1. Start. From about 0:25 hold the answers back. Let it run to 0:52, then stop holding them back and Finish.
+Expect:
+- 1: the video turns green within about 3 seconds of 0:30 and yellow within about 3 seconds of 0:45, and stays so: no blue
+  after green, no green after yellow. The time on the video runs behind the panel by a few seconds at most, and catches up
+  once the answers are no longer held back.
+- 1: FINISH leaves the blue card with no time on it.
+Evidence: screenshots with the panel and the video in one picture, one every 3 seconds from 0:28 to 0:52, and the calls to
+Zoom.
+Not run yet.
