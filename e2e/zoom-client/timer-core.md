@@ -646,7 +646,7 @@ Not run: Zoom for Windows, no answer within 10 seconds. Log: test-runs/2026-12-2
 
 ### TC-24 · auto · The eraser when Zoom has nothing left to take off
 Zoom took the card off without telling the app: a late Allow, or the organizer turned it off in Zoom's own settings.
-Zoom for Windows, Timer Only, camera on.
+Zoom for Windows or for Mac, Timer Only, camera on.
 Do:
 1. Start and press the eraser. Leave Zoom's "delete your video filter" prompt open for more than 10 seconds, then press
    Allow. Finish, and do not start again.
@@ -659,10 +659,13 @@ press in 2 and none for the second.
 Last run (2026-12-23), Zoom for Windows: red on every press on dev 696de62; on 5236792 the first press passes. The stale
 card came from a mode switch whose prompt was allowed late, not from part 1 as written. Log:
 test-runs/2026-12-23-eraser-refusal-message/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off: both parts pass, with no speech
+started in part 1. PostHog has `filter_error: timeout` for part 1 and `10195` for the first press in 2.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.
 
 ### TC-25 · auto · The time on the video goes on after Don't Allow in Timer Only
-Zoom for Windows asks before the app deletes its own video filter. Refused, the card stays, and so must its running time.
-Zoom for Windows, Timer Only, camera on, count-up shown. Steps 1 to 3 need a role whose green is at least 30 seconds
+Zoom asks before the app deletes its own video filter, on Windows and on the Mac. Refused, the card stays, and so must its
+running time. Timer Only, camera on, count-up shown. Steps 1 to 3 need a role whose green is at least 30 seconds
 away; step 4 needs green, yellow and red at 0:30/0:45/1:00.
 Do:
 1. Start. At about 0:03 press the eraser (Clear Background). At about 0:06 press Don't Allow on Zoom's "delete your video
@@ -679,8 +682,12 @@ Expect:
 Evidence: screenshots with the panel and the video in one picture: with the prompt open, within 2 seconds of the answer, and
 later. The calls to Zoom, if the DevTools port is up: `setVideoFilter` once a second after the refusal, none after an Allow.
 Last run (2026-12-23, dev 7b94be2, partial: this step), Zoom for Windows, `readout_lane` off: all four parts pass. In 1 the card was
-drawn again 25 ms after the refusal, and the video read 00:07, 00:11 and 00:16 with the panel. Not run: Zoom for Mac.
+drawn again 25 ms after the refusal, and the video read 00:07, 00:11 and 00:16 with the panel.
 Log: test-runs/2026-12-23-video-time-freeze/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off: all four parts pass. Zoom for Mac
+raises the same "delete your video filter" prompt. In 1 the video read 00:03 behind the prompt, then 00:07, 00:11 and 00:16
+with the panel. In 4 green was up with 00:33 in the first screenshot after the answer; PostHog has it 0.1 s after the refusal.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.
 
 ### TC-26 · auto · A slow colour change stays, in Timer Only
 Each second the time is drawn on the card again. With a client that takes longer than that to answer, the redraw must not
@@ -700,5 +707,10 @@ Zoom.
 Last run (2026-12-23, dev 87d745b, partial: this step), Zoom for Windows, `readout_lane` off: pass. Green was on the video at
 0:34 and yellow at 0:49, each until the next colour, the time caught up at 0:57, and FINISH left blue. At normal speed green
 was up at 0:30. The same script without the fix (dev 56aa87b): blue from 0:30 to FINISH, through green and yellow, also after
-the answers came at normal speed again. Not run: Zoom for Mac.
+the answers came at normal speed again.
 Log: test-runs/2026-12-23-old-colour-back/run.md.
+Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `readout_lane` off, at normal speed only: green at
+0:30, yellow at 0:45 and red at 1:00, the time on the video equal to the panel's in every screenshot, and FINISH left blue with
+no time. Not run: this step as written, with the answers held back. Zoom for Mac has no DevTools port, and its webview
+inspector needs a Zoom preference changed and a restart.
+Log: test-runs/2026-12-23-mac-timer-only/run.md.
