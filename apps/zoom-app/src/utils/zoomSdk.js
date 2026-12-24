@@ -302,7 +302,8 @@ const imageLoadDetails = new WeakMap();
 // degrades to the filter on clients that refused setVirtualBackground. label is
 // the elapsed-time readout baked into a filter frame, or null for a plain card
 // — background frames never carry one; camera mode's readout is a virtual
-// foreground tracked in activeForeground instead.
+// foreground tracked in activeForeground instead. unverified marks a card the
+// organizer may have taken off since: it is pushed again rather than believed.
 let activeOverlay = null;
 
 // The card last asked for, whether or not it has reached the video: what a
@@ -3055,6 +3056,11 @@ export function handleAppPopout(event) {
  * move is to stop believing our record of what is on their video: the next push
  * then reapplies for real instead of being skipped as redundant.
  *
+ * During a speech a filter card's record is kept, only no longer believed: the time
+ * on it is redrawn each second, and only with a card on record. Dropped, the time
+ * stood still until the next color. The background pipeline needs no record for
+ * that (see backgroundPipelineActive), and between speeches nothing is redrawn.
+ *
  * The same reasoning covers the share, which they may equally have stopped from
  * Zoom's toolbar while they were away — except that one the client can be asked
  * about outright, so it is reconciled rather than forgotten.
@@ -3067,8 +3073,9 @@ export function handleAppVisibilityChange(event) {
   // to arrive before the organizer reaches for the share button.
   syncAppShareState();
   if (!activeOverlay) return;
-  log('App back in front; forgetting what we believed was on the video', 'info');
-  activeOverlay = null;
+  log('App back in front; no longer trusting our record of the video', 'info');
+  const timeOnCard = activeOverlay.pipeline === 'filter' && overlayTimeLabel !== null;
+  activeOverlay = timeOnCard ? { ...activeOverlay, unverified: true } : null;
 }
 
 /**
@@ -4905,7 +4912,7 @@ function canJoinTailApply(imageUrl) {
  * visits, and a background goes over only when the color changes, by address or
  * as one small frame — there is nothing worth protecting there. Card mode keeps
  * the guard because a video filter ships its ImageData every second, and the
- * record is dropped there too whenever the app comes back to the front.
+ * record is not believed there either once the app comes back to the front.
  *
  * Two call sites pushing the same color for one change are collapsed before
  * this is ever asked, so that is not this function's job either: applyOverlay
@@ -4919,7 +4926,7 @@ function canJoinTailApply(imageUrl) {
  */
 function isAlreadyShowing(imageUrl) {
   if (currentOverlayMode === OVERLAY_MODE_CAMERA) return false;
-  if (!activeOverlay) return false;
+  if (!activeOverlay || activeOverlay.unverified) return false;
   if (activeOverlay.url !== imageUrl || activeOverlay.mode !== currentOverlayMode) return false;
   // A frame carrying a different time readout is a different frame — and so is
   // one carrying the same readout somewhere else or at another size, right

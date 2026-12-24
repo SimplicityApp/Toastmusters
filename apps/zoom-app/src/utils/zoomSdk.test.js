@@ -4204,6 +4204,149 @@ describe("the count-up on a Timer Only card after the eraser's prompt", () => {
   });
 });
 
+// Coming back into view, the app stops trusting its record of the video: the
+// organizer may have changed it in Zoom meanwhile. It dropped the record outright,
+// and the time on a Timer Only card is only redrawn with a card on record, so it
+// stood still until the next color.
+describe('the count-up on a Timer Only card after the app was hidden and shown again', () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  let operations;
+  let loads;
+  beforeEach(() => {
+    loads = stubImage();
+    ({ operations } = stubCanvas());
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockResolvedValue({ status: 'ok' });
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+    sdkMock.setVirtualBackground.mockResolvedValue({});
+  });
+
+  async function speechOnBlue() {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    mod.setOverlayTimeLabel('00:04');
+    await mod.applyOverlay(BLUE);
+    expect(renderedLabels(operations)).toEqual(['00:04']);
+    return mod;
+  }
+
+  /** Another Zoom panel in front of the app, then the app again. */
+  async function awayAndBack(mod) {
+    mod.handleAppVisibilityChange({ visible: false });
+    mod.handleAppVisibilityChange({ visible: true });
+    await drain();
+  }
+
+  async function tick(mod, time) {
+    mod.setOverlayTimeLabel(time);
+    await drain();
+  }
+
+  it('goes on with the next second, on the same card', async () => {
+    const mod = await speechOnBlue();
+    await awayAndBack(mod);
+    await tick(mod, '00:05');
+    await tick(mod, '00:06');
+
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:05', '00:06']);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(3);
+    expect(loads).toEqual([BLUE]);
+  });
+
+  it('goes on in Timer + Camera on a client that shows it as a plain card', async () => {
+    sdkMock.config.mockResolvedValue({ unsupportedApis: ['setVirtualBackground'] });
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    await mod.setOverlayMode('camera', null);
+    mod.setOverlayTimeLabel('00:04');
+    await mod.applyOverlay(BLUE);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    await awayAndBack(mod);
+    await tick(mod, '00:05');
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:05']);
+  });
+
+  it('goes on with a color that was still on its way', async () => {
+    const mod = await speechOnBlue();
+    let greenUp;
+    sdkMock.setVideoFilter.mockImplementationOnce(() => new Promise((resolve) => { greenUp = resolve; }));
+    mod.setOverlayTimeLabel('00:30');
+    mod.applyOverlay(GREEN);
+    await drain();
+    await awayAndBack(mod);
+    await tick(mod, '00:31');
+    greenUp({ status: 'ok' });
+    await drain();
+    await tick(mod, '00:32');
+
+    expect(loads).toEqual([BLUE, GREEN]);
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31', '00:32']);
+  });
+
+  it('puts the card up again for a paused speech, though nothing on it changed', async () => {
+    // The organizer may have taken it off in Zoom's own settings meanwhile.
+    const mod = await speechOnBlue();
+    await awayAndBack(mod);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+    await mod.applyOverlay(BLUE);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+    // Up for certain now, so the next one is redundant again.
+    await mod.applyOverlay(BLUE);
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not bring back a card the eraser took off', async () => {
+    const mod = await speechOnBlue();
+    await mod.clearVideoPipelines({ trigger: 'clear' });
+    await awayAndBack(mod);
+    await tick(mod, '00:05');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    mod.setOverlayTimeLabel('00:30');
+    await mod.applyOverlay(GREEN);
+    await tick(mod, '00:31');
+    expect(renderedLabels(operations)).toEqual(['00:04', '00:30', '00:31']);
+  });
+
+  it.each([
+    ['is answered in time', () => Object.assign(new Error('declined'), { code: '10017' }), ['00:04', '00:06', '00:07']],
+    // A time drawn now would put the card back after a late Allow.
+    ['is still open when the SDK gives up', () => sdkTimedOut('deleteVideoFilter'), ['00:04']],
+  ])("draws nothing behind Zoom's prompt, which %s", async (_name, reason, drawn) => {
+    const mod = await speechOnBlue();
+    let refuse;
+    sdkMock.deleteVideoFilter.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    await tick(mod, '00:05');
+    await awayAndBack(mod);
+    await tick(mod, '00:06');
+    expect(sdkMock.setVideoFilter).toHaveBeenCalledTimes(1);
+
+    refuse(reason());
+    await cleared;
+    await awayAndBack(mod);
+    await tick(mod, '00:07');
+    expect(renderedLabels(operations)).toEqual(drawn);
+  });
+
+  it('leaves the video alone between speeches', async () => {
+    const mod = await speechOnBlue();
+    mod.setOverlayTimeLabel(null);
+    await mod.applyOverlay(BLUE);
+    sdkMock.setVideoFilter.mockClear();
+    await awayAndBack(mod);
+    // Moving the time redraws a card that is known to be up. This one may be gone.
+    mod.setOverlayTimePosition({ x: 0.5, y: 0.5 });
+    await drain();
+    expect(sdkMock.setVideoFilter).not.toHaveBeenCalled();
+  });
+});
+
 // The tick redraws the time on a Timer Only card once a second. It drew on the
 // card last seen on the video, so when a new color took longer than that second
 // to go up, the redraw put the old color back over it, or took its place in the
