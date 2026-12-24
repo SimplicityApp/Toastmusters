@@ -305,6 +305,12 @@ const imageLoadDetails = new WeakMap();
 // foreground tracked in activeForeground instead.
 let activeOverlay = null;
 
+// The card last asked for, whether or not it has reached the video: what a
+// repaint has to draw. activeOverlay is the card last seen up, so while a new
+// color is still on its way it is the old one, and a repaint of that would undo
+// the change.
+let requestedCardUrl = null;
+
 // The elapsed-time readout to render onto pushed frames, e.g. '02:35', or null
 // while no speech is being timed. In card mode the readout is baked into the
 // filter frame, so each advance re-pushes the pixels. In camera mode it rides
@@ -388,7 +394,9 @@ function repaintOverlayFrame() {
     pushReadoutLayer();
     return;
   }
-  if (activeOverlay?.url) applyOverlay(activeOverlay.url);
+  // Only with a card up. On a client that never answers a push, a redraw every
+  // second would hold the queue for ten seconds each time.
+  if (activeOverlay?.url) applyOverlay(requestedCardUrl);
 }
 
 /** @returns {{x: number, y: number}} Normalized center of the readout */
@@ -2633,7 +2641,7 @@ export function handleMyMediaChange(event) {
     pushedSize &&
     (activeOverlay.pipeline === 'band' || pushedSize.width !== budgetNow.width || pushedSize.height !== budgetNow.height)
   ) {
-    applyOverlay(activeOverlay.url);
+    applyOverlay(requestedCardUrl);
   } else if (backgroundPipelineActive() && virtualForegroundApplied) {
     // The background needed nothing, but the readout layer is pixels rendered
     // for the old camera size — and the foreground is composited 1:1, so a
@@ -4438,8 +4446,8 @@ async function clearPipelinesQueued({ meta, nextMode = null }) {
 /**
  * Zoom left a filter card on the video after the eraser or RESET, most often
  * because the organizer pressed Don't Allow (Zoom for Windows asks before a
- * filter is deleted). Take its record back, since each second's time is drawn on
- * the card on record: without one the time stood still until the next color.
+ * filter is deleted). Take its record back, since the time is redrawn each second
+ * only with a card on record: without one it stood still until the next color.
  *
  * Only a filter card needs this. In Timer + Camera the time has a layer of its
  * own, which goes by the persisted background record.
@@ -4783,6 +4791,7 @@ async function removeOverlayInternal(pipelines, label, timing = null) {
  */
 export function applyOverlay(imageUrl, meta) {
   const report = meta?.trigger ? timingReport(meta) : null;
+  requestedCardUrl = imageUrl;
 
   if (canJoinTailApply(imageUrl)) {
     // Same push, same outcome. The first threshold to ask is the one reported.

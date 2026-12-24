@@ -4204,6 +4204,159 @@ describe("the count-up on a Timer Only card after the eraser's prompt", () => {
   });
 });
 
+// The tick redraws the time on a Timer Only card once a second. It drew on the
+// card last seen on the video, so when a new color took longer than that second
+// to go up, the redraw put the old color back over it, or took its place in the
+// queue and the new color never went up at all.
+describe('a color that takes more than a second to reach the video, in Timer Only', () => {
+  const BLUE = 'https://zoom.example/backgrounds/blue.png';
+  const GREEN = 'https://zoom.example/backgrounds/green.png';
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Every frame handed to Zoom, in order, as 'card time'. */
+  let frames;
+  /** While true, a push waits for answer() instead of settling at once. */
+  let slow;
+  let waiting;
+
+  beforeEach(() => {
+    frames = [];
+    slow = false;
+    waiting = [];
+    // Pixels that remember which card they came from and the time drawn on them.
+    vi.stubGlobal('Image', class {
+      naturalWidth = 640;
+      naturalHeight = 360;
+      set src(value) {
+        this.card = value.match(/(\w+)\.png$/)[1];
+        queueMicrotask(() => this.onload?.());
+      }
+    });
+    let drawn = {};
+    const ctx = new Proxy({
+      drawImage: (image) => { drawn = { card: image.card }; },
+      putImageData: ({ card }) => { drawn = { card }; },
+      fillText: (time) => { drawn.time = time; },
+      measureText: () => ({ width: 40 }),
+      getImageData: (x, y, width, height) => ({ width, height, data: new Uint8ClampedArray(4), ...drawn }),
+    }, { get: (target, key) => target[key] ?? (() => {}), set: () => true });
+    vi.spyOn(document, 'createElement').mockImplementation(() => ({ width: 0, height: 0, getContext: () => ctx }));
+
+    sdkMock.config.mockResolvedValue({});
+    sdkMock.deleteVideoFilter.mockResolvedValue({});
+    sdkMock.setVideoFilter.mockImplementation(({ imageData }) => {
+      frames.push([imageData.card, imageData.time].filter(Boolean).join(' '));
+      if (!slow) return Promise.resolve({ status: 'ok' });
+      return new Promise((resolve, reject) => {
+        waiting.push({ ok: () => resolve({ status: 'ok' }), fail: reject });
+      });
+    });
+  });
+
+  /** Settle the push Zoom has had the longest. */
+  async function answer(error) {
+    const push = waiting.shift();
+    if (error) push.fail(error);
+    else push.ok();
+    await drain();
+  }
+
+  async function speechOnBlue() {
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    mod.setOverlayTimeLabel('00:29');
+    await mod.applyOverlay(BLUE);
+    expect(frames).toEqual(['blue 00:29']);
+    slow = true;
+    return mod;
+  }
+
+  /** One second of the timer: the time first, then the color if one is due. */
+  async function tick(mod, time, card, meta) {
+    mod.setOverlayTimeLabel(time);
+    if (card) mod.applyOverlay(card, meta);
+    await drain();
+  }
+
+  it('stays on the new color when the clock ticks while it is going up', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    await tick(mod, '00:31');
+    await tick(mod, '00:32');
+    await answer();
+    await answer();
+    await tick(mod, '00:33');
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:32', 'green 00:33']);
+  });
+
+  it('still sends a color that waited behind a slow redraw of the time', async () => {
+    const mod = await speechOnBlue();
+    const reporter = vi.fn();
+    mod.setOverlayTimingReporter(reporter);
+    await tick(mod, '00:29.5');
+    await tick(mod, '00:30', GREEN, { trigger: 'threshold', status: 'green', detectLagMs: 0, detectedAt: 0 });
+    await tick(mod, '00:31');
+    await answer();
+    await answer();
+    await tick(mod, '00:32');
+
+    expect(frames).toEqual(['blue 00:29', 'blue 00:29.5', 'green 00:31', 'green 00:32']);
+    expect(reporter.mock.calls.filter(([name]) => name === 'card_color_applied')).toHaveLength(1);
+  });
+
+  it('stays on the new color when the camera changes size while it is going up', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    mod.handleMyMediaChange({ media: { video: { width: 480, height: 270 } }, timestamp: 1 });
+    await drain();
+    await answer();
+    await answer();
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:30']);
+  });
+
+  it('tries a color Zoom failed to show again with the next second', async () => {
+    const mod = await speechOnBlue();
+    await tick(mod, '00:30', GREEN);
+    await answer(new Error('nope'));
+    await tick(mod, '00:31');
+
+    expect(frames).toEqual(['blue 00:29', 'green 00:30', 'green 00:31']);
+  });
+
+  it("goes to the color dropped by the eraser when Zoom's prompt is refused", async () => {
+    const mod = await speechOnBlue();
+    sdkMock.deleteVideoFilter.mockRejectedValueOnce(Object.assign(new Error('declined'), { code: '10017' }));
+    await tick(mod, '00:29.5');
+    // Green waits behind that redraw when the eraser is pressed.
+    await tick(mod, '00:30', GREEN);
+    slow = false;
+    const cleared = mod.clearVideoPipelines({ trigger: 'clear' });
+    await drain();
+    await answer();
+    expect(await cleared).toMatchObject({ declined: true });
+    await drain();
+
+    expect(frames).toEqual(['blue 00:29', 'blue 00:29.5', 'green 00:30']);
+  });
+
+  it('adds no redraws while Zoom has never answered with a card up', async () => {
+    // Zoom on an Android phone did not answer a single push of a whole meeting
+    // (2026-12-10). Each one holds the queue for ten seconds, so a redraw every
+    // second would make the next color wait behind it.
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    slow = true;
+    await tick(mod, '00:01', BLUE);
+    await tick(mod, '00:02');
+    await answer(sdkTimedOut('setVideoFilter'));
+    await tick(mod, '00:12');
+
+    expect(frames).toEqual(['blue 00:01']);
+  });
+});
+
 describe('switching video modes never drops the teardown', () => {
   it('still deletes the filter when a newer push supersedes the queued teardown', async () => {
     // Switching card -> camera queues the filter teardown. A status push
