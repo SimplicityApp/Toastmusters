@@ -252,6 +252,8 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     ['https://www.timer.simple-tech.app/best-toastmasters-timer-apps/', 'https://www.toastmusters.com/best-toastmasters-timer-apps', prod],
     ['https://www.timer.simple-tech.app/toastmasters-timer-demo?t=30', 'https://www.toastmusters.com/toastmasters-timer-demo?t=30', prod],
     ['https://www.timer.simple-tech.app/tutorials', 'https://www.toastmusters.com/tutorials', prod],
+    // The Pro page, but not a club's join link under it (kept below).
+    ['https://www.timer.simple-tech.app/pro', 'https://www.toastmusters.com/pro', prod],
     ['https://timer.simple-tech.app/toastmasters-timing-chart', 'https://www.toastmusters.com/toastmasters-timing-chart', prod],
     ['https://www.timer-dev.simple-tech.app/toastmasters-timing-chart', 'https://www.timer-dev.toastmusters.com/toastmasters-timing-chart', dev],
     // The Zoom listing's pages, which index.js serves from /zoom/*.html.
@@ -276,6 +278,18 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     expect(res.headers.get('location')).toBe(to);
     expect(res.headers.get('cache-control')).toBe(pathname === '/' && !search ? 'no-store' : 'public, max-age=86400');
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  // The Zoom app opens /pro signed in, through WEB_ORIGIN (worker/auth-handoff.js).
+  // On dev that is the old host: a move would leave the session cookie behind.
+  it('keeps /pro on the old host while that host is WEB_ORIGIN, and moves the other pages', async () => {
+    const env = { ...makeEnv(['/index.html', '/pro']), ROOT_ORIGIN: 'https://www.timer-dev.toastmusters.com', WEB_ORIGIN: 'https://www.timer-dev.simple-tech.app' };
+    const page = await worker.fetch(get('https://www.timer-dev.simple-tech.app/pro'), env, ctx);
+    const guide = await worker.fetch(get('https://www.timer-dev.simple-tech.app/tutorials'), env, ctx);
+
+    expect(page.status).toBe(200);
+    expect(page.headers.get('x-asset-path')).toBe('/pro');
+    expect(guide.headers.get('location')).toBe('https://www.timer-dev.toastmusters.com/tutorials');
   });
 
   // The app on the old host is not a public page: the apex still goes to the
