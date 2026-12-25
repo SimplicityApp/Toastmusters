@@ -50,8 +50,12 @@ export function addressOf(value) {
   return (match ? match[1] : value).trim();
 }
 
+// A campaign's own opening words, such as "Happy holidays": the name and the
+// "!" are added, so they end in a letter or a digit.
+const GREETING = /^(?!\s)[^\p{Cc}]{0,59}[\p{L}\p{N}]$/u;
+
 const CAMPAIGN_FIELDS = [
-  'id', 'draft', 'draftNotes', 'from', 'replyTo', 'subject', 'preheader', 'paragraphs', 'minDaysSinceLast', 'segment', 'cta', 'signoff', 'sender',
+  'id', 'draft', 'draftNotes', 'from', 'replyTo', 'subject', 'preheader', 'greeting', 'paragraphs', 'minDaysSinceLast', 'segment', 'cta', 'signoff', 'sender',
 ];
 
 /**
@@ -72,6 +76,9 @@ export function campaignProblems(campaign) {
   if (!isEmailish(addressOf(campaign.from))) problems.push('"from" must be an address, or "Name <address>".');
   if (campaign.replyTo !== undefined && !isEmailish(campaign.replyTo)) problems.push('"replyTo" must be an address.');
   if (!nonEmpty(campaign.subject) || campaign.subject.length > 200) problems.push('"subject" must be 1 to 200 characters.');
+  if (campaign.greeting !== undefined && !(typeof campaign.greeting === 'string' && GREETING.test(campaign.greeting))) {
+    problems.push('"greeting" must be up to 60 characters with no end mark, such as "Happy holidays": the name and "!" are added.');
+  }
   if (!Array.isArray(campaign.paragraphs) || !campaign.paragraphs.length || !campaign.paragraphs.every(nonEmpty)) {
     problems.push('"paragraphs" must be a list of non-empty strings.');
   }
@@ -330,7 +337,10 @@ const linkify = (escaped) =>
  * @param {{unsubscribeUrl: string, postalAddress: string, origin: string}} context
  */
 export function renderMessage(campaign, recipient, { unsubscribeUrl, postalAddress, origin }) {
-  const greeting = recipient.firstName ? `Hi ${recipient.firstName},` : 'Hi,';
+  const { firstName } = recipient;
+  const greeting = campaign.greeting
+    ? `${campaign.greeting}${firstName ? `, ${firstName}` : ''}!`
+    : `Hi${firstName ? ` ${firstName}` : ''},`;
   const privacyUrl = new URL('/privacy', origin).toString();
   const address = postalAddress?.trim() || '[mailing address: set ANNOUNCE_POSTAL_ADDRESS]';
   const signoff = Array.isArray(campaign.signoff) ? campaign.signoff : [];

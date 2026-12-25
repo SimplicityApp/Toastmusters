@@ -96,6 +96,13 @@ describe('the campaign file', () => {
     }
   });
 
+  it('takes a greeting as plain words, since the name and the end mark are added', () => {
+    expect(campaignProblems({ ...campaign, greeting: 'Happy holidays' })).toEqual([]);
+    for (const greeting of ['', ' ', 'Happy holidays!', 'Happy holidays,', 'x'.repeat(61), 'Happy\nholidays', 5, null]) {
+      expect(campaignProblems({ ...campaign, greeting })).toHaveLength(1);
+    }
+  });
+
   it('names a field it does not know, so a misspelled segment never means everyone', () => {
     expect(campaignProblems({ ...campaign, segments: 'early', minDaySinceLast: 30 })).toEqual(['Not a campaign field: "segments", "minDaySinceLast".']);
   });
@@ -313,6 +320,16 @@ describe('the message', () => {
     expect(html).toContain('then &lt;b&gt;reply&lt;/b&gt;.');
     expect(html).toContain('<a href="https://www.toastmusters.com/pro" style="color:#772432">https://www.toastmusters.com/pro</a>,');
     expect(html).not.toMatch(/<img/i);
+  });
+
+  it("opens with the campaign's own greeting when it has one, with the name or without", () => {
+    const seasonal = { ...campaign, greeting: 'Happy holidays' };
+    const named = renderMessage(seasonal, { uid: 'u1', email: 'one@example.com', firstName: 'Ana' }, context);
+    expect(named.text.startsWith('Happy holidays, Ana!\n')).toBe(true);
+    expect(named.html).toContain('>Happy holidays, Ana!</p>');
+    const unnamed = renderMessage(seasonal, { uid: 'u1', email: 'one@example.com', firstName: null }, context);
+    expect(unnamed.text.startsWith('Happy holidays!\n')).toBe(true);
+    for (const body of [named.text, named.html, unnamed.text, unnamed.html]) expect(body).not.toMatch(/\bHi\b/);
   });
 
   it('greets without a name when Zoom gave none, and marks a missing address loudly', () => {
