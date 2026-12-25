@@ -8,12 +8,15 @@ covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/components/SpeakerInput.jsx
   - apps/zoom-app/src/components/StageSpeakerPicker.jsx
+  - apps/zoom-app/src/utils/heartbeat.js
+  - apps/zoom-app/src/utils/heartbeatWorker.js
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/clubBadge.js
   - packages/shared/speakerEntry.js
   - packages/ui/SpeakerEntry.jsx
 automated:
   - e2e/zoom.timer-flow.spec.js
+  - apps/zoom-app/src/utils/heartbeat.test.js
   - apps/zoom-app/src/utils/zoomSdk.test.js
   - apps/zoom-app/src/components/LiveTab.test.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -745,5 +748,26 @@ In 4 the video read 00:10, 00:12 and 00:16 with the panel. In 5 green was up at 
 5b0e8c8), twice: the video stayed at 00:06 and at 00:05 until green. Timer + Camera, hidden and shown the same way, keeps up too.
 While the chat covers the app, Zoom for Mac holds the app still: the time stops, and a colour that comes due waits until the app
 is shown again, in both modes (yellow due at 0:45 was not up at 0:50, green due at 0:30 not at 0:36; both were right within 2
-seconds of the show). The fix does not change that. Not run on Windows: the PC did not answer.
+seconds of the show). That fix does not change it; TC-28 does. Not run on Windows: the PC did not answer.
 Log: test-runs/2026-12-23-app-hidden-time/run.md.
+
+### TC-28 · auto · Colours and time go on while Zoom covers the app
+The timer must reach the video with Zoom's Chat or Participants over the app. A role with green, yellow and red at
+0:30/0:45/1:00, camera on, count-up shown. "Cover" is pressing Chat in Zoom's toolbar, "show" is pressing Apps there.
+Do:
+1. Timer Only. Start. Cover the app at about 0:20 and leave it covered to about 1:10. Show it, then Finish.
+2. The same in Timer + Camera.
+3. In both modes: start, cover the app at once and leave it covered for 6 minutes, with a role whose green, yellow and red
+   are at 5:00, 5:20 and 5:40 (Edit timing rules, a custom role). Show it, then Finish.
+4. Timer Only. Start, cover the app with Participants instead, and let it run past 0:33. Show it, then Finish.
+Expect:
+- 1, 2 and 4: green, yellow and red are on the video within a second of their time, each until the next, and the time on the
+  video goes on every second, all with the app covered. Nothing jumps when the app is shown.
+- 3: the same after 5 minutes covered. Chromium, which Zoom for Windows uses, holds a hidden page's own timers back to one a
+  minute from then on, so run this part on Windows above all.
+Evidence: screenshots of the video with the chat over the app, one just before and one 2 seconds after each colour is due.
+Last run (2026-12-24, dev 5d6ec77, partial: parts 1 and 2), Zoom for Mac, `readout_lane` off, with the chat over the app from
+0:05 to 1:04: both pass. In Timer + Camera green, yellow and red were up with 00:31, 00:46 and 01:00 on the video, in Timer Only
+with 00:30, 00:45 and 01:00, there with Zoom's "reset your virtual background" question open all along. Not run: part 3 (a page
+covered for 6.5 minutes kept its timers at full speed, measured the same day without a speech), part 4, and Windows.
+Log: test-runs/2026-12-24-app-covered/run.md.

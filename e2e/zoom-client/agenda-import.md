@@ -572,6 +572,8 @@ video turned green, yellow and red on time. IM-18 was skipped: no club. The othe
 so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
+- Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): in `TimerContext.jsx` only the
+  running timer's effect changes. The agenda import functions are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
 - Reviewed against the card picked after Zoom's prompt (`fix/mode-switch-colour-after-prompt`, 2026-12-23): `TimerContext.jsx` gains
   `readTimerNow`, which only reads the running timer. The agenda import functions are untouched; no step moves.

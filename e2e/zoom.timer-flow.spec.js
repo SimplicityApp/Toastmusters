@@ -98,6 +98,30 @@ test.describe('Zoom App — Functional Checks', () => {
     await expect(page.getByTestId('timer-display')).not.toHaveText('00:00');
   });
 
+  test('the timer goes on while Zoom covers the app', async ({ page }) => {
+    await page.goto('/zoom/');
+    await page.locator('select').selectOption('Ice Breaker');
+    await page.getByRole('button', { name: /START/i }).click();
+    await expect(page.getByTestId('timer-display')).toHaveText('00:01');
+
+    // Zoom's Chat over the app: the page gets no animation frames any more. A
+    // browser test cannot cover a page, so take its frames away.
+    await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+
+    await expect(page.getByTestId('timer-display')).toHaveText('00:04', { timeout: 6000 });
+
+    // After five minutes covered, Chromium holds the page's own timers back too.
+    // The worker carries the timer then, so take those away as well.
+    await page.evaluate(() => {
+      const last = window.setInterval(() => {}, 1e9);
+      for (let id = 1; id <= last; id++) window.clearInterval(id);
+    });
+    await expect(page.getByTestId('timer-display')).toHaveText('00:07', { timeout: 6000 });
+
+    await page.getByRole('button', { name: /FINISH/i }).click();
+    await expect.poll(() => page.workers().length).toBe(0);
+  });
+
   test('STOP → CONTINUE → FINISH flow', async ({ page }) => {
     await page.goto('/zoom/');
 
