@@ -199,6 +199,9 @@ While `new_look` is on:
 - **Going back** sets the choice to `old`. Today's panel then shows "Old look: you switched back
   on this device, until January 30. Use the new look" (`components/OldLookNote.jsx`), which
   sets it to `new` again.
+- **Use the new look** also ends today's panel's display menu (`components/OverlayModeMenu.jsx`),
+  whether the device ever tried design B or not, so closing either banner never leaves a device on
+  today's panel.
 
 Rollout, in order:
 
@@ -249,10 +252,10 @@ PostHog, all with `surface: 'zoom'`:
 | `guide_welcome_dismissed` | that note's × | |
 | `new_look_reverted` | Revert to old look, or ⋯ → Back to the old look | `source` (`banner`, `more_menu`), `took_tour` (banner only) |
 | `new_look_try_shown` | "A more modern look is ready" draws on today's panel (once per panel open) | |
-| `new_look_tried` | Try the new look | `source: 'old_look_banner'`, `took_tour` |
+| `new_look_tried` | Try the new look, or the display menu's Use the new look on a device that never went back | `source` (`old_look_banner`, `display_menu`), `took_tour` (banner only) |
 | `new_look_try_dismissed` | that banner's × | `took_tour` |
 | `new_look_banner_dismissed` | the banner's × | `took_tour` |
-| `new_look_restored` | Use the new look, on today's panel | `source: 'old_look_note'` |
+| `new_look_restored` | Use the new look, on today's panel, after going back | `source` (`old_look_note`, `display_menu`) |
 | `old_look_note_dismissed` | that note's × | |
 
 Revert and restore also set the person property `new_look_reverted` (true / false), so
