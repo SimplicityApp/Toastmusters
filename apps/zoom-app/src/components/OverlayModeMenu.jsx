@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect, memo } from 'react';
-import { Monitor, Camera, Maximize2, ChevronDown, Check, Compass, Image } from 'lucide-react';
+import { Monitor, Camera, Maximize2, ChevronDown, Check, Compass, Image, Sparkles } from 'lucide-react';
 import {
   OVERLAY_MODE_CARD,
   OVERLAY_MODE_CAMERA,
   OVERLAY_MODE_STAGE,
   isVideoOverlayMode,
 } from '../utils/zoomSdk';
+import { useFlag } from '../hooks/useFlag';
+import { NEW_LOOK_FOR_EVERYONE_ON, setNewLookChoice, useNewLookChoice } from '../hooks/useNewLook';
+import { setUserProperties, trackEvent } from '../utils/posthog';
 
 // Modes on one row left each button too small to read and gave no hint what any
 // of them did. As a menu there is room for a name and a line of explanation,
@@ -51,12 +54,17 @@ export const MODE_LABELS = Object.fromEntries(OVERLAY_MODES.map(({ mode, label }
 /**
  * Mode picker for the Live tab: the active mode plus a menu to change it. The
  * nearest this panel has to a settings menu, so it also ends with "Take the
- * tour" (`onStartTour`), the guided tour of the panel.
+ * tour" (`onStartTour`), the guided tour of the panel, and, while `new_look` is
+ * on, "Use the new look": the banners that offer it (OldLookBanner,
+ * OldLookNote) stay closed once closed, so this is the way there that is always
+ * in the panel, as ⋯ → Back to the old look is the way back.
  */
 export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenIdle, onToggleRevealFaceWhenIdle, onCustomizeCards, onStartTour }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
+  const { enabled: newLookOn } = useFlag('new_look');
+  const lookChoice = useNewLookChoice();
 
   const active = OVERLAY_MODES.find((m) => m.mode === value) || OVERLAY_MODES[0];
   const ActiveIcon = active.Icon;
@@ -88,6 +96,21 @@ export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenId
   const handleSelect = (mode) => {
     setOpen(false);
     if (mode !== value) onChange(mode);
+  };
+
+  const handleUseNewLook = () => {
+    setOpen(false);
+    // The same two events as the banners: a return for a device that went back
+    // to the old look, a first try for any other. Sent before the switch: this
+    // panel is gone a moment later.
+    if (lookChoice === 'old') {
+      trackEvent('new_look_restored', { surface: 'zoom', source: 'display_menu' });
+      setUserProperties({ new_look_reverted: false });
+    } else {
+      trackEvent('new_look_tried', { surface: 'zoom', source: 'display_menu' });
+      setUserProperties({ new_look_tried: true });
+    }
+    setNewLookChoice('new');
   };
 
   return (
@@ -190,6 +213,20 @@ export default memo(function OverlayModeMenu({ value, onChange, revealFaceWhenId
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-gray-900">Take the tour</span>
                 <span className="block text-xs text-gray-500">A quick walk through this panel</span>
+              </span>
+            </button>
+          )}
+
+          {newLookOn && (
+            <button
+              role="menuitem"
+              onClick={handleUseNewLook}
+              className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left border-t border-gray-200 transition-colors hover:bg-gray-50"
+            >
+              <Sparkles className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-gray-900">Use the new look</span>
+                <span className="block text-xs text-gray-500">For everyone from {NEW_LOOK_FOR_EVERYONE_ON}</span>
               </span>
             </button>
           )}

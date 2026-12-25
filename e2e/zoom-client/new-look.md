@@ -8,6 +8,7 @@ covers:
   - apps/zoom-app/src/hooks/useNewLook.js
   - apps/zoom-app/src/components/OldLookNote.jsx
   - apps/zoom-app/src/components/OldLookBanner.jsx
+  - apps/zoom-app/src/components/OverlayModeMenu.jsx
   - apps/zoom-app/src/components/GuideTour.jsx
   - apps/zoom-app/src/components/guideSteps.js
   - apps/zoom-app/src/components/VideoPreviewLayer.jsx
@@ -50,6 +51,7 @@ automated:
   - apps/zoom-app/src/components/PeriodicPrompts.test.jsx
   - apps/zoom-app/src/App.guide.test.jsx
   - apps/zoom-app/src/components/OldLookNote.test.jsx
+  - apps/zoom-app/src/components/OverlayModeMenu.test.jsx
   - apps/zoom-app/src/b/RulesSheet.test.jsx
   - e2e/zoom.roles-bulk-edit.spec.js
 needs:
@@ -59,7 +61,7 @@ needs:
   - the device on design B: until January 30 today's panel is the default even with `new_look` on, so press "Try the new look" first (NL-27), or set `localStorage.toastmaster_new_look_choice` to "new" and Refresh app
   - the test device in a club with Pro for NL-10 (it is: Claude Test Club)
   - for NL-11 and NL-23, `toastmusters.com` (no `www.`) on the dev app's Domain Allow List, as on production
-  - for NL-27 and NL-28, remove `toastmaster_new_look_choice` and `toastmaster_new_look_try_closed` first; NL-27 ends on FLAGS_FORCE "1,new_look=0,pro=0", restore "1,pro=0" after
+  - for NL-27, NL-28 and NL-33, remove `toastmaster_new_look_choice` and `toastmaster_new_look_try_closed` first; NL-27 ends on FLAGS_FORCE "1,new_look=0,pro=0", restore "1,pro=0" after
 verified_at: never
 verified_on: never
 ---
@@ -604,7 +606,29 @@ panel UI only; `e2e/zoom.create-roles.spec.js` ("new look, Pro: the AI review of
 read…") and `b/AgendaReport.test.jsx` ("creates the roles a paste names…", "creates them from the
 "rows need a role" banner too") stand in.
 
+### NL-33 · auto · With both banners closed, the display menu still leads to the new look
+Do: with FLAGS_FORCE "1,pro=0" and the needs above (no choice on the device, today's panel), close
+"A more modern look is ready" (×) and Refresh app. Open the display menu (the "Timer + Camera"
+button) and click "Use the new look". ⋯ → Back to the old look, close the "Old look:" line (×),
+Refresh app, and use the display menu's "Use the new look" again.
+Expect: no banner after either ×. Both times the menu ends with "Use the new look · For
+everyone from January 30", under "Take the tour", reachable at the panel's width. A click draws
+design B at once and the video keeps its colour.
+Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_restored`, both with
+`source: "display_menu"`; `toastmaster_new_look_choice` "new" after each. Afterwards remove
+`toastmaster_new_look_try_closed` and `toastmaster_old_look_note_closed`. Not run in the real
+client when added (2026-12-24): see the first note under Not covered.
+
 ## Not covered
+- Added 2026-12-24 (`feat/new-look-way-back`): "Use the new look" at the end of today's panel's
+  display menu (`OverlayModeMenu.jsx`) while `new_look` is on, NL-33. Until then a device that closed
+  its banner had no way to design B before January 30. NL-26 to NL-28 are unchanged: the banners and
+  their × work as before. Panel UI only: it makes the same choice the banners' buttons make
+  (`setNewLookChoice`) and no SDK call is new or moved, so no Zoom run yet; the release check runs
+  it. Stand-ins, Chromium and WebKit, in `e2e/zoom.new-look.try.spec.js`: "with the offer closed, the
+  display menu still leads to the new look" (360 and 400 px), "back on the old look with its note
+  closed, the display menu still leads to the new look" and "the display menu does not mention the
+  new look while new_look is off"; the PostHog events in `OverlayModeMenu.test.jsx`.
 - Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): the footer's Feedback menu gains a switch, "Email me about new features", with "Learn more" under it, and Feedback can carry a dot, both only where the Worker offers it (a mailing address set, a stored contact), so on dev as deployed the footer is unchanged. The three columns and their labels do not change. `b/Sheet.jsx`'s keyboard handling moved into `b/useDialogFocus.js`, which Learn more shares, with two changes: Tab returns to the sheet when the control that had focus was disabled or removed, or after a press on the sheet's own text, and with one sheet over another only the top one answers Tab and Escape. No NL step moves. `apps/zoom-app/src/b/Sheet.test.jsx`, `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` (the footer's Feedback menu at 360 and 400 px) stand in.
 - Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20, `UpgradeModal.jsx`):
   the Pro sheet's "See everything in Pro" and "Manage your club" open signed-in links
