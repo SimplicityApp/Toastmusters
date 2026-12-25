@@ -8,12 +8,15 @@ covers:
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/components/SpeakerInput.jsx
   - apps/zoom-app/src/components/StageSpeakerPicker.jsx
+  - apps/zoom-app/src/utils/heartbeat.js
+  - apps/zoom-app/src/utils/heartbeatWorker.js
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/clubBadge.js
   - packages/shared/speakerEntry.js
   - packages/ui/SpeakerEntry.jsx
 automated:
   - e2e/zoom.timer-flow.spec.js
+  - apps/zoom-app/src/utils/heartbeat.test.js
   - apps/zoom-app/src/utils/zoomSdk.test.js
   - apps/zoom-app/src/components/LiveTab.test.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
@@ -392,6 +395,11 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   than a second was undone or never sent. TC-26 is new. `zoomSdk.test.js` ("a color that takes more than a second to reach
   the video, in Timer Only") covers a tick while the colour is on its way, a colour waiting behind a slow redraw, the
   camera size, a colour Zoom failed to show, one dropped by the eraser, and a client that never answers.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): once the app is shown again,
+  the redraw each second goes on with the card on record, which is no longer believed: the next push always runs. TC-27 is new.
+  In Timer + Camera the time has its own layer and never stopped. TC-24 to TC-26 have the app shown throughout; no step moves.
+  `zoomSdk.test.js` ("the count-up on a Timer Only card after the app was hidden and shown again") covers the next second, a
+  colour still on its way, a paused speech, a card the eraser took off, and Zoom's prompt answered in time or not.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): in Timer Only, a card
   Zoom leaves up after the eraser keeps its running time. `zoomSdk.js` used to forget the card at the press, and the time
   is drawn on the card it remembers. TC-25 is new. `zoomSdk.test.js` ("the count-up on a Timer Only card after the
@@ -714,3 +722,52 @@ Last run (2026-12-23, dev 254a5ee, partial: TC-24 to TC-26), Zoom for Mac, `read
 no time. Not run: this step as written, with the answers held back. Zoom for Mac has no DevTools port, and its webview
 inspector needs a Zoom preference changed and a restart.
 Log: test-runs/2026-12-23-mac-timer-only/run.md.
+
+### TC-27 · auto · The time on the video goes on after the app was hidden and shown again, in Timer Only
+Timer Only, camera on, count-up shown. Steps 1 to 4 need a role whose green is at least 30 seconds away; step 5 needs green
+at 0:30. "Hide" is pressing Chat in Zoom's toolbar, which puts the chat over the app, and "show" is pressing Apps there. Both
+work with Zoom's prompt open. Start with no virtual background behind the card, or the eraser asks twice in steps 2 to 4.
+Do:
+1. Start. At about 0:05 hide the app, and show it at about 0:10. Let it run 10 seconds, then Finish.
+2. Start, press the eraser (Clear Background) and Allow at once. Hide and show the app. Let it run 5 seconds, then Finish.
+3. Start and press the eraser. With Zoom's prompt open, hide and show the app. Leave the prompt for more than 10 seconds in
+   all, press Allow, and hide and show the app again. Let it run 5 seconds, then Finish.
+4. Start and press the eraser. With the prompt open, hide and show the app, then press Don't Allow within 10 seconds of the
+   eraser. Let it run 5 seconds, then Finish.
+5. Start. Hide the app at about 0:20, show it at about 0:25, and let it run past 0:33, then Finish.
+Expect:
+- 1: after the show the time on the video is the panel's again within about a second, and it keeps up with the panel.
+- 2 and 3: the card comes off, and neither it nor its time comes back before the next colour, however often the app is hidden
+  and shown.
+- 4: the time stands still while the prompt is open, and is the panel's again within about a second of Don't Allow.
+- 5: green goes up at 0:30 with a live time.
+Evidence: screenshots with the panel and the video in one picture: before the hide, 2 and 6 seconds after the show.
+Last run (2026-12-24, dev c182522, partial: this step), Zoom for Mac, `readout_lane` off: all five parts pass. In 1 the video
+read 00:11, 00:13, 00:17 and 00:21 with the panel. In 3 Allow came 13 seconds after the eraser, and nothing was back at 0:27.
+In 4 the video read 00:10, 00:12 and 00:16 with the panel. In 5 green was up at 00:30. The same step 1 without the fix (dev
+5b0e8c8), twice: the video stayed at 00:06 and at 00:05 until green. Timer + Camera, hidden and shown the same way, keeps up too.
+While the chat covers the app, Zoom for Mac holds the app still: the time stops, and a colour that comes due waits until the app
+is shown again, in both modes (yellow due at 0:45 was not up at 0:50, green due at 0:30 not at 0:36; both were right within 2
+seconds of the show). That fix does not change it; TC-28 does. Not run on Windows: the PC did not answer.
+Log: test-runs/2026-12-23-app-hidden-time/run.md.
+
+### TC-28 · auto · Colours and time go on while Zoom covers the app
+The timer must reach the video with Zoom's Chat or Participants over the app. A role with green, yellow and red at
+0:30/0:45/1:00, camera on, count-up shown. "Cover" is pressing Chat in Zoom's toolbar, "show" is pressing Apps there.
+Do:
+1. Timer Only. Start. Cover the app at about 0:20 and leave it covered to about 1:10. Show it, then Finish.
+2. The same in Timer + Camera.
+3. In both modes: start, cover the app at once and leave it covered for 6 minutes, with a role whose green, yellow and red
+   are at 5:00, 5:20 and 5:40 (Edit timing rules, a custom role). Show it, then Finish.
+4. Timer Only. Start, cover the app with Participants instead, and let it run past 0:33. Show it, then Finish.
+Expect:
+- 1, 2 and 4: green, yellow and red are on the video within a second of their time, each until the next, and the time on the
+  video goes on every second, all with the app covered. Nothing jumps when the app is shown.
+- 3: the same after 5 minutes covered. Chromium, which Zoom for Windows uses, holds a hidden page's own timers back to one a
+  minute from then on, so run this part on Windows above all.
+Evidence: screenshots of the video with the chat over the app, one just before and one 2 seconds after each colour is due.
+Last run (2026-12-24, dev 5d6ec77, partial: parts 1 and 2), Zoom for Mac, `readout_lane` off, with the chat over the app from
+0:05 to 1:04: both pass. In Timer + Camera green, yellow and red were up with 00:31, 00:46 and 01:00 on the video, in Timer Only
+with 00:30, 00:45 and 01:00, there with Zoom's "reset your virtual background" question open all along. Not run: part 3 (a page
+covered for 6.5 minutes kept its timers at full speed, measured the same day without a speech), part 4, and Windows.
+Log: test-runs/2026-12-24-app-covered/run.md.

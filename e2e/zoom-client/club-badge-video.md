@@ -86,6 +86,9 @@ with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom
 and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
 ## Not covered
+- Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): colours and time now reach the
+  video with Zoom's Chat over the app, each with the badge as before. Same badge and place; no step moves. timer-core TC-28
+  has the check.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the mode-switch fix on the same branch (2026-12-22, #266): switching away from
   Timer + Camera now takes effect inside the removal's own turn, so when the user declines Zoom's
@@ -94,6 +97,9 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): a badge that changes under a Timer Only card is
   drawn on the card last asked for, not the one last seen up. The same card in every step here; no step moves.
   timer-core TC-26 has the check.
+- Reviewed against the time that stood still after the app was hidden (`fix/time-stops-after-app-hidden`, 2026-12-23): after the app is shown again, a badge that
+  changes during a speech is drawn on a Timer Only card at once, not with the next colour. Same badge and place; no step
+  moves. timer-core TC-27 has the check.
 - Reviewed against the time that stood still after Don't Allow (`fix/video-time-freeze-after-refusal`, 2026-12-23): a Timer Only card
   Zoom left up after the eraser is drawn again each second, badge included, instead of standing still until the next
   colour. No step moves; timer-core TC-25 has the check.

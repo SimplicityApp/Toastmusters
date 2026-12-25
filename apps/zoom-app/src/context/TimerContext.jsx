@@ -11,6 +11,7 @@ import { resolveActiveRules, resolveActiveHiddenBuiltins, resolveActiveRoleOrder
 import { useToast } from './ToastContext';
 import { isNewLookDrawn } from '../hooks/useNewLook';
 import { trackEvent } from '../utils/posthog';
+import { startHeartbeat } from '../utils/heartbeat';
 
 // ---------------------------------------------------------------------------
 // TimerTickContext — high-frequency: elapsedTime, currentStatus, isRunning
@@ -238,7 +239,8 @@ export function TimerProvider({ children }) {
   useEffect(() => { if (agenda.length > 0) saveAgenda(agenda); }, [agenda]);
   useEffect(() => { if (reports.length > 0) saveReports(reports); }, [reports]);
 
-  // --- rAF-based timer (1d) ---
+  // --- the running timer (1d): on every frame, and on a heartbeat for when Zoom
+  // covers the app and there are no frames ---
   useEffect(() => {
     if (!isRunning) return;
 
@@ -246,7 +248,7 @@ export function TimerProvider({ children }) {
 
     let lastRoundedElapsed = Math.round(elapsedTime * 10) / 10;
 
-    function tick() {
+    function update() {
       const newElapsed = baseElapsedRef.current + (Date.now() - startTimestampRef.current) / 1000;
       const rounded = floorToTenth(newElapsed);
 
@@ -283,13 +285,18 @@ export function TimerProvider({ children }) {
           }
         }
       }
+    }
 
+    function tick() {
+      update();
       rafRef.current = requestAnimationFrame(tick);
     }
 
     rafRef.current = requestAnimationFrame(tick);
+    const stopHeartbeat = startHeartbeat(update);
 
     return () => {
+      stopHeartbeat();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;

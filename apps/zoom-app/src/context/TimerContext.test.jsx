@@ -458,6 +458,73 @@ describe('the card never changes before its threshold', () => {
   });
 });
 
+describe('while Zoom covers the app (Chat, Participants)', () => {
+  // A covered page gets no animation frames at all, but its timers go on. Zoom
+  // for Mac, 6.5 minutes covered: no frame, and a 250 ms timer never late.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    getBackgroundUrl.mockImplementation((color) => `/backgrounds/${color}.png`);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  function startSpeech() {
+    const view = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+    act(() => {
+      view.result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Custom', rules: { green: 2, yellow: 4, red: 6 } });
+    });
+    act(() => { view.result.current.timer.startTimer(); });
+    return view;
+  }
+
+  const thresholdPushes = () => applyOverlay.mock.calls.filter(([, meta]) => meta?.trigger === 'threshold');
+
+  it('sends each color once, within half a second of its time and never early', () => {
+    startSpeech();
+    const step = (ms) => act(() => { vi.advanceTimersByTime(ms); });
+
+    step(1900);
+    expect(thresholdPushes()).toHaveLength(0);
+    step(600); // 2.5 s
+    expect(thresholdPushes().map(([url]) => url)).toEqual(['/backgrounds/green.png']);
+    step(2000); // 4.5 s
+    step(2000); // 6.5 s
+    expect(thresholdPushes().map(([url]) => url))
+      .toEqual(['/backgrounds/green.png', '/backgrounds/yellow.png', '/backgrounds/red.png']);
+    for (const [, meta] of thresholdPushes()) {
+      expect(meta.detectLagMs).toBeGreaterThanOrEqual(0);
+      expect(meta.detectLagMs).toBeLessThanOrEqual(500);
+    }
+  });
+
+  it('keeps the time on the video going, every second', () => {
+    startSpeech();
+    setOverlayTimeLabel.mockClear();
+
+    act(() => { vi.advanceTimersByTime(5400); });
+
+    expect([...new Set(setOverlayTimeLabel.mock.calls.map(([label]) => label))])
+      .toEqual(['00:00', '00:01', '00:02', '00:03', '00:04', '00:05']);
+  });
+
+  it('sends nothing more once the speech is stopped', () => {
+    const { result } = startSpeech();
+    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => { result.current.timer.stopTimer(); });
+    vi.clearAllMocks();
+
+    act(() => { vi.advanceTimersByTime(10000); });
+
+    expect(setOverlayTimeLabel).not.toHaveBeenCalled();
+    expect(applyOverlay).not.toHaveBeenCalled();
+  });
+});
+
 describe('Take a Break and the agenda', () => {
   afterEach(() => {
     vi.useRealTimers();
