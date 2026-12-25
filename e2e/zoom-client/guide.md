@@ -108,6 +108,11 @@ only; bundle index-Daqc940S.js): GD-05 passes again. The session identified the 
 `guide_opened`. Log: test-runs/2026-12-08-guide-auto-tour-2/run.md.
 
 ## Not covered
+- Reviewed against "Use the new look" in the display menu (`feat/new-look-way-back`, 2026-12-24,
+  `OverlayModeMenu.jsx`): while `new_look` is on, that item sits under "Take the tour" and ends the
+  menu ([new-look](new-look.md) NL-33). GD-03 runs with `new_look` off, where the menu still ends with
+  the tour, so no step moves. Panel UI only, no Zoom run: `e2e/zoom.guide.spec.js` (the tour from the
+  menu) and `e2e/zoom.new-look.try.spec.js` (the new item) stand in.
 - The POLL tab for everyone (`feat/polls-locked`, 2026-12-08): the tab always shows, locked until
   `polls` and Pro are the user's ([meeting-polls](meeting-polls.md) MP-24), so the tour's Poll step
   is no longer tied to the flag. Today's panel's tour is six steps and design B's seven for
