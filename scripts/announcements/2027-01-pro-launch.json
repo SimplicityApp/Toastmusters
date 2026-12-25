@@ -2,6 +2,7 @@
   "id": "2027-01-pro-launch",
   "draftNotes": [
     "The owner approved the first copy on 2026-12-20 (#260, PR #272) and asked on 2026-12-21 for this shorter one: thank current users first, name no prices or feature list, and send people to the Pro page to learn more. Who gets it: the first sends, in December 2026, went out on implied consent (#260, decision 1, option A). Resend does not accept that, so any further send reaches only people who said yes to email updates in the app and have not opted out (#296, docs/EMAIL_ANNOUNCEMENTS.md, Consent).",
+    "The greeting is the owner's (2026-12-25), for the people who have not had this email yet: the December 2026 sends opened with \"Hi <name>,\". It is for the season: take \"greeting\" out if the rest goes out after the holidays.",
     "Send only while the December Marketplace version is active, the live LAUNCH2027 code is unarchived and the pro flag is on in production (all true since 2026-12-20, docs/RELEASE_2026-12-23.md step 9).",
     "The copy names no price. It mentions the launch price and the date it ends, which must be PROMOTION's in packages/shared/promotion.js. If a price comes back into the copy, name every price in PROMOTION.terms and call it an introductory price that renews at the regular price (#258: no was/now, no % off, no 'CA$20 off'); scripts/lib/announce.test.js checks both cases.",
     "Every link in the copy ends in ?source=email_pro_launch, so a checkout on the website names this email (docs/PRO_LAUNCH_ANALYTICS.md, Attribution). The footer's privacy and unsubscribe links are added by the send command and carry none.",
@@ -12,6 +13,7 @@
   "replyTo": "hello@toastmusters.com",
   "subject": "Thank you, and Pro for your whole club",
   "preheader": "The timer stays free. See what Pro adds for your club, with a launch price until February 28, 2027.",
+  "greeting": "Happy holidays",
   "paragraphs": [
     "Thank you for using and supporting Toastmusters Timer. Your clubs, and every suggestion you've sent, are what keep it getting better.",
     "We've just launched Toastmusters Timer Pro: one plan for your whole club. The timer itself stays free, with everything it does today.",
