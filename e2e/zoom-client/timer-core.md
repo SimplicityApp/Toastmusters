@@ -766,3 +766,8 @@ Expect:
 - 3: the same after 5 minutes covered. Chromium, which Zoom for Windows uses, holds a hidden page's own timers back to one a
   minute from then on, so run this part on Windows above all.
 Evidence: screenshots of the video with the chat over the app, one just before and one 2 seconds after each colour is due.
+Last run (2026-12-24, dev 5d6ec77, partial: parts 1 and 2), Zoom for Mac, `readout_lane` off, with the chat over the app from
+0:05 to 1:04: both pass. In Timer + Camera green, yellow and red were up with 00:31, 00:46 and 01:00 on the video, in Timer Only
+with 00:30, 00:45 and 01:00, there with Zoom's "reset your virtual background" question open all along. Not run: part 3 (a page
+covered for 6.5 minutes kept its timers at full speed, measured the same day without a speech), part 4, and Windows.
+Log: test-runs/2026-12-24-app-covered/run.md.
