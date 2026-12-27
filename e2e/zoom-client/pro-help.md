@@ -101,6 +101,9 @@ browser's network tab (`{ pro, promotion }`).
 Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: test-runs/2026-12-16-pro-release-check-mac/run.md; machine B steps deferred to the PC run): PH-01 (design B), PH-02 (today's panel: Open on Your own cards → LIVE and Card Images; the Pro tour's five rings) and PH-04 (Zoom let the link out; toastmusters.com/pro 301s to www, now live in production) passed. PH-05's club half: this club admin also has its own test-mode subscription, so the sheet shows Manage billing (`entitlement.source === 'subscription'`), which is right; the step's 'shows neither' assumes a club-only device. PH-05's no-club half not run (the account owns its club). PH-03 not run (needs the webview inspector to remove `toastmaster_pro_tour_started`). PH-06 not run.
 
 ## Not covered
+- Reviewed (`claude/friendly-newton-93e228`, 2026-12-27): `pro.html`'s footer gains a Speaker Passport
+  link. Website only; PH-06's steps don't read the footer, so none moves and no real run.
+  `staticPages.passport.test.js` stands in.
 - Reviewed against the sign-in hand-off (`feat/zoom-web-handoff`, 2026-12-20): "See everything in
   Pro" now asks `POST /api/auth/handoff` for a one-time signed-in link to `/pro` and opens that,
   or the plain page when there is none. PH-04's Expect is reworded; its run is

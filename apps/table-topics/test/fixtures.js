@@ -29,6 +29,7 @@ export const fixtureConfig = {
   tools: [
     { slug: 'timer', name: 'Toastmusters Timer', url: 'https://www.timer.toastmusters.com', tagline: 't' },
     { slug: 'table-topics', name: 'Table Topics Generator', url: 'https://www.tabletopics.toastmusters.com', tagline: 'g' },
+    { slug: 'speaker-passport', name: 'Speaker Passport', url: 'https://passport.toastmusters.com', tagline: 'p' },
   ],
   posthogKey: '',
   posthogHost: 'https://e.simple-tech.app',

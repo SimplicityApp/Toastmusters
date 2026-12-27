@@ -74,9 +74,16 @@ export function zoomOpenableUrl(url) {
 }
 
 /**
- * Every tool in the Toastmusters suite, each a path on www.toastmusters.com. Footers and nav
- * render from this list so a new tool is one entry here. URLs have no
- * trailing slash.
+ * Speaker Passport: a speaker's record of their speeches, to keep and share. A
+ * separate product on its own host, not a path on www.toastmusters.com.
+ */
+export const PASSPORT_URL = 'https://passport.toastmusters.com';
+
+/**
+ * Every tool in the Toastmusters suite: a path on www.toastmusters.com, or a
+ * host of its own (Speaker Passport). Footers and nav render from this list, so
+ * a new tool is one entry here. URLs have no trailing slash and no query; link
+ * to a tool with toolHref below.
  */
 export const TOOLS = [
   {
@@ -91,7 +98,26 @@ export const TOOLS = [
     url: 'https://www.toastmusters.com/tabletopics',
     tagline: 'Fresh Table Topics questions for every meeting, with a one-click timer.',
   },
+  {
+    slug: 'speaker-passport',
+    name: 'Speaker Passport',
+    url: PASSPORT_URL,
+    tagline: 'A record of your speeches to keep and share.',
+  },
 ];
+
+/**
+ * The link to a suite tool from another one. Speaker Passport counts its visits
+ * by `from`, and only the slugs `timer` and `table-topics`; the other tools get
+ * no query.
+ *
+ * @param {{ slug: string, url: string }} tool - An entry of TOOLS
+ * @param {'timer' | 'table-topics'} from - Slug of the tool the link is on
+ * @returns {string}
+ */
+export function toolHref(tool, from) {
+  return tool.slug === 'speaker-passport' ? `${tool.url}/?from=${from}` : `${tool.url}/`;
+}
 
 /**
  * Zoom's OAuth authorize endpoint. One host worldwide: a user's region changes

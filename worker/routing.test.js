@@ -500,6 +500,42 @@ describe('/coffee', () => {
   });
 });
 
+// The short address for Speaker Passport, the suite's product on its own host.
+// The passport counts visits by `from`, and only the exact value `timer`.
+describe('/passport', () => {
+  const PASSPORT = 'https://passport.toastmusters.com/?from=timer';
+
+  it.each([
+    'https://www.toastmusters.com/passport',
+    'https://www.toastmusters.com/passport/',
+    'https://www.timer-dev.toastmusters.com/passport',
+  ])('302s %s to Speaker Passport, not cached and not indexed', async (url) => {
+    const env = makeEnv(['/index.html', '/404.html']);
+    const res = await worker.fetch(get(url), env, ctx);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(PASSPORT);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(assetPathsFetched(env)).toEqual([]);
+  });
+
+  it.each(['/passport', '/passport/'])('leaves %s on the zoom host to the sidebar app', async (path) => {
+    const env = makeEnv(['/zoom/index.html']);
+    const res = await worker.fetch(get(`https://zoom.timer.toastmusters.com${path}`), env, ctx);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('answers only the exact path', async () => {
+    const env = makeEnv(['/index.html', '/404.html']);
+    const res = await worker.fetch(get('https://www.toastmusters.com/passports'), env, ctx);
+
+    expect(res.headers.get('location')).toBeNull();
+  });
+});
+
 describe('/tabletopics is served from this Worker\'s own assets', () => {
   const env = () => makeEnv(['/index.html', '/404.html', '/tabletopics/', '/tabletopics/404.html', '/tabletopics/today/']);
 

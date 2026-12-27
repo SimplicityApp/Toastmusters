@@ -11,7 +11,7 @@ import {
   Play,
 } from 'lucide-react'
 import { trackEvent } from '../utils/posthog'
-import { PATRON_URL, RECONNECT_SOURCE, TOOLS, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
+import { PATRON_URL, RECONNECT_SOURCE, TOOLS, toolHref, ZOOM_MARKETPLACE_LISTING_URL } from '@toastmaster-timer/shared'
 import DemoDialog from '../components/DemoDialog'
 import ReconnectBanner from '../components/ReconnectBanner'
 import AccountMenu from '../components/AccountMenu'
@@ -996,7 +996,7 @@ export default function Landing() {
                   {tool.slug === 'timer' ? (
                     <span className="text-sm text-stone-500">{tool.name} (this site)</span>
                   ) : (
-                    <a href={`${tool.url}/`} className="text-sm text-stone-500 hover:text-ink transition-colors">{tool.name}</a>
+                    <a href={toolHref(tool, 'timer')} className="text-sm text-stone-500 hover:text-ink transition-colors">{tool.name}</a>
                   )}
                 </li>
               ))}

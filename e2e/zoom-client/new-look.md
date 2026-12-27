@@ -620,6 +620,11 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 client when added (2026-12-24): see the first note under Not covered.
 
 ## Not covered
+- Reviewed (`claude/friendly-newton-93e228`, 2026-12-27): `appLinks.js` gains `PASSPORT_URL`, a Speaker
+  Passport entry in `TOOLS` and `toolHref`, for the website's and Table Topics' footers. The Zoom app
+  reads none of them, so the panel has no new link, and the links it opens (`zoomOpenableUrl`, NL-11,
+  NL-23) are unchanged. No step moves and no real run; `appLinks.test.js` and
+  `e2e/zoom.external-links.spec.js` stand in.
 - Added 2026-12-24 (`feat/new-look-way-back`): "Use the new look" at the end of today's panel's
   display menu (`OverlayModeMenu.jsx`) while `new_look` is on, NL-33. Until then a device that closed
   its banner had no way to design B before January 30. NL-26 to NL-28 are unchanged: the banners and

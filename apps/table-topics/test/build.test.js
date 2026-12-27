@@ -130,6 +130,17 @@ describe('renderSite', () => {
     expect(doc).toContain('href="https://www.timer.toastmusters.com/"');
     expect(doc).toContain('https://www.timer.toastmusters.com/privacy');
   });
+
+  // Speaker Passport counts only the exact value, so nothing may follow it
+  // ("?from=table-topics/"), under the base path the site is served at too.
+  it('links to Speaker Passport as a visit from Table Topics, on every page', () => {
+    const link = '<li><a href="https://passport.toastmusters.com/?from=table-topics">Speaker Passport</a></li>';
+    for (const files of [site, applyBasePath(site, '/tabletopics')]) {
+      for (const [path, doc] of files) {
+        if (path.endsWith('.html')) expect(doc.split(link).length - 1, path).toBe(1);
+      }
+    }
+  });
 });
 
 describe('assets', () => {

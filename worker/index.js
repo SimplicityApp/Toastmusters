@@ -14,7 +14,7 @@ import { handleMe } from './me.js';
 import { handlePromotion } from './promotion.js';
 import { handleAuthStart, handleOAuthCallback, handleLogout, zoomAuthorizeUrl } from './auth.js';
 import { HANDOFF_PATH, handleHandoff } from './auth-handoff.js';
-import { PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
+import { PASSPORT_URL, PATRON_URL, ZOOM_MARKETPLACE_LISTING_URL } from '../packages/shared/appLinks.js';
 import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, serveTableTopics } from './tabletopics.js';
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
@@ -507,6 +507,16 @@ export default {
       return new Response(null, {
         status: 302,
         headers: { Location: PATRON_URL, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+      });
+    }
+
+    // 4d. A short address for Speaker Passport, the suite's product on its own
+    //     host. The same rules as /coffee. `from=timer` is the value the
+    //     passport counts visits from this site by.
+    if ((pathname === '/passport' || pathname === '/passport/') && !host.startsWith('zoom.')) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `${PASSPORT_URL}/?from=timer`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
       });
     }
 

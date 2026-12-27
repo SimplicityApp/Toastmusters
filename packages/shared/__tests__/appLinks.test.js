@@ -1,5 +1,6 @@
 import {
   TOOLS,
+  toolHref,
   TIMER_APP_URL,
   ZOOM_MARKETPLACE_REVIEW_URL,
   ZOOM_CLIENT_ID,
@@ -35,6 +36,24 @@ describe('TOOLS registry', () => {
       expect(tool.url, tool.slug).toMatch(/^https:\/\//);
       expect(tool.url, tool.slug).not.toMatch(/\/$/);
     }
+  });
+});
+
+// Speaker Passport counts a visit only when `from` is exactly `timer` or
+// `table-topics`, so a slash after the query ("?from=timer/") would lose it.
+describe('toolHref', () => {
+  const tool = (slug) => TOOLS.find((entry) => entry.slug === slug);
+
+  it.each(['timer', 'table-topics'])('tells Speaker Passport the visit came from %s', (from) => {
+    const href = toolHref(tool('speaker-passport'), from);
+
+    expect(href).toBe(`https://passport.toastmusters.com/?from=${from}`);
+    expect(new URL(href).searchParams.get('from')).toBe(from);
+  });
+
+  it('links the other tools at their trailing slash, with no query', () => {
+    expect(toolHref(tool('timer'), 'table-topics')).toBe('https://www.toastmusters.com/');
+    expect(toolHref(tool('table-topics'), 'timer')).toBe('https://www.toastmusters.com/tabletopics/');
   });
 });
 
