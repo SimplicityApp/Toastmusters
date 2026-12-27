@@ -73,6 +73,11 @@ describe('new look guide page', () => {
     expect(designB + read('apps/zoom-app/src/components/OwnBackgroundPicker.jsx') + read('apps/zoom-app/src/components/CardSetsPanel.jsx')).toContain(label);
   });
 
+  it('quotes "Use the new look", which the old look\'s mode menu still shows', () => {
+    expect(doc.getElementById('switch').nextElementSibling.textContent).toContain('Use the new look');
+    expect(read('apps/zoom-app/src/components/OverlayModeMenu.jsx')).toContain('Use the new look');
+  });
+
   it('is listed where public pages are: sitemap, old-host moves, llms.txt, footers', () => {
     expect(read('scripts/generate-sitemap.mjs')).toContain("path: '/new-look'");
     expect(read('worker/old-web-host.js')).toContain("'/new-look',");

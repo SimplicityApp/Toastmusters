@@ -4,7 +4,9 @@ import { test, expect } from '@playwright/test';
 // default even with `new_look` on, and offers "Try the new look"
 // (components/OldLookBanner.jsx): design B on this device, kept across reloads,
 // with the way back on its banner and under ⋯; with the flag off, nobody is
-// offered it and every device that tried it goes back. Plain browser, Zoom SDK
+// offered it and every device that tried it goes back. With its banners closed,
+// today's panel keeps "Use the new look" at the end of the display menu
+// (components/OverlayModeMenu.jsx). Plain browser, Zoom SDK
 // absent; the PostHog events are unit-tested.
 
 const TRY_ON = { new_look: true, pro: false, sounds: true };
@@ -28,6 +30,9 @@ const offer = (page) => page.getByTestId('new-look-try-banner');
 const classicTabs = (page) => page.getByRole('navigation', { name: 'Tabs' });
 const newLookTabs = (page) => page.getByRole('navigation', { name: 'Sections' });
 const choice = (page) => page.evaluate(() => localStorage.getItem('toastmaster_new_look_choice'));
+
+const displayMenu = (page) => page.getByRole('button', { name: /^Display mode:/ });
+const menuNewLook = (page) => page.getByRole('menuitem', { name: /Use the new look/ });
 
 const noSidewaysScroll = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -107,4 +112,48 @@ test('a closed offer stays closed after reopening', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('button', { name: /^Display mode:/ })).toBeVisible();
   await expect(offer(page)).toHaveCount(0);
+});
+
+for (const width of [360, 400]) {
+  test(`at ${width}px, with the offer closed, the display menu still leads to the new look`, async ({ page }) => {
+    await openPanel(page, TRY_ON, { width, height: 700 });
+    await offer(page).getByRole('button', { name: 'Dismiss' }).click();
+    await page.reload();
+    await displayMenu(page).click();
+    // Last in the menu, on screen without a sideways scroll.
+    await expect(page.getByRole('menuitem').last()).toHaveText(/Use the new look.*For everyone from January 30/);
+    await menuNewLook(page).scrollIntoViewIfNeeded();
+    await expect(menuNewLook(page)).toBeInViewport({ ratio: 1 });
+    expect(await noSidewaysScroll(page)).toBe(true);
+
+    await menuNewLook(page).click();
+    await expect(page.getByTestId('timer-card')).toBeVisible();
+    await expect(classicTabs(page)).toHaveCount(0);
+    expect(await choice(page)).toBe('new');
+    await page.reload();
+    await expect(page.getByTestId('timer-card')).toBeVisible();
+  });
+}
+
+test('back on the old look with its note closed, the display menu still leads to the new look', async ({ page }) => {
+  await openPanel(page);
+  await offer(page).getByRole('button', { name: 'Try the new look' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
+  await page.getByTestId('announcement-banner').getByRole('button', { name: 'Dismiss' }).click();
+  await page.reload();
+  await expect(displayMenu(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use the new look' })).toHaveCount(0);
+
+  await displayMenu(page).click();
+  await menuNewLook(page).click();
+  await expect(page.getByTestId('timer-card')).toBeVisible();
+  expect(await choice(page)).toBe('new');
+});
+
+test('the display menu does not mention the new look while new_look is off', async ({ page }) => {
+  await openPanel(page, TRY_OFF);
+  await displayMenu(page).click();
+  await expect(page.getByRole('menuitem', { name: /Take the tour/ })).toBeVisible();
+  await expect(menuNewLook(page)).toHaveCount(0);
 });
