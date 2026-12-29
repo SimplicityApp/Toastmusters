@@ -13,6 +13,7 @@ covers:
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/clubBadge.js
   - packages/shared/speakerEntry.js
+  - packages/shared/speakersTimed.js
   - packages/ui/SpeakerEntry.jsx
 automated:
   - e2e/zoom.timer-flow.spec.js
