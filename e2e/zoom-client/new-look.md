@@ -620,6 +620,7 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 client when added (2026-12-24): see the first note under Not covered.
 
 ## Not covered
+- Reviewed against email on by default (`feat/email-default-on`, 2026-12-29): the footer's Feedback button loses the red dot and its "Feedback, new" name, and the first-open memory behind it (`markEmailSwitchSeen`); the switch in the Feedback menu now starts on. The three columns, their labels and NL-11's menu items do not change, and no NL step mentioned the dot, so no step moves. The note above about a dot on Feedback no longer applies. `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` stand in. Not rerun.
 - Added 2026-12-24 (`feat/new-look-way-back`): "Use the new look" at the end of today's panel's
   display menu (`OverlayModeMenu.jsx`) while `new_look` is on, NL-33. Until then a device that closed
   its banner had no way to design B before January 30. NL-26 to NL-28 are unchanged: the banners and
