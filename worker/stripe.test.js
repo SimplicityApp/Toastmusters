@@ -82,14 +82,6 @@ describe('createStripeClient', () => {
     expect(init.method).toBe('GET');
   });
 
-  it('lists none for a customer Stripe no longer knows, and throws on any other failure', async () => {
-    const answer = (status, code) => vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status }));
-    const client = (fetchImpl) => createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
-
-    expect(await client(answer(404, 'resource_missing')).listSubscriptions('cus_gone')).toEqual([]);
-    await expect(client(answer(429, 'rate_limit')).listSubscriptions('cus_1')).rejects.toMatchObject({ status: 429 });
-  });
-
   it('throws a StripeError carrying status and code on a non-2xx answer', async () => {
     const fetchImpl = vi.fn(
       async () => new Response(JSON.stringify({ error: { message: 'No such customer', code: 'resource_missing', type: 'invalid_request_error' } }), { status: 404 })
