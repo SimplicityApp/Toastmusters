@@ -351,6 +351,9 @@
   //   RESEND_WEBHOOK_SECRET (whsec_… of the Resend webhook pointing at /api/resend/webhook,
   //     worker/resend-webhook.js: spam reports and dead addresses become opt-outs.
   //     Missing, the route answers 503. docs/EMAIL_ANNOUNCEMENTS.md, "Bounces and complaints".)
+  //   BMC_WEBHOOK_SECRET (signing secret of the Buy Me a Coffee webhook pointing at
+  //     /api/webhooks/buymeacoffee, worker/bmc-webhook.js: donations and refunds. Missing,
+  //     the route answers 503. docs/PATRON_DONATIONS.md.)
   //   ANNOUNCE_POSTAL_ADDRESS (the sender's mailing address, not secret but not for this public
   //     file: the Zoom app shows it under "Learn more" beside the email switch,
   //     worker/email-updates.js. Missing, nobody is offered the switch. The same address the campaign
