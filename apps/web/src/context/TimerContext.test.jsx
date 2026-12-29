@@ -439,6 +439,41 @@ describe('TimerContext', () => {
   // ---------------------------------------------------------------------------
   // importBulkSpeakers
   // ---------------------------------------------------------------------------
+  describe('analytics for speakers', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says which role was added, finished or removed, never who', () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useAllTimer(), { wrapper });
+
+      let id;
+      act(() => {
+        id = result.current.addToAgenda(SHORT_ROLES_SPEAKER);
+      });
+      act(() => {
+        result.current.setCurrentSpeaker(SHORT_ROLES_SPEAKER);
+      });
+      act(() => {
+        result.current.startTimer();
+      });
+      act(() => {
+        vi.advanceTimersByTime(35000);
+      });
+      act(() => {
+        result.current.finishCurrentSpeech();
+      });
+      act(() => {
+        result.current.removeFromAgenda(id);
+      });
+
+      expect(trackEvent).toHaveBeenCalledWith('speaker_added', { role: 'Short Roles' });
+      expect(trackEvent).toHaveBeenCalledWith('speech_finished', { role: 'Short Roles', duration: 35, final_status: 'green' });
+      expect(trackEvent).toHaveBeenCalledWith('speaker_removed', { role: 'Short Roles' });
+    });
+  });
+
   describe('importBulkSpeakers', () => {
     it('imports speakers from newline-separated text and returns the counts', () => {
       const { result } = renderHook(() => useAllTimer(), { wrapper });

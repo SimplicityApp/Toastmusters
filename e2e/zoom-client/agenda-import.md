@@ -688,6 +688,9 @@ so `verified_at`, `verified_on` and `status` stay as they are.
   rules (`TimerContext.jsx`, 2026-11-21). Reviewed: it touches `finishCurrentSpeech` and the
   current speaker's rules, not `importBulkSpeakers` or the rows it makes. See
   [timer-core](timer-core.md) TC-15. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`. Nothing on screen and no SDK call changes; no step moves. `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - RESET letting go of the agenda row and taking the role's current rules (`TimerContext.jsx`
   `releaseSpeaker`, 2026-11-25). Reviewed: it clears `activeSpeakerId` and the current speaker,
   not the rows the import made; no step here presses RESET. See [timer-core](timer-core.md)

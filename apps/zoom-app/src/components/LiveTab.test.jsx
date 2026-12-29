@@ -389,11 +389,24 @@ describe('timer_started and the meeting audience (#107)', () => {
     await flushIdleWork();
 
     expect(timerStartedProps()).toEqual({
-      speaker_name: 'Alice',
       role: 'Standard Speech',
       timing_rules: { green: STANDARD.green, yellow: STANDARD.yellow, red: STANDARD.red },
       audience_size: 3,
     });
+  });
+
+  it('names nobody when a named speaker is started, stopped, or given another role', async () => {
+    await openApp();
+    fireEvent.change(screen.getByPlaceholderText('Type speaker name...'), { target: { value: 'Alice' } });
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'Ice Breaker' } });
+    fireEvent.click(startButton());
+    await flushIdleWork();
+    fireEvent.click(screen.getByRole('button', { name: /stop/i }));
+    await flushIdleWork();
+
+    const sent = trackEvent.mock.calls.map(([name]) => name);
+    expect(sent).toEqual(expect.arrayContaining(['speaker_role_changed', 'timer_started', 'timer_stopped']));
+    expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('Alice');
   });
 
   it('AC-2: counts the people in the meeting at START, not when the app opened', async () => {

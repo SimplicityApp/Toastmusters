@@ -796,8 +796,7 @@ export function useLiveTimer() {
     if (previousRole !== role) {
       (window.requestIdleCallback || setTimeout)(() => trackEvent('speaker_role_changed', {
         previous_role: previousRole,
-        new_role: role,
-        speaker_name: speakerName || 'Unnamed'
+        new_role: role
       }));
     }
   };
@@ -907,7 +906,6 @@ export function useLiveTimer() {
       getZoomParticipants()
         .catch(() => ({ participants: [], restricted: true }))
         .then(({ participants, restricted }) => trackEvent('timer_started', {
-          speaker_name: name || 'Unnamed',
           role,
           timing_rules: {
             green: rules.green,
@@ -934,7 +932,6 @@ export function useLiveTimer() {
     (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_stopped', {
       elapsed_time: elapsedTime,
       final_status: currentStatus,
-      speaker_name: currentSpeaker?.name || 'Unnamed',
       role: currentSpeaker?.role || 'Unknown'
     }));
   };

@@ -436,7 +436,7 @@ export default memo(function LiveTab({ onTimerStart }) {
     }
     setCurrentSpeaker({ name, role, ...(role === 'Custom' && { rules }) });
     startTimer();
-    (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_started', { role, speaker_name: name }));
+    (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_started', { role }));
     onTimerStart?.();
   };
 
