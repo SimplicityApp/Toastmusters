@@ -8,7 +8,8 @@
  */
 
 import { lastWrittenTo, listClubs, listContacts, suppressedAddresses } from './ledger.mjs';
-import { clubProblems, contactProblems, usesTheTimer, verificationProblems } from './rules.mjs';
+import { sameTown } from './normalize.mjs';
+import { clubProblems, contactProblems, usesTheTimer, usesTheTimerNow, verificationProblems } from './rules.mjs';
 
 /** Great-circle distance in kilometres. */
 export function distanceKm(a, b) {
@@ -33,7 +34,7 @@ function nearness(reference, club) {
     const km = Math.round(distanceKm(reference, club));
     const points = km <= 15 ? 35 : km <= 50 ? 28 : km <= 150 ? 15 : 0;
     if (points) ties.push([points, `${km} km away`]);
-  } else if (same(reference, club, 'country') && reference.city && club.city && reference.city.toLowerCase() === club.city.toLowerCase()) {
+  } else if (same(reference, club, 'country') && sameTown(reference, club)) {
     ties.push([30, `same city (${club.city})`]);
   }
   if (!ties.length) return null;
@@ -118,4 +119,20 @@ export function nearbyClubs(db, reference, { now = new Date() } = {}) {
   }
   candidates.sort((a, b) => b.score - a.score || a.club.name.localeCompare(b.club.name));
   return { candidates, excluded };
+}
+
+/**
+ * The clubs that could be a reference, the one with the most clubs around it
+ * first: where to start. One that stopped using the timer is no example.
+ *
+ * @returns {Array<{club: Object, candidates: number, mayEmail: number}>}
+ */
+export function referenceChoices(db, { now = new Date() } = {}) {
+  return listClubs(db)
+    .filter((club) => usesTheTimerNow(club) && !clubProblems(club, { kind: 'warm', now }).length)
+    .map((club) => {
+      const { candidates } = nearbyClubs(db, club, { now });
+      return { club, candidates: candidates.length, mayEmail: candidates.filter((entry) => entry.mayEmail).length };
+    })
+    .sort((a, b) => b.candidates - a.candidates || a.club.name.localeCompare(b.club.name));
 }

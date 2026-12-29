@@ -117,6 +117,26 @@ export function isoDate(value) {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== given ? null : given;
 }
 
+/** "Montreal QC (online)" as { city: 'Montreal', region: 'QC' }: the lists write one town several ways. */
+export function townOf({ city, region }) {
+  const given = text(city).replace(/\s*\([^)]*\)/g, '');
+  const [, town, code] = given.match(/^(.*[^\s,]),?\s+([A-Z]{2})$/) ?? [null, given, null];
+  return { city: town, region: text(region) || code };
+}
+
+/** Whether "QC" and "Quebec" can be one region. Postal codes start like the name and take a later letter of it. */
+function regionsAgree(a, b) {
+  if (!a || !b) return true;
+  const [short, long] = [foldText(a), foldText(b)].sort((x, y) => x.length - y.length);
+  return short === long || (short.length === 2 && long[0] === short[0] && long.includes(short[1], 1));
+}
+
+/** Whether two clubs of one country are in the same town. */
+export function sameTown(a, b) {
+  const [x, y] = [townOf(a), townOf(b)];
+  return Boolean(x.city) && foldText(x.city) === foldText(y.city) && regionsAgree(x.region, y.region);
+}
+
 /** The host of a web address, or null. */
 export function hostOf(url) {
   try {

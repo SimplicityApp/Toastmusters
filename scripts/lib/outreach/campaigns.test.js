@@ -41,6 +41,24 @@ describe('createCampaign', () => {
     expect(createCampaign(db, { id: 'pilot', kind: 'cold', steps: [STEPS[1]], referenceClubId: asked }).steps).toHaveLength(1);
   });
 
+  it('says "uses the timer" of no club that stopped, then or later', () => {
+    const db = testLedger();
+    const stopped = referenceClub(db, { name: 'Old Friends', usage: 'lapsed' });
+    expect(() => createCampaign(db, { id: 'pilot', kind: 'cold', steps: STEPS, referenceClubId: stopped })).toThrow('Old Friends has stopped');
+    const open = coldCampaign();
+    pick(open, coldClub(open, 'River Speakers'));
+    updateClub(open, getCampaign(open, 'pilot').reference_club_id, { usage: 'lapsed' });
+    expect(draftsToReview(open, 'pilot', NOW)[0].problems).toEqual([expect.stringContaining('it has stopped')]);
+  });
+
+  it('writes a town as people do, not as a list had it', () => {
+    const db = testLedger();
+    const steps = [{ subject: 'Timing', body: '{reference} in {reference_place}, and you in {city}.' }];
+    createCampaign(db, { id: 'pilot', kind: 'cold', steps, referenceClubId: referenceClub(db, { city: 'Montreal QC (online)' }) }, NOW);
+    pick(db, coldClub(db, 'River Speakers', { city: 'Laval QC' }));
+    expect(draftsToReview(db, 'pilot', NOW)[0].body).toContain('Harbour Lights Toastmasters in Montreal, QC, and you in Laval.');
+  });
+
   it('keeps sequences short and ids fit for a link', () => {
     const db = testLedger();
     const steps = Array(LIMITS.maxSteps + 1).fill(STEPS[1]);

@@ -7,7 +7,7 @@
  */
 
 import { inTransaction } from './db.mjs';
-import { addContact, addEvidence, getClub, upsertClub } from './ledger.mjs';
+import { addContact, addEvidence, getClub, listEvidence, upsertClub } from './ledger.mjs';
 import { clubNumber, clubType, divisionAndArea, isoDate, languageCodes, meetingFormat, withoutPhoneNumbers } from './normalize.mjs';
 import { knowsTheTimer, usesTheTimer } from './rules.mjs';
 
@@ -71,6 +71,12 @@ export function readRow(row) {
   };
 }
 
+/** A list read again next week says nothing new, so its evidence keeps the date it was first seen. */
+function addEvidenceOnce(db, clubId, item) {
+  if (listEvidence(db, clubId).some((held) => held.kind === item.kind && held.note === item.note)) return;
+  addEvidence(db, clubId, item);
+}
+
 /**
  * @param {Object[]} rows - from parseCsv
  * @param {{source: string, observedOn: string, overwrite?: boolean, evidence?: string}} options
@@ -94,9 +100,9 @@ export function importClubs(db, rows, { source, observedOn, overwrite = false, e
         if (kept.length) result.problems.push(`row ${index + 2}, ${read.club.name}: kept what the ledger had for ${kept.join(', ')}`);
         if (read.surveyOn) addEvidence(db, id, { kind: 'survey', note: 'named their club in the in-app survey', observedOn: read.surveyOn });
         if (read.likelyUser) {
-          addEvidence(db, id, { kind: 'usage', note: 'anonymous use in this area; no proof that this club uses the timer', observedOn });
+          addEvidenceOnce(db, id, { kind: 'usage', note: 'anonymous use in this area; no proof that this club uses the timer', observedOn });
         }
-        addEvidence(db, id, { kind: evidence ?? 'other', note: `listed in ${source}${read.unsure ? ', not sure it is this club' : ''}${read.evidence ? `: ${read.evidence}` : ''}`, observedOn });
+        addEvidenceOnce(db, id, { kind: evidence ?? 'other', note: `listed in ${source}${read.unsure ? ', not sure it is this club' : ''}${read.evidence ? `: ${read.evidence}` : ''}`, observedOn });
         if (read.address) {
           const added = addContact(db, id, { kind: read.personal ? 'personal' : 'club_inbox', address: read.address, source: `imported from ${source}; where it is published was not recorded` }, now);
           if (added.created) result.contacts += 1;

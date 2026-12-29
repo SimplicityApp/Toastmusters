@@ -27,7 +27,7 @@ import {
   addContact, addEvidence, applyAppRecords, findClub, getClub, getContact, getSetting, listClubs, listContacts, listEvidence, setBasis,
   setSetting, suppressedAddresses, updateClub,
 } from './lib/outreach/ledger.mjs';
-import { nearbyClubs } from './lib/outreach/nearby.mjs';
+import { nearbyClubs, referenceChoices } from './lib/outreach/nearby.mjs';
 import { isoDate } from './lib/outreach/normalize.mjs';
 import { contactProblems } from './lib/outreach/rules.mjs';
 import { wranglerKv } from './lib/wrangler-kv.mjs';
@@ -54,6 +54,7 @@ The ledger
   settings [<name>=<value> ...]    who the messages are from
 
 Clubs nearby
+  near                             the clubs that could be a reference, and how many clubs each has around it
   near <club> [--limit <n>] [--csv <file>]
 
 Campaigns
@@ -272,6 +273,13 @@ const commands = {
   },
 
   near(db, [query], flags) {
+    if (query === undefined && flags.csv === undefined && flags.limit === undefined) {
+      const choices = referenceChoices(db);
+      for (const { club, candidates, mayEmail } of choices) {
+        say(`${line(club)} | ${candidates} nearby, ${mayEmail} may be written to | may be named: ${club.reference_status === 'approved' ? 'yes' : club.reference_status === 'declined' ? 'no' : 'not asked'}`);
+      }
+      return say(`\n${choices.length} club(s) that use the timer. See the clubs around one with "near <club>".`);
+    }
     const reference = findClub(db, need(query, 'a club'));
     const { candidates, excluded } = nearbyClubs(db, reference);
     const shown = candidates.slice(0, flags.limit === undefined ? 20 : whole(flags.limit, '--limit'));

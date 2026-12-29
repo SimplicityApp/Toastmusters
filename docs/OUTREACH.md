@@ -61,6 +61,9 @@ sender has to prove all three. So:
   details, and visits for a commercial purpose without written consent, and its club contact
   form says "Solicitations are not allowed". The command never fetches the directory, and
   refuses its addresses and its form.
+- **Never an address or form from a FreeToastHost page** (`toastmastersclubs.org`), where most
+  clubs have their site. Its standard footer says "not to be used for solicitation", and the
+  command refuses it. Clubs with their own domain often use the same host: read the footer.
 - **A web form counts as an email.** No regulator says otherwise.
 
 Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
@@ -74,7 +77,7 @@ Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
 - A reference club is named only when `reference <club> --yes` records who agreed and when.
   Showing a club on the public globe (#295) is another question with its own field; it does
   not allow naming the club in a message. When a club takes its yes back, messages that name
-  it stop, approved or not.
+  it stop, approved or not. They stop too when it no longer uses the timer.
 - No other club that uses the timer may be named, and nothing about how a club uses it.
 - Nothing that reads as an endorsement by Toastmasters International or a district.
 - Every message ends with who sent it, the business, its mailing address, why this club gets
@@ -152,6 +155,7 @@ npm run outreach -- reference "Harbour Lights" --yes --note "yes by email from t
 ### 2. Find the clubs near it
 
 ```bash
+npm run outreach -- near                    # which clubs that use the timer have clubs around them
 npm run outreach -- near "Harbour Lights"
 ```
 
@@ -171,7 +175,9 @@ public way in. A shared officer or a visit counts once it is recorded
 (`evidence <club> --kind warm_path --with <reference club> --note "…"`).
 
 **Try the routes in the order shown.** An introduction by the reference club comes first, then
-visiting a meeting as a guest. Email is last.
+visiting a meeting as a guest. Email is last, and for most clubs it is not open at all: of 19
+club sites read for the first pilot, 12 refuse solicitation and only 3 clearly publish a general
+inbox with no such line.
 
 ### 3. Clear an address
 

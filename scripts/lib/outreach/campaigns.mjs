@@ -11,8 +11,8 @@ import { inTransaction } from './db.mjs';
 import {
   clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, setSetting, stopClub, suppress, suppressedAddresses, updateClub,
 } from './ledger.mjs';
-import { foldText } from './normalize.mjs';
-import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, verificationProblems, wordingProblems } from './rules.mjs';
+import { foldText, townOf } from './normalize.mjs';
+import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, usesTheTimerNow, verificationProblems, wordingProblems } from './rules.mjs';
 
 /** What every message says about its sender. All four are required (CASL, CAN-SPAM). */
 export const SENDER_SETTINGS = Object.freeze({
@@ -64,6 +64,7 @@ export function createCampaign(db, { id, name, kind, referenceClubId = null, ste
     if (names && reference.reference_status !== 'approved') {
       throw new Error(`The template names the reference club, and ${reference.name} has not agreed to be named to other clubs.`);
     }
+    if (names && !usesTheTimerNow(reference)) throw new Error(`The template says the reference club uses the timer, and ${reference.name} has stopped.`);
   } else if (names) throw new Error('The template names a reference club, and this campaign has none.');
   db.prepare('INSERT INTO campaigns (id, name, kind, reference_club_id, template, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
     id, name || id, kind, referenceClubId, JSON.stringify(steps), now.toISOString()
@@ -75,7 +76,10 @@ export function createCampaign(db, { id, name, kind, referenceClubId = null, ste
 // The words
 // ---------------------------------------------------------------------------
 
-const place = (club) => [club.city, club.region].filter(Boolean).join(', ');
+const place = (club) => {
+  const { city, region } = townOf(club);
+  return [city, region].filter(Boolean).join(', ');
+};
 
 /** Why this club is getting the message, for its footer. */
 function whyThem(contact) {
@@ -101,7 +105,7 @@ function render(db, campaign, step, club, contact, hook) {
   const reference = campaign.reference_club_id ? getClub(db, campaign.reference_club_id) : null;
   const values = {
     club: club.name,
-    city: club.city ?? '',
+    city: townOf(club).city,
     hook,
     reference: reference?.name ?? '',
     reference_place: reference ? place(reference) : '',
@@ -139,6 +143,7 @@ export function messageProblems(db, message, campaign, { suppressed = suppressed
   if (campaign.reference_club_id && namesReference(campaign.steps)) {
     const reference = getClub(db, campaign.reference_club_id);
     if (reference.reference_status !== 'approved') problems.push(`the campaign names ${reference.name}, which no longer agrees to be named`);
+    if (!usesTheTimerNow(reference)) problems.push(`the campaign says ${reference.name} uses the timer, and it has stopped`);
   }
   // Two clubs in the ledger with one inbox are one reader.
   for (const other of clubsSharingAddress(db, club.id)) {

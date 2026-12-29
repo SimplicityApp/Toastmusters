@@ -39,6 +39,13 @@ describe('contactProblems', () => {
     expect(why({ source: 'https://mytoastmasters.org.example/contact' })).toEqual([]);
   });
 
+  it('takes nothing from a FreeToastHost page, whose footer refuses solicitation', () => {
+    expect(why({ source: 'https://1234.toastmastersclubs.org/contact/' })).toEqual([expect.stringContaining('footer refuses solicitation')]);
+    expect(why({ kind: 'form', address: 'https://1234.toastmastersclubs.org/contact/' })).toHaveLength(1);
+    expect(why({ address: 'a.name-1234@toastmastersclubs.org' })).toHaveLength(1);
+    expect(why({ source: 'https://1234.toastmastersclubs.org/contact/', basis: 'express' })).toEqual([]);
+  });
+
   it('forgets a page looked at too long ago, a purchase and an inquiry', () => {
     const old = (days) => dateOf(daysAgo(days));
     expect(why({ basis_on: old(LIMITS.checkedWithinDays + 1) })).toEqual([expect.stringContaining('look again')]);

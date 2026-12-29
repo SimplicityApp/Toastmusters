@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clubNumber, clubType, countryCode, divisionAndArea, hostOf, isoDate, languageCodes, meetingFormat, nameKey, withoutPhoneNumbers } from './normalize.mjs';
+import { clubNumber, clubType, countryCode, divisionAndArea, hostOf, isoDate, languageCodes, meetingFormat, nameKey, sameTown, townOf, withoutPhoneNumbers } from './normalize.mjs';
 
 describe('nameKey', () => {
   it.each([
@@ -50,6 +50,22 @@ describe('the words of a listing', () => {
     expect(divisionAndArea('Div D Ottawa')).toEqual({ division: 'D', area: null });
     expect(divisionAndArea('F')).toEqual({ division: 'F', area: null });
     expect(divisionAndArea('')).toEqual({ division: null, area: null });
+  });
+});
+
+describe('towns', () => {
+  it('takes the province and a note off a city', () => {
+    expect(townOf({ city: 'Montreal QC (members QC/FR)' })).toEqual({ city: 'Montreal', region: 'QC' });
+    expect(townOf({ city: 'Leawood, KS' })).toEqual({ city: 'Leawood', region: 'KS' });
+    expect(townOf({ city: 'Montreal QC', region: 'Quebec' })).toEqual({ city: 'Montreal', region: 'Quebec' });
+    expect(townOf({ city: 'Le Mans', region: null })).toEqual({ city: 'Le Mans', region: null });
+  });
+
+  it('knows one town written two ways, and two towns with one name', () => {
+    expect(sameTown({ city: 'Montréal', region: 'Québec' }, { city: 'Montreal QC' })).toBe(true);
+    expect(sameTown({ city: 'Ottawa' }, { city: 'Ottawa ON' })).toBe(true);
+    expect(sameTown({ city: 'Portland OR' }, { city: 'Portland', region: 'Maine' })).toBe(false);
+    expect(sameTown({ city: null }, { city: null })).toBe(false);
   });
 });
 
