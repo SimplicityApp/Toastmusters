@@ -171,7 +171,8 @@ out and counted in the dry run.
 
 Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all four
 keys (`worker/user-data.js`). A user who later adds the app again is a new contact with no
-answer on record: the switch is off again, and nothing is sent until they turn it on.
+answer on record, so email is on by default again, even for someone who had opted out. The privacy
+policy says so.
 
 Count or inspect them (production; add `--env dev` for dev):
 
