@@ -161,6 +161,11 @@ not this spec's.
   `/api/resend/webhook`, a signed POST beside Stripe's. No binding, var, host or header changed;
   how the app loads is untouched and no step moves. `worker/routing.test.js`
   ("/api/resend/webhook") and `worker/resend-webhook.test.js` stand in. Not rerun.
+- Reviewed against the Buy Me a Coffee webhook (#249, 2026-12-29): `wrangler.jsonc` changes a
+  comment only, naming the new `BMC_WEBHOOK_SECRET` secret. `worker/index.js` gains
+  `/api/webhooks/buymeacoffee`, a signed POST beside Resend's. No binding, var, host or header
+  changed; how the app loads is untouched and no step moves. `worker/routing.test.js`
+  ("/api/webhooks/buymeacoffee") and `worker/bmc-webhook.test.js` stand in. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
