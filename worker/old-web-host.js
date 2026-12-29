@@ -38,6 +38,9 @@ const MOVED_PAGES = new Set([
   '/tutorials',
   // Where everything is in the Zoom app's new look, apps/web/public/new-look.html
   '/new-look',
+  // What Pro adds, apps/web/public/pro.html. Stays while this host is WEB_ORIGIN
+  // (oldWebHostTarget); /pro/<code>, a club's join link, always stays.
+  '/pro',
   // Who makes the app, apps/web/public/about.html. In the sitemap since
   // 2026-12-11; the committed sitemap.xml lagged, so this list did too.
   '/about',
@@ -64,8 +67,12 @@ const MOVED_PAGES = new Set([
  * exactly as asked, because its trailing slash is part of the page's address.
  * Every other path, the app routes above all, stays: it returns null.
  *
+ * /pro also stays while this host is WEB_ORIGIN, as it is on dev: the Zoom app
+ * opens it signed in (worker/auth-handoff.js), and the session cookie is this
+ * host's.
+ *
  * @param {URL} url
- * @param {{ROOT_ORIGIN?: string}} env
+ * @param {{ROOT_ORIGIN?: string, WEB_ORIGIN?: string}} env
  * @returns {string|null}
  */
 export function oldWebHostTarget(url, env) {
@@ -73,6 +80,7 @@ export function oldWebHostTarget(url, env) {
   const tableTopics = isTableTopicsPath(url.pathname);
   const path = url.pathname.replace(/\/$/, '') || '/';
   if (!tableTopics && !MOVED_PAGES.has(path)) return null;
+  if (path === '/pro' && url.origin === env.WEB_ORIGIN) return null;
   const target = new URL(tableTopics ? url.pathname : path, env.ROOT_ORIGIN);
   target.search = url.search;
   return target.toString();
