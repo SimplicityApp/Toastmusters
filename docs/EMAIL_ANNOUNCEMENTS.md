@@ -261,6 +261,7 @@ A campaign is one JSON file. The command checks it and names any field that is w
 | `replyTo` | no | Where replies go. |
 | `subject` | yes | Up to 200 characters. |
 | `preheader` | no | The preview line inboxes show after the subject. |
+| `greeting` | no | The opening words, such as `Happy holidays`: sent as "Happy holidays, <first name>!". Up to 60 characters, no end mark. Absent means "Hi <first name>,". |
 | `paragraphs` | yes | The body, one string per paragraph. An `https://` link in the text becomes clickable. |
 | `minDaysSinceLast` | no | Leaves out anyone another campaign wrote to in the last so many days, or is scheduled to. 14 when absent; `0` turns it off, for something people must know now. |
 | `segment` | no | The name of a list of people to keep to ([Segments](#segments)). Absent means everyone who said yes. |
@@ -268,7 +269,8 @@ A campaign is one JSON file. The command checks it and names any field that is w
 | `signoff` | no | Closing lines, one string per line. |
 | `sender.name`, `sender.contactEmail` | yes | Who sends it and an address that answers, for the footer (CASL). |
 
-The command adds the rest itself: "Hi <first name>," (or "Hi," without one), and a footer
+The command adds the rest itself: "Hi <first name>," (or "Hi," without one) unless the campaign
+has its own `greeting`, and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
 `sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
 turned on emails about new features in Toastmusters Timer". The email is text and one
