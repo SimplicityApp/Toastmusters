@@ -25,7 +25,8 @@ issue's outbox, repair job and long dual-write period solve a problem this data 
 **What an uninstall leaves behind.** When Zoom says not to keep a user's data, `purgeUserData`
 (`worker/user-data.js:27`) deletes the profile, card images, contact, settings-move copy, email
 choices and send log. It leaves `seen:`, `club-of:`, the `club-member:` row with its display
-name, and the club place. Billing records stay on purpose.
+name, and the club place. That is what we want (Q4), but the privacy policy doesn't say so.
+Billing records stay on purpose.
 
 **Where the issue's schema doesn't fit the data**
 
@@ -70,14 +71,16 @@ One command, `npm run data -- <command> [--env dev]`:
   list with expiry and metadata, and `putMany` learns to write them.
 - `scripts/lib/backup.mjs`: AES-256-GCM through `node:crypto`, key in the Keychain, files in
   `~/Library/Application Support/Toastmusters/backups/`, readable by this user only.
-- `restore` never brings back someone who asked to be forgotten. It needs the list of IDs from
-  PostHog's `zoom_user_data_purged` events since the backup, and skips their keys.
+- `restore` never brings back what an uninstall deleted. It needs the list of IDs from PostHog's
+  `zoom_user_data_purged` events since the backup, and for those users skips the keys
+  `purgeUserData` deletes. Their club membership and billing records are restored (Q4).
 - `db/migrations/0001_core.sql` is the schema below. `find` and `reconcile` load the snapshot
   into it in memory, so no readable copy of the data is written to disk. Slice 2 applies the
   same file to D1.
 - `docs/DATA.md`: the data inventory and the retention and deletion table for KV, R2, Durable
   Objects, Stripe, Zoom, Resend and PostHog, plus the backup and restore steps.
-- Privacy policy, section 4: one sentence saying encrypted backups are kept up to 30 days.
+- Privacy policy, section 4: one sentence saying encrypted backups are kept up to 30 days, and
+  one saying a club membership outlasts an uninstall, until the member leaves or is removed.
 
 ```sql
 users            (zoom_uid PK, first_seen)
@@ -128,8 +131,9 @@ clean-up, including speaker names in events, is already #245.
 - AC-4: After a successful backup, files older than 30 days are deleted. The newest never is.
 - AC-5: Every `data` command warns when the newest production backup is more than 3 days old.
 - AC-6: `restore` refuses a changed file or a wrong key. Without `--apply` it writes nothing.
-  With it, only missing keys are written, with expiry and metadata, skipping expired keys and
-  every key of a user on the forgotten list. It won't apply without that list.
+  With it, only missing keys are written, with expiry and metadata, skipping expired keys. For
+  a user on the forgotten list it skips exactly the keys `purgeUserData` deletes, and restores
+  their club membership. It won't apply without that list.
 - AC-7: Loading a snapshot twice gives the same rows. A record that breaks a schema rule is
   reported with its key and the rule, and the rest still load.
 - AC-8: `find` returns the same account whether given its Zoom user ID, email (any case), club
@@ -137,7 +141,8 @@ clean-up, including speaker names in events, is already #245.
 - AC-9: `reconcile` reports each disagreement listed above once, with both sides, using IDs
   only (no names or emails). It exits 1 when it finds any. Without a Stripe key it says Stripe
   was not checked.
-- AC-10: The privacy policy names the same number of days as the backup code.
+- AC-10: The privacy policy names the same number of days as the backup code, and says a club
+  membership stays after an uninstall.
 - AC-11: A dev backup, restored into an empty local KV store, reads back the same values,
   expiries and metadata.
 
@@ -162,21 +167,22 @@ production and write it only through `restore --apply`. The real risks are the b
 which hold every stored email address, and losing the key, which makes them useless. Hence
 encryption, the 30-day limit and a second copy of the key (Q2). Slices 2 to 4 will be high risk.
 
-## Open questions
-- **Q1. Is this order right: safety net now, D1 in slice 2 right after, moving reads only when
-  there is a reason?** Default: yes. The reason would be five paying clubs, or the first support
-  case caused by KV records that disagree.
-- **Q2. Where do backups live, and who can restore them?** Default: on your Mac, daily, kept 30
-  days, and only you can restore. The key is in your Keychain, and you keep a second copy in
-  your password manager. The daily job is installed only after you say yes.
-- **Q3. May `reconcile` read live Stripe?** Default: yes, with a new restricted key that can
-  only read customers and subscriptions, kept in your Keychain. Until it exists, `reconcile`
-  checks KV only.
-- **Q4. When someone uninstalls and asks us not to keep their data, should their club
-  membership and first-seen record go too?** Default: yes, unless they own the club. It changes
-  the Worker, so it would be its own issue.
+## Decisions (owner, 2026-12-29)
+- **Q1. Order: yes.** Safety net now, D1 in slice 2 right after, moving reads only when there is
+  a reason: five paying clubs, or the first support case caused by KV records that disagree.
+- **Q2. Backups: yes.** On the owner's Mac, daily, kept 30 days, and only the owner can restore.
+  The backup tool makes the key and keeps it in the Keychain; the owner keeps a second copy in
+  their password manager.
+- **Q3. `reconcile` may read live Stripe: yes**, with a new restricted key that can only read
+  customers and subscriptions, kept in the Keychain. Until it exists, `reconcile` checks KV only.
+- **Q4. An uninstall does not end a club membership.** It ends when the person paying doesn't
+  renew, or when a member leaves or is removed. The Worker already works this way, so nothing
+  changes there: when the subscription ends, the club loses Pro at the end of the paid period and
+  its records stay, so renewing brings it back. The owner and the last admin can't leave or be
+  removed (`worker/club.js:412`, `worker/club-admin-routes.js:303`). The first-seen record stays too.
 
-Needed only for slice 2:
+## Open questions
+None for this PR. Needed only for slice 2:
 - **Q5. Keep club join codes readable in D1?** Default: yes. The console shows them anyway, and
   hiding all but four characters of so short a code protects little.
 - **Q6. Where should D1 live?** Default: Eastern North America, like the image buckets and
@@ -185,10 +191,5 @@ Needed only for slice 2:
   days. The audit log holds IDs, never names or emails.
 
 ## Follow-up (not in this PR)
-- **Bug: a late event for an old subscription can take Pro away from someone who is paying.**
-  Each user has one Pro record, and `applySubscription` (`worker/stripe-webhook.js:126`)
-  overwrites it with whichever subscription the event names. Reproduced on 2026-12-29 with an
-  in-memory store: an active new subscription, then `customer.subscription.deleted` for the old
-  one, leaves the user with `canceled` and no Pro. It could happen when a failed payment
-  outlasts the 7-day grace period, the user buys again, and Stripe then cancels the old
-  subscription. It needs its own fix and shouldn't wait for slice 3.
+- **#336:** a late event for an old subscription can take Pro away from someone who is paying.
+  Found while planning this. It gets its own fix and doesn't wait for slice 3.
