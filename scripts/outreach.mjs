@@ -21,14 +21,16 @@ import {
   editMessage, logTouch, markSent, pickClub, purgeOldContacts, recordOutcome, recordStop, resumeCold, senderProblems, unpickClub,
 } from './lib/outreach/campaigns.mjs';
 import { parseCsv, toCsv } from './lib/outreach/csv.mjs';
-import { backupLedger, checkoutOf, ledgerPath, openLedger } from './lib/outreach/db.mjs';
+import { backupLedger, checkoutOf, ledgerPath, openLedger, plainly } from './lib/outreach/db.mjs';
 import { importClubs } from './lib/outreach/import.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, findClub, getClub, getContact, getSetting, listClubs, listContacts, listEvidence, setBasis,
-  setSetting, suppressedAddresses, updateClub,
+  addContact, addEvidence, applyAppRecords, clubHistory, findClub, getClub, getContact, getSetting, listClubs, listContacts, listEvidence, mergeClubs,
+  setBasis, setSetting, suppressedAddresses, updateClub,
 } from './lib/outreach/ledger.mjs';
+import { captureListings, listingsIn } from './lib/outreach/listings.mjs';
 import { nearbyClubs, referenceChoices } from './lib/outreach/nearby.mjs';
 import { isoDate } from './lib/outreach/normalize.mjs';
+import { listen, pageServer } from './lib/outreach/page.mjs';
 import { contactProblems } from './lib/outreach/rules.mjs';
 import { wranglerKv } from './lib/wrangler-kv.mjs';
 
@@ -41,8 +43,11 @@ A <club> is its ledger id (12), its club number (#900015) or its name.
 The ledger
   import <file.csv> [--overwrite] [--evidence <kind>] [--observed-on <date>]
                                    add clubs from a list; fills blanks unless --overwrite
+  capture <file.json> [--country <CC>] [--observed-on <date>]
+                                   add clubs from a saved map search (Google or OpenStreetMap)
   clubs [--status <s>] [--district <d>] [--country <CC>] [--due]
                                    --due: only those whose follow_up_on has come
+  page [--port <n>]                see and manage all of it in the browser, on this computer only
   club <club>                      everything held on one club
   set <club> <field>=<value> ...   change facts; an empty value clears a field
   evidence <club> --kind <kind> --note <text> [--url <page>] [--with <club>] [--on <date>]
@@ -51,6 +56,7 @@ The ledger
   basis <contact id> --basis published --url <page> --no-refusal-on-page --on <date> [--kind <kind>]
   reference <club> --yes|--no --note <who said it and where> --on <date>
   stop <club or address> --reason <why>
+  merge <club> --into <club>       two rows are one club: move everything to the second, delete the first
   settings [<name>=<value> ...]    who the messages are from
 
 Clubs nearby
@@ -81,8 +87,8 @@ Housekeeping
 
 const OPTIONS = {
   ...Object.fromEntries(
-    ['status', 'district', 'country', 'evidence', 'observed-on', 'kind', 'note', 'url', 'with', 'on', 'address', 'source', 'name', 'role',
-      'basis', 'reason', 'limit', 'csv', 'template', 'reference', 'hook', 'contact', 'body-file', 'subject', 'by', 'channel', 'message', 'env'].map((name) => [name, { type: 'string' }])
+    ['status', 'district', 'country', 'evidence', 'observed-on', 'kind', 'note', 'url', 'with', 'into', 'on', 'address', 'source', 'name', 'role',
+      'basis', 'reason', 'limit', 'csv', 'template', 'reference', 'hook', 'contact', 'body-file', 'subject', 'by', 'channel', 'message', 'env', 'port'].map((name) => [name, { type: 'string' }])
   ),
   ...Object.fromEntries(['overwrite', 'due', 'no-refusal-on-page', 'yes', 'no', 'apply', 'help'].map((name) => [name, { type: 'boolean' }])),
 };
@@ -102,12 +108,6 @@ const dateFrom = (value, what) => {
   if (!isoDate(value)) throw new Error(`${what} is a date like ${today()}, not "${value}".`);
   return value;
 };
-
-/** SQLite's own words for a value the ledger does not take, as a person would say it. */
-function plainly(message) {
-  const check = message.match(/CHECK constraint failed: (\w+) IN \(([^)]*)\)/);
-  return check ? `${check[1]} must be one of: ${check[2].replace(/'/g, '').replace(/\s+/g, ' ').trim()}.` : message;
-}
 
 /** Keep a list beside the ledger, never over another one of the same name. */
 function keepList(path) {
@@ -167,6 +167,16 @@ const commands = {
     for (const problem of result.problems) say(`  ${problem}`);
   },
 
+  capture(db, [file], flags) {
+    const path = resolve(need(file, 'a saved map search, as JSON'));
+    const result = captureListings(db, listingsIn(JSON.parse(readFileSync(path, 'utf8'))), { observedOn: dateFrom(flags['observed-on'] ?? today(), '--observed-on'), country: flags.country });
+    keepList(path);
+    say(`${result.created} added, ${result.updated} filled in, ${result.unchanged} unchanged, ${result.skipped.length + result.unsure.length + result.problems.length} left out.`);
+    for (const [title, lines] of [['Not clubs to file', result.skipped], ['Maybe already here. If it is another club, add it on the page', result.unsure], ['Problems', result.problems]]) {
+      if (lines.length) say(`\n${title}:\n  ${lines.join('\n  ')}`);
+    }
+  },
+
   clubs(db, _, flags) {
     const rows = listClubs(db).filter(
       (club) => (!flags.status || club.status === flags.status) && (!flags.district || club.district === flags.district) && (!flags.country || club.country === flags.country) &&
@@ -176,6 +186,14 @@ const commands = {
     const counts = {};
     for (const club of rows) counts[club.status] = (counts[club.status] ?? 0) + 1;
     say(`\n${rows.length} club(s): ${Object.entries(counts).map(([status, n]) => `${n} ${status}`).join(', ') || 'none'}`);
+  },
+
+  async page(db, _, flags) {
+    const server = pageServer(db);
+    say(`${await listen(server, flags.port === undefined ? 4270 : whole(flags.port, '--port'))}\n\nOpen that in your browser. Only this computer can. Ctrl+C stops it.`);
+    await new Promise((stop) => process.once('SIGINT', stop).once('SIGTERM', stop));
+    server.close();
+    server.closeAllConnections();
   },
 
   club(db, [query]) {
@@ -193,13 +211,7 @@ const commands = {
     say('\nEvidence');
     for (const item of listEvidence(db, club.id)) say(`  ${item.observed_on}  ${item.kind}: ${item.note}${item.source_url ? ` ${item.source_url}` : ''}`);
     say('\nOutreach');
-    const history = db
-      .prepare(
-        `SELECT sent_at AS at, channel || CASE WHEN campaign_id IS NULL THEN '' ELSE ' (' || campaign_id || ', step ' || step || ')' END || coalesce(': ' || coalesce(note, subject), '') AS what FROM messages WHERE club_id = ? AND status = 'sent'
-         UNION ALL SELECT at, kind || coalesce(': ' || note, '') FROM outcomes WHERE club_id = ? ORDER BY 1`
-      )
-      .all(club.id, club.id);
-    for (const item of history) say(`  ${item.at.slice(0, 10)}  ${item.what}`);
+    for (const item of clubHistory(db, club.id)) say(`  ${item.at.slice(0, 10)}  ${item.what}`);
   },
 
   set(db, [query, ...changes]) {
@@ -261,6 +273,12 @@ const commands = {
     if (clubs.length) say(`Marked do not contact: ${clubs.join('; ')}.`);
     say('If they also get the announcement email, opt them out there too: docs/EMAIL_ANNOUNCEMENTS.md, "Opting someone out by hand".');
     if (paused) say(`All cold outreach is now paused: ${paused}. Look at why before "resume".`);
+  },
+
+  merge(db, [query], flags) {
+    const [from, into] = [findClub(db, need(query, 'a club')), findClub(db, need(flags.into, '--into, the club to keep'))];
+    mergeClubs(db, from.id, into.id);
+    say(`${from.name} (id ${from.id}) is now part of ${into.name} (id ${into.id}).`);
   },
 
   settings(db, args) {

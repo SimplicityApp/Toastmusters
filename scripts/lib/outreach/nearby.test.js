@@ -32,6 +32,7 @@ describe('nearbyClubs', () => {
     const reference = referenceClub(db, { region: 'Quebec' });
     coldClub(db, 'Same City', { city: 'Montreal QC', division: 'B', area: '1' });
     expect(near(db, reference).candidates[0].why[0]).toBe('same city (Montreal QC)');
+    expect(near(db, reference).candidates[0].why).toContain('both in English');
   });
 
   it('uses distance across district lines, when both places are known', () => {

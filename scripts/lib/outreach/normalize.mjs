@@ -7,6 +7,7 @@ const text = (value) => String(value ?? '').trim();
 
 // Words that say "this is a Toastmasters club" and tell no two clubs apart.
 const FILLER = new Set(['toastmasters', 'toastmaster', 'toast', 'masters', 'tm', 'tmc', 'club', 'the']);
+const SMALL_WORDS = new Set(['a', 'and', 'at', 'd', 'de', 'des', 'du', 'et', 'in', 'l', 'la', 'le', 'les', 'of', 'on']);
 
 /** Lower case, no accents, "L.E.A.D." as one word, everything else spaces. */
 export function foldText(value) {
@@ -23,6 +24,23 @@ export function foldText(value) {
 export function nameKey(name) {
   const folded = foldText(name);
   return folded.split(' ').filter((word) => !FILLER.has(word)).join(' ') || folded;
+}
+
+/** One spelling for a place: "Saint-Bruno" is "St. Bruno", and Bengaluru was Bangalore. */
+const foldPlace = (value) => foldText(value).replace(/\bsainte?\b/g, 'st').replace(/\bbengaluru\b/g, 'bangalore');
+
+/**
+ * What is left of a club's name without the filler and its own town, in one
+ * spelling: "Riverbend Speakers Toastmasters Laval" and "Riverbend Speaker"
+ * agree. Empty for a club named after its town alone.
+ */
+export function distinctName(name, ...cities) {
+  const towns = new Set(cities.flatMap((city) => foldPlace(townOf({ city }).city).split(' ')));
+  return foldPlace(name)
+    .split(' ')
+    .filter((word) => !FILLER.has(word) && !SMALL_WORDS.has(word) && !towns.has(word))
+    .map((word) => (word.length > 3 ? word.replace(/s$/, '') : word))
+    .join(' ');
 }
 
 /** "09000613" and "9000613" are one club; anything but digits is no number. */
@@ -124,17 +142,24 @@ export function townOf({ city, region }) {
   return { city: town, region: text(region) || code };
 }
 
+/** A club's town as people write it: "Montreal, QC". */
+export const placeOf = (club) => {
+  const { city, region } = townOf(club);
+  return [city, region].filter(Boolean).join(', ');
+};
+
 /** Whether "QC" and "Quebec" can be one region. Postal codes start like the name and take a later letter of it. */
-function regionsAgree(a, b) {
+export function regionsAgree(a, b) {
   if (!a || !b) return true;
   const [short, long] = [foldText(a), foldText(b)].sort((x, y) => x.length - y.length);
-  return short === long || (short.length === 2 && long[0] === short[0] && long.includes(short[1], 1));
+  const initials = long.split(' ').map((word) => word[0]).join('');
+  return short === long || short === initials || (short.length === 2 && long[0] === short[0] && long.includes(short[1], 1));
 }
 
 /** Whether two clubs of one country are in the same town. */
 export function sameTown(a, b) {
   const [x, y] = [townOf(a), townOf(b)];
-  return Boolean(x.city) && foldText(x.city) === foldText(y.city) && regionsAgree(x.region, y.region);
+  return Boolean(x.city) && foldPlace(x.city) === foldPlace(y.city) && regionsAgree(x.region, y.region);
 }
 
 /** The host of a web address, or null. */

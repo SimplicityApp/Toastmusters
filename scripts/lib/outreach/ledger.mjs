@@ -52,6 +52,19 @@ function cleanClubField(name, value) {
   return String(value).trim();
 }
 
+/** Club facts as the ledger keeps them, blanks left out. Throws on one it can't read. */
+export function clubFields(input) {
+  const unknown = Object.keys(input).filter((name) => !CLUB_FIELDS.includes(name));
+  if (unknown.length) throw new Error(`Not a club field: ${unknown.join(', ')}`);
+  const fields = {};
+  for (const name of CLUB_FIELDS) {
+    const value = cleanClubField(name, input[name]);
+    if (value !== null) fields[name] = value;
+  }
+  if (!fields.name) throw new Error('A club needs a name.');
+  return fields;
+}
+
 export function getClub(db, id) {
   return db.prepare('SELECT c.*, s.status, s.last_outreach_at, s.last_reply_at FROM clubs c JOIN club_status s ON s.club_id = c.id WHERE c.id = ?').get(id) ?? null;
 }
@@ -120,22 +133,16 @@ function matchClub(db, fields) {
 /**
  * Add a club, or add to what we know of it. By default only blanks are filled;
  * `overwrite` lets the new values win. Blank values never erase anything.
+ * `into` is for a caller that matched the row itself: the id of the club it
+ * is, or null for one that is surely not in the ledger.
  *
  * @returns {{id: number, created: boolean, changed: string[], kept: string[]}}
  *   kept: fields where the new value differs and the old one stayed
  */
-export function upsertClub(db, input, { overwrite = false, now = new Date() } = {}) {
-  const unknown = Object.keys(input).filter((name) => !CLUB_FIELDS.includes(name));
-  if (unknown.length) throw new Error(`Not a club field: ${unknown.join(', ')}`);
-  const fields = {};
-  for (const name of CLUB_FIELDS) {
-    const value = cleanClubField(name, input[name]);
-    if (value !== null) fields[name] = value;
-  }
-  if (!fields.name) throw new Error('A club needs a name.');
-
+export function upsertClub(db, input, { overwrite = false, into, now = new Date() } = {}) {
+  const fields = clubFields(input);
   const at = now.toISOString();
-  const existing = matchClub(db, fields);
+  const existing = into === undefined ? matchClub(db, fields) : into && getClub(db, into);
   if (!existing) {
     const row = { ...fields, name_key: nameKey(fields.name), created_at: at, updated_at: at };
     const names = Object.keys(row);
@@ -174,6 +181,28 @@ export function updateClub(db, id, input, { now = new Date() } = {}) {
   db.prepare(`UPDATE clubs SET ${names.map((name) => `${name} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...Object.values(row), now.toISOString(), id);
 }
 
+/**
+ * Two rows turned out to be one club: everything known about `fromId` goes to
+ * `intoId`, whose own facts win, and the row `fromId` is deleted.
+ */
+export function mergeClubs(db, fromId, intoId, now = new Date()) {
+  const [from, into] = [getClub(db, fromId), getClub(db, intoId)];
+  if (fromId === intoId) throw new Error('That is one row already.');
+  if (from.club_number && into.club_number) throw new Error(`#${from.club_number} and #${into.club_number} are two clubs: a club has one number.`);
+  const campaign = db.prepare('SELECT campaign_id FROM messages WHERE club_id = ? AND campaign_id IS NOT NULL UNION SELECT id FROM campaigns WHERE reference_club_id = ?').get(fromId, fromId);
+  if (campaign) throw new Error(`${from.name} is part of campaign ${campaign.campaign_id}. Merge the other row into it instead.`);
+  inTransaction(db, () => {
+    // What both rows hold stays with the old row and goes with it.
+    for (const table of ['contacts', 'evidence', 'messages', 'outcomes']) db.prepare(`UPDATE OR IGNORE ${table} SET club_id = ? WHERE club_id = ?`).run(intoId, fromId);
+    db.prepare('UPDATE evidence SET related_club_id = ? WHERE related_club_id = ?').run(intoId, fromId);
+    // A link between the two rows links nothing now.
+    db.prepare('UPDATE evidence SET related_club_id = NULL WHERE club_id = related_club_id').run();
+    db.prepare('DELETE FROM clubs WHERE id = ?').run(fromId);
+    updateClub(db, intoId, Object.fromEntries(CLUB_FIELDS.filter((name) => isBlank(into[name]) && !isBlank(from[name])).map((name) => [name, from[name]])), { now });
+    if (from.do_not_contact_on) doNotContact(db, intoId, from.do_not_contact_reason, new Date(from.do_not_contact_on));
+  });
+}
+
 /** Ask-to-stop, for the whole club. The first reason stays. */
 export function doNotContact(db, clubId, reason, now = new Date()) {
   db.prepare('UPDATE clubs SET do_not_contact_on = ?, do_not_contact_reason = ?, updated_at = ? WHERE id = ? AND do_not_contact_on IS NULL').run(
@@ -187,6 +216,12 @@ export function addEvidence(db, clubId, { kind, note = '', sourceUrl = null, rel
   db.prepare(
     'INSERT INTO evidence (club_id, kind, note, source_url, related_club_id, observed_on) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (club_id, kind, observed_on, note) DO NOTHING'
   ).run(clubId, kind, note, sourceUrl, relatedClubId, on);
+}
+
+/** A list read again next week says nothing new, so its evidence keeps the date it was first seen. */
+export function addEvidenceOnce(db, clubId, item) {
+  if (listEvidence(db, clubId).some((held) => held.kind === item.kind && held.note === item.note)) return;
+  addEvidence(db, clubId, item);
 }
 
 export const listEvidence = (db, clubId) => db.prepare('SELECT * FROM evidence WHERE club_id = ? ORDER BY observed_on DESC, id DESC').all(clubId);
@@ -208,6 +243,15 @@ export function addContact(db, clubId, { kind, address, name = null, role = null
     .run(clubId, kind, clean, name, role, source.trim(), verifiedOn, now.toISOString());
   return { id: Number(lastInsertRowid), created: true };
 }
+
+/** What was sent, said and done with a club, oldest first. */
+export const clubHistory = (db, clubId) =>
+  db
+    .prepare(
+      `SELECT sent_at AS at, channel || CASE WHEN campaign_id IS NULL THEN '' ELSE ' (' || campaign_id || ', step ' || step || ')' END || coalesce(': ' || coalesce(note, subject), '') AS what FROM messages WHERE club_id = ? AND status = 'sent'
+       UNION ALL SELECT at, kind || coalesce(': ' || note, '') FROM outcomes WHERE club_id = ? ORDER BY 1`
+    )
+    .all(clubId, clubId);
 
 export const listContacts = (db, clubId) => db.prepare('SELECT * FROM contacts WHERE club_id = ? ORDER BY id').all(clubId);
 export const getContact = (db, id) => db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) ?? null;

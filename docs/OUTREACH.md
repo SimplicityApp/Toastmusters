@@ -6,6 +6,7 @@ what the rules below forbid. **It never sends anything**: the owner sends each m
 their own mailbox and tells the ledger.
 
 - Command: `npm run outreach -- help` (`scripts/outreach.mjs`, logic in `scripts/lib/outreach/`).
+- Page: `npm run outreach -- page`, to look through the clubs and keep them up (`scripts/outreach/page/`).
 - The ledger's shape: `scripts/outreach/migrations/0001_ledger.sql`.
 - Message templates: `scripts/outreach/templates.json`.
 - The rules in code: `scripts/lib/outreach/rules.mjs`.
@@ -20,7 +21,7 @@ Email to people who already use the Zoom app is another system: [EMAIL_ANNOUNCEM
 ~/Library/Application Support/Toastmusters/
   outreach.db          the ledger
   club-registry.csv    the club registry of #295
-  imports/             the lists that were imported, as they were
+  imports/             the lists and saved searches that were read, as they were
   backups/             copies made by "backup"
 ```
 
@@ -124,6 +125,52 @@ npm run outreach -- import clubs.csv
 number, district, website, …). It fills blanks and never overwrites unless told to. A row that
 might be another club, such as a known number under a new name, is left out and reported.
 
+### The page
+
+```bash
+npm run outreach -- page
+```
+
+It prints an address to open in the browser and runs until Ctrl+C. Only this computer can open
+it, and the clubs never leave the Mac. There you search and sort the clubs into who to approach,
+who to follow up and who is left alone, see which club that uses the timer each one is near,
+write down what happened, correct details, add a club, and say that a club wants no more.
+
+What decides whether a club may be written to or named stays in the command: `basis`,
+`reference`, `approve`. So does `merge`, which deletes a row.
+
+### Find more clubs
+
+```bash
+npm run outreach -- capture montreal.json --observed-on 2026-12-22
+npm run outreach -- merge 212 --into 45
+```
+
+`capture` reads a saved map search, in either of two forms:
+
+- **Google's business listings**: the JSON that OpenSEO's `search_local_businesses` returns for
+  "Toastmasters" around a town. It costs credits and gives 50 listings at a time (`offset` for
+  the next ones).
+- **OpenStreetMap**: the JSON from [Overpass](https://overpass-turbo.eu/) for places with
+  "Toastmasters" in their name. Free, but it knows very few clubs.
+
+It takes the club's name, town, position and website, and leaves the phone number, the street
+address and the description in the file. Clubs already in the ledger get their blanks filled. A
+listing that may be a club we have is left out and reported: add it on the page if it is
+another one, or `merge` two rows that turn out to be one club. A listing doesn't prove that a
+club still meets, so nothing captured counts as checked, and no address comes with it.
+
+For the rest, search the web town by town, read the clubs' own sites and the pages where they
+link to each other, and `import` a list of what you found. Ask the reference club too: it knows
+its neighbours. Not these:
+
+| Where | Why not |
+|---|---|
+| toastmasters.org | Its terms, above. By hand or by script |
+| FreeToastHost's lists of clubs | Its `robots.txt` refuses them |
+| District sites' lists of clubs | Many say they are for members only and not for solicitation. Read the footer first |
+| Sites that republish the directory | The same data, without the right to it |
+
 ### Learn about a club
 
 ```bash
@@ -134,9 +181,6 @@ npm run outreach -- clubs --due
 
 `verified_on` means a person looked at the club's own site or spoke to the club that day. A
 cold message needs one from the last 90 days.
-
-Look for clubs on their own sites, their district's site, or ask the reference club. Not in
-the toastmasters.org directory, by hand or by script.
 
 ### 1. Ask the reference club
 

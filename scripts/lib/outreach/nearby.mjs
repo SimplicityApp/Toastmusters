@@ -19,6 +19,7 @@ export function distanceKm(a, b) {
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
 const hasPlace = (club) => club.lat !== null && club.lon !== null;
 const same = (a, b, field) => Boolean(a[field]) && a[field] === b[field];
 
@@ -61,7 +62,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
   const ours = new Set(reference.languages.split(',').filter(Boolean));
   const theirs = club.languages.split(',').filter(Boolean);
   const shared = theirs.filter((code) => ours.has(code));
-  if (shared.length) add(10, `shares ${shared.join(' and ')}`);
+  if (shared.length) add(10, `both in ${shared.map((code) => LANGUAGE_NAMES.of(code)).join(' and ')}`);
   else unsure.push(theirs.length && ours.size ? `no shared language (${club.languages})` : 'language not recorded');
 
   if (isOnline(club)) add(10, `meets ${club.format}`);
@@ -93,7 +94,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
 
 /**
  * @param {Object} reference - a club from getClub
- * @returns {{candidates: Array, excluded: Array<{club: Object, reason: string}>}}
+ * @returns {{candidates: Array, excluded: Array}} both as scoreClub gives them, and why for the excluded ones
  */
 export function nearbyClubs(db, reference, { now = new Date() } = {}) {
   if (!usesTheTimer(reference)) throw new Error(`${reference.name} is not known to use the timer, so it can't be a reference club. If it does use it, run: set ${reference.id} usage=active`);
@@ -114,7 +115,7 @@ export function nearbyClubs(db, reference, { now = new Date() } = {}) {
     const problems = clubProblems(club, { kind: 'cold', lastOtherOutreachAt: lastWrittenTo(db, club.id), now });
     if (inPlay.has(club.id)) problems.push('already in an open campaign');
     if (!club.meeting && !contacts.length && !club.website) problems.push('no public way to reach it');
-    if (problems.length) excluded.push({ club, reason: problems.join('; ') });
+    if (problems.length) excluded.push({ ...scored, reason: problems.join('; ') });
     else candidates.push(scored);
   }
   candidates.sort((a, b) => b.score - a.score || a.club.name.localeCompare(b.club.name));
@@ -127,12 +128,29 @@ export function nearbyClubs(db, reference, { now = new Date() } = {}) {
  *
  * @returns {Array<{club: Object, candidates: number, mayEmail: number}>}
  */
-export function referenceChoices(db, { now = new Date() } = {}) {
-  return listClubs(db)
+export const referenceChoices = (db, { now = new Date() } = {}) =>
+  shortlists(db, now).map(({ reference, candidates }) => ({ club: reference, candidates: candidates.length, mayEmail: candidates.filter((entry) => entry.mayEmail).length }));
+
+/** Each club that could be a reference with the clubs around it, the longest list first. */
+const shortlists = (db, now) =>
+  listClubs(db)
     .filter((club) => usesTheTimerNow(club) && !clubProblems(club, { kind: 'warm', now }).length)
-    .map((club) => {
-      const { candidates } = nearbyClubs(db, club, { now });
-      return { club, candidates: candidates.length, mayEmail: candidates.filter((entry) => entry.mayEmail).length };
-    })
-    .sort((a, b) => b.candidates - a.candidates || a.club.name.localeCompare(b.club.name));
+    .map((reference) => ({ reference, ...nearbyClubs(db, reference, { now }) }))
+    .sort((a, b) => b.candidates.length - a.candidates.length || a.reference.name.localeCompare(b.reference.name));
+
+/**
+ * The same seen from the other side: which clubs that use the timer each club
+ * is near, the best one to go through first. Nearness stays true of a club that
+ * is left out of a shortlist, so those are here too.
+ *
+ * @returns {Map<number, Array<{reference: Object, score: number, why: string[], routes: string[], unsure: string[]}>>}
+ *   by club id; a club near none of them is not in it
+ */
+export function leadsByClub(db, { now = new Date() } = {}) {
+  const leads = new Map();
+  for (const { reference, candidates, excluded } of shortlists(db, now)) {
+    for (const { club, score, why, routes, unsure } of [...candidates, ...excluded]) leads.set(club.id, [...(leads.get(club.id) ?? []), { reference, score, why, routes, unsure }]);
+  }
+  for (const list of leads.values()) list.sort((a, b) => b.score - a.score);
+  return leads;
 }

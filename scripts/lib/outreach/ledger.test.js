@@ -2,12 +2,13 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { backupLedger, ledgerPath, openLedger } from './db.mjs';
+import { createCampaign, logTouch, pickClub, recordOutcome } from './campaigns.mjs';
+import { backupLedger, ledgerPath, openLedger, plainly } from './db.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, findClub, getClub, getContact, listContacts, listEvidence, setBasis, suppress,
-  suppressedAddresses, updateClub, upsertClub,
+  addContact, addEvidence, applyAppRecords, clubHistory, findClub, getClub, getContact, listClubs, listContacts, listEvidence, mergeClubs, setBasis,
+  suppress, suppressedAddresses, updateClub, upsertClub,
 } from './ledger.mjs';
-import { NOW, coldClub, referenceClub, testLedger } from './test-ledger.mjs';
+import { HOOK, NOW, STEPS, coldClub, referenceClub, testLedger } from './test-ledger.mjs';
 
 const dirs = [];
 const tempDir = () => {
@@ -79,6 +80,27 @@ describe('clubs', () => {
     expect(getClub(db, id)).toMatchObject({ city: 'Montreal', meeting: 'Wed', district: '61' });
   });
 
+  it('trusts a caller that matched the row itself', () => {
+    const db = testLedger();
+    const { id } = upsertClub(db, { name: 'Harbour Lights', city: 'Ottawa', country: 'CA' });
+    expect(upsertClub(db, { name: 'Harbor Lights TM', district: '61' }, { into: id })).toMatchObject({ id, created: false, changed: ['district'] });
+    expect(getClub(db, id).name).toBe('Harbour Lights');
+    expect(upsertClub(db, { name: 'Harbour Lights', city: 'Vancouver', country: 'CA' }, { into: null }).created).toBe(true);
+  });
+
+  it('says in plain words that a number is taken', () => {
+    const db = testLedger();
+    upsertClub(db, { name: 'Harbour Lights', club_number: '123' });
+    const { id } = upsertClub(db, { name: 'River Speakers' });
+    let message;
+    try {
+      updateClub(db, id, { club_number: '123' });
+    } catch (error) {
+      message = plainly(error.message);
+    }
+    expect(message).toBe('Another club in the ledger has that club number.');
+  });
+
   it('keeps places at city level', () => {
     const db = testLedger();
     const { id } = upsertClub(db, { name: 'Harbour Lights', lat: '45.508888', lon: '-73.561668' });
@@ -119,6 +141,52 @@ describe('clubs', () => {
     const id = referenceClub(db);
     updateClub(db, id, { city: null, format: null });
     expect(getClub(db, id)).toMatchObject({ city: null, format: 'unknown' });
+  });
+});
+
+describe('two rows that are one club', () => {
+  it('become one, with everything known about both', () => {
+    const db = testLedger();
+    const reference = referenceClub(db);
+    const kept = upsertClub(db, { name: 'River Speakers', city: 'Laval', country: 'CA' }).id;
+    const twin = coldClub(db, 'Orateurs de la Rivière', { city: 'Laval-des-Rapides', club_number: '900015' });
+    addContact(db, twin, { kind: 'club_inbox', address: 'both@river.example', source: 'given' });
+    addContact(db, kept, { kind: 'club_inbox', address: 'both@river.example', source: 'given' });
+    addEvidence(db, reference, { kind: 'warm_path', note: 'met at a contest', relatedClubId: twin, observedOn: '2026-12-01' });
+    addEvidence(db, twin, { kind: 'other', note: 'maybe the same club', relatedClubId: kept, observedOn: '2026-12-01' });
+    logTouch(db, twin, { channel: 'visit', note: 'sat in', at: NOW }, NOW);
+    recordOutcome(db, twin, { kind: 'replied', note: 'come again' }, NOW);
+
+    mergeClubs(db, twin, kept, NOW);
+    expect(listClubs(db).map((club) => club.id).sort()).toEqual([reference, kept].sort());
+    // Its own facts win; what it lacked comes from the other row.
+    expect(getClub(db, kept)).toMatchObject({ name: 'River Speakers', city: 'Laval', club_number: '900015', meeting: 'Tue 19:00', format: 'online', status: 'replied' });
+    expect(listContacts(db, kept).map((contact) => contact.address).sort()).toEqual(['both@river.example', 'info@orateurs-de-la-rivi-re.example']);
+    expect(clubHistory(db, kept).map((item) => item.what)).toEqual(['visit: sat in', 'replied: come again']);
+    expect(listEvidence(db, reference)[0].related_club_id).toBe(kept);
+    expect(listEvidence(db, kept)[0].related_club_id).toBeNull();
+  });
+
+  it('keep a stop that either of them had', () => {
+    const db = testLedger();
+    const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name }).id);
+    addContact(db, twin, { kind: 'club_inbox', address: 'river@example.com', source: 'given' });
+    suppress(db, 'river@example.com', { reason: 'asked' }, NOW);
+    mergeClubs(db, twin, kept, NOW);
+    expect(getClub(db, kept)).toMatchObject({ status: 'do_not_contact', do_not_contact_on: '2026-12-22', do_not_contact_reason: 'asked' });
+  });
+
+  it('are not merged when they are two clubs, or one row, or in a campaign', () => {
+    const db = testLedger();
+    const [a, b] = ['1', '2'].map((number) => upsertClub(db, { name: `Club ${number}`, club_number: number }).id);
+    expect(() => mergeClubs(db, a, b)).toThrow('#1 and #2 are two clubs');
+    expect(() => mergeClubs(db, a, a)).toThrow('one row already');
+    const reference = referenceClub(db);
+    const cold = coldClub(db, 'River Speakers');
+    createCampaign(db, { id: 'pilot', name: 'Pilot', kind: 'cold', steps: STEPS, referenceClubId: reference }, NOW);
+    pickClub(db, 'pilot', cold, { hook: HOOK }, NOW);
+    for (const id of [reference, cold]) expect(() => mergeClubs(db, id, a)).toThrow('is part of campaign pilot');
+    expect(listClubs(db)).toHaveLength(4);
   });
 });
 

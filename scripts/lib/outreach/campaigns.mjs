@@ -11,7 +11,7 @@ import { inTransaction } from './db.mjs';
 import {
   clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, setSetting, stopClub, suppress, suppressedAddresses, updateClub,
 } from './ledger.mjs';
-import { foldText, townOf } from './normalize.mjs';
+import { foldText, placeOf, townOf } from './normalize.mjs';
 import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, usesTheTimerNow, verificationProblems, wordingProblems } from './rules.mjs';
 
 /** What every message says about its sender. All four are required (CASL, CAN-SPAM). */
@@ -76,11 +76,6 @@ export function createCampaign(db, { id, name, kind, referenceClubId = null, ste
 // The words
 // ---------------------------------------------------------------------------
 
-const place = (club) => {
-  const { city, region } = townOf(club);
-  return [city, region].filter(Boolean).join(', ');
-};
-
 /** Why this club is getting the message, for its footer. */
 function whyThem(contact) {
   return {
@@ -108,7 +103,7 @@ function render(db, campaign, step, club, contact, hook) {
     city: townOf(club).city,
     hook,
     reference: reference?.name ?? '',
-    reference_place: reference ? place(reference) : '',
+    reference_place: reference ? placeOf(reference) : '',
     sender: getSetting(db, 'sender_name') ?? '',
     link: `https://www.toastmusters.com/?source=outreach_${campaign.id}`,
   };
@@ -126,7 +121,7 @@ export const messageHash = (address, subject, body) => crypto.createHash('sha256
 function namesWithoutPermission(db, text, recipientId) {
   const words = ` ${foldText(text)} `;
   const says = (name) => words.includes(` ${name} `);
-  const isCommon = (club) => club.name_key.length <= 3 || ` ${foldText(place(club))} `.includes(` ${club.name_key} `);
+  const isCommon = (club) => club.name_key.length <= 3 || ` ${foldText(placeOf(club))} `.includes(` ${club.name_key} `);
   return listClubs(db)
     .filter((club) => knowsTheTimer(club) && club.reference_status !== 'approved' && club.id !== recipientId)
     .filter((club) => says(foldText(club.name)) || (!isCommon(club) && says(club.name_key)))

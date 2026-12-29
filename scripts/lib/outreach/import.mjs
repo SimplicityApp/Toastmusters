@@ -7,7 +7,7 @@
  */
 
 import { inTransaction } from './db.mjs';
-import { addContact, addEvidence, getClub, listEvidence, upsertClub } from './ledger.mjs';
+import { addContact, addEvidence, addEvidenceOnce, getClub, upsertClub } from './ledger.mjs';
 import { clubNumber, clubType, divisionAndArea, isoDate, languageCodes, meetingFormat, withoutPhoneNumbers } from './normalize.mjs';
 import { knowsTheTimer, usesTheTimer } from './rules.mjs';
 
@@ -69,12 +69,6 @@ export function readRow(row) {
     evidence: withoutPhoneNumbers(pick(row, 'evidence')),
     skip: pick(row, 'status') === 'test_excluded',
   };
-}
-
-/** A list read again next week says nothing new, so its evidence keeps the date it was first seen. */
-function addEvidenceOnce(db, clubId, item) {
-  if (listEvidence(db, clubId).some((held) => held.kind === item.kind && held.note === item.note)) return;
-  addEvidence(db, clubId, item);
 }
 
 /**

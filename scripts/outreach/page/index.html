@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prospect clubs</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/page.css" />
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>Prospect clubs</h1>
+        <p id="state" class="quiet">Reading the ledger…</p>
+      </div>
+      <button type="button" id="add" class="main">Add a club</button>
+    </header>
+
+    <div class="work">
+      <main>
+        <nav id="views" aria-label="Lists"></nav>
+        <div class="filters">
+          <label>Search <input type="search" id="query" placeholder="Name, town, number, note" autocomplete="off" /></label>
+          <label>Near <select id="near"></select></label>
+          <label>Country <select id="country"></select></label>
+          <label class="tick"><input type="checkbox" id="unchecked" /> Not looked at yet</label>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Club</th>
+              <th scope="col" class="town">Town</th>
+              <th scope="col" class="lead">Closest club with the timer</th>
+              <th scope="col" class="meets">Meets</th>
+              <th scope="col">Standing</th>
+            </tr>
+          </thead>
+          <tbody id="clubs"></tbody>
+        </table>
+        <p id="none" class="quiet" hidden></p>
+      </main>
+      <aside id="club" aria-label="The chosen club" hidden></aside>
+    </div>
+
+    <dialog id="adding" aria-labelledby="adding-title"></dialog>
+    <p id="said" role="status"></p>
+  </body>
+</html>
