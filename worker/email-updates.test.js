@@ -46,8 +46,30 @@ afterEach(() => {
 });
 
 describe('what the app may offer', () => {
-  it('asks someone with an address on file who has not answered, and shows who is asking', async () => {
-    expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact }), UID)).toEqual({ status: 'ask', postalAddress: '1 Main St, Townsville' });
+  it('says on for someone with an address on file who has not answered, and stores that default yes once', async () => {
+    const env = makeEnv({ [CONTACT]: contact });
+    expect(await readEmailUpdates(env, UID)).toEqual({ status: 'on', postalAddress: '1 Main St, Townsville' });
+    expect(env.stored(OPT_IN)).toMatchObject({ wording: EMAIL_UPDATES_WORDING, default: true });
+    const { optedInAt } = env.stored(OPT_IN);
+    await readEmailUpdates(env, UID);
+    expect(env.stored(OPT_IN).optedInAt).toBe(optedInAt);
+    expect(env.PROFILES.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('never turns the default on for someone who opted out, and keeps their own yes as it was', async () => {
+    const off = makeEnv({ [CONTACT]: contact, [OPT_OUT]: { optedOutAt: 2 } });
+    expect(await status(off)).toBe('off');
+    expect(off.stored(OPT_IN)).toBeNull();
+    const own = makeEnv({ [CONTACT]: contact, [OPT_IN]: { optedInAt: 1, wording: '2026-12' } });
+    await readEmailUpdates(own, UID);
+    expect(own.stored(OPT_IN)).toEqual({ optedInAt: 1, wording: '2026-12' });
+  });
+
+  it('still answers on when the default yes cannot be stored', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const env = makeEnv({ [CONTACT]: contact });
+    env.PROFILES.put = async () => { throw new Error('kv down'); };
+    expect(await status(env)).toBe('on');
   });
 
   it('says on after a yes, and off after an opt-out, whichever way it came', async () => {
@@ -64,11 +86,11 @@ describe('what the app may offer', () => {
     expect(await readEmailUpdates(makeEnv(seed), UID)).toBeNull();
   });
 
-  it('asks nobody without the mailing address the question must show, but still lets a yes be taken back', async () => {
+  it('shows an off switch only with the mailing address, and always lets a yes be taken back', async () => {
     const unset = { ANNOUNCE_POSTAL_ADDRESS: ' ' };
     const yes = { [CONTACT]: contact, [OPT_IN]: { optedInAt: 1 } };
-    expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact }, unset), UID)).toBeNull();
     expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact, [OPT_OUT]: { optedOutAt: 2 } }, unset), UID)).toBeNull();
+    expect(await readEmailUpdates(makeEnv({ [CONTACT]: contact }, unset), UID)).toEqual({ status: 'on', postalAddress: null });
     expect(await readEmailUpdates(makeEnv(yes, unset), UID)).toEqual({ status: 'on', postalAddress: null });
     const env = makeEnv(yes, unset);
     await handleEmailUpdates(post({ on: false }), env, { now: NOW });

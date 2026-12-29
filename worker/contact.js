@@ -1,6 +1,7 @@
 import { readSession, exchangeZoomCode, fetchZoomMe, inClientRedirectUri } from './auth.js';
 import { json, methodNotAllowed, notConfigured, unauthorized } from './http.js';
 import { isEmailish, normalizeEmail } from './email.js';
+import { ensureDefaultOptIn } from './unsubscribe.js';
 
 /**
  * The Zoom account email and name of each user, kept so we can follow up with
@@ -86,6 +87,14 @@ export async function saveZoomContact(env, uid, me, now = Date.now()) {
   }
 
   await store.put(key, JSON.stringify({ ...next, updatedAt: now }));
+  // A new contact with an address is on for email until they turn it off
+  // (worker/email-updates.js). Best effort: the contact is saved either way, and
+  // the session read stores the yes on the next open.
+  if (!existing && next.email) {
+    await ensureDefaultOptIn(store, uid, now).catch((error) => {
+      console.error('Failed to store the default email yes for', uid, error?.message || error);
+    });
+  }
   return { saved: true };
 }
 

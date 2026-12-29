@@ -16,7 +16,6 @@ import {
 } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { openExternalUrl } from '../utils/zoomSdk';
-import { markEmailSwitchSeen, wasEmailSwitchSeen } from '../utils/emailUpdates';
 import { useToast } from '../context/ToastContext';
 import { moveFocusWithArrows, usePopover } from '../b/usePopover';
 import EmailUpdatesSwitch from './EmailUpdatesSwitch';
@@ -35,9 +34,6 @@ const FOOTER_COLUMN =
   'flex min-h-[48px] w-full flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-xs whitespace-nowrap transition-colors duration-150';
 const MENU_ITEM =
   'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-gray-900 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none';
-
-// The dot that points at the email switch waits until the app has been of use.
-const EMAIL_DOT_AFTER_SPEECHES = 3;
 
 const idle = (fn) => (window.requestIdleCallback || setTimeout)(fn);
 
@@ -61,7 +57,6 @@ export default memo(function Footer({ look = 'classic' }) {
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showEmailDetails, setShowEmailDetails] = useState(false);
   const email = useEmailUpdates();
-  const [emailSeen, setEmailSeen] = useState(wasEmailSwitchSeen);
   const [feedbackMenuOpen, setFeedbackMenuOpen] = useState(false);
   const feedbackButtonRef = useRef(null);
   const feedbackMenuRef = useRef(null);
@@ -84,14 +79,9 @@ export default memo(function Footer({ look = 'classic' }) {
       .catch(() => {});
   }, []);
   const showNewBadge = !isPro && isProLaunchBadgeDue(promptState);
-  const showEmailDot = email.unanswered && !emailSeen && promptState.speechesFinished >= EMAIL_DOT_AFTER_SPEECHES;
 
   const openFeedbackMenu = () => {
     setFeedbackMenuOpen(true);
-    if (email.offered && !emailSeen) {
-      markEmailSwitchSeen();
-      setEmailSeen(true);
-    }
     // Focus the first item once it is drawn, so arrows work straight away.
     setTimeout(() => feedbackMenuRef.current?.querySelector('[role="menuitem"]')?.focus(), 0);
   };
@@ -155,14 +145,12 @@ export default memo(function Footer({ look = 'classic' }) {
             id="feedback-button"
             type="button"
             onClick={() => (feedbackMenuOpen ? setFeedbackMenuOpen(false) : openFeedbackMenu())}
-            aria-label={showEmailDot ? 'Feedback, new' : undefined}
             aria-haspopup="menu"
             aria-expanded={feedbackMenuOpen}
             className={`${FOOTER_COLUMN} text-gray-600 hover:bg-gray-50 hover:text-gray-900 ${feedbackMenuOpen ? 'bg-gray-100' : ''}`}
           >
             <span className="relative flex-shrink-0">
               <MessageSquare className="h-[18px] w-[18px]" aria-hidden="true" />
-              {showEmailDot && <NewDot testId="feedback-new-dot" />}
             </span>
             <span>Feedback</span>
           </button>
