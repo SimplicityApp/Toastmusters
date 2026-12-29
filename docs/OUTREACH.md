@@ -189,6 +189,9 @@ npm run outreach -- contact "River Speakers" --kind club_inbox --address … --s
 npm run outreach -- basis <contact id> --basis published --url https://…/contact --no-refusal-on-page --on 2026-12-22
 ```
 
+An imported address marked `personal` may be the club's own inbox after all. When the page shows
+that, add `--kind club_inbox` to `basis`.
+
 ### 4. Write, approve, send
 
 ```bash

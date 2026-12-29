@@ -212,8 +212,11 @@ export function addContact(db, clubId, { kind, address, name = null, role = null
 export const listContacts = (db, clubId) => db.prepare('SELECT * FROM contacts WHERE club_id = ? ORDER BY id').all(clubId);
 export const getContact = (db, id) => db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) ?? null;
 
-/** Record why we may write to a contact, with the evidence and its date. */
-export function setBasis(db, contactId, { basis, note, on, source }) {
+/**
+ * Record why we may write to a contact, with the evidence and its date. The page
+ * also shows whose address it is, so `kind` corrects what a list guessed.
+ */
+export function setBasis(db, contactId, { basis, note, on, source, kind }) {
   const contact = getContact(db, contactId);
   if (!contact) throw new Error(`No contact ${contactId}.`);
   const date = isoDate(on);
@@ -221,8 +224,8 @@ export function setBasis(db, contactId, { basis, note, on, source }) {
   if (basis === 'published' && !hostOf(source ?? contact.source)) {
     throw new Error('A published address needs the web page it is published on as its source.');
   }
-  db.prepare('UPDATE contacts SET basis = ?, basis_note = ?, basis_on = ?, source = ?, verified_on = ? WHERE id = ?').run(
-    basis, note.trim(), date, source ?? contact.source, basis === 'published' ? date : contact.verified_on, contactId
+  db.prepare('UPDATE contacts SET basis = ?, basis_note = ?, basis_on = ?, source = ?, verified_on = ?, kind = ? WHERE id = ?').run(
+    basis, note.trim(), date, source ?? contact.source, basis === 'published' ? date : contact.verified_on, kind ?? contact.kind, contactId
   );
 }
 

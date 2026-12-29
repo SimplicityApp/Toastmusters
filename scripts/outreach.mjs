@@ -48,7 +48,7 @@ The ledger
   evidence <club> --kind <kind> --note <text> [--url <page>] [--with <club>] [--on <date>]
   contact <club> --kind <kind> --address <address> --source <page or how we got it> [--name <n>] [--role <r>]
   basis <contact id> --basis express|customer|inquiry --note <evidence> --on <date>
-  basis <contact id> --basis published --url <page> --no-refusal-on-page --on <date>
+  basis <contact id> --basis published --url <page> --no-refusal-on-page --on <date> [--kind <kind>]
   reference <club> --yes|--no --note <who said it and where> --on <date>
   stop <club or address> --reason <why>
   settings [<name>=<value> ...]    who the messages are from
@@ -238,7 +238,7 @@ const commands = {
       }
       note = `published at ${flags.url}; the page has no word against such messages${note ? `; ${note}` : ''}`;
     }
-    setBasis(db, whole(id, 'a contact id (see "club")'), { basis, note: need(note, '--note, the evidence'), on: need(flags.on, '--on, the date'), source: flags.url });
+    setBasis(db, whole(id, 'a contact id (see "club")'), { basis, note: need(note, '--note, the evidence'), on: need(flags.on, '--on, the date'), source: flags.url, kind: flags.kind });
     const contact = getContact(db, Number(id));
     const club = getClub(db, contact.club_id);
     const problems = contactProblems(contact, club, { suppressed: suppressedAddresses(db) });

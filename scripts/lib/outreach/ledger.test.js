@@ -174,6 +174,17 @@ describe('contacts', () => {
     expect(getClub(db, a).do_not_contact_reason).toBe('opted_out');
     expect(getClub(db, b).do_not_contact_reason).toBe('opted_out');
   });
+
+  it("takes whose address it is from the page, over what a list guessed", () => {
+    const db = testLedger();
+    const { id } = upsertClub(db, { name: 'River Speakers' });
+    const contact = addContact(db, id, { kind: 'personal', address: 'river@mail.example', source: 'a list' });
+    const page = { basis: 'published', note: 'the club inbox', on: '2026-12-01', source: 'https://river.example/contact' };
+    setBasis(db, contact.id, page);
+    expect(getContact(db, contact.id).kind).toBe('personal');
+    setBasis(db, contact.id, { ...page, kind: 'club_inbox' });
+    expect(getContact(db, contact.id).kind).toBe('club_inbox');
+  });
 });
 
 describe("the app's own records", () => {
