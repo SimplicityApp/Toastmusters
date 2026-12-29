@@ -17,6 +17,7 @@ now `find` and `reconcile` load KV into it in memory, and D1 comes in slice 2.
 | Durable Object `CLUB_PLACES` | per club, the uids that hold one of its places | while the club exists | leaving or removal |
 | Durable Object `POLL_ROOM` | one live poll: question, tally, who voted | the poll, 24 hours at most | its alarm when the poll expires |
 | Stripe | customers, subscriptions, invoices, the buyer's billing details | as Stripe and tax law require | nothing of ours; billing history is kept on purpose |
+| Buy Me a Coffee | donations, with the supporter's name, email and note; we keep the payment only (`bmc:`) | as Buy Me a Coffee keeps it | nothing of ours |
 | Zoom | the account itself; we hold only its uid, email and name (`contact:zoom:`) | as Zoom keeps it | Zoom; our copy goes with an uninstall that asks for it |
 | Resend | announcement and club-link emails sent, with the address | Resend's log retention | Resend |
 | PostHog | product events under `zoom:<uid>`, never an email or name | the project's retention | by request, per person |
@@ -47,6 +48,7 @@ the two lists to each other). "Backed up: no" marks keys that live two days or l
 | `stripe:customer:` | Stripe customer to Zoom user | Stripe metadata | until deleted | nothing (billing record) | yes |
 | `stripe:customer-by-uid:zoom:` | Zoom user to Stripe customer | Stripe metadata | until deleted | nothing (billing record) | yes |
 | `stripe:event:` | webhook events already handled | this key | 30 days | KV expiry | yes |
+| `bmc:` | a Buy Me a Coffee payment: amount, currency, events; nothing about the supporter | Buy Me a Coffee | until deleted | nothing | yes |
 | `club:` | club record: name, code, plan, owner, kit | this key | until deleted | nothing | yes |
 | `club-by-code:` | join code to club | `club:` | until the code is rotated | code rotation | yes |
 | `club-by-customer:` | Stripe customer to club | `club:` | until deleted | nothing | yes |

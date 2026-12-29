@@ -31,6 +31,7 @@ export const KV_PREFIXES = Object.freeze([
   { prefix: 'stripe:customer:', purpose: 'Stripe customer to Zoom user', sourceOfTruth: 'Stripe metadata', kept: KEPT, deletedBy: 'nothing (billing record)', backup: true },
   { prefix: 'stripe:customer-by-uid:zoom:', purpose: 'Zoom user to Stripe customer', sourceOfTruth: 'Stripe metadata', kept: KEPT, deletedBy: 'nothing (billing record)', backup: true },
   { prefix: 'stripe:event:', purpose: 'webhook events already handled', sourceOfTruth: SELF, kept: '30 days', deletedBy: 'KV expiry', backup: true },
+  { prefix: 'bmc:', purpose: 'a Buy Me a Coffee payment: amount, currency, events; nothing about the supporter', sourceOfTruth: 'Buy Me a Coffee', kept: KEPT, deletedBy: 'nothing', backup: true },
 
   // Clubs.
   { prefix: 'club:', purpose: 'club record: name, code, plan, owner, kit', sourceOfTruth: SELF, kept: KEPT, deletedBy: 'nothing', backup: true },
