@@ -13,6 +13,7 @@ export * from './surveyIds.js';
 export * from './appLinks.js';
 export * from './analyticsRelay.js';
 export * from './exceptionScrub.js';
+export * from './clickCapture.js';
 export * from './storageEvents.js';
 export * from './profileMerge.js';
 export * from './profileSync.js';

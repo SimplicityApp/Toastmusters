@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Music, SkipForward, VideoOff, X } from 'lucide-react';
-import { BREAK_QUICK_PICKS, BREAK_ROLE, breakTrackLabel } from '@toastmaster-timer/shared';
+import { BREAK_QUICK_PICKS, BREAK_ROLE, breakTrackLabel, timeFieldControl } from '@toastmaster-timer/shared';
 import { soundEngine, useNowPlaying, useSoundSettings, useSoundsAccess } from '../hooks/useSounds';
 import { formatThreshold } from './format';
 
@@ -93,6 +93,7 @@ export function TimeField({ label, value, mode, onChange, tone = 'text-slate-600
     <label className={`flex min-w-0 flex-col gap-[3px] text-[11px] font-semibold ${tone}`}>
       {label}
       <input
+        data-ph-capture-attribute-control={timeFieldControl(label)}
         value={text}
         inputMode={mode === 'seconds' ? 'numeric' : 'text'}
         onChange={(event) => setText(event.target.value)}
@@ -116,6 +117,7 @@ export function TimeModeSwitch({ mode, onModeChange }) {
           key={id}
           type="button"
           aria-pressed={mode === id}
+          data-ph-capture-attribute-control={`time-mode-${id}`}
           onClick={() => onModeChange(id)}
           className={`rounded-[5px] px-1.5 py-0.5 ${mode === id ? 'bg-white font-semibold text-gray-900' : 'text-slate-500'}`}
         >
@@ -166,6 +168,7 @@ export function BreakPanel({ seconds, explanation, mode, onModeChange, onChange 
           <button
             key={value}
             type="button"
+            data-ph-capture-attribute-control="break-length"
             aria-pressed={!custom && seconds === value}
             onClick={() => {
               setCustom(false);
@@ -176,7 +179,7 @@ export function BreakPanel({ seconds, explanation, mode, onModeChange, onChange 
             {Math.round(value / 60)} min
           </button>
         ))}
-        <button type="button" aria-pressed={custom} onClick={() => setCustom(true)} className={custom ? on : off}>
+        <button type="button" data-ph-capture-attribute-control="break-length-custom" aria-pressed={custom} onClick={() => setCustom(true)} className={custom ? on : off}>
           Custom
         </button>
       </div>

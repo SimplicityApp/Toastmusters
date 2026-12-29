@@ -367,6 +367,9 @@ With #298 a card takes about 0.15 s there, so this run did not hold the count-up
 benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the timer, speaker and stage controls get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
 - Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
   `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
   spec, so `verified_at`, `verified_on` and `status` stay as they are.

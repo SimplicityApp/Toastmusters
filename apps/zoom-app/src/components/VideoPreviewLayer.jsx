@@ -247,6 +247,7 @@ export default function VideoPreviewLayer({
           >
             <button
               type="button"
+              data-ph-capture-attribute-control="club-badge-drag"
               onPointerDown={handleBadgePointerDown}
               className={`block w-full touch-none select-none rounded-lg ${
                 draggingBadge ? 'cursor-grabbing' : 'cursor-grab'
@@ -273,6 +274,7 @@ export default function VideoPreviewLayer({
                   <>
                     <button
                       type="button"
+                      data-ph-capture-attribute-control="club-badge-smaller"
                       onClick={() => onAdjustBadgeScale?.(-1)}
                       className={controlButton}
                       aria-label="Make the club badge smaller"
@@ -281,6 +283,7 @@ export default function VideoPreviewLayer({
                     </button>
                     <button
                       type="button"
+                      data-ph-capture-attribute-control="club-badge-larger"
                       onClick={() => onAdjustBadgeScale?.(1)}
                       className={controlButton}
                       aria-label="Make the club badge larger"
@@ -291,6 +294,7 @@ export default function VideoPreviewLayer({
                 )}
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="club-badge-visible"
                   onClick={() => onToggleBadgeVisible?.()}
                   className={controlButton}
                   aria-label={
@@ -304,6 +308,7 @@ export default function VideoPreviewLayer({
                 {badgeMoved && (
                   <button
                     type="button"
+                    data-ph-capture-attribute-control="club-badge-reset"
                     onClick={() => onResetBadgePlacement?.()}
                     className={controlButton}
                     aria-label="Reset to club position"
@@ -347,6 +352,7 @@ export default function VideoPreviewLayer({
         >
           <button
             type="button"
+            data-ph-capture-attribute-control="count-up-drag"
             onPointerDown={handlePointerDown}
             className={`flex items-center gap-1 px-2 py-1 rounded-md ${hover ? 'bg-gray-900/90' : 'bg-black/35'} border border-white/50 text-white text-sm font-mono font-semibold touch-none select-none ${
               dragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -373,6 +379,7 @@ export default function VideoPreviewLayer({
               <>
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="count-up-smaller"
                   onClick={() => onAdjustReadoutScale?.(-1)}
                   className={controlButton}
                   aria-label="Make the count-up smaller"
@@ -381,6 +388,7 @@ export default function VideoPreviewLayer({
                 </button>
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="count-up-larger"
                   onClick={() => onAdjustReadoutScale?.(1)}
                   className={controlButton}
                   aria-label="Make the count-up larger"
@@ -392,6 +400,7 @@ export default function VideoPreviewLayer({
             const eyeButton = (
               <button
                 type="button"
+                data-ph-capture-attribute-control="count-up-visible"
                 onClick={() => onToggleReadoutVisible?.()}
                 className={controlButton}
                 aria-label={readoutVisible ? 'Hide the count-up from your video' : 'Show the count-up on your video'}
