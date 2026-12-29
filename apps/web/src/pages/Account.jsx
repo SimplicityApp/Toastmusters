@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Sparkles, Check, ExternalLink, LogOut } from 'lucide-react'
-import { refreshEntitlement, createClub, promotionCheckoutLine } from '@toastmaster-timer/shared'
+import { refreshEntitlement, createClub, promotionCheckoutLine, PAST_DUE_GRACE_MS } from '@toastmaster-timer/shared'
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard'
 import { useEntitlement, useWebIdentity } from '../hooks/useEntitlement'
 import { useFlag } from '../hooks/useFlag'
@@ -157,6 +157,18 @@ export default function Account() {
     window.location.assign('/')
   }
 
+  const planLine = () => {
+    if (entitlement.source === 'club') return 'Through your club.'
+    if (entitlement.source === 'grant') return 'Complimentary access.'
+    if (!entitlement.currentPeriodEnd) return 'Active.'
+    // The period end is the last day paid for; a failed payment leaves a week after it.
+    const owing = entitlement.status === 'past_due'
+    const date = new Date(entitlement.currentPeriodEnd + (owing ? PAST_DUE_GRACE_MS : 0)).toLocaleDateString()
+    if (entitlement.cancelAtPeriodEnd) return `Ends on ${date}.`
+    if (owing) return `Your last payment did not go through. Update your card by ${date} to keep Pro.`
+    return `Renews on ${date}.`
+  }
+
   const renderPlan = () => {
     if (!known) return <p className="text-gray-300">Checking your plan…</p>
 
@@ -168,15 +180,7 @@ export default function Account() {
             <span className="text-lg font-semibold">Pro</span>
           </div>
           <p className="mt-2 text-gray-300">
-            {entitlement.source === 'club'
-              ? 'Through your club.'
-              : entitlement.source === 'grant'
-              ? 'Complimentary access.'
-              : entitlement.cancelAtPeriodEnd && entitlement.currentPeriodEnd
-                ? `Ends on ${new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.`
-                : entitlement.currentPeriodEnd
-                  ? `Renews on ${new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.`
-                  : 'Active.'}
+            {planLine()}
             {' '}Your settings and card artwork follow you between the web and Zoom.
           </p>
           {/* A club member never bought anything here, so there is no portal

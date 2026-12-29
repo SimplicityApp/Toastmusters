@@ -294,6 +294,91 @@ describe('a customer with two subscriptions', () => {
   });
 });
 
+// Dates and shapes as Stripe sent them in the test-mode replay of #336: the
+// renewal of 2026-12-19 fails, and Stripe gives up on 2027-01-10.
+describe('a renewal that is not paid', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const RENEWAL = Date.parse('2026-12-19T23:16:00Z');
+  const GAVE_UP = Date.parse('2027-01-10T00:33:00Z');
+  const NEXT = { monthly: Date.parse('2027-01-19T23:16:00Z'), yearly: Date.parse('2027-12-19T23:16:00Z') };
+
+  const renewed = (plan, over = {}) =>
+    activeSub({
+      items: { data: [{ price: { lookup_key: `pro_${plan}` }, current_period_start: RENEWAL / 1000, current_period_end: NEXT[plan] / 1000 }] },
+      latest_invoice: { id: 'in_2', status: 'open' },
+      ...over,
+    });
+  const pastDue = (plan) => renewed(plan, { status: 'past_due' });
+  const canceled = (plan, at, reason, invoice) =>
+    renewed(plan, {
+      status: 'canceled', ended_at: at / 1000, latest_invoice: { id: 'in_2', status: invoice }, cancellation_details: { reason },
+    });
+
+  let delivered;
+
+  beforeEach(() => {
+    delivered = 0;
+    kv.store.set(clubByCustomerKey('cus_1'), 'club-1');
+    kv.store.set(clubKey('club-1'), JSON.stringify({ name: 'Downtown', status: 'active', currentPeriodEnd: RENEWAL }));
+  });
+
+  const now = async (sub) => {
+    delivered += 1;
+    stripe.retrieveSubscription.mockResolvedValue(sub);
+    // An event's own copy has the invoice's id, never the invoice.
+    const res = await deliver(event('customer.subscription.updated', { ...sub, latest_invoice: 'in_2' }, `evt_unpaid_${delivered}`));
+    expect(res.status).toBe(200);
+  };
+  /** Whether the buyer and a member of their club have Pro. */
+  const access = async (at) => {
+    const buyer = await resolveEntitlement(env, 'u1', at);
+    const member = await resolveAccess(env, { uid: 'u2', clubId: 'club-1' }, at);
+    return [buyer.entitled, member.entitled];
+  };
+
+  it.each(['monthly', 'yearly'])('keeps Pro for 7 days after the last paid period (%s)', async (plan) => {
+    await now(renewed(plan));
+    await now(pastDue(plan));
+    expect(await access(RENEWAL + 7 * DAY - 1)).toEqual([true, true]);
+    expect(await access(RENEWAL + 7 * DAY)).toEqual([false, false]);
+  });
+
+  it.each([
+    ['Stripe gives up', GAVE_UP, 'payment_failed', 'open'],
+    ['Stripe gives up and writes the invoice off', GAVE_UP, 'payment_failed', 'uncollectible'],
+    ['the buyer cancels while owing', RENEWAL + 2 * DAY, 'cancellation_requested', 'open'],
+  ])('gives no Pro for the unpaid period once %s', async (_label, at, reason, invoice) => {
+    await now(pastDue('yearly'));
+    await now(canceled('yearly', at, reason, invoice));
+    expect(await access(at)).toEqual([false, false]);
+  });
+
+  it('gives the whole new period once the payment goes through', async () => {
+    await now(pastDue('monthly'));
+    await now(renewed('monthly', { latest_invoice: { id: 'in_2', status: 'paid' } }));
+    for (const who of [await resolveEntitlement(env, 'u1', RENEWAL + 8 * DAY), JSON.parse(kv.store.get(clubKey('club-1')))]) {
+      expect(who).toMatchObject({ status: 'active', currentPeriodEnd: NEXT.monthly });
+    }
+    expect(await access(RENEWAL + 8 * DAY)).toEqual([true, true]);
+  });
+
+  it('keeps Pro to the end of a paid period someone cancels in', async () => {
+    await now(canceled('monthly', RENEWAL + 2 * DAY, 'cancellation_requested', 'paid'));
+    expect(await access(NEXT.monthly - 1)).toEqual([true, true]);
+    expect(await access(NEXT.monthly)).toEqual([false, false]);
+  });
+
+  it('counts from the paid period without a secret key to ask Stripe with', async () => {
+    stripe = undefined;
+    env.STRIPE_SECRET_KEY = undefined;
+    const send = (sub, id) => deliver(event('customer.subscription.updated', { ...sub, latest_invoice: 'in_2' }, id));
+    await send(pastDue('monthly'), 'evt_keyless_1');
+    expect((await resolveEntitlement(env, 'u1', RENEWAL + 7 * DAY)).entitled).toBe(false);
+    await send(canceled('monthly', GAVE_UP, 'payment_failed', 'open'), 'evt_keyless_2');
+    expect((await resolveEntitlement(env, 'u1', GAVE_UP)).entitled).toBe(false);
+  });
+});
+
 describe('the club a payment leaves behind', () => {
   const checkout = (over = {}) => ({
     id: 'cs_1',

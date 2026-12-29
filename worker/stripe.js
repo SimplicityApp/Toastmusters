@@ -116,16 +116,23 @@ export function createStripeClient(env, { fetchImpl } = {}) {
       return request('POST', '/billing_portal/sessions', params);
     },
 
+    /** With its latest invoice, which says whether the current period is paid. */
     retrieveSubscription(id) {
-      return request('GET', `/subscriptions/${encodeURIComponent(id)}`);
+      return request('GET', `/subscriptions/${encodeURIComponent(id)}`, { expand: ['latest_invoice'] });
     },
 
     /**
      * Every subscription of a customer, ended ones included (Stripe leaves
-     * those out unless asked). A deleted customer's are still listed.
+     * those out unless asked), each with its latest invoice. A deleted
+     * customer's are still listed.
      */
     async listSubscriptions(customerId) {
-      const result = await request('GET', '/subscriptions', { customer: customerId, status: 'all', limit: 100 });
+      const result = await request('GET', '/subscriptions', {
+        customer: customerId,
+        status: 'all',
+        limit: 100,
+        expand: ['data.latest_invoice'],
+      });
       return result?.data ?? [];
     },
 

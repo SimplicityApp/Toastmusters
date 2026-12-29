@@ -92,6 +92,30 @@ describe('Account', () => {
     expect(screen.getByText(/Renews on/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['a failed payment', {}, /^Your last payment did not go through\. Update your card by (.+) to keep Pro\./],
+    ['a failed payment on a plan set to cancel', { cancelAtPeriodEnd: true }, /^Ends on (.+?)\./],
+  ])('gives the date Pro really ends after %s', async (_label, over, line) => {
+    const paidUntil = Date.now() - 2 * 24 * 60 * 60 * 1000;
+    const entitlement = {
+      plan: 'pro', entitled: true, status: 'past_due', currentPeriodEnd: paidUntil, source: 'subscription', ...over,
+    };
+    stubMe({ uid: 'u1', entitlement });
+    const { setEntitlement } = await import('@toastmaster-timer/shared');
+    setEntitlement(entitlement);
+    setFlags({ pro: true });
+
+    render(
+      <MemoryRouter initialEntries={['/account']}>
+        <Account />
+      </MemoryRouter>
+    );
+    const text = (await screen.findByText(line)).textContent;
+    expect(text.match(line)[1]).toBe(new Date(paidUntil + 7 * 24 * 60 * 60 * 1000).toLocaleDateString());
+    expect(screen.queryByText(/Renews on/)).toBeNull();
+    expect(screen.getByText('Manage billing')).toBeInTheDocument();
+  });
+
   it('offers the two prices to a signed-in free user', async () => {
     stubMe({ uid: 'u1', entitlement: { plan: 'free', entitled: false } });
     const { setEntitlement } = await import('@toastmaster-timer/shared');

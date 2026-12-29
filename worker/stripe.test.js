@@ -72,13 +72,21 @@ describe('createStripeClient', () => {
     expect(init.method).toBe('GET');
   });
 
+  it('reads a subscription with its latest invoice, which says whether the period is paid', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ id: 'sub_1' }), { status: 200 }));
+    const stripe = createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
+
+    expect(await stripe.retrieveSubscription('sub_1')).toEqual({ id: 'sub_1' });
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://api.stripe.com/v1/subscriptions/sub_1?expand%5B0%5D=latest_invoice');
+  });
+
   it('lists every subscription of a customer, ended ones included', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: [{ id: 'sub_2' }, { id: 'sub_1' }] }), { status: 200 }));
     const stripe = createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
 
     expect(await stripe.listSubscriptions('cus_1')).toEqual([{ id: 'sub_2' }, { id: 'sub_1' }]);
     const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toBe('https://api.stripe.com/v1/subscriptions?customer=cus_1&status=all&limit=100');
+    expect(url).toBe('https://api.stripe.com/v1/subscriptions?customer=cus_1&status=all&limit=100&expand%5B0%5D=data.latest_invoice');
     expect(init.method).toBe('GET');
   });
 
