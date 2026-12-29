@@ -225,6 +225,12 @@ was clicked.
   production. Only the date moved; no step changes. `reconnectCampaign.test.js` (the dates) and
   `e2e/web.reconnect.spec.js` ("the homepage shows the reconnect banner while the scope-update
   campaign runs", and no banner once it is over) stand in until RL-05 runs.
+- Reviewed (`seo/pro-page-in-search`, 2026-12-24): `worker/old-web-host.js` adds `/pro` to the pages
+  the old simple-tech host 301s to www.toastmusters.com, except where that host is `WEB_ORIGIN`
+  (dev), so the Zoom app's signed-in link to it still lands there ([web-handoff](web-handoff.md)
+  WH-03). The reconnect redirect, the mark and the reconnect page are unchanged; no step moves and
+  no real run needed. `worker/routing.test.js` ("keeps /pro on the old host while that host is
+  WEB_ORIGIN…") and `worker/auth-handoff.test.js` stand in.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
   new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
   pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark

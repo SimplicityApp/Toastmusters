@@ -126,6 +126,7 @@
       </div>
       <label for="f-subject">Subject</label><input id="f-subject" type="text" autocomplete="off">
       <label for="f-preheader">Preview line <span class="opt">(optional, shown after the subject in inboxes)</span></label><input id="f-preheader" type="text" autocomplete="off">
+      <label for="f-greeting">Greeting <span class="opt">(optional, such as Happy holidays; the name and "!" are added; empty means "Hi Alex,")</span></label><input id="f-greeting" type="text" autocomplete="off">
       <label for="f-paragraphs">Body <span class="opt">(a blank line between paragraphs; https links become clickable)</span></label><textarea id="f-paragraphs"></textarea>
       <div class="row">
         <div><label for="f-ctaLabel">Button text <span class="opt">(optional)</span></label><input id="f-ctaLabel" type="text" autocomplete="off"></div>
@@ -317,7 +318,7 @@
   }
 
   // ---- the campaign form -------------------------------------------------
-  const fields = ['id', 'from', 'replyTo', 'subject', 'preheader', 'paragraphs', 'ctaLabel', 'ctaUrl', 'signoff', 'senderName', 'senderContact'];
+  const fields = ['id', 'from', 'replyTo', 'subject', 'preheader', 'greeting', 'paragraphs', 'ctaLabel', 'ctaUrl', 'signoff', 'senderName', 'senderContact'];
   const field = (name) => $(`f-${name}`);
 
   function toForm(c) {
@@ -327,6 +328,7 @@
     field('replyTo').value = c.replyTo ?? '';
     field('subject').value = c.subject ?? '';
     field('preheader').value = c.preheader ?? '';
+    field('greeting').value = c.greeting ?? '';
     field('paragraphs').value = (c.paragraphs ?? []).join('\n\n');
     field('ctaLabel').value = c.cta?.label ?? '';
     field('ctaUrl').value = c.cta?.url ?? '';
@@ -363,6 +365,7 @@
     setOptional('replyTo', text('replyTo'));
     c.subject = text('subject');
     setOptional('preheader', text('preheader'));
+    setOptional('greeting', text('greeting'));
     c.paragraphs = field('paragraphs').value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     const cta = { label: text('ctaLabel'), url: text('ctaUrl') };
     setOptional('cta', cta.label || cta.url ? cta : null);

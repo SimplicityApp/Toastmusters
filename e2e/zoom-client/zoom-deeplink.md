@@ -106,6 +106,8 @@ Evidence: `appLinks.test.js`; curl 302.
   "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters
   International" linking to /about, and an About link in the footer. Plain web links; no deeplink
   changes and no step moves. `Landing.test.jsx` and `e2e/web.reconnect.spec.js` stand in.
+- Reviewed (`seo/pro-page-in-search`, 2026-12-24): `Landing.jsx` gains a footer link to `/pro`. A
+  plain web link; no deeplink changes and no step moves. `apps/web/src/proPage.test.js` stands in.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `Landing.jsx` gains four FAQ entries (own
   background between speeches, going back to the old look, Zoom's Allow prompt, approving the app
   again), a link under the FAQ to the new `/new-look` guide, and that guide in the footer. Plain
