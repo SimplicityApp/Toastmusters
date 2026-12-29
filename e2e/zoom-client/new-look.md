@@ -818,7 +818,8 @@ client when added (2026-12-24): see the first note under Not covered.
   too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
   Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.
 - Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
-  `speaker_name`. Nothing on screen and no SDK call changes; no step moves. `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
   `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Copy in Zoom (`fix/zoom-copy-native`): every Copy button that copies text now copies the way
   Ctrl+C does, falling back to `navigator.clipboard`, then to the selected text (Copy image

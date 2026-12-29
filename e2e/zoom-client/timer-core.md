@@ -132,8 +132,11 @@ the app is open. Then press START on any role.
 Expect: the `timer_started` event for this START has `audience_size` equal to the count in
 Zoom's Participants panel at the moment of the press (late joiners included), alongside the
 usual `role` and `timing_rules`, and no `speaker_name`. A host-only test meeting gives
-`audience_size: 1`; that is accepted as proof the property is attached. No names leave the
-device, only the number. The timer starts at once, not after the participant read.
+`audience_size: 1`; that is accepted as proof the property is attached. With a name in the
+field it also has `speaker_named: true` and `speakers_timed`, the number of different names
+timed so far in this meeting; without one, `speaker_named: false` and the number unchanged.
+No names leave the device, only the numbers. The timer starts at once, not after the
+participant read.
 Evidence: PostHog `timer_started` for this START (`audience_size`, `zoom_meeting_id`);
 screenshot of Zoom's Participants count at the press. Note whether a second participant was
 present.
@@ -519,6 +522,10 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`; `timer_started` sends how many speakers were timed instead (`speaker_named`, `speakers_timed`), counted on
+  the device. Nothing on screen and no SDK call changes; only the PostHog evidence of TC-11, TC-13 and TC-15 moves.
+  `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
 
 ### TC-20 · auto · Built-in cards go as pixels on a computer (#266)
@@ -763,10 +770,6 @@ Do:
 Expect:
 - 1, 2 and 4: green, yellow and red are on the video within a second of their time, each until the next, and the time on the
   video goes on every second, all with the app covered. Nothing jumps when the app is shown.
-- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
-  `speaker_name`. Nothing on screen and no SDK call changes; only the PostHog evidence of
-  TC-11, TC-13 and TC-15 moves. `LiveTab.test.jsx`, `TimerContext.test.jsx` and
-  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - 3: the same after 5 minutes covered. Chromium, which Zoom for Windows uses, holds a hidden page's own timers back to one a
   minute from then on, so run this part on Windows above all.
 Evidence: screenshots of the video with the chat over the app, one just before and one 2 seconds after each colour is due.

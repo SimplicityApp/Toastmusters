@@ -126,8 +126,13 @@ describe('LiveTab', () => {
       await user.click(screen.getByRole('button', { name: /start/i }));
 
       await waitFor(() => {
-        expect(trackEvent).toHaveBeenCalledWith('timer_started', { role: 'Standard Speech' });
+        expect(trackEvent).toHaveBeenCalledWith('timer_started', {
+          role: 'Standard Speech',
+          speaker_named: true,
+          speakers_timed: 1,
+        });
       });
+      expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('Jane');
     });
   });
 
