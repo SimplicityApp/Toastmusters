@@ -1801,6 +1801,26 @@ describe('/api/resend/webhook', () => {
   });
 });
 
+describe('/api/webhooks/buymeacoffee', () => {
+  it('answers a signed delivery where it lands, on the apex too', async () => {
+    const { makeKv: makeFullKv } = await import('./durable-object-fake.js');
+    const { signBmcPayload } = await import('./bmc-webhook.js');
+    const env = { ...makeEnv(['/index.html']), PROFILES: makeFullKv(), BMC_WEBHOOK_SECRET: 'routing-bmc-key' };
+    const body = JSON.stringify({ event_id: 1, type: 'donation.created', live_mode: true, created: 1719825600, attempt: 1, data: { id: 98765, amount: 5, currency: 'USD' } });
+    const res = await worker.fetch(
+      new Request('https://toastmusters.com/api/webhooks/buymeacoffee', {
+        method: 'POST',
+        headers: { host: 'toastmusters.com', 'cf-visitor': JSON.stringify({ scheme: 'https' }), 'x-signature-sha256': signBmcPayload(body, env.BMC_WEBHOOK_SECRET) },
+        body,
+      }),
+      env,
+      ctx
+    );
+    expect(res.status).toBe(200);
+    expect(env.PROFILES.store.has('bmc:donation:98765')).toBe(true);
+  });
+});
+
 describe('/unsubscribe', () => {
   afterEach(() => vi.restoreAllMocks());
 
