@@ -1,14 +1,13 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { EMAIL_UPDATES_WORDING, recordSpeechFinished, resetFlagsForTests } from '@toastmaster-timer/shared';
+import { EMAIL_UPDATES_WORDING, resetFlagsForTests } from '@toastmaster-timer/shared';
 import Footer from './Footer';
 import { ToastProvider } from '../context/ToastContext';
 import { LookContext } from '../b/LookContext';
 import { getEmailUpdates, setEmailUpdates } from '../utils/emailUpdates';
 import { trackEvent } from '../utils/posthog';
 
-// The email switch in the footer's Feedback menu, its "Learn more", and the dot
-// that points at it. Stubbed as in Footer.test.jsx: the real module pulls in
+// The email switch in the footer's Feedback menu, its "Learn more". Stubbed as in Footer.test.jsx: the real module pulls in
 // @zoom/appssdk.
 vi.mock('../utils/zoomSdk', () => ({ openExternalUrl: vi.fn() }));
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
@@ -50,15 +49,21 @@ function openMenu(state, look = 'classic') {
 const learnMore = () => fireEvent.click(screen.getByRole('menuitem', { name: 'Learn more' }));
 
 describe('the switch', () => {
-  it('starts off, says what the emails are for, and is no yes until it is pressed', () => {
-    openMenu(at('ask'));
+  it('is on unless it was turned off, and says so without sending anything', () => {
+    openMenu(at('on'));
+    expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(theSwitch()).toHaveAccessibleDescription('On unless you turn it off.');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows off after someone turned it off, and is no yes until it is pressed again', () => {
+    openMenu(at('off'));
     expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
-    expect(theSwitch()).toHaveAccessibleDescription('And offers, now and then.');
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sends a yes with the words it answered, and stays in view so it can be taken back', async () => {
-    openMenu(at('ask'));
+    openMenu(at('off'));
     fireEvent.click(theSwitch());
     expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByText(/^Thank you/)).toBeInTheDocument();
@@ -74,11 +79,11 @@ describe('the switch', () => {
 
   it('goes back, and says so, when the answer did not save', async () => {
     respond = async () => ({ ok: false });
-    openMenu(at('ask'));
+    openMenu(at('off'));
     fireEvent.click(theSwitch());
     expect(await screen.findByText(/may not have saved/)).toBeInTheDocument();
     expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
-    expect(getEmailUpdates().status).toBe('ask');
+    expect(getEmailUpdates().status).toBe('off');
     expect(trackEvent).not.toHaveBeenCalled();
   });
 
@@ -102,7 +107,7 @@ describe('the switch', () => {
   });
 
   it('is reached with the arrow keys, like the rest of the menu', () => {
-    openMenu(at('ask'));
+    openMenu(at('off'));
     const menu = screen.getByRole('menu', { name: 'Feedback' });
     screen.getByRole('menuitem', { name: 'Rate the app' }).focus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
@@ -130,7 +135,7 @@ describe.each(['classic', 'b'])('Learn more, %s look', (look) => {
   const question = () => screen.findByRole('dialog', { name: 'Email me about new features?' });
 
   it('says what the emails are for, who sends them and how to stop, and pressing nothing changes nothing', async () => {
-    openMenu(at('ask'), look);
+    openMenu(at('off'), look);
     learnMore();
     const dialog = await question();
     expect(dialog).toHaveTextContent('new features, offers and important changes');
@@ -146,7 +151,7 @@ describe.each(['classic', 'b'])('Learn more, %s look', (look) => {
   });
 
   it('No thanks just closes', async () => {
-    openMenu(at('ask'), look);
+    openMenu(at('off'), look);
     learnMore();
     await question();
     press('No thanks');
@@ -177,7 +182,7 @@ describe.each(['classic', 'b'])('Learn more, %s look', (look) => {
   });
 
   it('keeps Tab inside, even when the control that had focus is gone', async () => {
-    openMenu(at('ask'), look);
+    openMenu(at('off'), look);
     learnMore();
     await question();
     document.activeElement.blur();
@@ -189,48 +194,8 @@ describe.each(['classic', 'b'])('Learn more, %s look', (look) => {
   });
 });
 
-describe('the dot on Feedback', () => {
-  const dot = () => screen.queryByTestId('feedback-new-dot');
-  const show = () => render(<ToastProvider><Footer /></ToastProvider>);
-  const finish = (count) => act(() => {
-    for (let i = 0; i < count; i += 1) recordSpeechFinished();
-  });
-
-  it('comes after three speeches and goes for good once the menu has been opened', () => {
-    setEmailUpdates(at('ask'));
-    const first = show();
-    finish(2);
-    expect(dot()).toBeNull();
-    finish(1);
-    expect(dot()).toBeInTheDocument();
-    expect(feedback()).toHaveAccessibleName('Feedback, new');
-    fireEvent.click(feedback());
-    expect(dot()).toBeNull();
-
-    first.unmount();
-    show();
-    expect(dot()).toBeNull();
-  });
-
-  it.each([['nothing to offer', null], ['a yes', at('on')], ['a no', at('off')]])('never shows with %s on record', (_label, state) => {
-    setEmailUpdates(state);
-    show();
-    finish(5);
-    expect(dot()).toBeNull();
-  });
-
-  it('is not used up by a menu that had no switch in it', () => {
-    show();
-    finish(3);
-    fireEvent.click(feedback());
-    fireEvent.click(feedback());
-    act(() => setEmailUpdates(at('ask')));
-    expect(dot()).toBeInTheDocument();
-  });
-});
-
 describe('what the session answered', () => {
-  it.each([undefined, null, {}, { status: 'maybe', postalAddress: 'x' }, { status: 'ask' }])('offers nothing for %j', (value) => {
+  it.each([undefined, null, {}, { status: 'maybe', postalAddress: 'x' }, { status: 'ask', postalAddress: 'x' }])('offers nothing for %j', (value) => {
     setEmailUpdates(value);
     expect(getEmailUpdates()).toBeNull();
   });

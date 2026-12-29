@@ -276,14 +276,20 @@ describe('handleZoomSession', () => {
   it('says where the user stands on email updates, and null where the question cannot be asked', async () => {
     const identified = () => request({ body: { context: context({ uid: 'uid-1', exp: futureExp() }) } });
     const store = new Map([['contact:zoom:uid-1', JSON.stringify({ email: 'a@example.com', updatedAt: 1 })]]);
-    const PROFILES = { get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null) };
+    const PROFILES = {
+      get: async (k, t) => (store.has(k) ? (t === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null),
+      put: async (k, v) => { store.set(k, v); },
+    };
 
     const text = await (await handleZoomSession(identified(), { ...env, PROFILES, ANNOUNCE_POSTAL_ADDRESS: '1 Main St' })).text();
-    expect(JSON.parse(text).emailUpdates).toEqual({ status: 'ask', postalAddress: '1 Main St' });
+    expect(JSON.parse(text).emailUpdates).toEqual({ status: 'on', postalAddress: '1 Main St' });
     expect(text).not.toContain('a@example.com');
 
     const unset = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();
-    expect(unset.emailUpdates).toBeNull();
+    expect(unset.emailUpdates).toEqual({ status: 'on', postalAddress: null });
+    store.set('optout:zoom:uid-1', JSON.stringify({ optedOutAt: 2 }));
+    const off = await (await handleZoomSession(identified(), { ...env, PROFILES })).json();
+    expect(off.emailUpdates).toBeNull();
   });
 
   // Per-user payload: the edge must never hand one person's uid to the next caller.

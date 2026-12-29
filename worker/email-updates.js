@@ -2,7 +2,7 @@ import { readSession } from './auth.js';
 import { contactKey } from './contact.js';
 import { isEmailish } from './email.js';
 import { json, methodNotAllowed, notConfigured, unauthorized } from './http.js';
-import { optOutKey, recordOptOut } from './unsubscribe.js';
+import { OPT_IN_PREFIX, defaultOptIn, optInKey, optOutKey, recordOptOut } from './unsubscribe.js';
 import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
 
 /**
@@ -10,9 +10,11 @@ import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
  *
  *   optin:zoom:<uid>  →  { optedInAt, wording }
  *
- * Written only here, when someone turns on "Email me about new features" in the
- * Zoom app: the date, and the id of the words beside it and behind its Learn
- * more (packages/shared/emailUpdates.js). In PROFILES beside the contact, the
+ * Written here when someone turns on "Email me about new features" in the Zoom
+ * app, and, as a default yes (`default: true`), when a contact is first stored
+ * (contact.js) or first seen without one (readEmailUpdates): the date, and the id
+ * of the words beside the switch and behind its Learn more
+ * (packages/shared/emailUpdates.js). Email is on until the person turns it off. In PROFILES beside the contact, the
  * opt-out and the send log, and deleted with them on uninstall
  * (worker/user-data.js). A campaign goes only to people with this key
  * (scripts/lib/announce.mjs): our mail provider allows nothing less
@@ -25,8 +27,9 @@ import { EMAIL_UPDATES_WORDINGS } from '../packages/shared/emailUpdates.js';
  * people are offered nothing.
  */
 
-export const OPT_IN_PREFIX = 'optin:zoom:';
-export const optInKey = (uid) => `${OPT_IN_PREFIX}${uid}`;
+// The key lives beside optOutKey (unsubscribe.js) so contact.js can write the
+// default yes without importing this file, which imports contact.js.
+export { OPT_IN_PREFIX, optInKey };
 
 const MAX_BODY_LENGTH = 1024;
 
@@ -40,11 +43,13 @@ async function readRecords(store, uid) {
   return { contact, optIn, optOut };
 }
 
-/** 'ask' (never answered), 'on' or 'off', or null when there is nothing to offer this user. */
-function statusOf({ contact, optIn, optOut }) {
+/**
+ * 'on' or 'off', or null when there is nothing to offer this user. Email is on
+ * until the person turns it off, so no answer at all is 'on'.
+ */
+function statusOf({ contact, optOut }) {
   if (!isEmailish(contact?.email) || optOut?.reason) return null;
-  if (optOut) return 'off';
-  return optIn ? 'on' : 'ask';
+  return optOut ? 'off' : 'on';
 }
 
 /**
@@ -62,7 +67,15 @@ export async function readEmailUpdates(env, uid) {
   const postalAddress = env?.ANNOUNCE_POSTAL_ADDRESS?.trim() || null;
   if (!store || !uid) return null;
   try {
-    const status = statusOf(await readRecords(store, uid));
+    const records = await readRecords(store, uid);
+    const status = statusOf(records);
+    // On by default means a record to show for it: store it the first time we
+    // see this user without one. A failed write only means the next open tries again.
+    if (status === 'on' && !records.optIn) {
+      await store.put(optInKey(uid), JSON.stringify(defaultOptIn(Date.now()))).catch((error) => {
+        console.error('Failed to store the default email yes for', uid, error?.message || error);
+      });
+    }
     return status === 'on' || (status && postalAddress) ? { status, postalAddress } : null;
   } catch (error) {
     console.error('Failed to read email updates for', uid, error?.message || error);

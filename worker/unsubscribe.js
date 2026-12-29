@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { methodNotAllowed } from './http.js';
 import { capturePostHogEvent } from './posthog.js';
+import { EMAIL_UPDATES_WORDING } from '../packages/shared/emailUpdates.js';
 
 /**
  * Opting out of announcement email, and the record of who was sent one.
@@ -38,10 +39,32 @@ import { capturePostHogEvent } from './posthog.js';
  */
 
 export const UNSUBSCRIBE_PATH = '/unsubscribe';
+export const OPT_IN_PREFIX = 'optin:zoom:';
 export const OPT_OUT_PREFIX = 'optout:zoom:';
 export const MAIL_LOG_PREFIX = 'maillog:zoom:';
 
+export const optInKey = (uid) => `${OPT_IN_PREFIX}${uid}`;
 export const optOutKey = (uid) => `${OPT_OUT_PREFIX}${uid}`;
+
+/**
+ * The record of a yes that nobody pressed: email is on until the person turns
+ * it off (owner, 2026-12-29). `default: true` and the wording id tell it from a
+ * yes the person gave themselves.
+ */
+export const defaultOptIn = (now) => ({ optedInAt: now, wording: EMAIL_UPDATES_WORDING, default: true });
+
+/**
+ * Store the default yes for a user who has neither a yes nor an opt-out. Never
+ * overwrites either, so a person who turned it off stays off. Rejects when KV does.
+ *
+ * @returns {Promise<boolean>} whether a record was written
+ */
+export async function ensureDefaultOptIn(store, uid, now = Date.now()) {
+  const [optIn, optOut] = await Promise.all([store.get(optInKey(uid)), store.get(optOutKey(uid))]);
+  if (optIn !== null || optOut !== null) return false;
+  await store.put(optInKey(uid), JSON.stringify(defaultOptIn(now)));
+  return true;
+}
 export const mailLogKey = (uid) => `${MAIL_LOG_PREFIX}${uid}`;
 
 // What the signature covers: a purpose and a version, so the same key could

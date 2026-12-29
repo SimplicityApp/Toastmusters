@@ -39,7 +39,6 @@ export function useEmailUpdates() {
 
   return {
     offered: state !== null,
-    unanswered: state?.status === 'ask',
     on: pending ?? (state?.status === 'on'),
     saving: pending !== null,
     postalAddress: state?.postalAddress ?? null,
