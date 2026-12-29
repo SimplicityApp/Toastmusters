@@ -20,7 +20,7 @@ now `find` and `reconcile` load KV into it in memory, and D1 comes in slice 2.
 | Zoom | the account itself; we hold only its uid, email and name (`contact:zoom:`) | as Zoom keeps it | Zoom; our copy goes with an uninstall that asks for it |
 | Resend | announcement and club-link emails sent, with the address | Resend's log retention | Resend |
 | PostHog | product events under `zoom:<uid>`, never an email or name | the project's retention | by request, per person |
-| Encrypted backups (owner's Mac) | a copy of every KV key below marked "yes" | 30 days; the newest of each environment always | `npm run data -- backup` deletes older ones |
+| Encrypted backups (owner's Mac) | a copy of every KV key below marked "yes" | 30 days; the newest of each environment always | every `npm run data` command deletes older ones |
 
 An uninstall that asks us not to keep the data (`purgeUserData`, `worker/user-data.js`) deletes
 the profile, card artwork, contact, settings-move copy, email answer, opt-out and send log. It
@@ -81,8 +81,8 @@ production backup is more than 3 days old.
 
 | Command | Does |
 |---|---|
-| `backup` | writes one encrypted file of every key marked "yes" above, with its expiry and metadata; then deletes backups older than 30 days, never an environment's newest |
-| `restore <file>` | lists the keys in the backup that KV no longer has; with `--apply` writes them, never over an existing key |
+| `backup` | writes one encrypted file of every key marked "yes" above, with its expiry and metadata; (every command then deletes backups older than 30 days, never an environment's newest) |
+| `restore <file>` | lists the keys in the backup that KV no longer has, with a count per prefix; `--only <prefixes>` narrows it; with `--apply` writes them, never over an existing key |
 | `find <text>` | the account, club, membership and billing records for a Zoom user ID, email (any case), club ID or code, Stripe customer or subscription; exits 1 when nothing matches |
 | `reconcile` | every disagreement inside KV and between KV and Stripe, by ID only; exits 1 when there is one |
 | `key` | makes the backup key and keeps it in the Keychain |
@@ -101,11 +101,20 @@ production backup is more than 3 days old.
 
 ### Restore
 
-1. In PostHog, list the users who asked to be forgotten since the backup:
-   `SELECT DISTINCT distinct_id FROM events WHERE event = 'zoom_user_data_purged' AND timestamp > '<backup time>'`.
-2. `npm run data -- restore <file>` to see what is missing.
-3. `npm run data -- restore <file> --apply --forgotten <ids>`, with the ids from step 1 (`zoom:<uid>`
-   or bare uids, comma separated), or `--forgotten none` when there are none.
+1. In PostHog, list the users who asked to be forgotten since the backup. Take the uninstall
+   event too: `zoom_user_data_purged` is sent only after the purge, and is lost if PostHog is
+   unreachable then.
+   `SELECT DISTINCT distinct_id FROM events WHERE timestamp > '<backup time>' AND (event = 'zoom_user_data_purged' OR (event = 'zoom_app_uninstalled' AND properties.purge_requested = true))`.
+2. `npm run data -- restore <file> --forgotten <ids>` to see what is missing, with a count per
+   prefix. The ids are the ones from step 1 (`zoom:<uid>` or bare uids, comma separated, quotes
+   are dropped), or `none`. An id with no key in the backup is warned about: check it.
+3. Decide which prefixes were lost. Missing is not the same as lost: a key the Worker deleted on
+   purpose since the backup is missing too, and writing it back undoes that deletion. A removed
+   member gets the club's Pro back (`club-member:`, `club-of:zoom:`), a rotated join code works
+   again (`club-by-code:`), an unblocked member is blocked again, a deleted grant gives Pro again
+   (`grant:zoom:`), a resolved `club-pending:` and merged `speech:` keys reappear. Unless the
+   whole namespace was lost, restore only the lost prefixes with `--only`.
+4. `npm run data -- restore <file> --apply --forgotten <ids> [--only <prefix,prefix,…>]`.
 
 For those users, restore skips exactly the keys `purgeUserData` deletes, by running that code, and
 puts back their club membership and billing records. Keys that have expired since the backup are

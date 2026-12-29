@@ -16,7 +16,9 @@
  * uninstall deleted: for each user who asked to be forgotten since the backup
  * (PostHog's `zoom_user_data_purged`), it skips exactly the keys
  * purgeUserData deletes. Their club membership and billing records stay,
- * as they do in KV.
+ * as they do in KV. A key the Worker deleted on purpose since the backup (a
+ * removed member, a rotated join code, a deleted grant) is missing too, so
+ * restore also takes `only`, the prefixes to put back.
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
@@ -88,8 +90,8 @@ export function listBackups(dir) {
     .sort((a, b) => b.at - a.at);
 }
 
-/** Delete backups older than BACKUP_DAYS, except each environment's newest. */
-function pruneBackups(dir, now) {
+/** Delete backups older than BACKUP_DAYS, except each environment's newest. Every `npm run data` command runs it. */
+export function pruneBackups(dir, now = Date.now()) {
   const newest = new Set();
   const deleted = [];
   for (const backup of listBackups(dir)) {
@@ -149,8 +151,13 @@ export async function runBackup({ kv, env, dir, key, now = Date.now() }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   const part = `${file}.part`;
-  writeFileSync(part, seal({ env, ...snapshot }, bytes), { mode: 0o600, flag: 'wx' });
-  renameSync(part, file);
+  try {
+    writeFileSync(part, seal({ env, ...snapshot }, bytes), { mode: 0o600, flag: 'wx' });
+    renameSync(part, file);
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
 
   return { file, count: snapshot.entries.length, unknown: snapshot.unknown, deleted: pruneBackups(dir, now) };
 }
@@ -175,11 +182,13 @@ async function purgedKeys(uids) {
 /**
  * Put back the keys KV no longer has. Without `apply` it only lists them.
  *
- * @param {{kv: Object, file: string, key: string, apply?: boolean, forgotten?: string[], now?: number}} options
+ * @param {{kv: Object, file: string, key: string, apply?: boolean, forgotten?: string[], only?: string[], now?: number}} options
  *   `forgotten`: the uids of users who asked to be forgotten since the backup; required with `apply`
- * @returns {Promise<{env: string, takenAt: number, missing: string[], expired: number, forgotten: number, written: number}>}
+ *   `only`: when given, just the keys under these prefixes
+ * @returns {Promise<{env: string, takenAt: number, missing: string[], expired: number, forgotten: number, unmatched: string[], written: number}>}
+ *   `unmatched`: forgotten uids with no key in the backup at all, most likely a mistyped id
  */
-export async function runRestore({ kv, file, key, apply = false, forgotten, now = Date.now() }) {
+export async function runRestore({ kv, file, key, apply = false, forgotten, only, now = Date.now() }) {
   if (apply && !Array.isArray(forgotten)) {
     throw new Error('Restoring needs the list of users who asked to be forgotten since the backup (--forgotten), so their data stays deleted.');
   }
@@ -189,7 +198,9 @@ export async function runRestore({ kv, file, key, apply = false, forgotten, now 
   const live = backup.entries.filter((entry) => !(entry.expiration && entry.expiration * 1000 <= now + MIN_TTL_MS));
   const wanted = live.filter((entry) => !purged.has(entry.key));
   const existing = new Set((await kv.listEntries()).map((entry) => entry.name));
-  const missing = wanted.filter((entry) => !existing.has(entry.key));
+  const chosen = (entry) => !only?.length || only.some((prefix) => entry.key.startsWith(prefix));
+  const missing = wanted.filter((entry) => !existing.has(entry.key) && chosen(entry));
+  const unmatched = (forgotten ?? []).filter((uid) => !backup.entries.some((entry) => entry.key.endsWith(`:zoom:${uid}`)));
 
   if (apply && missing.length) {
     await kv.putMany(missing.map(({ key: name, value, expiration, metadata }) => ({ key: name, value, expiration, metadata })));
@@ -200,6 +211,7 @@ export async function runRestore({ kv, file, key, apply = false, forgotten, now 
     missing: missing.map((entry) => entry.key),
     expired: backup.entries.length - live.length,
     forgotten: live.length - wanted.length,
+    unmatched,
     written: apply ? missing.length : 0,
   };
 }

@@ -12,9 +12,10 @@
 
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { BACKUP_DAYS, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, backupDir, backupKey, backupWarning, newBackupKey, readBackup, runBackup, runRestore } from './lib/backup.mjs';
+import { BACKUP_DAYS, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, backupDir, backupKey, backupWarning, newBackupKey, pruneBackups, readBackup, runBackup, runRestore } from './lib/backup.mjs';
 import { find, loadSnapshot, openCoreDb } from './lib/core-db.mjs';
 import { keychainSecret } from './lib/keychain.mjs';
+import { prefixOf } from './lib/kv-keys.mjs';
 import { readSnapshot } from './lib/kv-snapshot.mjs';
 import { fetchStripeSubscriptions, formatReconcile, reconcile } from './lib/reconcile.mjs';
 import { wranglerKv } from './lib/wrangler-kv.mjs';
@@ -23,24 +24,28 @@ const STRIPE_KEYCHAIN_SERVICE = 'toastmusters-stripe-read-key';
 
 const HELP = `Usage: npm run data -- <command> [--env production|dev]
 
-  backup                       read every key and write one encrypted backup;
-                               deletes backups older than ${BACKUP_DAYS} days
-  restore <file>               list the keys in the backup that KV no longer has
-  restore <file> --apply --forgotten <uid,uid,…|none>
+  backup                       read every key and write one encrypted backup
+  restore <file> [--only <prefix,prefix,…>]
+                               list the keys in the backup that KV no longer has,
+                               by prefix; --only: just those prefixes
+  restore <file> --apply --forgotten <uid,uid,…|none> [--only …]
                                write those keys back, never over an existing one;
-                               --forgotten: the users PostHog's zoom_user_data_purged
-                               names since the backup, whose deleted data stays deleted
+                               --forgotten: the users who asked to be forgotten
+                               since the backup (docs/DATA.md), whose deleted data
+                               stays deleted
   find <text>                  the account, club, membership and billing records for a
                                Zoom user ID, email, club ID or code, Stripe customer or
                                subscription
   reconcile                    every disagreement inside KV, and between KV and Stripe
   key                          make the backup key and keep it in the Keychain
 
---env defaults to production. Backups: ${backupDir()}`;
+--env defaults to production. Every command first deletes backups older than
+${BACKUP_DAYS} days, except each environment's newest. Backups: ${backupDir()}`;
 
 const OPTIONS = {
   env: { type: 'string', default: 'production' },
   forgotten: { type: 'string' },
+  only: { type: 'string' },
   apply: { type: 'boolean' },
   help: { type: 'boolean' },
 };
@@ -52,11 +57,14 @@ function need(value, what) {
   return value;
 }
 
-/** The uids from --forgotten: a comma list, PostHog's zoom:<uid> ids too, or "none". */
+/** The uids from --forgotten: a comma list, PostHog's zoom:<uid> ids too (quoted or not), or "none". */
 function forgottenList(text) {
   if (text === undefined) return undefined;
   if (text.trim() === 'none') return [];
-  const uids = text.split(/[\s,]+/).map((id) => id.replace(/^zoom:/, '')).filter(Boolean);
+  const uids = text
+    .split(/[\s,]+/)
+    .map((id) => id.replace(/^["']+|["']+$/g, '').replace(/^zoom:/, ''))
+    .filter(Boolean);
   if (!uids.length) throw new Error('--forgotten needs the uids, or "none" when PostHog shows nobody since the backup.');
   return uids;
 }
@@ -74,9 +82,22 @@ const commands = {
     const key = backupKey();
     const backup = readBackup(file, key);
     if (backup.env !== env) throw new Error(`That is a ${backup.env} backup; add --env ${backup.env} to restore it there.`);
-    const result = await runRestore({ kv, file, key, apply: flags.apply, forgotten: forgottenList(flags.forgotten) });
+    const only = flags.only?.split(',').map((prefix) => prefix.trim()).filter(Boolean);
+    const result = await runRestore({ kv, file, key, apply: flags.apply, forgotten: forgottenList(flags.forgotten), only });
     for (const name of result.missing) say(`  ${name}`);
+    const byPrefix = new Map();
+    for (const name of result.missing) {
+      const prefix = prefixOf(name)?.prefix ?? '(unknown prefix)';
+      byPrefix.set(prefix, (byPrefix.get(prefix) ?? 0) + 1);
+    }
+    for (const [prefix, count] of byPrefix) say(`${String(count).padStart(6)}  ${prefix}`);
     say(`Backup of ${new Date(result.takenAt).toISOString()}: ${result.missing.length} key(s) missing from ${env}; ${result.expired} expired since, ${result.forgotten} skipped for users who asked to be forgotten.`);
+    if (result.unmatched.length) {
+      console.error(`Warning: no key in the backup belongs to ${result.unmatched.join(', ')}. Check those ids; only a user who installed after the backup has none.`);
+    }
+    if (result.missing.length && !only?.length) {
+      say('Missing also means deleted on purpose since the backup: a removed or unblocked member, a rotated join code, a deleted grant. Use --only with the prefixes that were lost (docs/DATA.md).');
+    }
     say(flags.apply ? `${result.written} key(s) written.` : 'Nothing written; add --apply and --forgotten to write them.');
   },
 
@@ -121,6 +142,7 @@ async function main() {
   const command = Object.hasOwn(commands, name) ? commands[name] : null;
   if (!command) throw new Error(`No command "${name}". See "npm run data -- help".`);
 
+  pruneBackups(backupDir());
   const warning = backupWarning(backupDir());
   if (warning) console.error(`Warning: ${warning}`);
   const env = flags.env;
