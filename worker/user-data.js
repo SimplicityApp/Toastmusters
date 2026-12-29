@@ -14,7 +14,7 @@ import { mailLogKey, optOutKey } from './unsubscribe.js';
  * yes to email updates (worker/email-updates.js), the email opt-out and the log
  * of which announcements were sent to the user (worker/unsubscribe.js): they
  * describe that same contact and go with it, so a user who adds the app again
- * is a new contact with no answer on record (docs/EMAIL_ANNOUNCEMENTS.md). The Stripe customer link and any subscription
+ * is a new contact, on for email by default again (docs/EMAIL_ANNOUNCEMENTS.md). The Stripe customer link and any subscription
  * record are ours (billing history we are obliged to keep), so those stay.
  *
  * Every step is best-effort and independent: a failed R2 delete must not stop
