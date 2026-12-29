@@ -72,6 +72,24 @@ describe('createStripeClient', () => {
     expect(init.method).toBe('GET');
   });
 
+  it('lists every subscription of a customer, ended ones included', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: [{ id: 'sub_2' }, { id: 'sub_1' }] }), { status: 200 }));
+    const stripe = createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
+
+    expect(await stripe.listSubscriptions('cus_1')).toEqual([{ id: 'sub_2' }, { id: 'sub_1' }]);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.stripe.com/v1/subscriptions?customer=cus_1&status=all&limit=100');
+    expect(init.method).toBe('GET');
+  });
+
+  it('lists none for a customer Stripe no longer knows, and throws on any other failure', async () => {
+    const answer = (status, code) => vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status }));
+    const client = (fetchImpl) => createStripeClient({ STRIPE_SECRET_KEY: 'sk' }, { fetchImpl });
+
+    expect(await client(answer(404, 'resource_missing')).listSubscriptions('cus_gone')).toEqual([]);
+    await expect(client(answer(429, 'rate_limit')).listSubscriptions('cus_1')).rejects.toMatchObject({ status: 429 });
+  });
+
   it('throws a StripeError carrying status and code on a non-2xx answer', async () => {
     const fetchImpl = vi.fn(
       async () => new Response(JSON.stringify({ error: { message: 'No such customer', code: 'resource_missing', type: 'invalid_request_error' } }), { status: 404 })

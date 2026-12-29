@@ -292,6 +292,58 @@ export function projectSubscription(subscription, now = Date.now()) {
   };
 }
 
+/**
+ * How strong a claim a subscription's record has to be the plan, for someone
+ * who has more than one.
+ *
+ * A canceled one ranks with the unpaid ones even while it still grants access:
+ * after a failed renewal its period end may lie in a period nobody paid for, so
+ * a later date does not make it the better plan.
+ */
+function standing(record, now) {
+  switch (record.status) {
+    case 'active':
+    case 'trialing':
+      return record.cancelAtPeriodEnd ? 3 : 4;
+    case 'past_due':
+      return subscriptionGrantsAccess(record, now) ? 2 : 1;
+    // Never paid for at all.
+    case 'incomplete':
+    case 'incomplete_expired':
+      return 0;
+    default:
+      return 1;
+  }
+}
+
+/** Whether record `a` describes the plan better than record `b`. A tie is no. */
+export function outranks(a, b, now = Date.now()) {
+  return standing(a, now) > standing(b, now);
+}
+
+/**
+ * The record for a customer, out of all their Stripe subscriptions: the best
+ * standing, then the one that ended last (or, still open, was bought last).
+ *
+ * @param {Object[]} subscriptions - Stripe Subscriptions, at least one
+ * @param {number} [now]
+ */
+export function projectCurrentSubscription(subscriptions, now = Date.now()) {
+  const latest = (subscription) => subscription.ended_at ?? subscription.created ?? 0;
+  const [current] = [...subscriptions].sort(
+    (a, b) =>
+      standing(projectSubscription(b, now), now) - standing(projectSubscription(a, now), now) || latest(b) - latest(a)
+  );
+  return projectSubscription(current, now);
+}
+
+/** The stored subscription record of a user, or null. Says nothing about access: see resolveEntitlement. */
+export async function readEntitlement(env, uid) {
+  const store = entitlementStore(env);
+  if (!store || !uid) return null;
+  return readJson(store, KEY_ENTITLEMENT(uid));
+}
+
 /** Persist a projected record for a user. */
 export async function writeEntitlement(env, uid, record) {
   const store = entitlementStore(env);

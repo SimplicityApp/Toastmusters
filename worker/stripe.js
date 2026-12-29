@@ -120,6 +120,21 @@ export function createStripeClient(env, { fetchImpl } = {}) {
       return request('GET', `/subscriptions/${encodeURIComponent(id)}`);
     },
 
+    /**
+     * Every subscription of a customer, ended ones included (Stripe leaves
+     * those out unless asked). Empty for a customer Stripe no longer knows:
+     * deleting one cancels their subscriptions, and those events still come.
+     */
+    async listSubscriptions(customerId) {
+      try {
+        const result = await request('GET', '/subscriptions', { customer: customerId, status: 'all', limit: 100 });
+        return result?.data ?? [];
+      } catch (error) {
+        if (error instanceof StripeError && error.code === 'resource_missing') return [];
+        throw error;
+      }
+    },
+
     /** The launch promotion's code (CHECKOUT_PROMOTION_CODE), to check it is still live. */
     retrievePromotionCode(id) {
       return request('GET', `/promotion_codes/${encodeURIComponent(id)}`);
