@@ -185,6 +185,8 @@ Evidence: screenshots before and after Next.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): `LiveTab.jsx`'s buttons, Sounds among them, get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33, and a
+  time field's arrows move the seconds by 15. When a sound plays is untouched; no step moves.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): a cue follows the colour, so with
   Zoom's Chat over the app it is now asked for on time instead of when the app is shown again. No step here covers the app,
   so no step moves. Whether Zoom lets a covered app make the sound is not checked.

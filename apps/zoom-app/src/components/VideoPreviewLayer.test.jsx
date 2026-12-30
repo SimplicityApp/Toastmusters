@@ -146,6 +146,28 @@ describe('VideoPreviewLayer', () => {
     expect(screen.getByRole('button', { name: 'Show the count-up on your video' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['smallest', 'smaller', 'larger'],
+    ['largest', 'larger', 'smaller'],
+  ])('at the %s size, turns off only the button that would do nothing', (limit, off, on) => {
+    const onAdjustReadoutScale = vi.fn();
+    render(
+      <Harness
+        readoutPosition={{ x: 0.5, y: 0.5 }}
+        readoutVisible
+        onAdjustReadoutScale={onAdjustReadoutScale}
+        readoutAtSmallest={limit === 'smallest'}
+        readoutAtLargest={limit === 'largest'}
+      />
+    );
+    expect(screen.getByRole('button', { name: `Make the count-up ${off}` })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: `Make the count-up ${off}` }));
+    expect(onAdjustReadoutScale).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: `Make the count-up ${on}` }));
+    expect(onAdjustReadoutScale).toHaveBeenCalledTimes(1);
+  });
+
   it('draws no count-up where there is no frame to place it on', () => {
     render(<Harness readoutPosition={null} readoutVisible />);
     expect(screen.queryByRole('button', { name: /count-up/ })).not.toBeInTheDocument();

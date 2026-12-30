@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { skipProTour } from './support/proTour.js';
 import { chooseNewLook } from './support/newLook.js';
 import { closeSheetWithEscape } from './support/sheet.js';
+import { expectQuickCountUpSize } from './support/countUpSize.js';
 
 // A Pro device here is not about the Pro tour: it never starts over these steps.
 test.beforeEach(async ({ page }) => {
@@ -229,6 +230,11 @@ test('the count-up chip hides its controls until pointed at', async ({ page }) =
   await expect(controls).toHaveCSS('opacity', '0');
   await page.getByRole('button', { name: 'Drag to place the count-up participants see on your video' }).hover();
   await expect(controls).toHaveCSS('opacity', '1');
+});
+
+test('the count-up reaches its largest size in three presses, and a button at its limit is off (#335)', async ({ page }) => {
+  await openPanel(page);
+  await expectQuickCountUpSize(page);
 });
 
 // 2026-11-16 Zoom run (NL-04): with the chip at the bottom right, over the

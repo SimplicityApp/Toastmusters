@@ -36,6 +36,37 @@ the one move that cannot be redirected, since `/` stays in use; `/timer` is
 held for it if a suite home ever takes `/`. New products get their own path
 and earn their own rankings, as Table Topics did.
 
+## The old host serves eight pages again (since December 2026)
+
+`www.timer.simple-tech.app` serves the homepage and seven guides itself
+(`SERVED_PAGES` in `worker/old-web-host.js`), each with that host as its
+canonical, og:url and structured-data address, and lists only those in its
+`sitemap.xml`. Its other public pages still 301 to `www.toastmusters.com`.
+
+- **Why.** From October 2026 all of them 301'd to the main site. Google does
+  not rank the main site's copies: for "toastmasters timer" the old homepage
+  averaged about 9 (October 5 to 25) and the new one about 63 after the move,
+  and the old homepage's 37 clicks in its last seven weeks became none. In
+  December the old guides' own impressions began to fall too (1,000, 639 and
+  380 a week in the weeks of December 7, 14 and 21; part of that is the
+  holidays). The drop is Google's alone and began with its September 2026 spam
+  update. Bing and ChatGPT do send people to `www.toastmusters.com`.
+- **Two addresses on purpose.** `www.toastmusters.com` keeps its own copies and
+  names itself canonical, so nothing changes for Bing and ChatGPT. Before the
+  move Google saw the same two copies and picked the old host's, which is now
+  the result we want. Do not point the main site's canonicals at the old host.
+- **Check on 2027-01-26.** In Search Console
+  (`sc-domain:timer.simple-tech.app`), look at the homepage's position for
+  "toastmasters timer". Keep this if it is back in the first 20; otherwise
+  bring the redirects back. Recovery is not certain.
+- **Undo.** Revert the commit. To move only a guide back, move its line from
+  `SERVED_PAGES` to `MOVED_PAGES`. The homepage needs more than that: step 2c of
+  `worker/index.js` must again skip a browser with the reconnect mark and send
+  the bare `/` 301 with `no-store`.
+
+A new public page goes on one of the two lists; the "serves or moves every page
+the sitemap lists" test in `worker/routing.test.js` fails until it does.
+
 ## Content rules
 
 - **The qualifying rule, stated the same way everywhere.** The contest rule
@@ -62,6 +93,11 @@ and earn their own rankings, as Table Topics did.
 - **Video markup only on watch pages.** `VideoObject` belongs on
   `/toastmasters-timer-demo` and `/toastmasters-timer-zoom-demo`, never in
   `index.html`, which is the shell for every app route.
+- **Dev is not a site.** Every page on the dev web hosts is sent with
+  `X-Robots-Tag: noindex, nofollow` (`withSecurityHeaders` in
+  `worker/index.js`; Table Topics sets its own). Google had 12 dev timer pages
+  in its reports before. Do not block dev in `robots.txt`, for the same reason
+  as above.
 - **Not pages:** `/oauth/*` and `/add-to-zoom` are disallowed in `robots.txt`
   and sent with `noindex`.
 

@@ -221,6 +221,9 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the tabs, POLL among them, get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): in `zoomSdk.js` and
+  `useLiveTimer.js` only the count-up's step and largest size change. The poll, its chat link and the Stage's winners are untouched; no
+  step moves.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `zoomSdk.js` adds `addOverlayTimingListener` (the timing events also go to listeners) and `setReadoutLaneOverride` (null by default, so `readout_lane` decides as before). Only the dev-only bench panel calls them, and it exists only in a build with `VITE_ENABLE_COLOR_BENCH=true`. No SDK call changes what it is given or when; no step moves. Stood in for by `zoomSdk.test.js` ("the readout's own lane (#266)": the override and the listener) and `colorBench.test.js`.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): only the redraw of a card already up. Chat, invite,
   meeting context and the winners panel are untouched; no step moves.

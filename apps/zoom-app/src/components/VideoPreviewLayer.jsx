@@ -9,10 +9,11 @@ const BADGE_REVEAL = 'opacity-0 transition-opacity group-hover/badge:opacity-100
 // The − / + / eye / reset buttons. Today's panel keeps them translucent, as
 // shipped. In design B the chip and badge can sit over the card's clock and
 // status line, and that text showed through them (2026-11-17 Zoom rerun), so
-// there they are near-opaque.
+// there they are near-opaque. A size button at its limit dims its icon and
+// border, not the button, so that text stays hidden behind it.
 const CONTROL_BUTTON = {
-  always: 'flex items-center justify-center h-6 w-6 rounded bg-black/35 border border-white/50 text-white hover:bg-black/50',
-  hover: 'flex items-center justify-center h-6 w-6 rounded bg-gray-900/90 border border-white/50 text-white hover:bg-gray-800',
+  always: 'flex items-center justify-center h-6 w-6 rounded bg-black/35 border border-white/50 text-white enabled:hover:bg-black/50 disabled:border-white/20 disabled:text-white/30 disabled:cursor-not-allowed',
+  hover: 'flex items-center justify-center h-6 w-6 rounded bg-gray-900/90 border border-white/50 text-white enabled:hover:bg-gray-800 disabled:border-white/20 disabled:text-white/30 disabled:cursor-not-allowed',
 };
 
 /**
@@ -98,6 +99,8 @@ export default function VideoPreviewLayer({
   readoutVisible,
   onToggleReadoutVisible,
   onAdjustReadoutScale,
+  readoutAtSmallest = false,
+  readoutAtLargest = false,
   clubKit,
   badgePlacement,
   badgeMoved,
@@ -381,6 +384,7 @@ export default function VideoPreviewLayer({
                   type="button"
                   data-ph-capture-attribute-control="count-up-smaller"
                   onClick={() => onAdjustReadoutScale?.(-1)}
+                  disabled={readoutAtSmallest}
                   className={controlButton}
                   aria-label="Make the count-up smaller"
                 >
@@ -390,6 +394,7 @@ export default function VideoPreviewLayer({
                   type="button"
                   data-ph-capture-attribute-control="count-up-larger"
                   onClick={() => onAdjustReadoutScale?.(1)}
+                  disabled={readoutAtLargest}
                   className={controlButton}
                   aria-label="Make the count-up larger"
                 >

@@ -40,6 +40,8 @@ export default memo(function TimerCard({
   onReadoutPositionChange,
   onToggleReadoutVisible,
   onAdjustReadoutScale,
+  readoutAtSmallest,
+  readoutAtLargest,
   clubKit,
   badgePlacement,
   badgeMoved,
@@ -130,6 +132,8 @@ export default memo(function TimerCard({
           readoutVisible={readoutVisible}
           onToggleReadoutVisible={onToggleReadoutVisible}
           onAdjustReadoutScale={onAdjustReadoutScale}
+          readoutAtSmallest={readoutAtSmallest}
+          readoutAtLargest={readoutAtLargest}
           clubKit={clubKit}
           badgePlacement={badgePlacement}
           badgeMoved={badgeMoved}
