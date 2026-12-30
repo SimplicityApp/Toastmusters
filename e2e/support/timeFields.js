@@ -4,11 +4,19 @@ import { expect } from '@playwright/test';
 // Zoom sidebar. The arrows are the browser's own, so they are clicked where the
 // browser draws them: stepping is its work, and jsdom has none to test.
 
-/** Click the up or down arrow at the right edge of a number field. */
+/**
+ * Click the up or down arrow at the right edge of a number field. The pointer
+ * gets there in steps, as a hand moves it: WebKit gives the next moves to the
+ * arrows pressed last, and a pointer that jumps from one field's arrows to
+ * another's loses its first press.
+ */
 export async function clickArrow(field, direction) {
-  const { width, height } = await field.boundingBox();
-  await field.hover();
-  await field.click({ position: { x: width - 11, y: height * (direction === 'up' ? 0.3 : 0.7) } });
+  await field.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await field.boundingBox();
+  const { mouse } = field.page();
+  await mouse.move(x + width - 11, y + height * (direction === 'up' ? 0.3 : 0.7), { steps: 10 });
+  await mouse.down();
+  await mouse.up();
 }
 
 /** The inputs of the row labelled "Green", "Yellow", … on the Timer tab. */

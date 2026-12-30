@@ -386,13 +386,25 @@ Evidence: screenshots of the video at the default, largest and smallest size in 
 `toastmaster_overlay_time_readout` (scale 0.45, then 0.06).
 
 ### TC-30 · auto · A time field's arrows move the seconds by 15 (#335)
-Do: today's panel, role Custom. Hover the seconds of Green and click its up arrow, then its down arrow twice. Type 20 there
+Do: today's panel, role Custom. Where the club's role list has no Custom, use the same fields in "Edit timing rules"
+(min:sec) and in Take a Break (both modes) instead, and put their times back after. Hover the seconds of Green and click its up arrow, then its down arrow twice. Type 20 there
 and press Tab. Click the up arrow once more. Switch to "seconds" and click Red's up arrow twice.
 Expect: from 0:30 the seconds go 45, 30, 15. The typed 20 stays, with no browser message about a valid value, and the next
 up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move by 1.
 Evidence: a screenshot after each part.
 
 ## Not covered
+- Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only. Not the whole spec, so
+  `verified_at`, `verified_on` and `status` stay as they are.
+  - TC-29 passes in Timer + Camera and in Timer Only: scale 0.18, 0.27, 0.36, 0.45, then + is off; five presses of −
+    to 0.06, then − is off. At 0.45 the time is about 64% of the frame's width with the card's colour all round it, and
+    whole in the top right and bottom left corners.
+  - TC-30 passes on the stand-in fields, as the test club's list has no Custom role: "seconds" 60, 75, 90; min:sec 0,
+    15, 30, 45, 30, 15; a typed 20 stays with no message and the next up arrow gives 30; the minutes go 10, 11, 10.
+  - Found, older than #335: with 1280x720 saved as the camera's size while Zoom sent 640x360, the count-up in
+    Timer + Camera was twice too big and ran off the right edge, at the default size too. Turning the video off and
+    on put it right. Check `toastmaster_zoom_camera_resolution` against the video before judging a size.
+  - Not run: Zoom for Windows.
 - Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
   `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
   spec, so `verified_at`, `verified_on` and `status` stay as they are.
