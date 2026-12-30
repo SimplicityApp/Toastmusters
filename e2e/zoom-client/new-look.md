@@ -825,6 +825,10 @@ client when added (2026-12-24): see the first note under Not covered.
   Tab loop no longer counts a hidden file input as its last control (the Cards sheet has one
   too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
   Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Copy in Zoom (`fix/zoom-copy-native`): every Copy button that copies text now copies the way
   Ctrl+C does, falling back to `navigator.clipboard`, then to the selected text (Copy image
   still tries the clipboard, then downloads: the command copies text only). NL-14 checks it

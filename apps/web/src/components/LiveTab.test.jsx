@@ -116,6 +116,24 @@ describe('LiveTab', () => {
       expect(calls[0][1]).toMatchObject({ role: 'Standard Speech' });
       expect(calls[0][1]).not.toHaveProperty('audience_size');
     });
+
+    it('sends timer_started without the name typed for the speaker', async () => {
+      const user = userEvent.setup();
+      trackEvent.mockClear();
+      renderWithProviders(<LiveTab />);
+
+      await user.type(await screen.findByPlaceholderText(/type speaker name/i), 'Jane');
+      await user.click(screen.getByRole('button', { name: /start/i }));
+
+      await waitFor(() => {
+        expect(trackEvent).toHaveBeenCalledWith('timer_started', {
+          role: 'Standard Speech',
+          speaker_named: true,
+          speakers_timed: 1,
+        });
+      });
+      expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('Jane');
+    });
   });
 
   describe('stopping the timer', () => {

@@ -14,7 +14,7 @@ const POSTHOG_PROJECT_ID = '295629';
 //  - timer_users:    people who have actually run the timer (not just visited)
 //  - countries:      distinct GeoIP countries across that usage
 //  - speeches_timed: timer_started fires on the START press for one speaker
-//                    (it carries speaker_name and role), so each is one speech
+//                    (it carries the role, never the name), so each is one speech
 //  - app_seconds:    per-session span (first app event to last) summed over
 //                    every session that used the app. Events-only on purpose:
 //                    the sessions virtual table times out PostHog's sync query

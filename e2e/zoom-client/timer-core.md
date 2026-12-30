@@ -14,6 +14,7 @@ covers:
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/clubBadge.js
   - packages/shared/speakerEntry.js
+  - packages/shared/speakersTimed.js
   - packages/shared/timeStep.js
   - packages/ui/SpeakerEntry.jsx
 automated:
@@ -134,9 +135,12 @@ Do: as host, open the app first; if a second participant is available, let them 
 the app is open. Then press START on any role.
 Expect: the `timer_started` event for this START has `audience_size` equal to the count in
 Zoom's Participants panel at the moment of the press (late joiners included), alongside the
-usual `speaker_name`, `role` and `timing_rules`. A host-only test meeting gives
-`audience_size: 1`; that is accepted as proof the property is attached. No names leave the
-device, only the number. The timer starts at once, not after the participant read.
+usual `role` and `timing_rules`, and no `speaker_name`. A host-only test meeting gives
+`audience_size: 1`; that is accepted as proof the property is attached. With a name in the
+field it also has `speaker_named: true` and `speakers_timed`, the number of different names
+timed so far in this meeting; without one, `speaker_named: false` and the number unchanged.
+No names leave the device, only the numbers. The timer starts at once, not after the
+participant read.
 Evidence: PostHog `timer_started` for this START (`audience_size`, `zoom_meeting_id`);
 screenshot of Zoom's Participants count at the press. Note whether a second participant was
 present.
@@ -183,8 +187,8 @@ Expect:
 Evidence: screenshots of each toast with the name field and role dropdown (and the stage for
 3). Page script (or on-screen rows if the inspector is off): `toastmaster_agenda` has Bob
 `completed: true`, Alex with `role: "Table Topics"`, no `rules`, `completed: false`. PostHog
-from this device: `speech_finished` for Bob with `role: "Ice Breaker"`, and no
-`timer_started` with `speaker_name: "Alex"`.
+from this device: one `speech_finished` with `role: "Ice Breaker"` (Bob's), and only
+one `timer_started`, for the same role: Alex was never timed. Neither carries a name.
 Then: Display mode back to the one used before (closing the stage lands on Timer Only), and
 delete the three rows (Clear All if the agenda held nothing else).
 Run 2026-11-13 (5de8185, dev 5b28ba86, Zoom on macOS): passed. The device ran Claude Test
@@ -309,8 +313,8 @@ Expect:
   the phase line shows the green time saved during the pause. The Finish after it adds a row
   with no name and leaves `Reset Row` not done on the Agenda tab.
 Evidence: screenshots of the name field after each switch, and of the Report tab. PostHog
-from this device: `speech_finished` with `speaker_name: "Spec Speaker"` once, the next with
-`"Unnamed"`.
+from this device: `speech_finished` three times, once per Finish, none with a `speaker_name`;
+who spoke is on the Report tab only.
 Then: delete `Reset Row` from the agenda. If the Report tab held nothing before this step, Clear
 All; otherwise leave the rows.
 Run 2026-11-21 (fix/finish-clears-speaker dea6993, dev 0bcc2458, Zoom on macOS): TC-01…TC-08,
@@ -560,6 +564,10 @@ Evidence: a screenshot after each part.
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`; `timer_started` sends how many speakers were timed instead (`speaker_named`, `speakers_timed`), counted on
+  the device. Nothing on screen and no SDK call changes; only the PostHog evidence of TC-11, TC-13 and TC-15 moves.
+  `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
 
 ### TC-20 · auto · Built-in cards go as pixels on a computer (#266)
