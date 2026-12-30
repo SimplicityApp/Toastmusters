@@ -80,6 +80,8 @@ export default memo(function LiveTab({ onStartTour }) {
     overlayMode,
     readoutPosition,
     readoutVisible,
+    readoutAtSmallest,
+    readoutAtLargest,
     clubKit,
     badgePlacement,
     pollWinners,
@@ -458,6 +460,8 @@ export default memo(function LiveTab({ onStartTour }) {
           readoutVisible={readoutVisible}
           onToggleReadoutVisible={handleToggleReadoutVisible}
           onAdjustReadoutScale={handleAdjustReadoutScale}
+          readoutAtSmallest={readoutAtSmallest}
+          readoutAtLargest={readoutAtLargest}
           clubKit={badgeOnCards ? clubKit : null}
           badgePlacement={badgePlacement}
           badgeMoved={isClubBadgeMoved()}

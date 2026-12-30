@@ -182,6 +182,8 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33, and a
+  time field's arrows move the seconds by 15. When a sound plays is untouched; no step moves.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): a cue follows the colour, so with
   Zoom's Chat over the app it is now asked for on time instead of when the app is shown again. No step here covers the app,
   so no step moves. Whether Zoom lets a covered app make the sound is not checked.
