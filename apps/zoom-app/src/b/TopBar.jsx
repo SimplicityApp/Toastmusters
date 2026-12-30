@@ -51,6 +51,7 @@ export default memo(function TopBar({ activeTab, onTabChange, onClearVideo, onOp
             <button
               key={tab.id}
               type="button"
+              data-ph-capture-attribute-control={`tab-${tab.id}`}
               data-tour={tab.tour}
               data-locked={locked ? 'true' : undefined}
               data-tooltip={locked ? POLLS_LOCK_MESSAGES[pollLockReason] : undefined}

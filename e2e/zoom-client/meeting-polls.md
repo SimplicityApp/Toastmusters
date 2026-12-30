@@ -220,6 +220,9 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 ## Not covered
 - Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): in `zoomSdk.js` only what
   is done with the camera size in `config()`'s reply changes. Nothing about polls or the chat calls does; no step moves. Not rerun.
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the tabs, POLL among them, get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
 - Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): in `zoomSdk.js` and
   `useLiveTimer.js` only the count-up's step and largest size change. The poll, its chat link and the Stage's winners are untouched; no
   step moves.
@@ -352,4 +355,8 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   app" (Chromium and WebKit) and two `PollTab.test.jsx` tests. Not rerun: the chat call and what it
   is given are unchanged; only the stored setting moved.
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about polls or the chat calls changes, so no step moves. Not rerun.

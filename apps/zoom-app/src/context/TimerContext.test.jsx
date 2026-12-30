@@ -80,6 +80,25 @@ describe('addToAgenda', () => {
   });
 });
 
+describe('analytics for an agenda change', () => {
+  it('says which role was added or removed, never who', () => {
+    const { result } = renderHook(() => useTimer(), { wrapper });
+
+    let id;
+    act(() => {
+      id = result.current.addToAgenda({ name: 'Priya', role: 'Standard Speech' });
+    });
+    act(() => {
+      result.current.removeFromAgenda(id);
+    });
+
+    expect(trackEvent.mock.calls).toEqual([
+      ['speaker_added', { role: 'Standard Speech' }],
+      ['speaker_removed', { role: 'Standard Speech' }],
+    ]);
+  });
+});
+
 describe('importBulkSpeakers', () => {
   it('imports "Person (A)" as custom role A with its rules', () => {
     const { result } = renderHook(() => useTimer(), { wrapper });
@@ -602,6 +621,18 @@ describe('the speaker the timer sits on once a speech is over', () => {
     act(() => { vi.advanceTimersByTime(ms); });
     act(() => { result.current.timer.finishCurrentSpeech(); });
   }
+
+  it('FINISH counts the speech without naming the speaker', () => {
+    const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+    act(() => {
+      result.current.timer.setCurrentSpeaker({ name: 'Ann', role: 'Table Topics Speech' });
+    });
+
+    speak(result);
+
+    const [, props] = trackEvent.mock.calls.find(([name]) => name === 'speech_finished');
+    expect(props).toEqual({ role: 'Table Topics Speech', duration: 2, final_status: 'blue' });
+  });
 
   it('FINISH asks for the video back as a timed FINISH, and a speaker change does not', () => {
     // card_reset_applied times only what a button asked for; resetTimer also

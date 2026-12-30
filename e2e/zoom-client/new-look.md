@@ -621,6 +621,9 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 client when added (2026-12-24): see the first note under Not covered.
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): design B's tabs, agenda, timer card and speaker controls, and the count-up and badge buttons on the preview get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` ("new look") stands in. Not rerun.
 - Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only: NL-04 passes with the
   count-up's new sizes (#335), after the video was turned off and on. Before that the count-up was twice too big on the
   video, because the saved camera size was not the one Zoom was sending: see [timer-core](timer-core.md)'s note of the
@@ -822,6 +825,10 @@ client when added (2026-12-24): see the first note under Not covered.
   Tab loop no longer counts a hidden file input as its last control (the Cards sheet has one
   too). Unit tests in `Sheet.test.jsx` and `AgendaReport.test.jsx`. NL-24 does not open the
   Upgrade dialog (its device is on Pro); NL-17's free half would. Not rerun.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Copy in Zoom (`fix/zoom-copy-native`): every Copy button that copies text now copies the way
   Ctrl+C does, falling back to `navigator.clipboard`, then to the selected text (Copy image
   still tries the clipboard, then downloads: the command copies text only). NL-14 checks it

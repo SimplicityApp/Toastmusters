@@ -507,7 +507,7 @@ export function TimerProvider({ children }) {
       setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules });
       setActiveSpeakerId(id);
     }
-    trackEvent('speaker_added', { speaker_name: speaker.name || 'Unnamed', role: speaker.role });
+    trackEvent('speaker_added', { role: speaker.role });
     return id;
   }, [roleRules, setCurrentSpeakerAction]);
 
@@ -515,7 +515,7 @@ export function TimerProvider({ children }) {
     const itemToRemove = agenda.find(item => item.id === id);
     setAgenda(prev => prev.filter(item => item.id !== id));
     if (activeSpeakerId === id) setActiveSpeakerId(null);
-    if (itemToRemove) trackEvent('speaker_removed', { speaker_name: itemToRemove.name || 'Unnamed', role: itemToRemove.role });
+    if (itemToRemove) trackEvent('speaker_removed', { role: itemToRemove.role });
   }, [activeSpeakerId, agenda]);
 
   const reorderAgenda = useCallback((newOrder) => setAgenda(newOrder), []);
@@ -715,7 +715,7 @@ export function TimerProvider({ children }) {
       // once, and a club that cannot be reached right now is a retry rather
       // than anything anybody has to see. A device with no club queues nothing.
       recordSpeech(record, { getToken: getSessionToken });
-      trackEvent('speech_finished', { speaker_name: currentSpeaker.name || 'Unnamed', role: currentSpeaker.role, duration: elapsedTime, final_status: currentStatus });
+      trackEvent('speech_finished', { role: currentSpeaker.role, duration: elapsedTime, final_status: currentStatus });
       // Drives the periodic prompt cadence (see PeriodicPrompts); a speech on
       // design B also counts towards the new look's question.
       recordSpeechFinished({ newLook: isNewLookDrawn() });

@@ -279,3 +279,6 @@ was clicked.
 - What the Zoom client does with a lapsed user's click on the app itself (as opposed to the
   guest-mode approve in RL-04): Zoom offers no way to force a lapsed grant on demand. A scope
   change takes 90 days to lapse (docs/ZOOM_AUTH_AND_REDIRECTS.md).
+- Reviewed against c0689b1 (#353, 2026-12-30): in `OAuthRedirect.jsx` only the "Open in Zoom"
+  link gains `rel="noopener noreferrer"`. The cards and their wording are the same; no step
+  moves. `OAuthRedirect.test.jsx` stands in.
