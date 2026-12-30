@@ -35,6 +35,8 @@ function normalize(value) {
     currentPeriodEnd: typeof value.currentPeriodEnd === 'number' ? value.currentPeriodEnd : null,
     cancelAtPeriodEnd: Boolean(value.cancelAtPeriodEnd),
     source: typeof value.source === 'string' ? value.source : 'none',
+    // Their own plan lapsed with its last payment still due.
+    ...(value.owes ? { owes: true } : {}),
   };
 }
 
