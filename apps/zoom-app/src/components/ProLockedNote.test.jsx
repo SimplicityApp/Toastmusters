@@ -16,7 +16,7 @@ describe('ProLockedNote', () => {
   it('shows a free plan the feature, a lock and See Pro, once Pro is on sale', async () => {
     setFlags({ pro: true });
     setEntitlement({ plan: 'free' });
-    render(<ProLockedNote source="test" testId="locked">The club's archive</ProLockedNote>);
+    render(<ProLockedNote source="test" testId="locked">The club&apos;s archive</ProLockedNote>);
     expect(note()).toHaveTextContent("The club's archive");
     expect(note()).toHaveAttribute('data-locked', 'true');
     screen.getByRole('button', { name: 'See Pro' }).click();
