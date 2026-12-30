@@ -76,14 +76,36 @@ describe('the sender', () => {
     const club = coldClub(db, 'River Speakers');
     for (const address of ['hello@mail.toastmusters.com', 'hello@Toastmusters.com']) {
       setSetting(db, 'sender_address', address);
+      setSetting(db, 'cold_sender_address', address);
       expect(() => pick(db, club)).toThrow("cold messages can't come from");
       expect(senderProblems(db, 'warm')).toEqual([]);
     }
     setSetting(db, 'sender_address', 'Sam <sam@toastmusters.com>');
     expect(senderProblems(db, 'warm')).toEqual([expect.stringContaining('must be an address alone')]);
-    setSetting(db, 'sender_address', 'sam@outreach.example');
+    setSetting(db, 'sender_address', 'sam@example.com');
     db.prepare("DELETE FROM settings WHERE name = 'postal_address'").run();
     expect(senderProblems(db, 'warm')).toEqual([expect.stringContaining('postal_address is missing')]);
+  });
+
+  it('has one address for cold messages and another for clubs that know us', () => {
+    const db = coldCampaign();
+    createCampaign(db, { id: 'friends', kind: 'warm', steps: [STEPS[1]] }, NOW);
+    setSetting(db, 'sender_address', 'hello@toastmusters.com');
+    const friend = referenceClub(db, { name: 'Our Friends' });
+    setBasis(db, addContact(db, friend, { kind: 'club_inbox', address: 'us@friends.example', source: 'they wrote' }, NOW).id, { basis: 'express', note: 'asked for news', on: dateOf(NOW) });
+    const [warmId] = pick(db, friend, 'friends');
+    const [coldId] = pick(db, coldClub(db, 'River Speakers'));
+    editMessage(db, warmId, { body: 'Other words.' });
+    editMessage(db, coldId, { body: 'Other words.' });
+    const [warm] = draftsToReview(db, 'friends', NOW);
+    const [cold] = draftsToReview(db, 'pilot', NOW);
+    expect(warm).toMatchObject({ body: expect.stringContaining(', hello@toastmusters.com\n'), problems: [] });
+    expect(cold).toMatchObject({ body: expect.stringContaining(', sam@outreach.example\n'), problems: [] });
+
+    // A missing cold address is asked for, never filled in with the warm one.
+    db.prepare("DELETE FROM settings WHERE name = 'cold_sender_address'").run();
+    expect(senderProblems(db, 'warm')).toEqual([]);
+    expect(senderProblems(db, 'cold')).toEqual([expect.stringContaining('cold_sender_address is missing')]);
   });
 });
 

@@ -105,7 +105,8 @@ only one of them.
 |---|---|
 | Club admin links and receipts | Resend, `updates.toastmusters.com` |
 | News to people who use the app | Resend, the same domain ([EMAIL_ANNOUNCEMENTS.md](EMAIL_ANNOUNCEMENTS.md)) |
-| Outreach to clubs, cold or warm | The owner's own mailbox at Zoho, on another domain |
+| Warm outreach: clubs that know the timer | `sender_address`: an alias on `toastmusters.com`, sent from the owner's mailbox at Zoho |
+| Cold outreach | `cold_sender_address`: that mailbox's own address, on another domain |
 
 The command refuses a cold sender on `toastmusters.com`, so a complaint can't hurt the domain
 that carries club admin links. **Never send cold mail through Resend**: its
@@ -117,7 +118,8 @@ account that sends the admin links.
 ### Once
 
 ```bash
-npm run outreach -- settings sender_name="…" business_name="…" postal_address="…" sender_address="…"
+npm run outreach -- settings sender_name="…" business_name="…" postal_address="…" \
+  sender_address="…" cold_sender_address="…"
 npm run outreach -- import clubs.csv
 ```
 

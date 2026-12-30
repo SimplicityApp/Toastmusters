@@ -17,8 +17,8 @@ import { parseArgs } from 'node:util';
 import { isEmailish } from '../worker/email.js';
 import { loadAudience } from './lib/announce.mjs';
 import {
-  SENDER_SETTINGS, approveDrafts, campaignReport, closeCampaign, coldPause, coldRoom, createCampaign, draftsToReview, dueMessages,
-  editMessage, logTouch, markSent, pickClub, purgeOldContacts, recordOutcome, recordStop, resumeCold, senderProblems, unpickClub,
+  SENDER_ADDRESSES, SENDER_SETTINGS, approveDrafts, campaignReport, closeCampaign, coldPause, coldRoom, createCampaign, draftsToReview, dueMessages,
+  editMessage, getCampaign, logTouch, markSent, pickClub, purgeOldContacts, recordOutcome, recordStop, resumeCold, senderAddress, senderProblems, unpickClub,
 } from './lib/outreach/campaigns.mjs';
 import { parseCsv, toCsv } from './lib/outreach/csv.mjs';
 import { backupLedger, checkoutOf, ledgerPath, openLedger, plainly } from './lib/outreach/db.mjs';
@@ -284,10 +284,10 @@ const commands = {
   settings(db, args) {
     for (const [name, value] of pairs(args)) {
       if (!(name in SENDER_SETTINGS)) throw new Error(`Not a setting: ${name}. There are ${Object.keys(SENDER_SETTINGS).join(', ')}.`);
-      if (name === 'sender_address' && !isEmailish(value.trim())) throw new Error(`sender_address is an address alone, like sam@example.com, not "${value}".`);
+      if (Object.values(SENDER_ADDRESSES).includes(name) && !isEmailish(value.trim())) throw new Error(`${name} is an address alone, like sam@example.com, not "${value}".`);
       setSetting(db, name, need(value.trim(), `a value for ${name}`));
     }
-    for (const [name, what] of Object.entries(SENDER_SETTINGS)) say(`${name.padEnd(16)}${getSetting(db, name) ?? `not set (${what})`}`);
+    for (const [name, what] of Object.entries(SENDER_SETTINGS)) say(`${name.padEnd(21)}${getSetting(db, name) ?? `not set (${what})`}`);
   },
 
   near(db, [query], flags) {
@@ -386,7 +386,7 @@ const commands = {
     if (stopped) return say(`Nothing may go: ${stopped}.`);
     ready.forEach(showMessage);
     if (ready.some((message) => message.step > 1)) say('\nSome are follow-ups. Look for an answer in your inbox first, and record it with "outcome": that drops the follow-up.');
-    say(`\n${ready.length} may go now. Send each from ${getSetting(db, 'sender_address')}, then run "sent <message id>".`);
+    say(`\n${ready.length} may go now. Send each from ${senderAddress(db, getCampaign(db, campaign).kind)}, then run "sent <message id>".`);
     for (const message of waiting) say(`  waiting: ${message.id} ${message.club_name}, step ${message.step}: ${message.why.join('; ')}`);
     say(`Cold messages left under the limits: ${coldRoom(db)}`);
   },

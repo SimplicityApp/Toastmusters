@@ -14,13 +14,15 @@ import {
 import { foldText, placeOf, townOf } from './normalize.mjs';
 import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, usesTheTimerNow, verificationProblems, wordingProblems } from './rules.mjs';
 
-/** What every message says about its sender. All four are required (CASL, CAN-SPAM). */
+/** What every message says about its sender. All of it is required (CASL, CAN-SPAM). */
 export const SENDER_SETTINGS = Object.freeze({
   sender_name: 'who signs the messages',
   business_name: 'the business it is sent for',
   postal_address: 'its mailing address',
-  sender_address: 'the address it is sent from, which must answer',
+  sender_address: 'the address warm messages are sent from, which must answer',
+  cold_sender_address: 'the address cold messages are sent from, not on toastmusters.com, which must answer',
 });
+export const SENDER_ADDRESSES = Object.freeze({ warm: 'sender_address', cold: 'cold_sender_address' });
 
 // Cold mail that draws complaints must not touch the domain that sends club
 // admin links and announcements.
@@ -31,12 +33,17 @@ const PRODUCT_DOMAIN = /(^|\.)toastmusters\.com$/i;
 const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{1,38}$/;
 const WRITTEN = "('email', 'form')";
 
+/** The address a campaign's messages come from: cold ones have their own. */
+export const senderAddress = (db, kind) => getSetting(db, SENDER_ADDRESSES[kind]);
+
 export function senderProblems(db, kind) {
+  const setting = SENDER_ADDRESSES[kind];
+  const isOtherKind = (name) => name !== setting && Object.values(SENDER_ADDRESSES).includes(name);
   const problems = Object.entries(SENDER_SETTINGS)
-    .filter(([name]) => !getSetting(db, name))
+    .filter(([name]) => !isOtherKind(name) && !getSetting(db, name))
     .map(([name, what]) => `the setting ${name} is missing (${what})`);
-  const address = getSetting(db, 'sender_address');
-  if (address && !isEmailish(address)) problems.push(`sender_address must be an address alone, like sam@example.com: ${address}`);
+  const address = senderAddress(db, kind);
+  if (address && !isEmailish(address)) problems.push(`${setting} must be an address alone, like sam@example.com: ${address}`);
   if (kind === 'cold' && address && PRODUCT_DOMAIN.test(address.split('@')[1] ?? '')) {
     problems.push(`cold messages can't come from ${address.split('@')[1]}: it carries club admin links and announcements`);
   }
@@ -87,10 +94,10 @@ function whyThem(contact) {
 }
 
 /** Who sends it, why them, and how to stop: every message ends with this, word for word. */
-function footerFor(db, contact) {
+function footerFor(db, contact, kind) {
   return [
     '--',
-    `${getSetting(db, 'sender_name')}, ${getSetting(db, 'business_name')}, ${getSetting(db, 'postal_address')}, ${getSetting(db, 'sender_address')}`,
+    `${getSetting(db, 'sender_name')}, ${getSetting(db, 'business_name')}, ${getSetting(db, 'postal_address')}, ${senderAddress(db, kind)}`,
     DISCLAIMER,
     `${whyThem(contact)} Reply "stop" and I won't write to your club again.`,
   ].join('\n');
@@ -109,7 +116,7 @@ function render(db, campaign, step, club, contact, hook) {
   };
   // An empty value stays a visible {placeholder}, which approval refuses.
   const fill = (text) => text.replace(/\{([a-z_]+)\}/g, (whole, name) => values[name]?.trim() || whole);
-  return { subject: fill(step.subject).trim(), body: `${fill(step.body).trim()}\n\n${footerFor(db, contact)}` };
+  return { subject: fill(step.subject).trim(), body: `${fill(step.body).trim()}\n\n${footerFor(db, contact, campaign.kind)}` };
 }
 
 /** What was approved, exactly: change the address or a word and it no longer matches. */
@@ -151,7 +158,7 @@ export function messageProblems(db, message, campaign, { suppressed = suppressed
     // A stop under any of the club's addresses counts for the club; a bounce only for its own address.
     const stopped = (other) => suppressed.has(other.address) && suppressed.get(other.address) !== 'bounced';
     if (listContacts(db, club.id).some((other) => stopped(other) && other.id !== contact.id)) problems.push('another address of this club is on the do-not-write list');
-    const footer = footerFor(db, contact);
+    const footer = footerFor(db, contact, campaign.kind);
     if (message.body.endsWith(footer)) written = message.body.slice(0, -footer.length);
     else problems.push('its last lines (who sends it, why them, how to stop) are missing or out of date; take the club out and pick it again');
     problems.push(...contactProblems(contact, club, { suppressed, now }));
@@ -254,7 +261,7 @@ export function editMessage(db, id, { subject, body }) {
 function withFooter(db, message, body) {
   const contact = getContact(db, message.contact_id);
   if (!contact) throw new Error("This message's contact is gone.");
-  const footer = footerFor(db, contact);
+  const footer = footerFor(db, contact, getCampaign(db, message.campaign_id).kind);
   const text = body.trim();
   return text.endsWith(footer) ? text : `${text}\n\n${footer}`;
 }
