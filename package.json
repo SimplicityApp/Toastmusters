@@ -20,6 +20,7 @@
     "preview": "npm run preview --prefix apps/zoom-app",
     "dev:web": "npm run dev --prefix apps/web",
     "dev:zoom": "npm run dev --prefix apps/zoom-app",
+    "lint": "eslint apps packages api worker",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:specs": "node scripts/check-zoom-specs.mjs",
@@ -39,11 +40,16 @@
     "build:tabletopics": "node apps/table-topics/scripts/build.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.58.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "^6.2.5",
+    "globals": "^17.15.1",
     "jsdom": "^28.1.0",
     "vitest": "^4.0.18",
     "wrangler": "^4.0.0"

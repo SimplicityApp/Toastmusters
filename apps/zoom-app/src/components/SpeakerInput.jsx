@@ -228,7 +228,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
             )}
             {isCustomName && (
               <li className="px-3 py-2 text-sm text-gray-500 border-t border-gray-100">
-                New Speaker: "{value.trim()}"
+                New Speaker: &quot;{value.trim()}&quot;
               </li>
             )}
             {/* Only when the list was withheld for a reason the organizer can
