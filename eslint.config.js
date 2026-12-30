@@ -3,6 +3,14 @@ import globals from 'globals'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 
+// The Zoom Apps SDK (apps/zoom-app/package.json) has one entry point in this repo:
+// apps/zoom-app/src/utils/zoomSdk.js wraps every call so the rest of the code never
+// talks to the SDK directly. The boundary rule below keeps it that way.
+export const ZOOM_SDK_PACKAGE = '@zoom/appssdk'
+export const ZOOM_SDK_WRAPPER = 'apps/zoom-app/src/utils/zoomSdk.js'
+export const ZOOM_SDK_MESSAGE =
+  `Do not import ${ZOOM_SDK_PACKAGE} directly: go through zoomSdk.js (${ZOOM_SDK_WRAPPER}), the only file allowed to import the Zoom SDK.`
+
 export default [
   {
     ignores: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/coverage/**'],
@@ -35,6 +43,17 @@ export default [
       'react-hooks/refs': 'warn',
       'react-hooks/immutability': 'warn',
       'react-hooks/purity': 'warn',
+    },
+  },
+  {
+    // Import boundary: only the wrapper may import the Zoom SDK, at its root or a subpath.
+    files: ['{apps,packages,api,worker}/**/*.{js,jsx,mjs}'],
+    ignores: [ZOOM_SDK_WRAPPER],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: [ZOOM_SDK_PACKAGE, `${ZOOM_SDK_PACKAGE}/**`], message: ZOOM_SDK_MESSAGE }] },
+      ],
     },
   },
   {
