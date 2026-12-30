@@ -140,6 +140,8 @@ Reviewed against #88 (2026-11-01): its `zoomSdk.js` changes are the overlay queu
 frame only; nothing in authorize, `onAuthorized` or the contact flow. No step changes.
 
 ## Not covered
+- Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): in `zoomSdk.js` only what
+  is done with the camera size in `config()`'s reply changes. `authorize` and `onAuthorized` are untouched; no step moves. Not rerun.
 - Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): in `zoomSdk.js` and
   `useLiveTimer.js` only the count-up's step and largest size change. The authorize prompt and what it sends are untouched; no step moves.
 - Reviewed against the privacy policy's note on adding the app again (2026-12-29): only a comment changes in `worker/user-data.js`. CC-10 deletes the same keys, so no step changes. Not rerun.

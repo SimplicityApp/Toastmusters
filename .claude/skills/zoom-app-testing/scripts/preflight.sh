@@ -16,7 +16,7 @@ elif cliclick p 2>&1 | grep -q "Accessibility privileges not enabled"; then
   bad "Accessibility not granted to the process that sends clicks" "System Settings → Privacy & Security → Accessibility → + → ⌘⇧G and add $real (the file picker cannot select the Homebrew symlink) AND the Claude Code binary ($(ps -o comm= -p $(ps -o ppid= -p $PPID) 2>/dev/null | head -1)); then quit & reopen Claude"
 else ok "cliclick + Accessibility"; fi
 v=$(node -v 2>/dev/null); [[ "$v" == v2[2-9]* ]] && ok "Node $v (wrangler needs ≥22)" || bad "Node $v on PATH" "install Node 22 via nvm; _env.sh picks it up automatically"
-if (cd "$ROOT" && npx wrangler whoami 2>&1) | grep -qE "logged in|Account ID"; then ok "wrangler authenticated"; else bad "wrangler not authenticated" "set CLOUDFLARE_API_TOKEN in .env or run npx wrangler login"; fi
+if (cd "$ROOT" && npx wrangler whoami 2>&1) | grep -qE "You are logged in|Account ID"; then ok "wrangler authenticated"; else bad "wrangler not authenticated" "set CLOUDFLARE_API_TOKEN in .env or run npx wrangler login"; fi
 if [ -n "$KV" ]; then
   (cd "$ROOT" && npx wrangler kv key list --namespace-id "$KV" --remote --prefix zzz 2>&1) | grep -q "Authentication error" \
     && bad "token cannot read KV $KV" "dash.cloudflare.com/profile/api-tokens → edit token → add Account · Workers KV Storage · Edit" || ok "KV readable ($KV)"

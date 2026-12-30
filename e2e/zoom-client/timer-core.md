@@ -393,6 +393,24 @@ Expect: from 0:30 the seconds go 45, 30, 15. The typed 20 stays, with no browser
 up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move by 1.
 Evidence: a screenshot after each part.
 
+### TC-31 · auto · The count-up fits the video when the saved camera size is wrong (#346)
+Today's panel, Timer + Camera, count-up shown at its default size and place (remove `toastmaster_overlay_time_readout`
+first if this device has moved or sized it). The camera's size is changed with Zoom → Settings → Video → HD, only while
+the app's panel is closed, so the app hears of no change. Never turn the video off and on: that corrects the size by itself.
+Do:
+1. Saved too big: HD on, open the app, check that `toastmaster_zoom_camera_resolution` says 1280x720, close the panel.
+   HD off, open the panel again, start a speech and let it reach green. Finish.
+2. Saved too small: the same the other way round, from 640x360 to HD on.
+3. Nothing saved: quit Zoom, remove `toastmaster_zoom_camera_resolution`, start the meeting with HD off, open the app,
+   start a speech and let it reach green. Finish.
+4. Put the HD setting back as it was.
+Expect:
+- Each time the count-up is whole, at the same place and the same share of the frame as in TC-29's default, from its
+  first second. It never jumps to another size during the speech.
+- `toastmaster_zoom_camera_resolution` has the size Zoom sends, before Start is pressed.
+- `card_color_applied` has that size in `camera_width` and `camera_height`, and `camera_size_source: reported`.
+Evidence: a screenshot of the video for each part; the saved size before and after each reopening; the event's properties.
+
 ## Not covered
 - Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only. Not the whole spec, so
   `verified_at`, `verified_on` and `status` stay as they are.
@@ -403,7 +421,7 @@ Evidence: a screenshot after each part.
     15, 30, 45, 30, 15; a typed 20 stays with no message and the next up arrow gives 30; the minutes go 10, 11, 10.
   - Found, older than #335: with 1280x720 saved as the camera's size while Zoom sent 640x360, the count-up in
     Timer + Camera was twice too big and ran off the right edge, at the default size too. Turning the video off and
-    on put it right. Check `toastmaster_zoom_camera_resolution` against the video before judging a size.
+    on put it right. Fixed by #346: TC-31.
   - Not run: Zoom for Windows.
 - Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
   `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
