@@ -65,10 +65,10 @@ async function attach(testInfo, name, locator) {
  * colour, the phase text and the readout at each, and attach the screenshot.
  */
 async function walkPhases(page, testInfo, { card, readout, prefix }) {
-  let clock = 0;
   for (const phase of PHASES) {
-    await elapse(page, (phase.at - clock) * 1000);
-    clock = phase.at;
+    // From where the readout is now, not from the last target: the real time
+    // the assertions took has moved the clock on too, and would add up.
+    await elapse(page, (phase.at - (await shownSeconds(readout))) * 1000);
 
     await expectColor(card, phase.color ?? phase.name);
     await expect(card).toContainText(phase.text);
@@ -96,9 +96,11 @@ test('the Timer Only card turns green, yellow, red at the Standard Speech thresh
 
   await page.getByPlaceholder('Type speaker name...').fill('Threshold Speaker');
   await page.getByRole('button', { name: /START/i }).click();
-  // Running, still under the green threshold: blue.
-  await expect(readout).toHaveText('00:01');
+  // Running, still under the green threshold: blue. The readout is a moving
+  // target, so only that it has left 00:00 is checked.
+  await expect(readout).not.toHaveText('00:00');
   await expectColor(card, 'blue');
+  expect(await shownSeconds(readout)).toBeLessThan(RULES.green);
   await attach(testInfo, 'card-blue-running', card);
 
   await walkPhases(page, testInfo, { card, readout, prefix: 'card' });
@@ -127,8 +129,9 @@ test('the Full-Screen Timer stage turns green, yellow, red at the Standard Speec
   await attach(testInfo, 'stage-blue-idle', stage);
 
   await stage.getByRole('button', { name: 'START' }).click();
-  await expect(readout).toHaveText('00:01');
+  await expect(readout).not.toHaveText('00:00');
   await expectColor(stage, 'blue');
+  expect(await shownSeconds(readout)).toBeLessThan(RULES.green);
   await attach(testInfo, 'stage-blue-running', stage);
 
   await walkPhases(page, testInfo, { card: stage, readout, prefix: 'stage' });
