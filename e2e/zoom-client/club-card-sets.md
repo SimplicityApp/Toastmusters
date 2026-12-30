@@ -155,6 +155,8 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): CC-10 not run: it needs a custom card set saved on B, and B is a free guest of the dev app, where custom sets are Pro.
 
 ## Not covered
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33. Which
+  card is on the video, and when, is untouched; no step moves. timer-core TC-29 has the check.
 - Reviewed against the email switch (`feat/296-email-opt-in`, 2026-12-22, #296): `main.jsx` hands the session's `emailUpdates` to a small store beside the flags. Card sets are untouched; no step changes. `e2e/zoom.email-updates.spec.js` stands in.
 - Reviewed against the colour benchmark (`feat/color-bench`, 2026-12-21, #266): `LiveTab.jsx` renders the dev-only bench panel at the top of the LIVE tab, and only in a build with `VITE_ENABLE_COLOR_BENCH=true` (never the dev server, e2e or production). No step moves. Stood in for by `ColorBenchPanel.test.jsx`.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `main.jsx` registers the Zoom client version on events, and `useLiveTimer.js` tags RESET and the eraser for timing. Card sets, their sync and their pushes are untouched; no step moves.

@@ -112,11 +112,12 @@ Evidence: one `setVirtualBackground` / filter push in the debug log for the drag
 `toastmaster_overlay_time_readout` holds x > 0.7, y > 0.7.
 
 ### NL-04 · auto · The chip's controls show on hover only
-Do: move the pointer away from the preview, then onto the chip. Press +, then the eye. Show it
-again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
+Do: move the pointer away from the preview, then onto the chip. From the default size press + until it
+is off, then − once, then the eye. Show it again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
 Then drag it past the preview's right edge and release outside the preview.
 Expect: − / + / eye are hidden until the pointer is on the chip. + makes the count-up on the
-video larger; the eye hides it from the video (the chip dims). Over the status line the buttons
+video larger; after three presses it is at its largest, inside the frame, and + is dimmed and off (#335).
+− makes it smaller again; the eye hides it from the video (the chip dims). Over the status line the buttons
 still take clicks (the status line under the clock does not cover them, and its text does not
 show through them) and all three stay inside the panel, to the chip's left. Released outside,
 the drag ends and the chip stays inside the preview, where the video draws the count-up.

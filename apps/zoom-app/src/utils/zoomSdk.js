@@ -334,10 +334,13 @@ export const DEFAULT_OVERLAY_TIME_POSITION = { x: 0.18, y: 0.3 };
 
 // How tall the readout is, as a fraction of the frame. The +/- buttons beside
 // the drag badge step through this range; the floor keeps the text a readable
-// sliver rather than nothing, the ceiling keeps it from filling the tile.
+// sliver rather than nothing, the ceiling keeps it from filling the tile: at
+// 0.45 "05:30" is 63% of a 16:9 frame's width, with the card's color all
+// around it. Three steps from the default reach the ceiling (#335).
 export const DEFAULT_OVERLAY_TIME_SCALE = 0.18;
 export const OVERLAY_TIME_SCALE_MIN = 0.06;
-export const OVERLAY_TIME_SCALE_MAX = 0.33;
+export const OVERLAY_TIME_SCALE_MAX = 0.45;
+export const OVERLAY_TIME_SCALE_STEP = 0.09;
 
 const storedReadout = loadOverlayTimeReadout();
 let overlayTimePosition =

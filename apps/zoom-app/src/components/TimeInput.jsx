@@ -1,4 +1,4 @@
-import { loadTimeInputMode } from '@toastmaster-timer/shared';
+import { loadTimeInputMode, secondsArrowProps } from '@toastmaster-timer/shared';
 
 export function TimeInputModeToggle({ mode, onModeChange }) {
   return (
@@ -33,6 +33,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
             <input
               type="number"
               min="0"
+              {...secondsArrowProps}
               value={value}
               onChange={(e) => onChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
               className="w-16 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
@@ -65,6 +66,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
             type="number"
             min="0"
             max="59"
+            {...secondsArrowProps}
             value={secs}
             onChange={(e) => {
               const newSecs = Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0));
@@ -87,6 +89,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
           <input
             type="number"
             min="0"
+            {...secondsArrowProps}
             value={value}
             onChange={(e) => onChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
             className="w-14 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
@@ -126,6 +129,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
           type="number"
           min="0"
           max="59"
+          {...secondsArrowProps}
           value={secs}
           onChange={handleSecsChange}
           className="w-12 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
