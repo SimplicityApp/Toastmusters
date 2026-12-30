@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'reac
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
-import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
+import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, OVERLAY_TIME_SCALE_MIN, OVERLAY_TIME_SCALE_MAX, OVERLAY_TIME_SCALE_STEP, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
 import { trackEvent } from '../utils/posthog';
@@ -250,9 +250,13 @@ export function useLiveTimer() {
     }
   };
 
-  /** One +/- press; the SDK clamps and reports what it actually applied. */
+  /**
+   * One +/- press; the SDK clamps and reports what it actually applied. Rounded
+   * to a hundredth: 0.18 + 3 × 0.09 in floating point can stop a hair short of
+   * the largest size, which would leave + enabled with nothing to do.
+   */
   const handleAdjustReadoutScale = (direction) => {
-    const applied = setOverlayTimeScale(readoutScale + direction * 0.03);
+    const applied = setOverlayTimeScale(Math.round((readoutScale + direction * OVERLAY_TIME_SCALE_STEP) * 100) / 100);
     setReadoutScale(applied);
     (window.requestIdleCallback || setTimeout)(() => trackEvent('readout_scale_adjusted', {
       scale: Math.round(applied * 100) / 100,
@@ -1310,6 +1314,8 @@ export function useLiveTimer() {
     overlayMode,
     readoutPosition,
     readoutVisible,
+    readoutAtSmallest: readoutScale <= OVERLAY_TIME_SCALE_MIN,
+    readoutAtLargest: readoutScale >= OVERLAY_TIME_SCALE_MAX,
     clubKit,
     badgePlacement,
     badgeOnCards,

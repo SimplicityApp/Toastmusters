@@ -2,7 +2,7 @@ import { render, renderHook, act, screen } from '@testing-library/react';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
 import { useLiveTimer } from './useLiveTimer';
-import { applyOverlay, clearVideoPipelines, getSdkStatus, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode } from '../utils/zoomSdk';
+import { applyOverlay, clearVideoPipelines, getSdkStatus, isOverlayActive, removeOverlay, repaintClubBadge, setOverlayMode, setOverlayTimeScale } from '../utils/zoomSdk';
 import {
   BREAK_ROLE,
   DEFAULT_ROLE_RULES,
@@ -32,7 +32,10 @@ vi.mock('../utils/zoomSdk', () => ({
   getOverlayTimePosition: vi.fn(() => ({ x: 0.18, y: 0.3 })),
   setOverlayTimePosition: vi.fn(),
   getOverlayTimeScale: vi.fn(() => 0.18),
-  setOverlayTimeScale: vi.fn((scale) => scale),
+  setOverlayTimeScale: vi.fn((scale) => Math.min(0.45, Math.max(0.06, scale))),
+  OVERLAY_TIME_SCALE_MIN: 0.06,
+  OVERLAY_TIME_SCALE_MAX: 0.45,
+  OVERLAY_TIME_SCALE_STEP: 0.09,
   isOverlayTimeVisible: vi.fn(() => true),
   setOverlayTimeVisible: vi.fn(),
   setOverlayTimeLabel: vi.fn(),
@@ -143,6 +146,28 @@ describe('useLiveTimer', () => {
     // One message, and the right one.
     const said = screen.getAllByText(/Zoom|Cleared/).map((node) => node.textContent);
     expect(said).toEqual([expect.stringMatching(message)]);
+  });
+
+  it('takes the count-up from its default to its largest size in three presses, and to its smallest in two (#335)', () => {
+    const { result } = renderHook(() => useLiveTimer(), { wrapper });
+    const press = (direction) => act(() => result.current.handleAdjustReadoutScale(direction));
+    const limits = () => [result.current.readoutAtSmallest, result.current.readoutAtLargest];
+    expect(limits()).toEqual([false, false]);
+
+    press(1);
+    press(1);
+    expect(limits()).toEqual([false, false]);
+    press(1);
+    expect(limits()).toEqual([false, true]);
+
+    press(-1);
+    press(-1);
+    press(-1);
+    expect(setOverlayTimeScale).toHaveBeenLastCalledWith(0.18);
+    expect(limits()).toEqual([false, false]);
+    press(-1);
+    press(-1);
+    expect(limits()).toEqual([true, false]);
   });
 
   it('hands both looks the same set of controls', () => {

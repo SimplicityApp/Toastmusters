@@ -80,6 +80,8 @@ export default memo(function LiveTab({ onStartTour }) {
     overlayMode,
     readoutPosition,
     readoutVisible,
+    readoutAtSmallest,
+    readoutAtLargest,
     clubKit,
     badgePlacement,
     pollWinners,
@@ -405,6 +407,7 @@ export default memo(function LiveTab({ onStartTour }) {
             {BREAK_QUICK_PICKS.map((seconds) => (
               <button
                 key={seconds}
+                data-ph-capture-attribute-control="break-length"
                 onClick={() => handleBreakDurationChange(seconds)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   breakSeconds === seconds
@@ -458,6 +461,8 @@ export default memo(function LiveTab({ onStartTour }) {
           readoutVisible={readoutVisible}
           onToggleReadoutVisible={handleToggleReadoutVisible}
           onAdjustReadoutScale={handleAdjustReadoutScale}
+          readoutAtSmallest={readoutAtSmallest}
+          readoutAtLargest={readoutAtLargest}
           clubKit={badgeOnCards ? clubKit : null}
           badgePlacement={badgePlacement}
           badgeMoved={isClubBadgeMoved()}
@@ -474,6 +479,7 @@ export default memo(function LiveTab({ onStartTour }) {
           {PREVIEW_COLORS.map(({ color, bg, ring, label }) => (
             <button
               key={color}
+              data-ph-capture-attribute-control={`preview-${color}`}
               onClick={() => handlePreviewColor(color)}
               disabled={videoState === false}
               className={`w-8 h-8 rounded-full ${bg} transition-all ${
@@ -485,6 +491,7 @@ export default memo(function LiveTab({ onStartTour }) {
           {/* Same entry point as the web app; the OverlayModeMenu keeps its
               own Card Images… item for discovery from the mode settings. */}
           <button
+            data-ph-capture-attribute-control="card-images"
             onClick={() => setShowCardImagesModal(true)}
             data-tour="pro-cards"
             className="p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
@@ -496,6 +503,7 @@ export default memo(function LiveTab({ onStartTour }) {
           {/* Shown even when locked, so free users can see what Pro adds. The
               modal still opens; its controls are what is locked. */}
           <button
+            data-ph-capture-attribute-control="sounds"
             onClick={() => setShowSoundsModal(true)}
             data-tour="pro-sounds"
             className={`relative p-1.5 rounded-lg hover:bg-gray-100 transition-colors ${
@@ -518,6 +526,7 @@ export default memo(function LiveTab({ onStartTour }) {
           {isRunning ? (
             <div className="flex gap-2">
               <button
+                data-ph-capture-attribute-control="timer-stop"
                 onClick={handleStop}
                 data-tooltip="Pause the timer (can be resumed later)"
                 className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"
@@ -526,6 +535,7 @@ export default memo(function LiveTab({ onStartTour }) {
                 STOP
               </button>
               <button
+                data-ph-capture-attribute-control="timer-finish"
                 onClick={handleFinish}
                 data-tooltip="Complete the current speech and save it to reports"
                 className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
@@ -540,6 +550,7 @@ export default memo(function LiveTab({ onStartTour }) {
               <>
                 <div className="flex gap-2">
                   <button
+                    data-ph-capture-attribute-control="timer-start"
                     onClick={handleStart}
                     disabled={videoState === false}
                     data-tooltip="Start the timer for the current speaker"
@@ -556,6 +567,7 @@ export default memo(function LiveTab({ onStartTour }) {
 
                 <div className="flex gap-2">
                   <button
+                    data-ph-capture-attribute-control="timer-reset"
                     onClick={handleReset}
                     disabled={isClearingVideo}
                     data-tooltip={resetTooltip}
@@ -572,6 +584,7 @@ export default memo(function LiveTab({ onStartTour }) {
               <>
                 <div className="flex gap-2">
                   <button
+                    data-ph-capture-attribute-control="timer-continue"
                     onClick={handleContinue}
                     disabled={videoState === false}
                     data-tooltip="Resume the timer from where it was stopped"
@@ -588,6 +601,7 @@ export default memo(function LiveTab({ onStartTour }) {
 
                 <div className="flex gap-2">
                   <button
+                    data-ph-capture-attribute-control="timer-reset"
                     onClick={handleReset}
                     disabled={isClearingVideo}
                     data-tooltip={resetTooltip}
@@ -598,6 +612,7 @@ export default memo(function LiveTab({ onStartTour }) {
                     RESET
                   </button>
                   <button
+                    data-ph-capture-attribute-control="timer-finish"
                     onClick={handleFinish}
                     data-tooltip="Complete the current speech and save it to reports"
                     data-tooltip-direction="down"

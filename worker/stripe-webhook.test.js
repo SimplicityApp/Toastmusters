@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { handleStripeWebhook } from './stripe-webhook.js';
 import { signStripePayload } from './stripe.js';
-import { entitlementKey, resolveEntitlement } from './entitlements.js';
+import { clubKey, entitlementKey, resolveAccess, resolveEntitlement } from './entitlements.js';
 import { uidByCustomerKey, customerByUidKey } from './billing.js';
 import { clubPendingKey, clubByCustomerKey } from './club-admin.js';
 
@@ -45,7 +45,8 @@ let stripe;
 beforeEach(() => {
   kv = makeKv();
   env = { PROFILES: kv, STRIPE_SECRET_KEY: 'sk_test', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, ENTITLEMENT_ENFORCE: '1' };
-  stripe = { retrieveSubscription: vi.fn(async () => activeSub()) };
+  // `[]`: no subscription besides the one the event is about.
+  stripe = { retrieveSubscription: vi.fn(async () => activeSub()), listSubscriptions: vi.fn(async () => []) };
 });
 
 function deliver(event, { sign = true, at = NOW, secret = WEBHOOK_SECRET, method = 'POST' } = {}) {
@@ -142,6 +143,261 @@ describe('subscription lifecycle', () => {
       { now: NOW }
     );
     expect(await res.json()).toMatchObject({ applied: true, uid: 'u1' });
+  });
+});
+
+// One customer can hold two: a renewal fails for longer than the grace period,
+// they buy again, and Stripe cancels the old one days later. #336
+describe('a customer with two subscriptions', () => {
+  const NOW_SEC = NOW / 1000;
+  const DAY_SEC = 24 * 60 * 60;
+  const until = (seconds) => ({ data: [{ price: { lookup_key: 'pro_monthly' }, current_period_end: seconds }] });
+
+  const oldSub = (over = {}) =>
+    activeSub({ id: 'sub_old', created: NOW_SEC - 90 * DAY_SEC, items: until(NOW_SEC - 20 * DAY_SEC), ...over });
+  const newSub = (over = {}) =>
+    activeSub({ id: 'sub_new', created: NOW_SEC - DAY_SEC, items: until(NOW_SEC + 29 * DAY_SEC), ...over });
+  const ended = (at) => ({ status: 'canceled', ended_at: at });
+
+  let account;
+  let delivered;
+
+  beforeEach(() => {
+    delivered = 0;
+    stripe.retrieveSubscription.mockImplementation(async (id) => account.find((sub) => sub.id === id));
+    // Newest first, as Stripe lists them.
+    stripe.listSubscriptions.mockImplementation(async (customerId) =>
+      account.filter((sub) => sub.customer === customerId).sort((a, b) => b.created - a.created)
+    );
+    kv.store.set(clubByCustomerKey('cus_1'), 'club-1');
+    kv.store.set(clubKey('club-1'), JSON.stringify({ name: 'Downtown', status: 'active', currentPeriodEnd: NOW + 1 }));
+  });
+
+  /** The event Stripe sends about one subscription, given what the account holds by then. */
+  const about = async (type, sub) => {
+    delivered += 1;
+    const res = await deliver(event(`customer.subscription.${type}`, sub, `evt_two_${delivered}`));
+    expect(res.status).toBe(200);
+  };
+  const buyer = (at = NOW) => resolveEntitlement(env, 'u1', at);
+  const member = (at = NOW) => resolveAccess(env, { uid: 'u2', clubId: 'club-1' }, at);
+
+  it.each([
+    ['canceled', oldSub(ended(NOW_SEC - 60))],
+    ['canceled with paid time left', oldSub({ ...ended(NOW_SEC - 60), items: until(NOW_SEC + 300 * DAY_SEC) })],
+    ['unpaid', oldSub({ status: 'unpaid' })],
+    ['past due, in its grace period', oldSub({ status: 'past_due', items: until(NOW_SEC - DAY_SEC) })],
+  ])('keeps the active one when an event arrives for another that is %s', async (_, old) => {
+    account = [old, newSub()];
+    await about('created', newSub());
+    await about(old.status === 'canceled' ? 'deleted' : 'updated', old);
+
+    const plan = { entitled: true, status: 'active', currentPeriodEnd: (NOW_SEC + 29 * DAY_SEC) * 1000 };
+    expect(await buyer()).toMatchObject({ ...plan, source: 'subscription' });
+    expect(await member()).toMatchObject({ ...plan, source: 'club' });
+  });
+
+  it.each([
+    ['the old one ends first', ['old', 'new']],
+    ['the new one arrives first', ['new', 'old']],
+  ])('replaces an ended subscription with a new one when %s', async (_, order) => {
+    const old = oldSub(ended(NOW_SEC - 10 * DAY_SEC));
+    account = [old];
+    await about('deleted', old);
+    expect((await buyer()).entitled).toBe(false);
+
+    account = [old, newSub()];
+    for (const which of order) {
+      // eslint-disable-next-line no-await-in-loop
+      await about(which === 'new' ? 'created' : 'updated', which === 'new' ? newSub() : old);
+    }
+    expect(JSON.parse(kv.store.get(entitlementKey('u1')))).toMatchObject({ stripeSubscriptionId: 'sub_new', status: 'active' });
+    expect((await member()).entitled).toBe(true);
+  });
+
+  // The old one's unpaid renewal can leave it a period end far in the future.
+  // Nobody paid for that time, so it must not outlive the one that was paid.
+  it('ends Pro with the paid period when the active one ends and the other already had', async () => {
+    const periodEnd = NOW_SEC + 5 * DAY_SEC;
+    const old = oldSub({ ...ended(NOW_SEC - 10 * DAY_SEC), items: until(NOW_SEC + 300 * DAY_SEC) });
+    const last = newSub({ ...ended(NOW_SEC - 60), items: until(periodEnd) });
+    account = [old, last];
+    await about('deleted', last);
+    await about('updated', old);
+
+    for (const who of [buyer, member]) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await who()).toMatchObject({ entitled: true, status: 'canceled', currentPeriodEnd: periodEnd * 1000 });
+      // eslint-disable-next-line no-await-in-loop
+      expect((await who(periodEnd * 1000)).entitled).toBe(false);
+    }
+  });
+
+  it('moves to the other active one when the stored one ends', async () => {
+    account = [oldSub({ items: until(NOW_SEC + 9 * DAY_SEC) }), newSub()];
+    await about('created', newSub());
+    account = [account[0], newSub(ended(NOW_SEC - 60))];
+    await about('deleted', account[1]);
+    expect(await buyer()).toMatchObject({ entitled: true, status: 'active', currentPeriodEnd: (NOW_SEC + 9 * DAY_SEC) * 1000 });
+  });
+
+  it('prefers the one that renews to the one set to cancel', async () => {
+    account = [oldSub({ items: until(NOW_SEC + 9 * DAY_SEC) }), newSub({ cancel_at_period_end: true })];
+    await about('updated', account[1]);
+    expect(await buyer()).toMatchObject({ status: 'active', cancelAtPeriodEnd: false });
+  });
+
+  it('does not let a purchase that never went through replace paid time', async () => {
+    const last = oldSub({ ...ended(NOW_SEC - 60), items: until(NOW_SEC + 5 * DAY_SEC) });
+    account = [last, newSub({ status: 'incomplete' })];
+    await about('created', account[1]);
+    expect(await buyer()).toMatchObject({ entitled: true, status: 'canceled' });
+  });
+
+  it('follows a single subscription through past due, renewal and cancellation', async () => {
+    for (const [over, entitled] of [
+      [{ status: 'past_due', items: until(NOW_SEC - DAY_SEC) }, true],
+      [{ status: 'past_due', items: until(NOW_SEC - 8 * DAY_SEC) }, false],
+      [{ status: 'active', items: until(NOW_SEC + 30 * DAY_SEC) }, true],
+      [{ ...ended(NOW_SEC - 60), items: until(NOW_SEC - 60) }, false],
+    ]) {
+      account = [newSub(over)];
+      // eslint-disable-next-line no-await-in-loop
+      await about('updated', account[0]);
+      const expected = { entitled, status: account[0].status };
+      // eslint-disable-next-line no-await-in-loop
+      expect(await buyer()).toMatchObject(expected);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await member()).toMatchObject(expected);
+    }
+  });
+
+  it('returns 500 and writes nothing when the other subscriptions cannot be read', async () => {
+    account = [oldSub(ended(NOW_SEC - 60))];
+    stripe.listSubscriptions.mockRejectedValue(new Error('stripe down'));
+    const res = await deliver(event('customer.subscription.deleted', account[0], 'evt_list_down'));
+    expect(res.status).toBe(500);
+    expect(kv.store.has(entitlementKey('u1'))).toBe(false);
+    expect(kv.store.has('stripe:event:evt_list_down')).toBe(false);
+  });
+
+  // Without the secret key there is only the event and the stored record.
+  it('keeps the active one without a secret key to ask Stripe with', async () => {
+    stripe = undefined;
+    env.STRIPE_SECRET_KEY = undefined;
+    await about('created', newSub());
+    await about('deleted', oldSub(ended(NOW_SEC - 60)));
+    expect(await buyer()).toMatchObject({ entitled: true, status: 'active' });
+
+    await about('deleted', newSub({ ...ended(NOW_SEC), items: until(NOW_SEC) }));
+    expect(await buyer()).toMatchObject({ entitled: false, status: 'canceled' });
+  });
+});
+
+// Dates and shapes as Stripe sent them in the test-mode replay of #336: the
+// renewal of 2026-12-19 fails, and Stripe gives up on 2027-01-10.
+describe('a renewal that is not paid', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const RENEWAL = Date.parse('2026-12-19T23:16:00Z');
+  const GAVE_UP = Date.parse('2027-01-10T00:33:00Z');
+  const NEXT = { monthly: Date.parse('2027-01-19T23:16:00Z'), yearly: Date.parse('2027-12-19T23:16:00Z') };
+
+  const renewed = (plan, over = {}) =>
+    activeSub({
+      items: { data: [{ price: { lookup_key: `pro_${plan}` }, current_period_start: RENEWAL / 1000, current_period_end: NEXT[plan] / 1000 }] },
+      latest_invoice: { id: 'in_2', status: 'open' },
+      ...over,
+    });
+  const pastDue = (plan) => renewed(plan, { status: 'past_due' });
+  const canceled = (plan, at, reason, invoice) =>
+    renewed(plan, {
+      status: 'canceled', ended_at: at / 1000, latest_invoice: { id: 'in_2', status: invoice }, cancellation_details: { reason },
+    });
+
+  let delivered;
+
+  beforeEach(() => {
+    delivered = 0;
+    kv.store.set(clubByCustomerKey('cus_1'), 'club-1');
+    kv.store.set(clubKey('club-1'), JSON.stringify({ name: 'Downtown', status: 'active', currentPeriodEnd: RENEWAL }));
+  });
+
+  const now = async (sub) => {
+    delivered += 1;
+    stripe.retrieveSubscription.mockResolvedValue(sub);
+    // An event's own copy has the invoice's id, never the invoice.
+    const res = await deliver(event('customer.subscription.updated', { ...sub, latest_invoice: 'in_2' }, `evt_unpaid_${delivered}`));
+    expect(res.status).toBe(200);
+  };
+  /** Whether the buyer and a member of their club have Pro. */
+  const access = async (at) => {
+    const buyer = await resolveEntitlement(env, 'u1', at);
+    const member = await resolveAccess(env, { uid: 'u2', clubId: 'club-1' }, at);
+    return [buyer.entitled, member.entitled];
+  };
+
+  it.each(['monthly', 'yearly'])('keeps Pro for 7 days after the last paid period (%s)', async (plan) => {
+    await now(renewed(plan));
+    await now(pastDue(plan));
+    expect(await access(RENEWAL + 7 * DAY - 1)).toEqual([true, true]);
+    expect(await access(RENEWAL + 7 * DAY)).toEqual([false, false]);
+  });
+
+  it.each([
+    ['Stripe gives up', GAVE_UP, 'payment_failed', 'open'],
+    ['Stripe gives up and writes the invoice off', GAVE_UP, 'payment_failed', 'uncollectible'],
+    ['the buyer cancels while owing', RENEWAL + 2 * DAY, 'cancellation_requested', 'open'],
+  ])('gives no Pro for the unpaid period once %s', async (_label, at, reason, invoice) => {
+    await now(pastDue('yearly'));
+    await now(canceled('yearly', at, reason, invoice));
+    expect(await access(at)).toEqual([false, false]);
+  });
+
+  it('gives the whole new period once the payment goes through', async () => {
+    await now(pastDue('monthly'));
+    await now(renewed('monthly', { latest_invoice: { id: 'in_2', status: 'paid' } }));
+    for (const who of [await resolveEntitlement(env, 'u1', RENEWAL + 8 * DAY), JSON.parse(kv.store.get(clubKey('club-1')))]) {
+      expect(who).toMatchObject({ status: 'active', currentPeriodEnd: NEXT.monthly });
+    }
+    expect(await access(RENEWAL + 8 * DAY)).toEqual([true, true]);
+  });
+
+  // A canceled subscription stays canceled when its open invoice is paid, so
+  // the invoice's own event is the only sure sign of it.
+  it.each([
+    ['named on the invoice', { subscription: 'sub_1' }],
+    ['named under the invoice\'s parent', { parent: { subscription_details: { subscription: 'sub_1' } } }],
+  ])('gives the period to someone who pays for it after Stripe gave up (%s)', async (_label, names) => {
+    await now(pastDue('monthly'));
+    await now(canceled('monthly', GAVE_UP, 'payment_failed', 'open'));
+    stripe.retrieveSubscription.mockResolvedValue(canceled('monthly', GAVE_UP, 'payment_failed', 'paid'));
+    const res = await deliver(event('invoice.paid', { id: 'in_2', customer: 'cus_1', billing_reason: 'subscription_cycle', ...names }, 'evt_paid_late'));
+    expect(res.status).toBe(200);
+    expect(await access(NEXT.monthly - 1)).toEqual([true, true]);
+    expect(await access(NEXT.monthly)).toEqual([false, false]);
+  });
+
+  it('leaves the first invoice to the checkout, and an invoice for no subscription alone', async () => {
+    await deliver(event('invoice.paid', { customer: 'cus_1', billing_reason: 'subscription_create', subscription: 'sub_1' }, 'evt_first'));
+    await deliver(event('invoice.paid', { customer: 'cus_1', billing_reason: 'manual' }, 'evt_manual'));
+    expect(stripe.retrieveSubscription).not.toHaveBeenCalled();
+    expect(kv.store.has(entitlementKey('u1'))).toBe(false);
+  });
+
+  it('keeps Pro to the end of a paid period someone cancels in', async () => {
+    await now(canceled('monthly', RENEWAL + 2 * DAY, 'cancellation_requested', 'paid'));
+    expect(await access(NEXT.monthly - 1)).toEqual([true, true]);
+    expect(await access(NEXT.monthly)).toEqual([false, false]);
+  });
+
+  it('counts from the paid period without a secret key to ask Stripe with', async () => {
+    stripe = undefined;
+    env.STRIPE_SECRET_KEY = undefined;
+    const send = (sub, id) => deliver(event('customer.subscription.updated', { ...sub, latest_invoice: 'in_2' }, id));
+    await send(pastDue('monthly'), 'evt_keyless_1');
+    expect((await resolveEntitlement(env, 'u1', RENEWAL + 7 * DAY)).entitled).toBe(false);
+    await send(canceled('monthly', GAVE_UP, 'payment_failed', 'open'), 'evt_keyless_2');
+    expect((await resolveEntitlement(env, 'u1', GAVE_UP)).entitled).toBe(false);
   });
 });
 
@@ -344,7 +600,7 @@ describe('analytics', () => {
     expect(named('subscription_canceled')[0].properties).toMatchObject({ distinct_id: 'zoom:u1', ends: 'period_end' });
   });
 
-  // Renewals and refunds change no state here, and still reach PostHog.
+  // These name no subscription, so they change no state, and still reach PostHog.
   it('records renewals and refunds without touching entitlement state', async () => {
     kv.store.set(uidByCustomerKey('cus_1'), 'u1');
     await deliverWithAnalytics(

@@ -86,6 +86,9 @@ with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom
 and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
 ## Not covered
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33. The
+  badge's own buttons, size and place are untouched; a larger count-up can sit over the badge only where the user drags it. No step
+  moves. timer-core TC-29 has the check.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): colours and time now reach the
   video with Zoom's Chat over the app, each with the badge as before. Same badge and place; no step moves. timer-core TC-28
   has the check.

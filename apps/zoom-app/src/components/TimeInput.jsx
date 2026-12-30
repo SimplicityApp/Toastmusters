@@ -1,10 +1,11 @@
-import { loadTimeInputMode } from '@toastmaster-timer/shared';
+import { loadTimeInputMode, secondsArrowProps, timeFieldControl } from '@toastmaster-timer/shared';
 
 export function TimeInputModeToggle({ mode, onModeChange }) {
   return (
     <div className="inline-flex rounded-md border border-gray-300 overflow-hidden">
       <button
         type="button"
+        data-ph-capture-attribute-control="time-mode-minsec"
         onClick={() => onModeChange('minsec')}
         className={`px-2 py-1 text-xs ${mode === 'minsec' ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
       >
@@ -12,6 +13,7 @@ export function TimeInputModeToggle({ mode, onModeChange }) {
       </button>
       <button
         type="button"
+        data-ph-capture-attribute-control="time-mode-seconds"
         onClick={() => onModeChange('seconds')}
         className={`px-2 py-1 text-xs ${mode === 'seconds' ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
       >
@@ -33,6 +35,8 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
             <input
               type="number"
               min="0"
+              data-ph-capture-attribute-control={timeFieldControl(label, 'seconds')}
+              {...secondsArrowProps}
               value={value}
               onChange={(e) => onChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
               className="w-16 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
@@ -53,6 +57,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
           <input
             type="number"
             min="0"
+            data-ph-capture-attribute-control={timeFieldControl(label, 'min')}
             value={mins}
             onChange={(e) => {
               const newMins = Math.max(0, parseInt(e.target.value, 10) || 0);
@@ -65,6 +70,8 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
             type="number"
             min="0"
             max="59"
+            data-ph-capture-attribute-control={timeFieldControl(label, 'sec')}
+            {...secondsArrowProps}
             value={secs}
             onChange={(e) => {
               const newSecs = Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0));
@@ -87,6 +94,8 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
           <input
             type="number"
             min="0"
+            data-ph-capture-attribute-control={timeFieldControl(label, 'seconds')}
+            {...secondsArrowProps}
             value={value}
             onChange={(e) => onChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
             className="w-14 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
@@ -117,6 +126,7 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
         <input
           type="number"
           min="0"
+          data-ph-capture-attribute-control={timeFieldControl(label, 'min')}
           value={mins}
           onChange={handleMinsChange}
           className="w-12 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"
@@ -126,6 +136,8 @@ export default function TimeInput({ value, onChange, label, layout = 'stacked' }
           type="number"
           min="0"
           max="59"
+          data-ph-capture-attribute-control={timeFieldControl(label, 'sec')}
+          {...secondsArrowProps}
           value={secs}
           onChange={handleSecsChange}
           className="w-12 px-1 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center"

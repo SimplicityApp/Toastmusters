@@ -103,6 +103,7 @@ export default function SpeakerPicker({
       <button
         ref={buttonRef}
         type="button"
+        data-ph-capture-attribute-control="speaker-open"
         onClick={() => (open ? close() : openList())}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -139,6 +140,7 @@ export default function SpeakerPicker({
             <SpeakerStatus labels={labels} className="text-slate-600" />
             <input
               ref={inputRef}
+              data-ph-capture-attribute-control="speaker-name"
               value={value || ''}
               onChange={(event) => onSpeakerChange(event.target.value)}
               onKeyDown={handleInputKey}
@@ -166,6 +168,7 @@ export default function SpeakerPicker({
                   type="button"
                   role="option"
                   aria-selected={active}
+                  data-ph-capture-attribute-control="speaker-pick-agenda"
                   onClick={() => pick(item)}
                   className={`${OPTION} ${active ? 'bg-blue-50' : ''}`}
                 >
@@ -193,6 +196,7 @@ export default function SpeakerPicker({
                 type="button"
                 role="option"
                 aria-selected={false}
+                data-ph-capture-attribute-control="speaker-pick-participant"
                 onClick={() => addPanel.show(entry.clockRole, person.name)}
                 className={OPTION}
               >

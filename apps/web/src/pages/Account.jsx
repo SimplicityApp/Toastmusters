@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Sparkles, Check, ExternalLink, LogOut } from 'lucide-react'
-import { refreshEntitlement, createClub, promotionCheckoutLine } from '@toastmaster-timer/shared'
+import { refreshEntitlement, createClub, promotionCheckoutLine, PAST_DUE_GRACE_MS } from '@toastmaster-timer/shared'
 import ClubSetupCard from '@toastmaster-timer/ui/ClubSetupCard'
 import { useEntitlement, useWebIdentity } from '../hooks/useEntitlement'
 import { useFlag } from '../hooks/useFlag'
@@ -157,6 +157,29 @@ export default function Account() {
     window.location.assign('/')
   }
 
+  const planLine = () => {
+    if (entitlement.source === 'club') return 'Through your club.'
+    if (entitlement.source === 'grant') return 'Complimentary access.'
+    if (!entitlement.currentPeriodEnd) return 'Active.'
+    // The period end is the last day paid for; a failed payment leaves a week after it.
+    const owing = entitlement.status === 'past_due'
+    const date = new Date(entitlement.currentPeriodEnd + (owing ? PAST_DUE_GRACE_MS : 0)).toLocaleDateString()
+    if (entitlement.cancelAtPeriodEnd || entitlement.status === 'canceled') return `Ends on ${date}.`
+    if (owing) return `Your last payment did not go through. Pay it under Manage billing by ${date} to keep Pro.`
+    return `Renews on ${date}.`
+  }
+
+  const manageBilling = (
+    <button
+      onClick={handlePortal}
+      disabled={busy === 'portal'}
+      className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 font-medium text-white hover:bg-white/20 disabled:opacity-60"
+    >
+      <ExternalLink className="h-4 w-4" />
+      Manage billing
+    </button>
+  )
+
   const renderPlan = () => {
     if (!known) return <p className="text-gray-300">Checking your plan…</p>
 
@@ -168,29 +191,25 @@ export default function Account() {
             <span className="text-lg font-semibold">Pro</span>
           </div>
           <p className="mt-2 text-gray-300">
-            {entitlement.source === 'club'
-              ? 'Through your club.'
-              : entitlement.source === 'grant'
-              ? 'Complimentary access.'
-              : entitlement.cancelAtPeriodEnd && entitlement.currentPeriodEnd
-                ? `Ends on ${new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.`
-                : entitlement.currentPeriodEnd
-                  ? `Renews on ${new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.`
-                  : 'Active.'}
+            {planLine()}
             {' '}Your settings and card artwork follow you between the web and Zoom.
           </p>
           {/* A club member never bought anything here, so there is no portal
               to open — the club's billing belongs to whoever paid. */}
-          {entitlement.source !== 'grant' && entitlement.source !== 'club' && (
-            <button
-              onClick={handlePortal}
-              disabled={busy === 'portal'}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 font-medium text-white hover:bg-white/20 disabled:opacity-60"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Manage billing
-            </button>
-          )}
+          {entitlement.source !== 'grant' && entitlement.source !== 'club' && manageBilling}
+        </>
+      )
+    }
+
+    // Stripe is still trying to collect the plan they have, so a second one
+    // would charge them twice.
+    if (entitlement.owes && entitlement.currentPeriodEnd) {
+      const ended = new Date(entitlement.currentPeriodEnd + PAST_DUE_GRACE_MS).toLocaleDateString()
+      return (
+        <>
+          <span className="text-lg font-semibold text-white">Free</span>
+          <p className="mt-2 text-gray-300">Your last payment did not go through, so Pro ended on {ended}. Pay it under Manage billing to get Pro back.</p>
+          {manageBilling}
         </>
       )
     }
@@ -208,7 +227,7 @@ export default function Account() {
           <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-green-400" /> Pro: your settings and card artwork synced across devices</li>
         </ul>
         {entitlement.status && entitlement.currentPeriodEnd && (
-          <p className="mt-3 text-sm text-gray-400">Your previous plan ended on {new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.</p>
+          <p className="mt-3 text-sm text-gray-400">Your previous plan was paid until {new Date(entitlement.currentPeriodEnd).toLocaleDateString()}.</p>
         )}
         <label htmlFor="checkout-club-name" className="mt-5 block text-sm font-medium text-gray-200">
           Your club&apos;s name <span className="font-normal text-gray-400">(optional)</span>

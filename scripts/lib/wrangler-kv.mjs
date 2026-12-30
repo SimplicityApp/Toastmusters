@@ -103,8 +103,17 @@ export function wranglerKv({ env, run = runProcess, command = wranglerCommand() 
   return {
     /** Every key name under the prefix (wrangler follows the cursor). */
     async listKeys(prefix) {
-      const parsed = JSON.parse((await wrangler(['kv', 'key', 'list', '--prefix', prefix])) || '[]');
-      return parsed.map((entry) => entry.name);
+      return (await this.listEntries(prefix)).map((entry) => entry.name);
+    },
+
+    /**
+     * Every key under the prefix, or every key at all, as `kv key list` prints
+     * it: { name, expiration?, metadata? }. `kv bulk get` returns values only,
+     * so this is the one place a key's expiry and metadata can be read.
+     */
+    async listEntries(prefix) {
+      const args = ['kv', 'key', 'list', ...(prefix ? ['--prefix', prefix] : [])];
+      return JSON.parse((await wrangler(args)) || '[]');
     },
 
     /** Values by key; a missing key maps to null. Chunks are read side by side. */
@@ -122,10 +131,18 @@ export function wranglerKv({ env, run = runProcess, command = wranglerCommand() 
       return values;
     },
 
-    /** Write string values, 100 at a time, one call after another. */
+    /**
+     * Write string values, 100 at a time, one call after another. An entry's
+     * expiration (seconds since the epoch) and metadata go with it when set.
+     */
     async putMany(entries) {
       for (let i = 0; i < entries.length; i += CHUNK) {
-        const chunk = entries.slice(i, i + CHUNK).map(({ key, value }) => ({ key, value }));
+        const chunk = entries.slice(i, i + CHUNK).map(({ key, value, expiration, metadata }) => ({
+          key,
+          value,
+          ...(expiration != null ? { expiration } : {}),
+          ...(metadata != null ? { metadata } : {}),
+        }));
         await withTempFile(JSON.stringify(chunk), (file) => wrangler(['kv', 'bulk', 'put', file]));
       }
     },

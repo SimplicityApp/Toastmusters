@@ -1,5 +1,12 @@
 import { createStripeClient, verifyStripeSignature } from './stripe.js';
-import { entitlementStore, projectSubscription, writeEntitlement } from './entitlements.js';
+import {
+  entitlementStore,
+  outranks,
+  projectCurrentSubscription,
+  projectSubscription,
+  readEntitlement,
+  writeEntitlement,
+} from './entitlements.js';
 import { rememberCustomer, lookupUidByCustomer } from './billing.js';
 import { clubByCustomerKey, clubPendingKey } from './club-admin.js';
 import { createClubForSubscriber, syncClubToSubscription } from './club-create.js';
@@ -14,9 +21,11 @@ import { syncPlanProperty, syncClubPlanProperties, afterResponse } from './plan-
  *
  * Order-independent on purpose. Stripe delivers events out of order and more
  * than once, so nothing here trusts the event body for the final state. Every
- * subscription event re-fetches the subscription from Stripe and projects that
- * into the record. Two events for the same subscription therefore converge on
- * the same answer whichever arrives last.
+ * subscription event, and every paid invoice after the first, asks Stripe for
+ * all of the customer's subscriptions and projects the one that is their plan
+ * now into the record. Any two events for the same customer therefore converge
+ * on the same answer whichever arrives last, also when they are about different
+ * subscriptions (#336).
  *
  * Idempotency: each event id is remembered for 30 days once it has been fully
  * processed. A redelivery of a processed event is a 200 no-op. A failure
@@ -131,7 +140,11 @@ async function applySubscription(env, stripe, subscriptionId, hintUid, now) {
     console.error(`Stripe subscription ${subscriptionId} has no uid; cannot project`);
     return { applied: false, reason: 'no_uid' };
   }
-  const projected = projectSubscription(fresh, now);
+  // The event can be about a subscription they have since replaced, so what is
+  // stored is the plan they have now, not the one the event names.
+  const listed = customerId ? await stripe.listSubscriptions(customerId) : [];
+  const others = listed.filter((subscription) => subscription.id !== fresh.id);
+  const projected = projectCurrentSubscription([fresh, ...others], now);
   await rememberCustomer(env, uid, customerId);
   await writeEntitlement(env, uid, projected);
   // The club is the unit of Pro, so the buyer's record is only half the answer:
@@ -139,6 +152,18 @@ async function applySubscription(env, stripe, subscriptionId, hintUid, now) {
   // it has gone, and every device in it keeps its presets, branding and archive.
   await syncClubToSubscription(env, customerId, projected);
   return { applied: true, uid, subscription: fresh, customerId, projected };
+}
+
+/**
+ * The record to store when there is no secret key to ask Stripe with: the
+ * event's own copy, unless the stored record is about another subscription that
+ * outranks it.
+ */
+async function projectFromEvent(env, uid, subscription, now) {
+  const projected = projectSubscription(subscription, now);
+  const stored = await readEntitlement(env, uid);
+  const isOther = stored?.stripeSubscriptionId && stored.stripeSubscriptionId !== projected.stripeSubscriptionId;
+  return isOther && outranks(stored, projected, now) ? stored : projected;
 }
 
 /**
@@ -220,11 +245,18 @@ export async function handleStripeWebhook(request, env, deps = {}) {
         const customerId = idOf(object.customer);
         const uid = await resolveUid(env, { metadata: object.metadata, customerId });
         if (uid) {
-          const projected = projectSubscription(object, now);
+          const projected = await projectFromEvent(env, uid, object, now);
           await rememberCustomer(env, uid, customerId);
           await writeEntitlement(env, uid, projected);
           outcome = { applied: true, uid, customerId, projected };
         }
+      }
+    } else if (event.type === 'invoice.paid' && object.billing_reason !== 'subscription_create') {
+      // Someone can still pay after Stripe gave up on the renewal. The
+      // subscription stays canceled, so this may be the only event that says so.
+      const subscriptionId = idOf(object.subscription ?? object.parent?.subscription_details?.subscription);
+      if (subscriptionId && stripe) {
+        outcome = await applySubscription(env, stripe, subscriptionId, null, now);
       }
     } else if (event.type === 'invoice.payment_failed') {
       // The subscription moves to past_due on its own and arrives as

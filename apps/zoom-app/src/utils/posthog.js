@@ -1,5 +1,5 @@
 import posthog from 'posthog-js';
-import { ANALYTICS_RELAY_PATH, EXCEPTION_AUTOCAPTURE, scrubExceptionEvent } from '@toastmaster-timer/shared';
+import { ANALYTICS_RELAY_PATH, clickCaptureConfig, EXCEPTION_AUTOCAPTURE, scrubClickEvent, scrubExceptionEvent } from '@toastmaster-timer/shared';
 
 /**
  * Initialize PostHog analytics
@@ -27,8 +27,9 @@ export function initPostHog() {
       // real app host.
       ui_host: 'https://us.posthog.com',
       person_profiles: 'always',
-      // Enable autocapture for pageviews and clicks
-      autocapture: true,
+      // Clicks, without the text or attributes that hold speakers' names; a
+      // control names itself (packages/shared/clickCapture.js).
+      ...clickCaptureConfig(),
       // Capture pageviews automatically
       capture_pageview: true,
       // Capture pageleaves automatically
@@ -41,7 +42,7 @@ export function initPostHog() {
       // scrubExceptionEvent takes names, emails and URL query strings out
       // first (packages/shared/exceptionScrub.js).
       capture_exceptions: { ...EXCEPTION_AUTOCAPTURE },
-      before_send: scrubExceptionEvent,
+      before_send: (event) => scrubClickEvent(scrubExceptionEvent(event)),
       // Keep surveys enabled but we'll control display manually
       // Automatic display is prevented by survey configuration (Feedback Button mode)
       disable_surveys: false,

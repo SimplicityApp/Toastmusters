@@ -572,6 +572,9 @@ video turned green, yellow and red on time. IM-18 was skipped: no club. The othe
 so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the Agenda tab's buttons, Paste agenda among them, and the add form's fields get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): in `TimerContext.jsx` only the
   running timer's effect changes. The agenda import functions are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.

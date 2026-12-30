@@ -112,11 +112,12 @@ Evidence: one `setVirtualBackground` / filter push in the debug log for the drag
 `toastmaster_overlay_time_readout` holds x > 0.7, y > 0.7.
 
 ### NL-04 · auto · The chip's controls show on hover only
-Do: move the pointer away from the preview, then onto the chip. Press +, then the eye. Show it
-again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
+Do: move the pointer away from the preview, then onto the chip. From the default size press + until it
+is off, then − once, then the eye. Show it again, drag the chip to the right of the preview, onto the status line under the clock, and press + there.
 Then drag it past the preview's right edge and release outside the preview.
 Expect: − / + / eye are hidden until the pointer is on the chip. + makes the count-up on the
-video larger; the eye hides it from the video (the chip dims). Over the status line the buttons
+video larger; after three presses it is at its largest, inside the frame, and + is dimmed and off (#335).
+− makes it smaller again; the eye hides it from the video (the chip dims). Over the status line the buttons
 still take clicks (the status line under the clock does not cover them, and its text does not
 show through them) and all three stay inside the panel, to the chip's left. Released outside,
 the drag ends and the chip stays inside the preview, where the video draws the count-up.
@@ -620,6 +621,13 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 client when added (2026-12-24): see the first note under Not covered.
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): design B's tabs, agenda, timer card and speaker controls, and the count-up and badge buttons on the preview get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` ("new look") stands in. Not rerun.
+- Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only: NL-04 passes with the
+  count-up's new sizes (#335), after the video was turned off and on. Before that the count-up was twice too big on the
+  video, because the saved camera size was not the one Zoom was sending: see [timer-core](timer-core.md)'s note of the
+  same day. The other steps were not rerun, so `verified_at`, `verified_on` and `status` stay as they are.
 - Reviewed against email on by default (`feat/email-default-on`, 2026-12-29): the footer's Feedback button loses the red dot and its "Feedback, new" name, and the first-open memory behind it (`markEmailSwitchSeen`); the switch in the Feedback menu now starts on. The three columns, their labels and NL-11's menu items do not change, and no NL step mentioned the dot, so no step moves. The note above about a dot on Feedback no longer applies. `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` stand in. Not rerun.
 - Added 2026-12-24 (`feat/new-look-way-back`): "Use the new look" at the end of today's panel's
   display menu (`OverlayModeMenu.jsx`) while `new_look` is on, NL-33. Until then a device that closed

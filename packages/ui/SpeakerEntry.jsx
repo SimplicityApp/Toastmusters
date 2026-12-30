@@ -131,13 +131,15 @@ export function SpeakerStatus({ labels, className = '' }) {
 /**
  * A secondary action: accent text, a round icon, a trailing › and a note of the
  * result. The label is the button's name and the note its description, so a
- * screen reader says what the tap does, then what follows.
+ * screen reader says what the tap does, then what follows. `control` is its name
+ * in analytics (packages/shared/clickCapture.js): the label can hold a speaker's.
  */
-export function TextAction({ icon, label, note, onClick }) {
+export function TextAction({ icon, label, note, onClick, control }) {
   const noteId = useId();
   return (
     <button
       type="button"
+      data-ph-capture-attribute-control={control}
       onClick={onClick}
       aria-label={label}
       aria-describedby={note ? noteId : undefined}
@@ -156,11 +158,12 @@ export function TextAction({ icon, label, note, onClick }) {
 }
 
 /** The one filled button, or the same button outlined when another one is filled. Named and described like TextAction. */
-function MainButton({ label, note, onClick, filled = true, disabled = false }) {
+function MainButton({ label, note, onClick, control, filled = true, disabled = false }) {
   const noteId = useId();
   return (
     <button
       type="button"
+      data-ph-capture-attribute-control={control}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
@@ -194,6 +197,7 @@ export function AddSpeakerPanel({ labels, panel, roleOptions, onAdd }) {
       <p className="text-xs font-medium text-green-800">{labels.addHead}</p>
       <input
         type="text"
+        data-ph-capture-attribute-control="speaker-add-name"
         value={panel.name}
         onChange={(event) => panel.setName(event.target.value)}
         onKeyDown={(event) => {
@@ -209,6 +213,7 @@ export function AddSpeakerPanel({ labels, panel, roleOptions, onAdd }) {
         className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
       <select
+        data-ph-capture-attribute-control="speaker-add-role"
         value={panel.role}
         onChange={(event) => panel.setRole(event.target.value)}
         aria-label="Role for the new speaker"
@@ -220,9 +225,9 @@ export function AddSpeakerPanel({ labels, panel, roleOptions, onAdd }) {
           </option>
         ))}
       </select>
-      <MainButton label={labels.addAction} note={labels.addAs} onClick={add} disabled={!canAdd} />
+      <MainButton control="speaker-add-confirm" label={labels.addAction} note={labels.addAs} onClick={add} disabled={!canAdd} />
       {labels.addTaken && <p className="text-xs text-red-600">{labels.addTaken}</p>}
-      <TextAction icon={SPEAKER_ICONS.cancel} label="Cancel" onClick={panel.close} />
+      <TextAction control="speaker-add-cancel" icon={SPEAKER_ICONS.cancel} label="Cancel" onClick={panel.close} />
     </div>
   );
 }
@@ -240,15 +245,16 @@ export function SpeakerEntryControls({ entry, labels, panel }) {
       {labels.update ? (
         <>
           {labels.enterAdd && (
-            <MainButton label={labels.enterAdd} note={labels.enterAddNote} onClick={entry.onCommit} filled={!panel.open} />
+            <MainButton control="speaker-enter-add" label={labels.enterAdd} note={labels.enterAddNote} onClick={entry.onCommit} filled={!panel.open} />
           )}
-          <MainButton label={labels.update} note={labels.changes} onClick={entry.onUpdate} filled={updateFilled} />
+          <MainButton control="speaker-update" label={labels.update} note={labels.changes} onClick={entry.onUpdate} filled={updateFilled} />
           {labels.updateNote && <p className="text-xs text-gray-500">{labels.updateNote}</p>}
-          <TextAction icon={SPEAKER_ICONS.undo} label={labels.undo} note={labels.undoNote} onClick={entry.onUndo} />
+          <TextAction control="speaker-undo" icon={SPEAKER_ICONS.undo} label={labels.undo} note={labels.undoNote} onClick={entry.onUndo} />
         </>
       ) : (
         labels.quickTiming && (
           <TextAction
+            control="speaker-quick-timing"
             icon={SPEAKER_ICONS.quick}
             label={labels.quickTiming}
             note={labels.quickTimingNote}
@@ -257,10 +263,11 @@ export function SpeakerEntryControls({ entry, labels, panel }) {
         )
       )}
       {labels.save && (
-        <TextAction icon={SPEAKER_ICONS.add} label={labels.save} note={labels.saveNote} onClick={entry.onSaveToAgenda} />
+        <TextAction control="speaker-save-to-agenda" icon={SPEAKER_ICONS.add} label={labels.save} note={labels.saveNote} onClick={entry.onSaveToAgenda} />
       )}
       {labels.backToAgenda && (
         <TextAction
+          control="speaker-back-to-agenda"
           icon={SPEAKER_ICONS.back}
           label={labels.backToAgenda}
           note={labels.backToAgendaNote}
@@ -271,6 +278,7 @@ export function SpeakerEntryControls({ entry, labels, panel }) {
         <AddSpeakerPanel labels={labels} panel={panel} roleOptions={entry.roleOptions} onAdd={entry.onAddSpeaker} />
       ) : (
         <TextAction
+          control="speaker-add"
           icon={SPEAKER_ICONS.add}
           label={labels.addOpener}
           note={labels.addOpenerNote}
@@ -293,6 +301,7 @@ export function SpeakerEntryOptions({ entry, className = '' }) {
   const radio = (group, value, current, onChange, label) => (
     <label className="flex items-center gap-2 py-0.5 text-sm text-gray-800">
       <input
+        data-ph-capture-attribute-control={group === 'insert' ? 'speaker-insert-position' : 'speaker-enter-action'}
         type="radio"
         name={`${id}-${group}`}
         value={value}
@@ -305,7 +314,7 @@ export function SpeakerEntryOptions({ entry, className = '' }) {
   );
   return (
     <details className={`text-sm ${className}`}>
-      <summary className="cursor-pointer select-none text-xs font-medium text-gray-600 hover:text-gray-900">
+      <summary data-ph-capture-attribute-control="speaker-options" className="cursor-pointer select-none text-xs font-medium text-gray-600 hover:text-gray-900">
         Speaker options
       </summary>
       <div className="mt-2 space-y-2">

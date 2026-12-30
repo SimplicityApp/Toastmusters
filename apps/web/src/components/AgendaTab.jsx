@@ -36,25 +36,25 @@ function SortableItem({ item, isActive, isCompleted, needsRole, roleOptions, onP
       {isCompleted ? (
         <div className="flex-shrink-0 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center"><Check className="h-4 w-4 text-white" /></div>
       ) : (
-        <div {...attributes} {...listeners} className="flex-shrink-0 cursor-grab active:cursor-grabbing text-gray-400 hover:text-gray-600"><GripVertical className="h-5 w-5" /></div>
+        <div {...attributes} {...listeners} data-ph-capture-attribute-control="agenda-reorder" className="flex-shrink-0 cursor-grab active:cursor-grabbing text-gray-400 hover:text-gray-600"><GripVertical className="h-5 w-5" /></div>
       )}
       <div className="flex-1 min-w-0">
-        <div className="font-medium text-gray-900">{item.name}</div>
+        <div data-ph-capture-attribute-control="agenda-load-speaker" className="font-medium text-gray-900">{item.name}</div>
         {needsRole ? (
           <>
-            <div className="text-sm text-red-700 flex items-start gap-1"><AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" aria-hidden="true" />{item.role ? `(${item.role}) is not one of your roles` : 'No role given'}</div>
-            <select aria-label={`Pick a role for ${item.name}`} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => onPickRole(item, e.target.value)} className="mt-1 w-full max-w-xs px-2 py-1 text-sm border border-red-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-red-400">
+            <div data-ph-capture-attribute-control="agenda-load-speaker" className="text-sm text-red-700 flex items-start gap-1"><AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" aria-hidden="true" />{item.role ? `(${item.role}) is not one of your roles` : 'No role given'}</div>
+            <select data-ph-capture-attribute-control="agenda-pick-role" aria-label={`Pick a role for ${item.name}`} value="" onClick={(e) => e.stopPropagation()} onChange={(e) => onPickRole(item, e.target.value)} className="mt-1 w-full max-w-xs px-2 py-1 text-sm border border-red-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-red-400">
               <option value="" disabled>Pick a role…</option>
               {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
             </select>
           </>
         ) : (
-          <div className="text-sm text-gray-500">({item.role}{item.role === 'Short Roles' && item.originalShortRole && <span className="ml-1 text-gray-400">- {item.originalShortRole}</span>})</div>
+          <div data-ph-capture-attribute-control="agenda-load-speaker" className="text-sm text-gray-500">({item.role}{item.role === 'Short Roles' && item.originalShortRole && <span className="ml-1 text-gray-400">- {item.originalShortRole}</span>})</div>
         )}
       </div>
       <div className="flex items-center gap-2">
-        <button aria-label={`Edit ${item.name}`} onClick={(e) => { e.stopPropagation(); onEdit(item); }} className="p-1 text-gray-400 hover:text-blue-600"><Edit2 className="h-4 w-4" /></button>
-        <button aria-label={`Delete ${item.name}`} onClick={(e) => { e.stopPropagation(); onDelete(item.id); }} className="p-1 text-gray-400 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+        <button data-ph-capture-attribute-control="agenda-edit" aria-label={`Edit ${item.name}`} onClick={(e) => { e.stopPropagation(); onEdit(item); }} className="p-1 text-gray-400 hover:text-blue-600"><Edit2 className="h-4 w-4" /></button>
+        <button data-ph-capture-attribute-control="agenda-delete" aria-label={`Delete ${item.name}`} onClick={(e) => { e.stopPropagation(); onDelete(item.id); }} className="p-1 text-gray-400 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
       </div>
     </div>
   );
@@ -251,14 +251,14 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   return (
     <div className="p-4 space-y-4">
       <div className="flex gap-2">
-        <button onClick={openImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+        <button data-ph-capture-attribute-control="agenda-import" onClick={openImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
           <Upload className="h-4 w-4" /> Import Text
         </button>
-        <button onClick={() => { setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); setShowAddModal(true); }} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+        <button data-ph-capture-attribute-control="agenda-add" onClick={() => { setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); setShowAddModal(true); }} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
           <Plus className="h-4 w-4" /> Add Item
         </button>
         {agenda.length > 0 && (
-          <button onClick={handleClearAll} className="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"><Trash2 className="h-4 w-4" /> Clear All</button>
+          <button data-ph-capture-attribute-control="agenda-clear" onClick={handleClearAll} className="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"><Trash2 className="h-4 w-4" /> Clear All</button>
         )}
       </div>
 
@@ -304,16 +304,16 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
           <div className="bg-white rounded-lg p-6 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">{editItem ? 'Edit Speaker' : 'Add Speaker'}</h3>
-              <button onClick={() => { setShowAddModal(false); setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); }} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+              <button data-ph-capture-attribute-control="agenda-form-close" onClick={() => { setShowAddModal(false); setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); }} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Speaker Name</label>
-                <input type="text" value={newSpeakerName} onChange={(e) => setNewSpeakerName(e.target.value)} placeholder="Enter speaker name" className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <input data-ph-capture-attribute-control="agenda-form-name" type="text" value={newSpeakerName} onChange={(e) => setNewSpeakerName(e.target.value)} placeholder="Enter speaker name" className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-                <select value={newSpeakerRole} onChange={(e) => setNewSpeakerRole(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <select data-ph-capture-attribute-control="agenda-form-role" value={newSpeakerRole} onChange={(e) => setNewSpeakerRole(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                   {!newSpeakerRole && <option value="" disabled>Pick a role…</option>}
                   {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
                 </select>
@@ -336,8 +336,8 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
               )}
             </div>
             <div className="flex gap-2 mt-6">
-              <button onClick={editItem ? handleUpdate : handleAdd} disabled={!newSpeakerRole} className="flex-1 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-semibold py-2 px-4 rounded-lg">{editItem ? 'Update' : 'Add'}</button>
-              <button onClick={() => { setShowAddModal(false); setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); }} className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg">Cancel</button>
+              <button data-ph-capture-attribute-control="agenda-form-save" onClick={editItem ? handleUpdate : handleAdd} disabled={!newSpeakerRole} className="flex-1 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-semibold py-2 px-4 rounded-lg">{editItem ? 'Update' : 'Add'}</button>
+              <button data-ph-capture-attribute-control="agenda-form-cancel" onClick={() => { setShowAddModal(false); setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); }} className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-4 rounded-lg">Cancel</button>
             </div>
           </div>
         </div>
