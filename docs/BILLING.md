@@ -40,9 +40,14 @@ Zoom app polls GET /api/me until plan === 'pro'
   `resolveAccess()` grants if the buyer's own subscription **or** the club the
   account is in says yes (found from the uid through `club-of:zoom:<uid>`), so a
   club member passes the same gate on every computer they sign in on.
-- Grace: `past_due` keeps Pro for 7 days after the period end; `canceled` keeps
-  Pro until the paid period ends. The identical rules govern a club, so grace and
+- Grace: `past_due` keeps Pro for 7 days after the paid period ends; `canceled`
+  keeps Pro until it ends. The identical rules govern a club, so grace and
   lapse behave the same whether the money is attached to a person or to a club.
+- `currentPeriodEnd` in our records is the end of the last period **paid for**,
+  not always Stripe's `current_period_end`: Stripe moves that forward at renewal
+  and leaves it there when the payment fails. While the latest invoice is unpaid
+  the record holds the start of the current period instead (`projectSubscription`,
+  `worker/entitlements.js`).
 - `ENTITLEMENT_ENFORCE="0"` (dev) lets everyone through while still reporting
   `plan: "free"`, so the Upgrade button shows and Checkout can be tested.
 
@@ -60,11 +65,17 @@ Do this in **test mode** first, then repeat in live mode.
    `customer.subscription.updated`, `customer.subscription.deleted`,
    `invoice.payment_failed`, `invoice.paid`, `charge.refunded`. Copy its signing
    secret (`whsec_…`).
-   `invoice.paid` and `charge.refunded` change no state; they are how renewals
-   (`subscription_renewed`) and refunds (`subscription_refunded`) reach PostHog. Both
+   `invoice.paid` stores the plan again, for someone who pays after Stripe gave up:
+   their subscription stays canceled, and Pro lasts to the end of the period they paid
+   for. It is also how renewals (`subscription_renewed`) reach PostHog.
+   `charge.refunded` changes no state; it is how refunds (`subscription_refunded`) do. Both
    were added to the existing live and test endpoints on 2026-12-21 (7 events each).
    See [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
-4. Optional: enable Stripe Tax, then set var `STRIPE_AUTOMATIC_TAX` to `"1"`.
+4. Failed payments (Settings → Billing): retry for less than a month, then cancel
+   the subscription. The 7-day grace counts from the start of the unpaid period, so
+   a monthly plan still being retried when its next period starts would get 7 more
+   days.
+5. Optional: enable Stripe Tax, then set var `STRIPE_AUTOMATIC_TAX` to `"1"`.
 
 ## Secrets and vars
 

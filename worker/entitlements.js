@@ -92,7 +92,7 @@ async function readJson(store, key) {
  * @param {string|null|undefined} uid
  * @param {number} [now]
  * @returns {Promise<{plan: string, status: string|null, entitled: boolean,
- *   currentPeriodEnd: number|null, cancelAtPeriodEnd: boolean, source: string}>}
+ *   currentPeriodEnd: number|null, cancelAtPeriodEnd: boolean, source: string, owes?: true}>}
  */
 export async function resolveEntitlement(env, uid, now = Date.now()) {
   const enforced = isEnforced(env);
@@ -142,6 +142,8 @@ export async function resolveEntitlement(env, uid, now = Date.now()) {
       currentPeriodEnd: record.currentPeriodEnd ?? null,
       cancelAtPeriodEnd: Boolean(record.cancelAtPeriodEnd),
       source: 'none',
+      // Only here: a lapsed club looks the same, but its bill is not theirs.
+      ...(record.status === 'past_due' ? { owes: true } : {}),
     });
   }
 
@@ -261,29 +263,47 @@ export async function resolveAccess(env, { uid = null, clubId = null, club = nul
 }
 
 /**
+ * Whether the period Stripe has a subscription in is still owed for. Stripe
+ * moves the period forward at renewal, before the payment, and leaves it there
+ * when the payment fails (#339).
+ *
+ * The latest invoice says so, also for someone who canceled while owing. It is
+ * only an id in an event's own copy, and then the status and Stripe's reason
+ * for canceling have to do.
+ */
+function periodIsUnpaid(subscription) {
+  const status = subscription?.status;
+  if (status !== 'past_due' && status !== 'canceled') return false;
+  const invoiceStatus = subscription.latest_invoice?.status;
+  if (invoiceStatus) return invoiceStatus !== 'paid';
+  return status === 'past_due' || subscription.cancellation_details?.reason === 'payment_failed';
+}
+
+/**
  * Turn a Stripe subscription object into the record we store.
  *
- * Accepts both shapes Stripe has used: `current_period_end` on the
- * subscription (API versions before 2025-03) and on each subscription item
- * (after). Seconds in, milliseconds out.
+ * `currentPeriodEnd` is the end of the last period paid for: where the current
+ * one starts, while that is unpaid. Everything that counts from it (the grace
+ * period, a canceled plan's last day, the club's countdown) relies on that.
+ *
+ * Accepts both shapes Stripe has used: the period on the subscription (API
+ * versions before 2025-03) and on each subscription item (after). Seconds in,
+ * milliseconds out.
  *
  * @param {Object} subscription - Stripe Subscription
  * @param {number} [now]
  */
 export function projectSubscription(subscription, now = Date.now()) {
   const item = subscription?.items?.data?.[0] ?? null;
-  const periodEndSec =
-    typeof subscription?.current_period_end === 'number'
-      ? subscription.current_period_end
-      : typeof item?.current_period_end === 'number'
-        ? item.current_period_end
-        : null;
+  const period = (edge) => [subscription?.[edge], item?.[edge]].find((value) => typeof value === 'number') ?? null;
+  const unpaidSince = periodIsUnpaid(subscription) ? period('current_period_start') : null;
+  const paidUntilSec = unpaidSince ?? period('current_period_end');
   const customer = subscription?.customer;
 
   return {
     plan: PLAN_PRO,
     status: typeof subscription?.status === 'string' ? subscription.status : 'unknown',
-    currentPeriodEnd: periodEndSec === null ? null : periodEndSec * 1000,
+    currentPeriodEnd: paidUntilSec === null ? null : paidUntilSec * 1000,
     cancelAtPeriodEnd: Boolean(subscription?.cancel_at_period_end),
     stripeCustomerId: typeof customer === 'string' ? customer : (customer?.id ?? null),
     stripeSubscriptionId: subscription?.id ?? null,
@@ -297,8 +317,7 @@ export function projectSubscription(subscription, now = Date.now()) {
  * who has more than one.
  *
  * A canceled one ranks with the unpaid ones even while it still grants access:
- * after a failed renewal its period end may lie in a period nobody paid for, so
- * a later date does not make it the better plan.
+ * it is over, so one they can still pay for is the better plan.
  */
 function standing(record, now) {
   switch (record.status) {

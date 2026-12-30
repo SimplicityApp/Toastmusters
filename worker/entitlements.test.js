@@ -84,6 +84,20 @@ describe('resolveEntitlement', () => {
     });
   });
 
+  // Their own bill, never a club's: a member has nothing to pay.
+  it('says someone still owes for their own lapsed plan, not for their club\'s', async () => {
+    const owing = record({ status: 'past_due', currentPeriodEnd: NOW - 8 * DAY });
+    const kv = makeKv({ [entitlementKey('u1')]: owing, [entitlementKey('u3')]: record({ status: 'canceled', currentPeriodEnd: NOW - DAY }) });
+    const club = { name: 'Downtown', status: 'past_due', currentPeriodEnd: NOW - 8 * DAY };
+    const lapsed = { plan: 'free', entitled: false, status: 'past_due', currentPeriodEnd: NOW - 8 * DAY };
+    const own = await resolveAccess(enforced(kv), { uid: 'u1', clubId: 'club-1', club }, NOW);
+    expect(own).toMatchObject({ ...lapsed, owes: true });
+    const member = await resolveAccess(enforced(kv), { uid: 'u2', clubId: 'club-1', club }, NOW);
+    expect(member).toMatchObject(lapsed);
+    expect(member).not.toHaveProperty('owes');
+    expect(await resolveEntitlement(enforced(kv), 'u3', NOW)).not.toHaveProperty('owes');
+  });
+
   it('honours a hand grant, with and without expiry', async () => {
     const kv = makeKv({ [grantKey('u1')]: { reason: 'owner' }, [grantKey('u2')]: { reason: 'trial', exp: NOW - 1 } });
     expect(await resolveEntitlement(enforced(kv), 'u1', NOW)).toMatchObject({ plan: 'pro', entitled: true, source: 'grant', currentPeriodEnd: null });
@@ -255,5 +269,31 @@ describe('projectSubscription', () => {
   it('accepts an expanded customer object and tolerates missing fields', () => {
     const r = projectSubscription({ id: 'sub_2', status: 'canceled', customer: { id: 'cus_9' } }, NOW);
     expect(r).toMatchObject({ status: 'canceled', stripeCustomerId: 'cus_9', currentPeriodEnd: null, priceLookupKey: null });
+  });
+
+  // Stripe moves the period forward at renewal, whether or not the payment goes through.
+  describe('ends with the last period paid for', () => {
+    const START = 1_850_000_000;
+    const END = 1_852_592_000;
+    const items = { data: [{ ...base.items.data[0], current_period_start: START, current_period_end: END }] };
+    const paidUntil = (over) => projectSubscription({ ...base, items, ...over }, NOW).currentPeriodEnd / 1000;
+
+    it.each([
+      ['active', { status: 'active', latest_invoice: { status: 'paid' } }, END],
+      ['active, the renewal invoice not charged yet', { status: 'active', latest_invoice: { status: 'draft' } }, END],
+      ['past due', { status: 'past_due', latest_invoice: { status: 'open' } }, START],
+      ['past due, the invoice not expanded', { status: 'past_due', latest_invoice: 'in_1' }, START],
+      ['canceled for non-payment', { status: 'canceled', latest_invoice: { status: 'uncollectible' }, cancellation_details: { reason: 'payment_failed' } }, START],
+      ['canceled for non-payment, the invoice not expanded', { status: 'canceled', latest_invoice: 'in_1', cancellation_details: { reason: 'payment_failed' } }, START],
+      ['canceled by the buyer while owing', { status: 'canceled', latest_invoice: { status: 'open' }, cancellation_details: { reason: 'cancellation_requested' } }, START],
+      ['canceled by the buyer after paying', { status: 'canceled', latest_invoice: { status: 'paid' }, cancellation_details: { reason: 'cancellation_requested' } }, END],
+      ['canceled, nothing known about the payment', { status: 'canceled' }, END],
+    ])('%s', (_label, over, expected) => {
+      expect(paidUntil(over)).toBe(expected);
+    });
+
+    it('reads the period start from the subscription too (older API versions)', () => {
+      expect(paidUntil({ status: 'past_due', items: base.items, current_period_start: START, current_period_end: END })).toBe(START);
+    });
   });
 });

@@ -21,10 +21,11 @@ import { syncPlanProperty, syncClubPlanProperties, afterResponse } from './plan-
  *
  * Order-independent on purpose. Stripe delivers events out of order and more
  * than once, so nothing here trusts the event body for the final state. Every
- * subscription event asks Stripe for all of the customer's subscriptions and
- * projects the one that is their plan now into the record. Any two events for
- * the same customer therefore converge on the same answer whichever arrives
- * last, also when they are about different subscriptions (#336).
+ * subscription event, and every paid invoice after the first, asks Stripe for
+ * all of the customer's subscriptions and projects the one that is their plan
+ * now into the record. Any two events for the same customer therefore converge
+ * on the same answer whichever arrives last, also when they are about different
+ * subscriptions (#336).
  *
  * Idempotency: each event id is remembered for 30 days once it has been fully
  * processed. A redelivery of a processed event is a 200 no-op. A failure
@@ -249,6 +250,13 @@ export async function handleStripeWebhook(request, env, deps = {}) {
           await writeEntitlement(env, uid, projected);
           outcome = { applied: true, uid, customerId, projected };
         }
+      }
+    } else if (event.type === 'invoice.paid' && object.billing_reason !== 'subscription_create') {
+      // Someone can still pay after Stripe gave up on the renewal. The
+      // subscription stays canceled, so this may be the only event that says so.
+      const subscriptionId = idOf(object.subscription ?? object.parent?.subscription_details?.subscription);
+      if (subscriptionId && stripe) {
+        outcome = await applySubscription(env, stripe, subscriptionId, null, now);
       }
     } else if (event.type === 'invoice.payment_failed') {
       // The subscription moves to past_due on its own and arrives as
