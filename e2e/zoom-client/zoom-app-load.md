@@ -161,6 +161,19 @@ not this spec's.
   `/api/resend/webhook`, a signed POST beside Stripe's. No binding, var, host or header changed;
   how the app loads is untouched and no step moves. `worker/routing.test.js`
   ("/api/resend/webhook") and `worker/resend-webhook.test.js` stand in. Not rerun.
+- Reviewed against the Buy Me a Coffee webhook (#249, 2026-12-29): `wrangler.jsonc` changes a
+  comment only, naming the new `BMC_WEBHOOK_SECRET` secret. `worker/index.js` gains
+  `/api/webhooks/buymeacoffee`, a signed POST beside Resend's. No binding, var, host or header
+  changed; how the app loads is untouched and no step moves. `worker/routing.test.js`
+  ("/api/webhooks/buymeacoffee") and `worker/bmc-webhook.test.js` stand in. Not rerun.
+- Reviewed against `seo/old-host-serves-guides` (2026-12-29): `wrangler.jsonc` changes comments
+  only (which pages the old web host serves and which it moves). `worker/index.js` changes the
+  website's `www.` and bare hosts only: the old simple-tech host serves its homepage and seven
+  guides again under its own address (step 2c and step 5), and the dev web hosts send
+  `X-Robots-Tag: noindex, nofollow`. The `zoom.` host and `/zoom` are excluded from both, so how
+  the app loads is untouched and no step moves. `worker/routing.test.js` ("adds no robots header
+  to the Zoom app on dev") and `worker/old-web-host.test.js` ("leaves the answer alone on the Zoom
+  host") stand in. Not rerun.
 - Zoom on Windows (CEF/WebView2) caching: run ZL-03/ZL-04 on machine B when one is in the run.
 - The asset cache hit rate itself: Cloudflare's dashboard metric, read by hand after a deploy
   to production (Workers → toastmaster-timer → Metrics).
