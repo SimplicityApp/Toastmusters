@@ -1,0 +1,12 @@
+{
+  "issue": 244,
+  "files": [
+    "scripts/lib/core-fixtures.mjs",
+    "scripts/lib/kv-keys.test.js",
+    "scripts/lib/wrangler-kv.test.js",
+    "scripts/lib/kv-snapshot.test.js",
+    "scripts/lib/backup.test.js",
+    "scripts/lib/core-db.test.js",
+    "scripts/lib/reconcile.test.js"
+  ]
+}
