@@ -14,7 +14,7 @@ Everything here was learned the hard way in a real run (see `references/gotchas.
 that file before your first click in a session; it saves roughly an hour of recovery.
 
 Scripts live in `.claude/skills/zoom-app-testing/scripts/` (call them by full path; call that
-directory `$S` below). Project facts — hosts, Worker name, KV ids, CLI, test plans — are in
+directory `$S` below). They run on one of two backends behind the same commands (§3a). Project facts — hosts, Worker name, KV ids, CLI, test plans — are in
 `references/toastmusters.md`.
 
 ## 0. Start from the specs in the repo
@@ -61,54 +61,96 @@ list, for KV edits and `club-cli` writes.
 ## 2. Preflight and start the run
 
 ```bash
-$S/preflight.sh --kv <dev PROFILES namespace id>   # fix every ❌ before continuing
-$S/new-run.sh <short-name> "<plan, branch, deployed version, gate value>"
+$S/start-run.sh <short-name> "<plan, branch, deployed version, gate value>" --kv <dev PROFILES namespace id>
 ```
+One call: new run folder, backend detection (§3a), preflight (prints only what is not ✅; fix every
+❌), `tail.sh` and `caffeinate -d -t 14400` in the background, then a probe that the capture is live
+(wrangler tail can take 30 s to connect; the probe waits up to 45 s). Zoom is not needed yet. It is
+`new-run.sh` + `preflight.sh --no-zoom` + `tail.sh` + `caffeinate` + `probe.sh`, which still work alone.
+`$S/end-run.sh` stops the helpers (add `--quit-zoom` for the last step of §6).
 
 Zoom not running, or no meeting open, is **not a user step**: run `$S/zoom-up.sh`. It
 launches Zoom, starts the test meeting (`ZOOM_TEST_PMI` from `meeting.local`, gitignored, or
 Zoom's Start Meeting shortcut) and waits for the meeting window. Then open Toastmasters Timer
 from Apps with the per-step loop below. Ask the user only when it exits 2 or a snap shows a
 Zoom sign-in screen or an app authorization prompt. Before the first click, say once in chat
-that you're taking the Mac (and the Windows PC, when machine B is in the run) and wait 60
-seconds. The run hands the Mac back by quitting Zoom at the end (§6).
+that you're taking the Mac (and the Windows PC, when machine B is in the run), then run
+`$S/claim-mac.sh`. On the orca backend input goes to Zoom's window in the background and the
+user's keyboard and pointer stay theirs, so it returns at once. On the cliclick backend it waits out
+the rest of a 60 s notice, measured from the Mac's idle time: a user who has been away for 60 s or
+more costs no wait (`CLAIM_AWAY=1` when they said they're away). The run hands the Mac back by
+quitting Zoom at the end (§6).
 
-Machine B, when the plan has B's steps: `$S/b.sh ping` (fix what it reports), `$S/b.sh awake 4`,
+Machine B (always the Windows `b.sh` path, whatever the Mac backend is), when the plan has B's steps: `$S/b.sh ping` (fix what it reports), `$S/b.sh awake 4`,
 then `$S/b.sh join` once A's meeting is open. B joins by the PMI in `meeting.local`; without
 one, pass the number of A's instant meeting: `$S/b.sh join <number>`.
 
-Then start, each with `run_in_background: true`:
-- `$S/tail.sh` — Worker log into the run folder (auto-reconnects).
-- `caffeinate -d -t 14400` — keeps the display on; also request keep-awake
-  (`request_keep_awake`, `until: "session_idle"`) if the tool exists. A sleeping Mac killed
-  the first run for two hours.
-
-Confirm the capture is live with `$S/probe.sh` before any step whose proof is a request.
+`start-run.sh` starts the Worker log (`tail.sh`, auto-reconnects) and `caffeinate -d -t 14400`
+(keeps the display on; also request keep-awake (`request_keep_awake`, `until: "session_idle"`)
+if the tool exists. A sleeping Mac killed the first run for two hours). Started by hand instead,
+run each with `run_in_background: true` and confirm the capture with `$S/probe.sh` before any step
+whose proof is a request.
 Write run artifacts only under `test-runs/` — never the scratchpad, which is wiped when the
 session restarts.
 
 ## 3. The per-step loop
 
-For every step:
+Every call you make costs a model turn (5–20 s), the helpers themselves under 2 s, so the loop is
+built to spend as few turns as possible: **one call per click, one Read per look, one log call per
+step group.**
 
-1. `$S/zoom-front.sh` if another app may be covering Zoom.
-2. `$S/snap.sh <step>-<what> [x y w h]` → Read the returned `.view.png`.
-3. Get click points with `$S/to-pt.sh <view.png> <vx> <vy>` — never eyeball-scale; view
-   pixels are not screen points (Retina × downscale × region offset).
-4. Act: `$S/click.sh X,Y` (add `--activate` in the Zoom panel when a first click only
-   highlights), `cliclick t:"text"`, `cliclick kp:return`, `$S/scroll.sh X,Y -10`.
-   `click.sh` refuses (exit 3) unless Zoom is the frontmost app. A refusal — or a screenshot
-   showing some other app over Zoom — means **the user is using the Mac**: stop, say what you
-   were about to do, and wait for them to hand it back. Never "fix" it by forcing Zoom to the
-   front mid-task, and never fire a test click at arbitrary coordinates (a click at 10,10
-   opens the Apple menu). Typing (`cliclick t:`) has no guard, so check the frontmost app
-   yourself before typing.
-5. Re-snap and verify. **Prefer evidence that doesn't depend on reading pixels:**
-   `$S/reqs.sh 5` (route + status), the club/state API, `localStorage` via a page script, KV
-   (`$S/w.sh kv key get …`; allow ~60 s after a write — reads are cached).
-6. `$S/log.sh "<✅|❌|⚠️|⏭> Step N — what you saw, with the numbers"` and
-   `$S/reqs.sh 6 --log` for the server lines — **immediately**, before the next step. A run
-   that dies mid-way must still show what passed.
+1. `$S/snap.sh <step>-<what> [x y w h]` → Read the returned `.view.png`. (`$S/zoom-front.sh` first
+   only on the cliclick backend, when another app may be covering Zoom.)
+2. Act with `act.sh`, using the spot you read off the view image:
+   `$S/act.sh <view.png> <vx> <vy> <next-name> [--activate] [--wait-req REGEX | --wait-text TEXT |
+   --wait-window TITLE] [--settle SECS] [--region x y w h] [--reqs N] [--log TEXT]`.
+   It converts the spot to screen points (never eyeball-scale: view pixels are not screen
+   points, `to-pt.sh` does the Retina × downscale × offset arithmetic), clicks, waits, re-snaps,
+   writes a ▶️ line to `run.md` and prints **only the final `.view.png`**. Read it and judge.
+   - Wait for the thing the click causes, don't `sleep`: `--wait-req 'POST /api/club/sync'` waits
+     for that Worker request in the tail (`waitfor.sh req`), `--wait-text` / `--wait-window`
+     for what Zoom shows. With neither it pauses `--settle` (0.7 s). A wait that times out is
+     logged in `run.md` and shown as ⚠️, not fatal.
+   - `--activate` in the Zoom panel when a first click only highlights; never on dropdowns/toggles.
+   - Exit 3 = **the user is using the Mac** (cliclick backend, Zoom not frontmost): stop, say
+     what you were about to do, and wait for them to hand it back. Never "fix" it by forcing
+     Zoom to the front mid-task, and never fire a test click at arbitrary coordinates (a click
+     at 10,10 opens the Apple menu). Typing (`cliclick t:`) has no guard, so check the frontmost
+     app yourself before typing. The orca backend has no such refusal: it never touches the
+     user's pointer.
+   - The pieces still work alone: `to-pt.sh <view.png> <vx> <vy>` → `X,Y`, `click.sh X,Y
+     [--activate]`, `cliclick t:"text"`, `cliclick kp:return`, `$S/scroll.sh X,Y -10`.
+3. **Prefer evidence that doesn't depend on reading pixels:** `$S/reqs.sh 5` (route + status),
+   the club/state API, `localStorage` via a page script, KV (`$S/w.sh kv key get …`; allow
+   ~60 s after a write — reads are cached).
+4. Log the verdict before the next step *group*, not after every look: several lines in one call,
+   `printf '%s\n' "✅ Step 3 — what you saw, with the numbers" "✅ Step 4 — …" | $S/log.sh`
+   (a single argument still works), and `$S/reqs.sh 6 --log` or `act.sh --reqs 6` for the
+   server lines. A run that dies mid-way must still show what passed: act.sh already logged
+   what it did, so the trail never has a hole.
+
+### 3a. Two backends, one interface
+
+`snap.sh`, `click.sh`, `act.sh`, `waitfor.sh` and `claim-mac.sh` choose a backend themselves:
+
+| | `orca` (default under Orca) | `cliclick` (fallback) |
+|---|---|---|
+| Picked when | `orca computer capabilities` answers with click + background input | otherwise, or `ZT_BACKEND=cliclick` |
+| Look | screenshot of Zoom's own window (works while another app covers it) at 1x | `screencapture` of the display (full-res png + ≤1600 px view) |
+| Click | into the window in the background; no raise, no pointer move | `cliclick`, only if Zoom is frontmost (exit 3 otherwise) |
+| Element clicks, waiting on text | `ax.sh click "Start"`, `ax.sh find`, `ax.sh tree`, `waitfor.sh text` | not available (`ax.sh` exits 4): use `snap.sh` + `act.sh` |
+| Before the first click | none | rest of the 60 s notice, minus the Mac's idle time |
+
+The choice is made once per run (`test-runs/.bin/backend`, cleared by `new-run.sh`);
+`ZT_BACKEND=orca|cliclick` forces one. If an orca snapshot or click fails, that one call falls
+back to the cliclick path and says so on stderr. A region snapshot (`snap.sh <name> x y w h`)
+always uses `screencapture`: it is how to get exact pixels, e.g. colours on the video. The app is
+`ZT_APP` (default `zoom.us`), the window `ZT_WINDOW` (default `Zoom Meeting`).
+
+Use `ax.sh` for Zoom's own chrome (meeting toolbar, More → Apps, dialogs, the Marketplace list) when
+the element is in the tree; it needs no screenshot and no coordinates. Zoom does not expose every
+element (gotchas.md: some popovers), and the sidebar app is a web view, so look at the tree once
+(`ax.sh tree`, `ax.sh find <text>`) before relying on it, and use `act.sh` where an element is missing.
 
 Long waits (a speech through green/yellow/red): `$S/capture-timeline.sh --start X,Y --region
 x,y,w,h 8:blue 36:green 50:yellow 66:red` in the background, then Read the shots.
@@ -136,7 +178,7 @@ The PostHog "Which club are you from?" survey after FINISH is intentional — di
 
 | Surface | Drive with | Notes |
 |---|---|---|
-| Zoom client (sidebar app, video, Zoom dialogs) | cliclick + `snap.sh` | The only way to test the SDK bridge and the real video frame |
+| Zoom client (sidebar app, video, Zoom dialogs) | `snap.sh` + `act.sh` (orca or cliclick, §3a) | The only way to test the SDK bridge and the real video frame |
 | Signed-in web session (console, `/account`, uploads) | Claude in Chrome | Reliable clicks, `file_upload`, page JS; uses the user's own cookies |
 | Second device / guest | built-in browser pane | Separate cookies. **Hidden pane = 0×0 viewport: clicks fail**; use navigate + page JS only |
 | Second Zoom participant (account B) | `b.sh` → Windows PC | `references/machine-b.md`. `b.sh snap` + `to-pt.sh` + `b.sh click`, same loop as on the Mac; `b.sh js` reads B's page when the DevTools port is up |
@@ -154,8 +196,8 @@ edit, and restore from the backup when the step is done. At the end:
 
 - Append a `## Summary` to `run.md`: failures (with cause if traced), findings, passed steps,
   not-run steps and why, anything left changed (gate value, test data).
-- Stop your background helpers (`pkill -f "caffeinate -d -t 14400"`, `pkill -f tail.sh`) —
-  mention that a stopped capture is intentional when its notification arrives.
+- Stop your background helpers with `$S/end-run.sh` (or by hand: `pkill -f "caffeinate -d -t 14400"`,
+  `pkill -f tail.sh`) — mention that a stopped capture is intentional when its notification arrives.
 - Remind the user of anything still flipped (e.g. `ENTITLEMENT_ENFORCE: "1"` refuses sync for
   other dev testers) and ask before reverting/redeploying.
 - **Quit Zoom last:** on machine B first (`$S/b.sh quit`, then `$S/b.sh down`), then

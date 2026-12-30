@@ -2,15 +2,19 @@
 # preflight.sh [--kv <namespace-id>] — check every precondition an unattended Zoom run needs.
 # Prints ✅/❌ per item with the fix. Exit 1 if any blocker fails.
 source "$(dirname "$0")/_env.sh"
-KV=""; [ "$1" = "--kv" ] && KV=$2
+KV=""; NOZOOM=""
+while [ -n "$1" ]; do case $1 in --kv) KV=$2; shift 2;; --no-zoom) NOZOOM=1; shift;; *) shift;; esac; done
+B=$(zt_backend)
 fail=0; ok(){ echo "✅ $1"; }; bad(){ echo "❌ $1"; echo "   fix: $2"; fail=1; }; warn(){ echo "⚠️  $1"; [ -n "$2" ] && echo "   note: $2"; }
 screen_locked && bad "the Mac's screen is locked: Zoom can show no window and take no clicks" "the user has to unlock it (human-only). The run is blocked until then: don't deploy or flip flags for it yet" \
   || ok "screen unlocked"
 T=$(mktemp -t zt).png
-screencapture -x "$T" 2>/dev/null && [ -s "$T" ] && ok "Screen Recording (screencapture works)" \
+screencapture -x -R0,0,16,16 "$T" 2>/dev/null && [ -s "$T" ] && ok "Screen Recording (screencapture works)" \
   || bad "screencapture fails ('could not create image from display')" "System Settings → Privacy & Security → Screen & System Audio Recording → enable Claude, then quit & reopen Claude"
 rm -f "$T"
-if ! command -v cliclick >/dev/null; then bad "cliclick missing" "brew install cliclick"
+[ "$B" = orca ] && ok "backend: orca computer (background input, accessibility tree); cliclick is the fallback" || warn "backend: cliclick (orca computer not available here)" "fine outside Orca; ZT_BACKEND=orca forces the orca path"
+if ! command -v cliclick >/dev/null; then [ "$B" = orca ] && warn "cliclick missing (only the fallback needs it)" "brew install cliclick" || bad "cliclick missing" "brew install cliclick"
+elif [ "$B" = orca ]; then ok "cliclick installed (fallback; its Accessibility grant is only checked when it is the backend)"
 elif cliclick p 2>&1 | grep -q "Accessibility privileges not enabled"; then
   real=$(readlink -f "$(command -v cliclick)"); cc=$(ps -o comm= -p $PPID 2>/dev/null)
   bad "Accessibility not granted to the process that sends clicks" "System Settings → Privacy & Security → Accessibility → + → ⌘⇧G and add $real (the file picker cannot select the Homebrew symlink) AND the Claude Code binary ($(ps -o comm= -p $(ps -o ppid= -p $PPID) 2>/dev/null | head -1)); then quit & reopen Claude"
@@ -21,7 +25,8 @@ if [ -n "$KV" ]; then
   (cd "$ROOT" && npx wrangler kv key list --namespace-id "$KV" --remote --prefix zzz 2>&1) | grep -q "Authentication error" \
     && bad "token cannot read KV $KV" "dash.cloudflare.com/profile/api-tokens → edit token → add Account · Workers KV Storage · Edit" || ok "KV readable ($KV)"
 fi
-if pgrep -x zoom.us >/dev/null; then
+if [ -n "$NOZOOM" ]; then ok "Zoom check skipped (--no-zoom): run zoom-up.sh next"
+elif pgrep -x zoom.us >/dev/null; then
   wins=$(osascript -e 'tell application "System Events" to tell process "zoom.us" to get name of every window' 2>/dev/null)
   inmtg=$(osascript -e 'tell application "System Events" to tell process "zoom.us" to exists window "Zoom Meeting"' 2>/dev/null)
   # Exactly "Zoom Meeting"; "<Host>'s Zoom Meeting" is only the pre-join preview.
