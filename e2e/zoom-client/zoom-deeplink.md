@@ -132,3 +132,6 @@ Evidence: `appLinks.test.js`; curl 302.
 - `zoomOpenableUrl` (2026-12-07) in `appLinks.js`: moves a www.toastmusters.com link to the
   allow-listed apex before `zoomSdk.openUrl`. Reviewed: no deeplink step reads it, and it leaves
   marketplace.zoom.us links alone. [new-look](new-look.md) NL-11 and NL-23 cover it.
+- Reviewed against c0689b1 (#353, 2026-12-30): the "Open in Zoom" link on `/oauth/redirect` gains
+  the `rel="noopener noreferrer"` the other deeplinks already have. Its address is the same; no
+  step moves. `OAuthRedirect.test.jsx` stands in.
