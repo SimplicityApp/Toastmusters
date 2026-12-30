@@ -394,6 +394,9 @@ up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move
 Evidence: a screenshot after each part.
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the timer, speaker and stage controls get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
 - Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only. Not the whole spec, so
   `verified_at`, `verified_on` and `status` stay as they are.
   - TC-29 passes in Timer + Camera and in Timer Only: scale 0.18, 0.27, 0.36, 0.45, then + is off; five presses of −

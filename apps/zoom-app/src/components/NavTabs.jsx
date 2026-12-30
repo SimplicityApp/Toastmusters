@@ -36,6 +36,7 @@ export default memo(function NavTabs({ activeTab, onTabChange }) {
           return (
             <button
               key={tab.id}
+              data-ph-capture-attribute-control={`tab-${tab.id}`}
               data-tour={tab.tour}
               data-locked={locked ? 'true' : undefined}
               data-tooltip={locked ? POLLS_LOCK_MESSAGES[pollLockReason] : undefined}

@@ -57,13 +57,13 @@ export default memo(function StageSpeakerPicker({
   // The actions that live at the foot of the list rather than on the stage.
   const listActions = labels ? [
     labels.quickTiming && !labels.update && {
-      icon: SPEAKER_ICONS.quick, label: labels.quickTiming, note: labels.quickTimingNote, run: entry.onSwitchToQuickTiming,
+      control: 'speaker-quick-timing', icon: SPEAKER_ICONS.quick, label: labels.quickTiming, note: labels.quickTimingNote, run: entry.onSwitchToQuickTiming,
     },
     labels.backToAgenda && {
-      icon: SPEAKER_ICONS.back, label: labels.backToAgenda, note: labels.backToAgendaNote, run: entry.onBackToAgenda,
+      control: 'speaker-back-to-agenda', icon: SPEAKER_ICONS.back, label: labels.backToAgenda, note: labels.backToAgendaNote, run: entry.onBackToAgenda,
     },
     labels.save && {
-      icon: SPEAKER_ICONS.add, label: labels.save, note: labels.saveNote, run: entry.onSaveToAgenda,
+      control: 'speaker-save-to-agenda', icon: SPEAKER_ICONS.add, label: labels.save, note: labels.saveNote, run: entry.onSaveToAgenda,
     },
   ].filter(Boolean) : [];
 
@@ -141,6 +141,7 @@ export default memo(function StageSpeakerPicker({
         <input
           ref={inputRef}
           type="text"
+          data-ph-capture-attribute-control="speaker-name"
           value={value || ''}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -152,6 +153,7 @@ export default memo(function StageSpeakerPicker({
           <button
             ref={buttonRef}
             type="button"
+            data-ph-capture-attribute-control="speaker-open"
             onClick={() => setOpen((wasOpen) => !wasOpen)}
             className="px-1.5 text-white/70 hover:text-white transition-colors flex-shrink-0"
             aria-haspopup="listbox"
@@ -168,12 +170,13 @@ export default memo(function StageSpeakerPicker({
           {labels.update && (
             <>
               {labels.enterAdd && (
-                <button type="button" onClick={entry.onCommit} className={`${STAGE_BUTTON} border-white/40 bg-white/15 hover:bg-white/25`}>
+                <button type="button" data-ph-capture-attribute-control="speaker-enter-add" onClick={entry.onCommit} className={`${STAGE_BUTTON} border-white/40 bg-white/15 hover:bg-white/25`}>
                   {labels.enterAdd}
                 </button>
               )}
               <button
                 type="button"
+                data-ph-capture-attribute-control="speaker-update"
                 onClick={entry.onUpdate}
                 className={`${STAGE_BUTTON} ${labels.enterAdd ? 'border-white/20 bg-transparent hover:bg-white/15' : 'border-white/40 bg-white/15 hover:bg-white/25'}`}
               >
@@ -182,6 +185,7 @@ export default memo(function StageSpeakerPicker({
               </button>
               <button
                 type="button"
+                data-ph-capture-attribute-control="speaker-undo"
                 onClick={entry.onUndo}
                 className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-white/85 hover:bg-white/15 hover:text-white"
               >
@@ -193,6 +197,7 @@ export default memo(function StageSpeakerPicker({
           {!addPanel.open && (
             <button
               type="button"
+              data-ph-capture-attribute-control="speaker-add"
               onClick={openAddPanel}
               aria-label={labels.addOpener}
               title={labels.addOpener}
@@ -234,6 +239,7 @@ export default memo(function StageSpeakerPicker({
                     type="button"
                     role="option"
                     aria-selected={isActive}
+                    data-ph-capture-attribute-control="speaker-pick-agenda"
                     onClick={() => pick(item)}
                     className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
                       isActive ? 'bg-blue-50' : 'hover:bg-gray-50'
@@ -262,6 +268,7 @@ export default memo(function StageSpeakerPicker({
                   type="button"
                   role="option"
                   aria-selected={false}
+                  data-ph-capture-attribute-control="speaker-pick-participant"
                   onClick={() => pickGuest(person)}
                   className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 transition-colors"
                 >
@@ -289,6 +296,7 @@ export default memo(function StageSpeakerPicker({
               {listActions.map((action) => (
                 <TextAction
                   key={action.label}
+                  control={action.control}
                   icon={action.icon}
                   label={action.label}
                   note={action.note}

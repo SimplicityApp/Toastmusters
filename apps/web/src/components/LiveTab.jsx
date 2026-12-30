@@ -524,12 +524,14 @@ export default memo(function LiveTab({ onTimerStart }) {
           {PREVIEW_COLORS.map(({ color, hex }) => (
             <button
               key={color}
+              data-ph-capture-attribute-control={`preview-${color}`}
               onClick={() => handlePreviewColor(color)}
               className={`w-8 h-8 rounded-full transition-all ${previewColor === color ? 'ring-2 ring-offset-2 ring-gray-400 scale-110' : 'opacity-70 hover:opacity-100'}`}
               style={{ backgroundColor: hex }}
             />
           ))}
           <button
+            data-ph-capture-attribute-control="card-images"
             onClick={() => setShowCardImagesModal(true)}
             className="p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             title="Customize card images"
@@ -540,6 +542,7 @@ export default memo(function LiveTab({ onTimerStart }) {
           {/* Shown even when locked, so free users can see what Pro adds. The
               modal still opens; its controls are what is locked. */}
           <button
+            data-ph-capture-attribute-control="sounds"
             onClick={() => setShowSoundsModal(true)}
             className={`relative p-1.5 rounded-lg hover:bg-gray-100 transition-colors ${
               soundsLockReason ? 'text-gray-300 hover:text-gray-400' : 'text-gray-500 hover:text-gray-700'
@@ -558,22 +561,22 @@ export default memo(function LiveTab({ onTimerStart }) {
       <div className="space-y-2 pb-20">
         {isRunning ? (
           <div className="flex gap-2">
-            <button onClick={handleStop} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
+            <button data-ph-capture-attribute-control="timer-stop" onClick={handleStop} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
               <Square className="h-5 w-5" /> STOP
             </button>
-            <button onClick={handleFinish} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg">
+            <button data-ph-capture-attribute-control="timer-finish" onClick={handleFinish} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg">
               FINISH
             </button>
           </div>
         ) : elapsedTime === 0 ? (
           <>
             <div className="flex gap-2">
-              <button onClick={handleStart} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
+              <button data-ph-capture-attribute-control="timer-start" onClick={handleStart} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
                 <Play className="h-5 w-5" /> START
               </button>
             </div>
             <div className="flex gap-2">
-              <button onClick={handleReset} className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+              <button data-ph-capture-attribute-control="timer-reset" onClick={handleReset} className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
                 <RotateCcw className="h-4 w-4" /> RESET
               </button>
             </div>
@@ -581,15 +584,15 @@ export default memo(function LiveTab({ onTimerStart }) {
         ) : (
           <>
             <div className="flex gap-2">
-              <button onClick={handleContinue} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
+              <button data-ph-capture-attribute-control="timer-continue" onClick={handleContinue} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2">
                 <Play className="h-5 w-5" /> CONTINUE
               </button>
             </div>
             <div className="flex gap-2">
-              <button onClick={handleReset} className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+              <button data-ph-capture-attribute-control="timer-reset" onClick={handleReset} className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
                 <RotateCcw className="h-4 w-4" /> RESET
               </button>
-              <button onClick={handleFinish} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg">
+              <button data-ph-capture-attribute-control="timer-finish" onClick={handleFinish} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg">
                 FINISH
               </button>
             </div>
