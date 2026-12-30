@@ -70,7 +70,7 @@ Step 3b.
 > **Re-run this step after an OAuth scope change, within 90 days.** Zoom keeps
 > the old grant working for 90 days after a scope change and only then expires
 > it; adding or removing an API under Features → APIs never touches the grant
-> at all (see `ZOOM_AUTH_AND_REDIRECTS.md`). Once a grant has lapsed the app
+> at all. Once a grant has lapsed the app
 > still opens from your Apps list, but `getUserContext()` reports
 > `authenticated` instead of `authorized`, the app context carries no `uid`,
 > and identity/sync silently stay off. In Marketplace this is the **Local Test
@@ -107,8 +107,8 @@ an "Allow" dialog on every color change. The app must notice and offer the
 in-client fix.
 
 1. Put a second account into the `authenticated` state. Changing a capability
-   or a scope does **not** do this; follow "Reaching the `authenticated` state
-   deliberately" in `ZOOM_AUTH_AND_REDIRECTS.md` (guest-mode testing on, a
+   or a scope does **not** do this; follow the appendix at the end of this
+   plan, "Reaching the `authenticated` state" (guest-mode testing on, a
    guest account in the same meeting, opened from the App Launcher — not from
    the invitation, which gives `unauthenticated` on desktop). Then open the
    app in the meeting as that account.
@@ -198,11 +198,10 @@ drops while the panel is already open raises the same notice without a
 reload, and that the modal waits until the speech is over.
 
 1. Open the app in a meeting as an `authorized` user, using the two-account
-   setup from "Reaching the `authenticated` state deliberately" in
-   `ZOOM_AUTH_AND_REDIRECTS.md`. No banner shows.
+   setup from the appendix at the end of this plan. No banner shows.
 2. Start a speech, then drop the grant while the timer runs (remove the app
    for that account in the Marketplace, or switch it to the guest-mode
-   account's state as that section describes).
+   account's state as the appendix describes).
 3. Expected, if the client fires `onMyUserContextChange` on the drop: the
    debug log shows `User context changed; Zoom now reports the user as
    authenticated`, and the amber banner appears at once with **Approve in
@@ -288,7 +287,6 @@ approved the app; that is Step P4.
 > endpoints answering 404, until `pro` is turned on. The in-client email
 > request of Step 1d likewise stays off in production until
 > `contact_capture` is turned on.
-> See [FEATURE_FLAGS.md](./FEATURE_FLAGS.md).
 
 ---
 
@@ -554,3 +552,41 @@ Use the same OAuth URL from Step 1, in the same browser, to reinstall the dev ap
 | `app_deauthorized` | `POST https://www.timer-dev.toastmusters.com/api/zoom/webhook` |
 
 All events share the same endpoint and are differentiated by the `event` field in the JSON body. Signature verification uses HMAC-SHA256 with the app's webhook secret.
+
+---
+
+## Appendix: Reaching the `authenticated` state (guest-mode testing)
+
+There is no link, listing or deeplink that opens the app for a non-owner
+without adding it — deeplinks fall back to the install page, and Local Test →
+Add App authorizes. The only door is **another signed-in Zoom account in the
+same meeting**, which needs two concurrent sessions (a phone, or a second
+desktop instance per [Zoom's testing guide](https://developers.zoom.us/docs/zoom-apps/guides/testing/)).
+
+Setup (unpublished app; owner **A**, guest **B** = a free account that never
+adds the app):
+
+1. Marketplace → the dev app → **Features**: enable **Guest Mode** *and*
+   **Guest Mode Testing**.
+2. On any Mac that will be B: `defaults write ZoomChat enableGuestModeTesting true`,
+   then fully quit Zoom. On Windows (machine B, 2026-12-03): with Zoom quit, add
+   `enableGuestModeTesting=true` under `[ZoomChat]` in
+   `%APPDATA%\Zoom\data\Zoom.us.ini`. With the flag **off**, a dev app refuses guests
+   outright: *"You are not allowed to use this Zoom App in guest mode…"*
+   ([Zoom staff: required until the app is published](https://devforum.zoom.us/t/guest-mode-error-in-unpublished-app/77031)).
+3. A starts a meeting and opens the timer; B joins signed in.
+
+Which door B uses decides the state, and it is not the same on every client:
+
+| B opens the app… | Desktop 7.2.x (flag on) | iPhone |
+|---|---|---|
+| from A's **in-meeting invitation** (`invitationId` in the config log) | `unauthenticated`, basic mode, `promptAuthorize` refused | `authenticated` |
+| from the **App Launcher / Apps panel** (no `invitationId`) | `authenticated`, `promptAuthorize` granted | `authenticated` |
+
+Zoom also caches the auth state for the meeting session: signing in or out
+mid-meeting is not seen until leave-and-rejoin
+([forum](https://devforum.zoom.us/t/recently-signed-out-users-unable-to-access-guest-mode-until-they-rejoin-the-meeting/71147)).
+Sign in **before** joining.
+
+To re-run the flow after B has approved once, remove the app from B's account
+(Marketplace → Manage → Added Apps) and reopen from the launcher.

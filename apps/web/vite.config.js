@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
 import { clubListHtml, clubProblems } from './src/data/clubs.js'
+import { testPlanPage } from './testPlanPage.js'
 
 const base = process.env.VITE_BASE_PATH ?? '/'
 
@@ -111,6 +112,7 @@ export default defineConfig(async () => {
     serveZoomPublic(),
     fillSiteAnalytics(),
     clubDirectory(),
+    testPlanPage(),
   ]
 
   if (process.env.ANALYZE) {

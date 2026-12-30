@@ -1,0 +1,92 @@
+# The browser half of the PR checks; ci.yml is the other half and says when each one runs. A
+# workflow of its own because a path filter applies to a whole workflow: a job that looked at
+# the changed files first would be billed a minute on every PR.
+name: E2E
+
+on:
+  pull_request:
+    branches: [dev, master, next]
+    # Nothing the browser specs load comes from these. A PR that also changes any other file
+    # runs them all. docs/ZOOM_TEST_PLAN.md becomes the site's /test-plan page, which ci.yml's
+    # unit tests and build cover.
+    paths-ignore:
+      - docs/**
+      - .factory/**
+      - .claude/**
+      - .agents/**
+      - e2e/zoom-client/**
+      - CLAUDE.md
+      - README.md
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The e2e specs need no build: playwright.config.js starts the dev servers, and
+  # e2e/serve-tabletopics.mjs builds Table Topics itself.
+  # Three machines, split by measured time (2026-12-23: one machine took 9 to 10.5 minutes).
+  # WebKit is 4 in 10 of the tests but about 60% of the test time, so it gets two of them. A plain
+  # `--shard=i/4` over everything splits by test count and would leave the last one almost all
+  # WebKit. A new project in playwright.config.js runs here only once a `run` below names it.
+  e2e:
+    name: e2e (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false # one engine's failure must not hide the others' results
+      matrix:
+        include:
+          - name: chromium
+            run: npm run test:e2e -- --project=web --project=zoom --project=tabletopics --grep-invert @performance
+          - name: webkit-1
+            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=1/2
+          - name: webkit-2
+            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=2/2
+    # Playwright's image has Chromium, WebKit and their system libraries already, so there is
+    # no apt step: `playwright install --with-deps` once took 10.6 minutes on apt mirrors and
+    # pushed the run past its limit. Keep the tag at the @playwright/test version in
+    # package-lock.json.
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/*/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix apps/zoom-app
+          npm ci --prefix apps/web
+          npm ci --prefix apps/table-topics
+      # A no-op while the image tag matches @playwright/test. If they drift apart, this
+      # downloads the matching browsers (no apt) instead of failing every spec.
+      # WebKit is for the zoom-webkit project: the Zoom specs again in the engine of Zoom's
+      # macOS client (playwright.config.js).
+      - name: Playwright browsers
+        run: npx playwright install chromium webkit
+      - name: Web e2e
+        run: ${{ matrix.run }}
+      # The @performance specs hold timing budgets (a decode under 50 ms), so they run after the
+      # others with one worker: beside other workers a warm decode took 57 ms. They run when
+      # those fail too, and keep a report of their own, or it would replace the first one.
+      - name: Performance e2e
+        if: ${{ !cancelled() && matrix.name == 'chromium' }}
+        run: npm run test:e2e:perf -- --workers=1
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-performance
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.name }} # unique within a run, or the upload fails
+          path: |
+            playwright-report/
+            playwright-report-performance/
+          retention-days: 7

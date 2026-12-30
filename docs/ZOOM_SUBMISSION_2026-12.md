@@ -65,7 +65,7 @@ The reviewer installs the **development** app, so dev must show this release.
 | In-Zoom code exchange (A1) | PR #223, merged to `dev` 2026-12-09 | Done. `env.dev` `ZOOM_APP_HOME_URL` also moved to `https://zoom.timer-dev.toastmusters.com` |
 | Dev web host (`WEB_ORIGIN`) | Still `www.timer-dev.simple-tech.app`; links opened from Zoom stop at "Accessing Untrusted Web Site" | Add `www.timer-dev.simple-tech.app` to the **development** domain allow list, so those links open. Moving `WEB_ORIGIN` itself is step 2b of [TOASTMUSTERS_PATHS.md](TOASTMUSTERS_PATHS.md) (not built: it moves sign-in, Stripe returns and the install redirect together), so it waits until after the review |
 | Dev event subscription URL | `https://www.timer-dev.simple-tech.app/api/zoom/webhook` (works) | `https://www.timer-dev.toastmusters.com/api/zoom/webhook`, as the test plan says (answers Zoom's URL check; same secret) |
-| Test plan link | This repo, `docs/ZOOM_TEST_PLAN.md` | Merged to `master` before submitting, so the link in the release notes shows this version |
+| Test plan link | `https://www.toastmusters.com/test-plan`, built from `docs/ZOOM_TEST_PLAN.md` (this submission itself linked to the file on GitHub) | Merged to `master` and deployed before submitting, so the link in the release notes shows this version |
 
 ## 2. Marketplace changes (production app)
 
@@ -98,7 +98,7 @@ Still to do:
 ### Reply on the Test Plan note
 
 > Thank you. The step-by-step test plan for this version is at
-> https://github.com/SimplicityApp/Toastmusters/blob/master/docs/ZOOM_TEST_PLAN.md
+> https://www.toastmusters.com/test-plan
 > and is linked in the release notes. Please test with the development app
 > (client ID kgpoX2A6TY2BvdctzK9iw); its redirects and environment are set up for
 > this review. Pro is switched on for every account on the development app,
@@ -128,7 +128,7 @@ Still to do:
 > toastmusters.com: Home URL `https://zoom.timer.toastmusters.com`, website
 > `https://www.toastmusters.com`. The old hosts stay served and redirect.
 >
-> Test plan: https://github.com/SimplicityApp/Toastmusters/blob/master/docs/ZOOM_TEST_PLAN.md
+> Test plan: https://www.toastmusters.com/test-plan
 > (use the development app; Stripe test card 4242 4242 4242 4242).
 
 ### Scope description (one field, 2,000 characters)
