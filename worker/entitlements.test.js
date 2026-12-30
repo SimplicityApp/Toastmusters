@@ -84,6 +84,20 @@ describe('resolveEntitlement', () => {
     });
   });
 
+  // Their own bill, never a club's: a member has nothing to pay.
+  it('says someone still owes for their own lapsed plan, not for their club\'s', async () => {
+    const owing = record({ status: 'past_due', currentPeriodEnd: NOW - 8 * DAY });
+    const kv = makeKv({ [entitlementKey('u1')]: owing, [entitlementKey('u3')]: record({ status: 'canceled', currentPeriodEnd: NOW - DAY }) });
+    const club = { name: 'Downtown', status: 'past_due', currentPeriodEnd: NOW - 8 * DAY };
+    const lapsed = { plan: 'free', entitled: false, status: 'past_due', currentPeriodEnd: NOW - 8 * DAY };
+    const own = await resolveAccess(enforced(kv), { uid: 'u1', clubId: 'club-1', club }, NOW);
+    expect(own).toMatchObject({ ...lapsed, owes: true });
+    const member = await resolveAccess(enforced(kv), { uid: 'u2', clubId: 'club-1', club }, NOW);
+    expect(member).toMatchObject(lapsed);
+    expect(member).not.toHaveProperty('owes');
+    expect(await resolveEntitlement(enforced(kv), 'u3', NOW)).not.toHaveProperty('owes');
+  });
+
   it('honours a hand grant, with and without expiry', async () => {
     const kv = makeKv({ [grantKey('u1')]: { reason: 'owner' }, [grantKey('u2')]: { reason: 'trial', exp: NOW - 1 } });
     expect(await resolveEntitlement(enforced(kv), 'u1', NOW)).toMatchObject({ plan: 'pro', entitled: true, source: 'grant', currentPeriodEnd: null });

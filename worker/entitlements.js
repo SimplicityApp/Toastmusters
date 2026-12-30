@@ -92,7 +92,7 @@ async function readJson(store, key) {
  * @param {string|null|undefined} uid
  * @param {number} [now]
  * @returns {Promise<{plan: string, status: string|null, entitled: boolean,
- *   currentPeriodEnd: number|null, cancelAtPeriodEnd: boolean, source: string}>}
+ *   currentPeriodEnd: number|null, cancelAtPeriodEnd: boolean, source: string, owes?: true}>}
  */
 export async function resolveEntitlement(env, uid, now = Date.now()) {
   const enforced = isEnforced(env);
@@ -142,6 +142,8 @@ export async function resolveEntitlement(env, uid, now = Date.now()) {
       currentPeriodEnd: record.currentPeriodEnd ?? null,
       cancelAtPeriodEnd: Boolean(record.cancelAtPeriodEnd),
       source: 'none',
+      // Only here: a lapsed club looks the same, but its bill is not theirs.
+      ...(record.status === 'past_due' ? { owes: true } : {}),
     });
   }
 

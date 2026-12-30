@@ -362,6 +362,28 @@ describe('a renewal that is not paid', () => {
     expect(await access(RENEWAL + 8 * DAY)).toEqual([true, true]);
   });
 
+  // A canceled subscription stays canceled when its open invoice is paid, so
+  // the invoice's own event is the only sure sign of it.
+  it.each([
+    ['named on the invoice', { subscription: 'sub_1' }],
+    ['named under the invoice\'s parent', { parent: { subscription_details: { subscription: 'sub_1' } } }],
+  ])('gives the period to someone who pays for it after Stripe gave up (%s)', async (_label, names) => {
+    await now(pastDue('monthly'));
+    await now(canceled('monthly', GAVE_UP, 'payment_failed', 'open'));
+    stripe.retrieveSubscription.mockResolvedValue(canceled('monthly', GAVE_UP, 'payment_failed', 'paid'));
+    const res = await deliver(event('invoice.paid', { id: 'in_2', customer: 'cus_1', billing_reason: 'subscription_cycle', ...names }, 'evt_paid_late'));
+    expect(res.status).toBe(200);
+    expect(await access(NEXT.monthly - 1)).toEqual([true, true]);
+    expect(await access(NEXT.monthly)).toEqual([false, false]);
+  });
+
+  it('leaves the first invoice to the checkout, and an invoice for no subscription alone', async () => {
+    await deliver(event('invoice.paid', { customer: 'cus_1', billing_reason: 'subscription_create', subscription: 'sub_1' }, 'evt_first'));
+    await deliver(event('invoice.paid', { customer: 'cus_1', billing_reason: 'manual' }, 'evt_manual'));
+    expect(stripe.retrieveSubscription).not.toHaveBeenCalled();
+    expect(kv.store.has(entitlementKey('u1'))).toBe(false);
+  });
+
   it('keeps Pro to the end of a paid period someone cancels in', async () => {
     await now(canceled('monthly', RENEWAL + 2 * DAY, 'cancellation_requested', 'paid'));
     expect(await access(NEXT.monthly - 1)).toEqual([true, true]);
@@ -578,7 +600,7 @@ describe('analytics', () => {
     expect(named('subscription_canceled')[0].properties).toMatchObject({ distinct_id: 'zoom:u1', ends: 'period_end' });
   });
 
-  // Renewals and refunds change no state here, and still reach PostHog.
+  // These name no subscription, so they change no state, and still reach PostHog.
   it('records renewals and refunds without touching entitlement state', async () => {
     kv.store.set(uidByCustomerKey('cus_1'), 'u1');
     await deliverWithAnalytics(

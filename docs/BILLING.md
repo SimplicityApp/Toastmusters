@@ -65,8 +65,10 @@ Do this in **test mode** first, then repeat in live mode.
    `customer.subscription.updated`, `customer.subscription.deleted`,
    `invoice.payment_failed`, `invoice.paid`, `charge.refunded`. Copy its signing
    secret (`whsec_…`).
-   `invoice.paid` and `charge.refunded` change no state; they are how renewals
-   (`subscription_renewed`) and refunds (`subscription_refunded`) reach PostHog. Both
+   `invoice.paid` stores the plan again, for someone who pays after Stripe gave up:
+   their subscription stays canceled, and Pro lasts to the end of the period they paid
+   for. It is also how renewals (`subscription_renewed`) reach PostHog.
+   `charge.refunded` changes no state; it is how refunds (`subscription_refunded`) do. Both
    were added to the existing live and test endpoints on 2026-12-21 (7 events each).
    See [PRO_LAUNCH_ANALYTICS.md](./PRO_LAUNCH_ANALYTICS.md).
 4. Failed payments (Settings → Billing): retry for less than a month, then cancel

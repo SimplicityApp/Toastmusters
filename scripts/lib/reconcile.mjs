@@ -18,18 +18,13 @@
  */
 
 import { isLiveMember, normalizeEmail } from '../../worker/club-admin.js';
+import { projectSubscription } from '../../worker/entitlements.js';
 import { parseValue } from './core-db.mjs';
 
 // What Stripe still bills, or retries: the statuses that mean "paying".
 const LIVE = new Set(['active', 'trialing', 'past_due']);
 
 const when = (ms) => (typeof ms === 'number' ? new Date(ms).toISOString().slice(0, 10) : null);
-
-/** A Stripe subscription's period end in ms: on its item in newer API versions, on itself in older ones. */
-function periodEnd(subscription) {
-  const seconds = subscription.items?.data?.[0]?.current_period_end ?? subscription.current_period_end;
-  return typeof seconds === 'number' ? seconds * 1000 : null;
-}
 
 /**
  * @param {{entries: Array<{key: string, value: string}>}} snapshot - from readSnapshot
@@ -147,9 +142,11 @@ function checkStripe(kv, under, subscriptions, report) {
       report('pro-unknown-to-stripe', { uid, subscription: id, customer: pro.stripeCustomerId ?? null });
       continue;
     }
-    const stripe = { status: subscription.status, ends: when(periodEnd(subscription)), cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end) };
+    // As the webhook would store it: an unpaid period ends where it starts (#339).
+    const projected = projectSubscription(subscription);
+    const stripe = { status: projected.status, ends: when(projected.currentPeriodEnd), cancelAtPeriodEnd: projected.cancelAtPeriodEnd };
     const ours = { status: pro.status ?? null, ends: when(pro.currentPeriodEnd), cancelAtPeriodEnd: Boolean(pro.cancelAtPeriodEnd) };
-    if (stripe.status !== ours.status || periodEnd(subscription) !== (pro.currentPeriodEnd ?? null) || stripe.cancelAtPeriodEnd !== ours.cancelAtPeriodEnd) {
+    if (stripe.status !== ours.status || projected.currentPeriodEnd !== (pro.currentPeriodEnd ?? null) || stripe.cancelAtPeriodEnd !== ours.cancelAtPeriodEnd) {
       report('pro-differs-from-stripe', { uid, subscription: id, kvSays: ours, stripeSays: stripe });
       continue;
     }
@@ -174,14 +171,14 @@ function checkStripe(kv, under, subscriptions, report) {
 }
 
 /**
- * Every subscription in Stripe, any status, 100 a page. Needs only read access
- * to subscriptions (a restricted key, Q3).
+ * Every subscription in Stripe, any status, 100 a page, with its latest invoice.
+ * Needs only read access to subscriptions and invoices (a restricted key, Q3).
  */
 export async function fetchStripeSubscriptions(apiKey, fetchImpl = fetch) {
   const all = [];
   let after = null;
   for (;;) {
-    const query = new URLSearchParams({ status: 'all', limit: '100', ...(after ? { starting_after: after } : {}) });
+    const query = new URLSearchParams({ status: 'all', limit: '100', 'expand[]': 'data.latest_invoice', ...(after ? { starting_after: after } : {}) });
     const response = await fetchImpl(`https://api.stripe.com/v1/subscriptions?${query}`, { headers: { Authorization: `Bearer ${apiKey}` } });
     const page = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(`Stripe answered ${response.status}: ${page?.error?.message ?? 'no message'}`);

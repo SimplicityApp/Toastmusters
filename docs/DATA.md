@@ -124,6 +124,6 @@ skipped. A backup restores only into the environment it came from.
 
 ### Stripe in `reconcile`
 
-`reconcile` reads Stripe with a restricted key that can only read customers and subscriptions,
+`reconcile` reads Stripe with a restricted key that can only read customers, subscriptions and invoices,
 from the Keychain (service `toastmusters-stripe-read-key`, account `production` or `dev`) or
 `STRIPE_READ_KEY`. Without one it checks KV only and says that Stripe was not checked.

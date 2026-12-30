@@ -93,7 +93,7 @@ describe('Account', () => {
   });
 
   it.each([
-    ['a failed payment', {}, /^Your last payment did not go through\. Update your card by (.+) to keep Pro\./],
+    ['a failed payment', {}, /^Your last payment did not go through\. Pay it under Manage billing by (.+) to keep Pro\./],
     ['a failed payment on a plan set to cancel', { cancelAtPeriodEnd: true }, /^Ends on (.+?)\./],
   ])('gives the date Pro really ends after %s', async (_label, over, line) => {
     const paidUntil = Date.now() - 2 * 24 * 60 * 60 * 1000;
@@ -114,6 +114,33 @@ describe('Account', () => {
     expect(text.match(line)[1]).toBe(new Date(paidUntil + 7 * 24 * 60 * 60 * 1000).toLocaleDateString());
     expect(screen.queryByText(/Renews on/)).toBeNull();
     expect(screen.getByText('Manage billing')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['canceled outright in a period they paid for', { status: 'canceled', days: 20 }, /^Ends on (.+?)\./, 0],
+    ['no longer Pro, and still owing', { status: 'past_due', days: -9, owes: true }, /^Your last payment did not go through, so Pro ended on (.+)\. Pay it/, 7],
+    ['no longer Pro, and nothing owed', { status: 'canceled', days: -9 }, /^Your previous plan was paid until (.+)\.$/, 0],
+    ['in a club that still owes', { status: 'past_due', days: -9 }, /^Your previous plan was paid until (.+)\.$/, 0],
+  ])('tells someone who is %s where they stand', async (_label, { status, days, owes }, line, graceDays) => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const paidUntil = Date.now() + days * DAY;
+    const entitled = days > 0;
+    const entitlement = { plan: entitled ? 'pro' : 'free', entitled, status, currentPeriodEnd: paidUntil, source: entitled ? 'subscription' : 'none', ...(owes ? { owes } : {}) };
+    stubMe({ uid: 'u1', entitlement });
+    const { setEntitlement } = await import('@toastmaster-timer/shared');
+    setEntitlement(entitlement);
+    setFlags({ pro: true });
+
+    render(
+      <MemoryRouter initialEntries={['/account']}>
+        <Account />
+      </MemoryRouter>
+    );
+    const text = (await screen.findByText(line)).textContent;
+    expect(text.match(line)[1]).toBe(new Date(paidUntil + graceDays * DAY).toLocaleDateString());
+    // Someone who owes is sent to the bill, never sold a second plan.
+    expect(Boolean(screen.queryByText('Manage billing'))).toBe(entitled || Boolean(owes));
+    expect(Boolean(screen.queryByText('Monthly'))).toBe(!entitled && !owes);
   });
 
   it('offers the two prices to a signed-in free user', async () => {
