@@ -199,7 +199,8 @@ POST /api/billing/checkout  { interval, clubName? }
 
 on checkout.session.completed
   rememberCustomer(uid, cus)
-  applySubscription(...)   → writeEntitlement(uid, …)
+  applySubscription(...)   → all of the customer's subscriptions, the current one picked
+                           → writeEntitlement(uid, …)
                            → syncClubToSubscription(cus, …)
   createClubForSubscriber(uid, clubName, email)                  ← the club
   on failure only: put club-pending:<cus_id> { uid, clubName, email,
@@ -247,6 +248,25 @@ The CLI calls a plain `createClubFromPending()` (`worker/club-admin.js`); the
 webhook and the self-serve endpoint both reach it through
 `createClubForSubscriber()` (`worker/club-create.js`), which adds the
 entitlement gate, the customer lookup and the idempotency the CLI does not need.
+
+## When a customer has more than one subscription
+
+It happens: a renewal fails for longer than the grace period, the buyer
+subscribes again, and Stripe cancels the old subscription days later. There is
+one entitlement record per buyer, so every subscription event lists all of the
+customer's subscriptions and stores the one that is their plan now
+(`projectCurrentSubscription`, `worker/entitlements.js`), whichever of them the
+event is about:
+
+1. `active` or `trialing`, one that renews before one set to cancel;
+2. `past_due` within its grace period;
+3. any other that was paid for once: the one that ended last;
+4. a purchase that never went through (`incomplete`, `incomplete_expired`).
+
+So a late event for the old subscription changes nothing, and an event about any
+of them corrects a record that was wrong. If the list can't be read, the webhook
+answers 500 and Stripe retries. Without `STRIPE_SECRET_KEY` there is nothing to
+list, and the event is compared with the stored record instead.
 
 ## Keeping the club in step with the subscription
 

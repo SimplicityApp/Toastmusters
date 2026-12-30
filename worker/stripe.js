@@ -120,6 +120,15 @@ export function createStripeClient(env, { fetchImpl } = {}) {
       return request('GET', `/subscriptions/${encodeURIComponent(id)}`);
     },
 
+    /**
+     * Every subscription of a customer, ended ones included (Stripe leaves
+     * those out unless asked). A deleted customer's are still listed.
+     */
+    async listSubscriptions(customerId) {
+      const result = await request('GET', '/subscriptions', { customer: customerId, status: 'all', limit: 100 });
+      return result?.data ?? [];
+    },
+
     /** The launch promotion's code (CHECKOUT_PROMOTION_CODE), to check it is still live. */
     retrievePromotionCode(id) {
       return request('GET', `/promotion_codes/${encodeURIComponent(id)}`);
