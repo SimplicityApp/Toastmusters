@@ -233,29 +233,35 @@ describe('the old toastmusters.com timer hosts move to www.toastmusters.com', ()
   });
 });
 
-// The old simple-tech.app host (#98). Its public pages exist on the main site
-// too, so serving them here makes Google pick this host as canonical. Its app
-// routes stay: sign-in, Stripe and the Zoom install all come back to WEB_ORIGIN.
-describe("the old simple-tech web host's public pages move to www.toastmusters.com", () => {
+// The old simple-tech.app host (#98). Most of its public pages move to the main
+// site; the homepage and the guides Google ranks here are served here again
+// (SERVED_PAGES in worker/old-web-host.js), and so are its app routes.
+const OLD_HOST_SERVED_PAGES = [
+  '/',
+  '/toastmasters-timer-role-guide',
+  '/toastmasters-speech-types-and-timing',
+  '/toastmasters-timing-chart',
+  '/toastmasters-timer-script',
+  '/table-topics-timer',
+  '/toastmasters-speech-contest-timing-rules',
+  '/toastmasters-timer-zoom-demo',
+];
+
+describe("the old simple-tech web host's other public pages move to www.toastmusters.com", () => {
   const prod = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' });
   const dev = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.timer-dev.toastmusters.com' });
 
   it.each([
-    // The landing page. The bare host takes one hop here, not two (apex to
-    // www, then off-site).
-    ['https://timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
-    ['https://www.timer.simple-tech.app/?utm=x', 'https://www.toastmusters.com/?utm=x', prod],
-    ['https://www.timer-dev.simple-tech.app/', 'https://www.timer-dev.toastmusters.com/', dev],
-    ['https://timer-dev.simple-tech.app/', 'https://www.timer-dev.toastmusters.com/', dev],
-    // The guides and the video pages. A trailing slash is dropped.
-    ['https://www.timer.simple-tech.app/toastmasters-timing-chart', 'https://www.toastmusters.com/toastmasters-timing-chart', prod],
+    // The other guides and the web demo. The bare host takes one hop here, not
+    // two (apex to www, then off-site). A trailing slash is dropped.
     ['https://www.timer.simple-tech.app/best-toastmasters-timer-apps/', 'https://www.toastmusters.com/best-toastmasters-timer-apps', prod],
     ['https://www.timer.simple-tech.app/toastmasters-timer-demo?t=30', 'https://www.toastmusters.com/toastmasters-timer-demo?t=30', prod],
     ['https://www.timer.simple-tech.app/tutorials', 'https://www.toastmusters.com/tutorials', prod],
     // The Pro page, but not a club's join link under it (kept below).
     ['https://www.timer.simple-tech.app/pro', 'https://www.toastmusters.com/pro', prod],
-    ['https://timer.simple-tech.app/toastmasters-timing-chart', 'https://www.toastmusters.com/toastmasters-timing-chart', prod],
-    ['https://www.timer-dev.simple-tech.app/toastmasters-timing-chart', 'https://www.timer-dev.toastmusters.com/toastmasters-timing-chart', dev],
+    ['https://timer.simple-tech.app/tutorials', 'https://www.toastmusters.com/tutorials', prod],
+    ['https://timer-dev.simple-tech.app/tutorials', 'https://www.timer-dev.toastmusters.com/tutorials', dev],
+    ['https://www.timer-dev.simple-tech.app/tutorials', 'https://www.timer-dev.toastmusters.com/tutorials', dev],
     // The Zoom listing's pages, which index.js serves from /zoom/*.html.
     ['https://www.timer.simple-tech.app/privacy', 'https://www.toastmusters.com/privacy', prod],
     ['https://www.timer.simple-tech.app/support', 'https://www.toastmusters.com/support', prod],
@@ -271,13 +277,42 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     const env = makeEnvFor();
     const res = await worker.fetch(get(from), env, ctx);
 
-    // A bare / depends on the reconnect mark, so its 301 is never cached;
-    // every other page is cacheable for a day.
-    const { pathname, search } = new URL(from);
     expect(res.status).toBe(301);
     expect(res.headers.get('location')).toBe(to);
-    expect(res.headers.get('cache-control')).toBe(pathname === '/' && !search ? 'no-store' : 'public, max-age=86400');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  // The page's file names the main site as its address; served here, it names
+  // this host (worker/old-web-host.test.js runs every page's real file).
+  it('serves the homepage and the guides Google ranks here, as their own canonical', async () => {
+    const env = { ...prod(), ASSETS: { fetch: vi.fn(async () => new Response(
+      '<link rel="canonical" href="https://www.toastmusters.com/x" />',
+      { headers: { 'content-type': 'text/html; charset=utf-8' } }
+    )) } };
+
+    for (const path of OLD_HOST_SERVED_PAGES) {
+      const res = await worker.fetch(get(`https://www.timer.simple-tech.app${path}`), env, ctx);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('x-robots-tag'), path).toBeNull();
+      expect(res.headers.get('content-security-policy'), path).toBeTruthy();
+      expect(await res.text(), path).toBe('<link rel="canonical" href="https://www.timer.simple-tech.app/x" />');
+    }
+
+    const main = await worker.fetch(get('https://www.toastmusters.com/'), env, ctx);
+    expect(await main.text()).toBe('<link rel="canonical" href="https://www.toastmusters.com/x" />');
+  });
+
+  it('sends a page it serves from the bare host to its own www host', async () => {
+    for (const [path, makeEnvFor, www] of [
+      ['/', prod, 'https://www.timer.simple-tech.app/'],
+      ['/toastmasters-timing-chart?x=1', prod, 'https://www.timer.simple-tech.app/toastmasters-timing-chart?x=1'],
+      ['/', dev, 'https://www.timer-dev.simple-tech.app/'],
+    ]) {
+      const res = await worker.fetch(get(www.replace('www.', '')), makeEnvFor(), ctx);
+      expect(res.status, path).toBe(301);
+      expect(res.headers.get('location')).toBe(www);
+    }
   });
 
   // The Zoom app opens /pro signed in, through WEB_ORIGIN (worker/auth-handoff.js).
@@ -352,19 +387,25 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
     expect(res.headers.get('cache-control')).not.toBe('public, max-age=86400');
   });
 
-  // The list of moved pages is kept by hand (worker/old-web-host.js) and the
-  // sitemap is generated. A page that is in the sitemap but not in the list
-  // stays served here, and Google keeps picking this host as its canonical.
-  it('moves every page the sitemap lists', async () => {
+  // Both lists are kept by hand (worker/old-web-host.js) and the sitemap is
+  // generated. A page that is in the sitemap but in neither list stays served
+  // here by accident, and Google may pick this host as its canonical.
+  it('serves or moves every page the sitemap lists', async () => {
     const sitemap = readFileSync(new URL('../apps/web/public/sitemap.xml', import.meta.url), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-    expect(locs.length).toBeGreaterThan(0);
+    const paths = locs.map((loc) => new URL(loc).pathname);
+    expect(paths).toEqual(expect.arrayContaining(OLD_HOST_SERVED_PAGES));
+    expect(locs.length).toBeGreaterThan(OLD_HOST_SERVED_PAGES.length);
 
     for (const loc of locs) {
       const { pathname, search } = new URL(loc);
       const env = prod();
       const res = await worker.fetch(get(`https://www.timer.simple-tech.app${pathname}${search}`), env, ctx);
 
+      if (OLD_HOST_SERVED_PAGES.includes(pathname)) {
+        expect(res.status, `${pathname} should be served`).not.toBe(301);
+        continue;
+      }
       expect(res.status, `${pathname} should be moved`).toBe(301);
       expect(res.headers.get('location'), pathname).toBe(loc);
       expect(env.ASSETS.fetch, pathname).not.toHaveBeenCalled();
@@ -389,9 +430,9 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
   // The Zoom app lives on zoom.<domain>, and www.toastmusters.com is where the
   // page moves to: a 301 from either would break the app or loop.
   it.each([
-    'https://zoom.timer.simple-tech.app/',
-    'https://zoom.timer-dev.simple-tech.app/',
-    'https://www.toastmusters.com/',
+    'https://zoom.timer.simple-tech.app/tutorials',
+    'https://zoom.timer-dev.simple-tech.app/tutorials',
+    'https://www.toastmusters.com/tutorials',
   ])('leaves %s alone', async (url) => {
     const res = await worker.fetch(get(url), prod(), ctx);
 
@@ -399,8 +440,9 @@ describe("the old simple-tech web host's public pages move to www.toastmusters.c
   });
 
   it('does nothing without ROOT_ORIGIN (dev) or over local http (wrangler dev, no CF-Visitor)', async () => {
-    const noRoot = await worker.fetch(get('https://www.timer.simple-tech.app/'), makeEnv(['/index.html']), ctx);
-    const local = await worker.fetch(get('http://www.timer.simple-tech.app/'), prod(), ctx);
+    const files = ['/tutorials.html'];
+    const noRoot = await worker.fetch(get('https://www.timer.simple-tech.app/tutorials'), makeEnv(files), ctx);
+    const local = await worker.fetch(get('http://www.timer.simple-tech.app/tutorials'), { ...prod(), ...makeEnv(files) }, ctx);
 
     expect(noRoot.status).toBe(200);
     expect(local.status).toBe(200);
@@ -417,16 +459,19 @@ describe('plain http through the edge 301s to https in one hop', () => {
   const dev = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.timer-dev.toastmusters.com' });
 
   it.each([
-    // The moved hosts land on the main site, as their https URLs do.
-    ['http://timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
-    ['http://www.timer.simple-tech.app/', 'https://www.toastmusters.com/', prod],
-    ['http://www.timer.simple-tech.app/toastmasters-timing-chart/?x=1', 'https://www.toastmusters.com/toastmasters-timing-chart?x=1', prod],
+    // The moved pages and hosts land on the main site, as their https URLs do.
+    ['http://timer.simple-tech.app/tutorials', 'https://www.toastmusters.com/tutorials', prod],
+    ['http://www.timer.simple-tech.app/tutorials/?x=1', 'https://www.toastmusters.com/tutorials?x=1', prod],
     ['http://www.timer.simple-tech.app/tabletopics/', 'https://www.toastmusters.com/tabletopics/', prod],
     ['http://timer.toastmusters.com/', 'https://www.toastmusters.com/', prod],
     ['http://www.timer.toastmusters.com/app', 'https://www.toastmusters.com/timer/app', prod],
     ['http://tabletopics.toastmusters.com/', 'https://www.toastmusters.com/tabletopics/', prod],
     ['http://www.tabletopics.toastmusters.com/topics/x/', 'https://www.toastmusters.com/tabletopics/topics/x/', prod],
-    ['http://www.timer-dev.simple-tech.app/', 'https://www.timer-dev.toastmusters.com/', dev],
+    ['http://www.timer-dev.simple-tech.app/tutorials', 'https://www.timer-dev.toastmusters.com/tutorials', dev],
+    // The pages the old host serves itself go to its https www address.
+    ['http://timer.simple-tech.app/', 'https://www.timer.simple-tech.app/', prod],
+    ['http://www.timer.simple-tech.app/', 'https://www.timer.simple-tech.app/', prod],
+    ['http://www.timer-dev.simple-tech.app/', 'https://www.timer-dev.simple-tech.app/', dev],
     // The apex goes to https www in one hop.
     ['http://toastmusters.com/', 'https://www.toastmusters.com/', prod],
     ['http://timer.simple-tech.app/timer/app', 'https://www.timer.simple-tech.app/timer/app', prod],
@@ -931,13 +976,34 @@ describe('indexing headers', () => {
 
   it('does not mark ordinary pages noindex', async () => {
     const env = makeEnv(['/index.html']);
-    const res = await worker.fetch(
-      get('https://www.timer.simple-tech.app/'),
-      env,
-      ctx
-    );
 
-    expect(res.headers.get('x-robots-tag')).toBeNull();
+    for (const host of ['www.timer.simple-tech.app', 'www.toastmusters.com']) {
+      const res = await worker.fetch(get(`https://${host}/`), env, ctx);
+      expect(res.headers.get('x-robots-tag'), host).toBeNull();
+    }
+  });
+
+  // Google listed 12 dev pages: the dev hosts serve the same pages as production.
+  it('marks every page on the dev web hosts noindex', async () => {
+    const env = makeEnv(['/index.html', '/404.html', '/toastmasters-timing-chart.html', '/zoom/privacy.html']);
+
+    for (const host of ['www.timer-dev.toastmusters.com', 'www.timer-dev.simple-tech.app']) {
+      for (const path of ['/', '/toastmasters-timing-chart', '/privacy', '/timer/app', '/timer/app?name=x', '/nope']) {
+        const res = await worker.fetch(get(`https://${host}${path}`), env, ctx);
+        expect(res.headers.get('x-robots-tag'), `${host}${path}`).toBe('noindex, nofollow');
+      }
+    }
+  });
+
+  // The Zoom app says noindex in its own HTML; its headers are not touched.
+  it('adds no robots header to the Zoom app on dev', async () => {
+    const env = makeEnv(['/zoom/index.html']);
+
+    for (const url of ['https://zoom.timer-dev.toastmusters.com/', 'https://www.timer-dev.toastmusters.com/zoom/']) {
+      const res = await worker.fetch(get(url), env, ctx);
+      expect(res.status, url).toBe(200);
+      expect(res.headers.get('x-robots-tag'), url).toBeNull();
+    }
   });
 });
 
@@ -1506,10 +1572,9 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
     expect(res.headers.get('location')).toBeNull();
   });
 
-  // Once the old web host's public pages move (#98), its / is the one that 301s
-  // to the main site. A marked browser must still reach the reconnect page here:
-  // the mark is host-only, so the main site could never send it there.
-  describe('on the old web host, once its public pages move', () => {
+  // The old web host serves its own homepage beside the main site's. The mark is
+  // host-only, so all of this has to happen here: the main site can't read it.
+  describe('on the old web host, beside the main site', () => {
     const env = () => ({ ...makeEnv(['/index.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' });
 
     it('302s a marked / to /reconnect on the old host, not to the main site', async () => {
@@ -1519,17 +1584,16 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
       expect(res.headers.get('location')).toBe('https://www.timer.simple-tech.app/reconnect?source=marked_root');
     });
 
-    it('301s an unmarked / to the main site, uncached', async () => {
+    it('serves an unmarked / here', async () => {
       const res = await worker.fetch(get('https://www.timer.simple-tech.app/'), env(), ctx);
 
-      expect(res.status).toBe(301);
-      expect(res.headers.get('location')).toBe('https://www.toastmusters.com/');
-      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-asset-path')).toBe('/index.html');
     });
 
-    // "Go to the homepage": the dismissal is written here, on the old host,
-    // because the cookie is host-only. Then a bare / moves to the main site.
-    it('remembers a marked /?home on the old host, then 301s / to the main site', async () => {
+    // "Go to the homepage": the dismissal is written here, and then a bare / is
+    // this host's homepage.
+    it('remembers a marked /?home on the old host, then serves / here', async () => {
       const first = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: MARK }), env(), ctx);
 
       expect(first.status).toBe(302);
@@ -1539,16 +1603,15 @@ describe('a marked browser opening a bare / goes to the reconnect page', () => {
 
       const next = await worker.fetch(get('https://www.timer.simple-tech.app/', { cookie: `${MARK}; ${dismissed}` }), env(), ctx);
 
-      expect(next.status).toBe(301);
-      expect(next.headers.get('location')).toBe('https://www.toastmusters.com/');
-      expect(next.headers.get('cache-control')).toBe('no-store');
+      expect(next.status).toBe(200);
+      expect(next.headers.get('x-asset-path')).toBe('/index.html');
     });
 
-    it('301s an already dismissed /?home to the main site homepage', async () => {
+    it('serves an already dismissed /?home here too', async () => {
       const res = await worker.fetch(get('https://www.timer.simple-tech.app/?home', { cookie: `${MARK}; tt_reconnect_dismissed=1` }), env(), ctx);
 
-      expect(res.status).toBe(301);
-      expect(res.headers.get('location')).toBe('https://www.toastmusters.com/?home');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-asset-path')).toBe('/index.html');
     });
 
     it('serves the reconnect page itself on the old host', async () => {

@@ -399,7 +399,7 @@ describe('handleOAuthCallback', () => {
     };
 
     it('lands on /account, signed in', async () => {
-      const { promise, fetchImpl } = await startAndCallback({ callbackEnv: oldHost, returnTo: '/' });
+      const { promise, fetchImpl } = await startAndCallback({ callbackEnv: oldHost, returnTo: '/tutorials' });
       const res = await promise;
 
       expect(res.status).toBe(302);
@@ -412,7 +412,7 @@ describe('handleOAuthCallback', () => {
     });
 
     it('leaves a returnTo that stays on this host unchanged', async () => {
-      for (const returnTo of ['/account', '/timer/app', '/club/admin']) {
+      for (const returnTo of ['/', '/account', '/timer/app', '/club/admin']) {
         const { promise } = await startAndCallback({ callbackEnv: oldHost, returnTo });
         const res = await promise;
         expect(res.headers.get('location')).toBe(`https://www.timer.simple-tech.app${returnTo}`);
@@ -422,7 +422,7 @@ describe('handleOAuthCallback', () => {
 
     // SignInFailureNotice is app-wide, so /account shows the failure too.
     it('reports a failure on /account too', async () => {
-      const { promise, fetchImpl } = await startAndCallback({ callbackEnv: oldHost, returnTo: '/', withNonce: false });
+      const { promise, fetchImpl } = await startAndCallback({ callbackEnv: oldHost, returnTo: '/tutorials', withNonce: false });
       const res = await promise;
 
       expect(res.status).toBe(302);
@@ -433,16 +433,16 @@ describe('handleOAuthCallback', () => {
       expect(fetchImpl).not.toHaveBeenCalled();
     });
 
-    // Nothing moved for these, so / is a page the user can land on.
+    // Nothing moved for these, so the page is one the user can land on.
     it.each([
       ['WEB_ORIGIN is not an old web host', { ...env, ROOT_ORIGIN: 'https://www.toastmusters.com' }],
       ['ROOT_ORIGIN is not set', { ...env, WEB_ORIGIN: 'https://www.timer.simple-tech.app' }],
       ['WEB_ORIGIN has moved to the main site', { ...env, WEB_ORIGIN: 'https://www.toastmusters.com', ROOT_ORIGIN: 'https://www.toastmusters.com' }],
-    ])('leaves / alone when %s', async (_why, callbackEnv) => {
-      const { promise } = await startAndCallback({ callbackEnv, returnTo: '/' });
+    ])('leaves /tutorials alone when %s', async (_why, callbackEnv) => {
+      const { promise } = await startAndCallback({ callbackEnv, returnTo: '/tutorials' });
       const res = await promise;
 
-      expect(res.headers.get('location')).toBe(`${callbackEnv.WEB_ORIGIN}/`);
+      expect(res.headers.get('location')).toBe(`${callbackEnv.WEB_ORIGIN}/tutorials`);
       expect(cookieValue(res, SESSION_COOKIE)).toBeTruthy();
     });
   });
