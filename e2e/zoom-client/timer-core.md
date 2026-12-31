@@ -37,8 +37,8 @@ needs:
     for machine B's account
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 8535ecf
-verified_on: 2026-12-30 (Zoom 7.3.0 (93366), macOS 26.7.3, dev 135de0a2 with FLAGS_FORCE "1,new_look=0"; 8535ecf = dev tip, deployed from the Shuhao/toastmusters-task-530cc8a2 worktree with the public PostHog key)
+verified_at: 33d4037
+verified_on: 2026-12-31 (Zoom 7.3.0 (93366), macOS 26.7.3, dev e9b6be74 with FLAGS_FORCE "1,new_look=0"; 33d4037 = dev tip with c93e780 (#351), deployed from the Shuhao/toastmusters-task-530cc8a2 worktree with the public PostHog key. Whole-spec run on 8535ecf, 2026-12-30; TC-16, TC-29 and part of TC-31 rerun on 33d4037, see Not covered)
 ---
 
 # Core timer in the Zoom client
@@ -349,6 +349,20 @@ through green and yellow); in min:sec mode the four min:sec pairs of a role row 
 sidebar's width, so TC-30's arrows were pressed on the keyboard; dragged to the top right, the largest count-up
 sits over the club badge (TC-29); after Clear All the last loaded speaker stays in the name field as "Not on the
 agenda". Log: test-runs/2026-12-30-timer-core-refresh/run.md (in the hamlet worktree).
+Run 2026-12-31 (33d4037 = dev tip, after c93e780 (#351, #346) and #356's helpers; dev e9b6be74 with FLAGS_FORCE
+"1,new_look=0", Zoom for Mac 7.3.0, Claude Test Club, ChairToast1 0:30/0:45/1:00): TC-16 and TC-29 rerun, both pass.
+TC-16: shots at 2, 10, 28, 32, 43, 47, 58, 62, 70 s show blue, green 00:32, yellow 00:47, red 01:02 with the count-up whole
+and ticking; `card_color_applied` x3: `readout_lane: true`, `readout_lag_ms_max` 125, 55 and 73 ms, camera 1280x720,
+`camera_size_source: reported`. TC-29: Timer + Camera (running, red): + three times gives the largest, + dimmed, all five
+characters inside the frame; dragged to the top right and the bottom left it stays whole and inside the frame (top right
+still sits over the club badge); − five times gives the smallest, − dimmed. Timer Only (started from the smallest size):
++ seven times, then − eight times, each dims at its end, the time goes on, largest and smallest whole on the card. Not
+rerun: TC-31 parts 1-5 (they need Windows, see below), the other steps of the 8535ecf run, Windows. Helpers: the orca
+backend (background input) drove snap.sh, act.sh, ax.sh and scroll.sh; cliclick only for the two corner drags. Findings:
+the first START click after switching to Timer Only only focused the panel (a second click started it); Zoom's toolbar
+hid itself and the Apps icon opened the view menu (Window → Always Show Meeting Controls pinned it; the menu item may
+still be ticked after the run). `readout_scale_adjusted` arrived once (0.36), not per press. Log:
+test-runs/2026-12-31-timer-core-recheck/run.md (in the hamlet worktree).
 
 ### TC-16 · auto · The count-up keeps going through a card change (#266)
 Needs `readout_lane` on (dev's FLAGS_FORCE "1,new_look=0" turns it on). Timer + Camera, camera
