@@ -20,6 +20,12 @@ Dev is the `dev` branch, production is `master`.
 | Zoom-client specs | `e2e/zoom-client/*.md` | the real Zoom client: SDK bridge, real video, Zoom dialogs |
 | Reviewer plan | `docs/ZOOM_TEST_PLAN.md` | Marketplace reviewers only; a subset, not our source of truth |
 
+The build publishes the reviewer plan at `https://www.toastmusters.com/test-plan`. Reviewers can't
+open this repository: give them that address, and never link from the plan to another repo file.
+
+On GitHub, `ci.yml` (unit tests, specs, build) runs on every PR and after a merge to `dev`;
+`e2e.yml` (Playwright) runs on every PR that changes more than docs, and not after a merge.
+
 **Rule: a change that alters user-visible behaviour updates its test in the same PR.** For
 anything the real Zoom client shows, that means the matching spec in `e2e/zoom-client/`:
 
