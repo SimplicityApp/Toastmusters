@@ -217,8 +217,7 @@ reload, and that the modal waits until the speech is over.
 7. If nothing appears in step 3 and the log shows no `User context changed`
    line, the client did not fire the event on a drop. That is not a bug in the
    app: the drop is caught at the next open, as before. Record the result,
-   with the date and client version, in the status-contract assumptions in
-   `ZOOM_AUTH_AND_REDIRECTS.md`.
+   with the date and client version, in your review notes.
 
 ---
 
@@ -333,8 +332,7 @@ does not document. Run it on **dev only**, and restore the scope afterwards.
      the status, code and signals here** with the date; they are expected to be
      `400 4711 token-scope,error-code`, but that is inferred from forum reports,
      not documented. If the signals read `no-scope-signal`, the Worker is
-     misclassifying the failure as `profile`: stop and fix `classifyProfileFailure`
-     in `worker/auth.js`.
+     misclassifying the failure as `profile`: stop and report it to us.
    - PostHog shows, from the Worker, one `web_signin_failed` with
      `reason: scope_not_granted` and one `zoom_scope_not_granted` carrying
      `zoom_status`, `zoom_code` and `scope_signal`. From the browser it shows
@@ -344,8 +342,8 @@ does not document. Run it on **dev only**, and restore the scope afterwards.
    as well. PostHog records `signin_failure_shown` with `surface: account`.
 5. Click **Manage in Zoom**: a new tab opens on your added apps in the Zoom App
    Marketplace (**Manage → Added Apps**), and PostHog records
-   `zoom_manage_app_clicked`. If it lands anywhere else, fix
-   `ZOOM_MANAGE_APPS_URL` in `packages/shared/appLinks.js`.
+   `zoom_manage_app_clicked`. If it lands anywhere else,
+   report the address it opened to us.
 6. Click **Why does Zoom ask?**: a new tab opens on the support page, scrolled
    to "Why does Zoom ask permission to see my account…", and PostHog records
    `signin_help_clicked`.

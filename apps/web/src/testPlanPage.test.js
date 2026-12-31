@@ -24,6 +24,11 @@ describe('reviewer test plan page', () => {
     expect(hrefs.filter((href) => !/^(https:\/\/|\/[a-z-]*$)/.test(href) || href.includes('github.com'))).toEqual([]);
   });
 
+  it('names no file of the repository, which reviewers cannot open', () => {
+    const text = doc.querySelector('article').textContent;
+    expect(text.match(/[\w./-]+\.(?:md|jsx?|mjs|ya?ml)\b|\b(?:packages|worker|apps|docs|e2e|scripts)\/[\w./-]+/g) ?? []).toEqual([]);
+  });
+
   it('stays out of search results', () => {
     expect(doc.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex, nofollow');
     expect(read('scripts/generate-sitemap.mjs')).not.toContain('/test-plan');
