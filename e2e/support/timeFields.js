@@ -69,3 +69,39 @@ export async function expectQuickTimeFields(page) {
   await expect(total).toHaveValue('100');
   expect(await valid(total)).toBe(true);
 }
+
+/** The width of Zoom's panel, and a little over; phones are about as wide. */
+export const PANEL_WIDTHS = [360, 400];
+
+/**
+ * In the open Edit Timing Rules window, no time field is over another or out of
+ * its role's box, and each one's arrows can be clicked, in both formats (#347).
+ */
+export async function expectRulesFieldsApart(page) {
+  const role = page.locator('div.rounded-lg').filter({ has: page.getByRole('heading', { name: 'Short Roles', exact: true }) }).last();
+  const fields = role.locator('input[type="number"]');
+
+  for (const [mode, count] of [['min:sec', 8], ['seconds', 4]]) {
+    await page.getByRole('button', { name: mode, exact: true }).last().click();
+    await expect(fields).toHaveCount(count);
+
+    const card = await role.boundingBox();
+    const boxes = await Promise.all((await fields.all()).map((field) => field.boundingBox()));
+    for (const [i, a] of boxes.entries()) {
+      expect(a.x, `${mode}: field ${i} starts in the box`).toBeGreaterThanOrEqual(card.x);
+      expect(a.x + a.width, `${mode}: field ${i} ends in the box`).toBeLessThanOrEqual(card.x + card.width);
+      for (const [j, b] of boxes.entries()) {
+        if (j <= i) continue;
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        expect(apart, `${mode}: fields ${i} and ${j} are apart`).toBe(true);
+      }
+    }
+
+    // An arrow under another field would change that one instead. Down from 0 does nothing, so 0 goes up.
+    for (const field of await fields.all()) {
+      const before = await field.inputValue();
+      await clickArrow(field, before === '0' ? 'up' : 'down');
+      await expect(field).not.toHaveValue(before);
+    }
+  }
+}

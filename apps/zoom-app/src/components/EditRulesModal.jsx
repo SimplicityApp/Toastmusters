@@ -137,7 +137,8 @@ export default function EditRulesModal({ isOpen, onClose }) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-4">
+                {/* A min:sec field needs about 104px: four in a row overlap in a panel or on a phone (#347). */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <TimeInput label="Green" value={rules.green} onChange={(v) => handleRuleChange(role, 'green', v)} />
                   <TimeInput label="Yellow" value={rules.yellow} onChange={(v) => handleRuleChange(role, 'yellow', v)} />
                   <TimeInput label="Red" value={rules.red} onChange={(v) => handleRuleChange(role, 'red', v)} />
