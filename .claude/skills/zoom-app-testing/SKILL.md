@@ -117,7 +117,8 @@ step group.**
      window. Stop, say what you were about to do, and wait for them to hand it back. Never "fix"
      it by forcing Zoom to the front mid-task, and never fire a test click at arbitrary
      coordinates (a click at 10,10 opens the Apple menu). Exit 4 = **orca gave no clear answer
-     and the click may have landed** (timeout, no reply, unreadable reply, or the second click of
+     and the click may have landed** (timeout, no reply, unreadable reply, an error code other than
+     `background_unavailable`/`window_stale`/`window_not_found`, or the second click of
      `--activate` failed): never click again and never fall back; look at a snapshot, then decide.
    - Typing (`cliclick t:`, `cliclick kp:`) has no guard of its own, and it is the same on the orca
      backend: `cliclick` always goes to the user's real keyboard and whatever app is frontmost.
@@ -152,12 +153,16 @@ step group.**
 The choice is made once per run (`test-runs/.bin/backend`, cleared by `new-run.sh`);
 `ZT_BACKEND=orca|cliclick` forces one. If an orca snapshot fails, that call falls back to
 `screencapture` and says so on stderr. A click falls back to `cliclick` only when it is certain
-orca did not click: orca answered that it refused, or the app has no window for it. That fallback
+orca did not click: orca's error code is `background_unavailable` (nothing was sent), or the app has
+no window for it. That fallback
 moves the user's real pointer, so it needs the same frontmost-Zoom guard and the 60 s notice as
 the cliclick backend: `claim-mac.sh` on the cliclick backend stamps the run, and so does an idle Mac
 (60 s or more) or `CLAIM_AWAY=1`. The orca backend's `claim-mac.sh` stamps nothing, so on an
-occupied Mac the fallback is refused (exit 3) instead of moving the pointer. A timeout, no reply,
-or a reply `click.sh` cannot read is not a refusal: it exits 4 and never falls back. A region snapshot (`snap.sh <name> x y w h`)
+occupied Mac the fallback is refused (exit 3) instead of moving the pointer. `window_not_found` /
+`window_stale` mean the cached window, so the point, may be wrong: exit 3, nothing clicked, take a
+new snapshot. Anything else (`action_timeout`, `accessibility_error`, `window_not_focused`, an
+unknown code, a bare `ok:false`, a timeout, no reply, an unreadable reply) may have clicked: exit 4,
+never a fallback. A region snapshot (`snap.sh <name> x y w h`)
 always uses `screencapture`: it is how to get exact pixels, e.g. colours on the video. The app is
 `ZT_APP` (default `zoom.us`), the window `ZT_WINDOW` (default `Zoom Meeting`).
 

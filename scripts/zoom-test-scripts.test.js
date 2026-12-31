@@ -24,7 +24,8 @@ case "$2" in
     mode="$FAKE_ORCA_CLICK"; [ "$n" -ge 2 ] && [ -n "$FAKE_ORCA_CLICK2" ] && mode="$FAKE_ORCA_CLICK2"
     case "$mode" in
       ok) echo '{"ok":true}';;
-      refuse) echo '{"ok":false,"error":"refused"}';;
+      err:*) printf '{"id":"x","ok":false,"error":{"code":"%s","message":"m","data":{}}}\n' "\${mode#err:}";;
+      bare) echo '{"ok":false}';;
       hang) sleep 30;;
       empty) exit 1;;
       garbage) echo 'not json at all';;
@@ -86,34 +87,54 @@ describe.skipIf(!runnable)('zoom-app-testing shell scripts', () => {
       expect(clicks(r.calls)).toHaveLength(1);
     });
 
-    it('falls back to cliclick only when orca said it refused, with Zoom frontmost and the notice given', () => {
-      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'refuse', CLAIM_AWAY: '1' });
+    it.each(['action_timeout', 'accessibility_error', 'window_not_focused', 'element_not_found', 'some_new_code', 'bare'])(
+      'exits 4 with no cliclick and no second click on orca error %s (the click may have landed)',
+      (code) => {
+        const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: code === 'bare' ? 'bare' : `err:${code}`, CLAIM_AWAY: '1' });
+        expect(r.code).toBe(4);
+        expect(r.err).toMatch(/UNCLEAR/);
+        expect(clicks(r.calls)).toHaveLength(1);
+        expect(cliclicks(r.calls)).toHaveLength(0);
+      },
+    );
+
+    it.each(['window_stale', 'window_not_found'])('exits 3 with no cliclick on orca error %s and drops the cached window', (code) => {
+      writeFileSync(join(dir, 'test-runs/.bin/lastwin.json'), JSON.stringify(WINDOW));
+      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: `err:${code}`, CLAIM_AWAY: '1' });
+      expect(r.code).toBe(3);
+      expect(r.err).toMatch(/new snapshot/);
+      expect(cliclicks(r.calls)).toHaveLength(0);
+      expect(existsSync(join(dir, 'test-runs/.bin/lastwin.json'))).toBe(false);
+    });
+
+    it('falls back to cliclick only on background_unavailable (nothing sent), with Zoom frontmost and the notice given', () => {
+      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'err:background_unavailable', CLAIM_AWAY: '1' });
       expect(r.code).toBe(0);
       expect(cliclicks(r.calls)).toEqual(['cliclick c:300,200']);
     });
 
     it('refuses the cliclick fallback while the user has been at the Mac inside the last 60 s', () => {
-      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'refuse', FAKE_IDLE: '5' });
+      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'err:background_unavailable', FAKE_IDLE: '5' });
       expect(r.code).toBe(3);
       expect(r.err).toMatch(/60 s notice/);
       expect(cliclicks(r.calls)).toHaveLength(0);
     });
 
     it('allows the fallback on an idle Mac (60 s or more)', () => {
-      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'refuse', FAKE_IDLE: '75' });
+      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'err:background_unavailable', FAKE_IDLE: '75' });
       expect(r.code).toBe(0);
       expect(cliclicks(r.calls)).toHaveLength(1);
     });
 
     it('refuses the fallback when Zoom is not frontmost', () => {
-      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'refuse', CLAIM_AWAY: '1', FAKE_FRONT: 'Safari' });
+      const r = sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'err:background_unavailable', CLAIM_AWAY: '1', FAKE_FRONT: 'Safari' });
       expect(r.code).toBe(3);
       expect(r.err).toMatch(/frontmost app is 'Safari'/);
       expect(cliclicks(r.calls)).toHaveLength(0);
     });
 
     it('--activate: two orca clicks, and a failed second click exits 4 with no fallback and no third click', () => {
-      const r = sh('click.sh', ['300,200', '--activate'], { FAKE_ORCA_CLICK: 'ok', FAKE_ORCA_CLICK2: 'refuse', CLAIM_AWAY: '1' });
+      const r = sh('click.sh', ['300,200', '--activate'], { FAKE_ORCA_CLICK: 'ok', FAKE_ORCA_CLICK2: 'err:background_unavailable', CLAIM_AWAY: '1' });
       expect(r.code).toBe(4);
       expect(clicks(r.calls)).toHaveLength(2);
       expect(cliclicks(r.calls)).toHaveLength(0);
