@@ -18,7 +18,7 @@ in_meeting() { [ "$(osascript -e 'tell application "System Events" to tell proce
 in_preview() { ! in_meeting && [[ "$(windows)" == *"Zoom Meeting"* ]]; }
 has_window() { [ -n "$(windows)" ]; }
 front() { osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'; }
-wait_for() { local n=$1; shift; for _ in {1..$n}; do "$@" && return 0; sleep 1; done; return 1; }
+wait_for() { local n=$1; shift; for _ in {1..$((n*2))}; do "$@" && return 0; sleep 0.5; done; return 1; }   # n = seconds, polled every 0.5 s
 
 in_meeting && { echo "✅ Zoom meeting already open"; exit 0; }
 screen_locked && { echo "⏸ the Mac's screen is locked — unlocking is a human step. Zoom not launched."; exit 2; }
@@ -26,7 +26,9 @@ screen_locked && { echo "⏸ the Mac's screen is locked — unlocking is a human
 if ! pgrep -x zoom.us >/dev/null; then
   open -a zoom.us || { echo "❌ could not launch zoom.us"; exit 1; }
   wait_for 40 has_window || { echo "❌ Zoom launched but showed no window in 40 s"; exit 1; }
-  sleep 3
+  # settled = the window list is the same on two looks 0.5 s apart (replaces a fixed 3 s sleep)
+  settled() { local a b; a=$(windows); sleep 0.5; b=$(windows); [ -n "$b" ] && [ "$a" = "$b" ]; }
+  wait_for 6 settled
 fi
 w=$(windows)
 if [[ "$w" == *"Sign In"* || "$w" == *"Sign in"* || "$w" == *"Login"* ]]; then
@@ -36,7 +38,7 @@ fi
 if [ -n "$ZOOM_TEST_PMI" ]; then
   open "zoommtg://zoom.us/join?action=join&confno=${ZOOM_TEST_PMI}${ZOOM_TEST_PWD:+&pwd=$ZOOM_TEST_PWD}"
 else
-  osascript -e 'tell application "zoom.us" to activate'; sleep 1
+  osascript -e 'tell application "zoom.us" to activate'; sleep 0.3
   f=$(front)
   [ "$f" = "zoom.us" ] || { echo "⏸ frontmost app is '$f', not Zoom — the user may be on the Mac. Not typing."; exit 2; }
   cliclick kd:cmd,ctrl t:v ku:cmd,ctrl

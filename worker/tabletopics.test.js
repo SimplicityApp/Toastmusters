@@ -23,6 +23,20 @@ describe('basePathFor', () => {
 });
 
 describe('legacyTableTopicsTarget', () => {
+  it.each([
+    ['/topics/humor', '/tabletopics/topics/humor/'],
+    ['/topics/humor/', '/tabletopics/topics/humor/'],
+    ['/today', '/tabletopics/today/'],
+    ['/tabletopics/topics/humor', '/tabletopics/topics/humor/'],
+    ['/sitemap.xml', '/tabletopics/sitemap.xml'],
+    ['/questions.json', '/tabletopics/questions.json'],
+    ['/api/match', '/tabletopics/api/match'],
+  ])('%s lands on %s, so the 301 is the only hop', (from, to) => {
+    expect(legacyTableTopicsTarget(new URL(`https://tabletopics.toastmusters.com${from}`), 'https://www.toastmusters.com')).toBe(
+      `https://www.toastmusters.com${to}`
+    );
+  });
+
   it('keeps the query', () => {
     expect(legacyTableTopicsTarget(new URL('https://tabletopics.toastmusters.com/topics/x/?q=1'), 'https://www.toastmusters.com')).toBe(
       'https://www.toastmusters.com/tabletopics/topics/x/?q=1'

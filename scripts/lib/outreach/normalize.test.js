@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clubNumber, clubType, countryCode, divisionAndArea, hostOf, isoDate, languageCodes, meetingFormat, nameKey, withoutPhoneNumbers } from './normalize.mjs';
+import { clubNumber, clubType, countryCode, distinctName, divisionAndArea, hostOf, isoDate, languageCodes, meetingFormat, nameKey, regionsAgree, sameTown, townOf, withoutPhoneNumbers } from './normalize.mjs';
 
 describe('nameKey', () => {
   it.each([
@@ -13,6 +13,21 @@ describe('nameKey', () => {
   it('keeps names in other scripts, and never answers with nothing', () => {
     expect(nameKey('小田原 Toastmasters')).toBe('小田原');
     expect(nameKey('The Toastmasters Club')).toBe('the toastmasters club');
+  });
+});
+
+describe('distinctName', () => {
+  it.each([
+    ['Riverbend Speakers Toastmasters Laval', 'Riverbend Speaker'],
+    ['Club Les Orateurs de Laval', 'Orateur'],
+    ['Saint-Bruno Speakers', 'St. Bruno Speakers TM'],
+  ])('%s and %s are one name in Laval', (a, b) => {
+    expect(distinctName(a, 'Laval QC')).toBe(distinctName(b, 'Laval QC'));
+  });
+
+  it('is empty for a club named after its town alone', () => {
+    expect(distinctName('Toastmasters Club of Bengaluru', 'Bangalore')).toBe('');
+    expect(distinctName('Bengaluru Speakers', null)).toBe('bangalore speaker');
   });
 });
 
@@ -50,6 +65,31 @@ describe('the words of a listing', () => {
     expect(divisionAndArea('Div D Ottawa')).toEqual({ division: 'D', area: null });
     expect(divisionAndArea('F')).toEqual({ division: 'F', area: null });
     expect(divisionAndArea('')).toEqual({ division: null, area: null });
+  });
+});
+
+describe('towns', () => {
+  it('takes the province and a note off a city', () => {
+    expect(townOf({ city: 'Montreal QC (members QC/FR)' })).toEqual({ city: 'Montreal', region: 'QC' });
+    expect(townOf({ city: 'Leawood, KS' })).toEqual({ city: 'Leawood', region: 'KS' });
+    expect(townOf({ city: 'Montreal QC', region: 'Quebec' })).toEqual({ city: 'Montreal', region: 'Quebec' });
+    expect(townOf({ city: 'Le Mans', region: null })).toEqual({ city: 'Le Mans', region: null });
+  });
+
+  it('knows one town written two ways, and two towns with one name', () => {
+    expect(sameTown({ city: 'Montréal', region: 'Québec' }, { city: 'Montreal QC' })).toBe(true);
+    expect(sameTown({ city: 'Ottawa' }, { city: 'Ottawa ON' })).toBe(true);
+    expect(sameTown({ city: 'Portland OR' }, { city: 'Portland', region: 'Maine' })).toBe(false);
+    expect(sameTown({ city: null }, { city: null })).toBe(false);
+    expect(sameTown({ city: 'Saint-Bruno' }, { city: 'St. Bruno QC' })).toBe(true);
+    expect(sameTown({ city: 'Bengaluru', region: 'Karnataka' }, { city: 'Bangalore' })).toBe(true);
+  });
+});
+
+describe('regionsAgree', () => {
+  it.each([['QC', 'Québec', true], ['CA', 'California', true], ['ON', 'Ontario', true], ['NSW', 'New South Wales', true], ['NSW', 'Victoria', false], ['BC', 'Quebec', false], ['OR', 'Maine', false], ['', 'Ohio', true]])('%s and %s: %s', (a, b, agree) => {
+    expect(regionsAgree(a, b)).toBe(agree);
+    expect(regionsAgree(b, a)).toBe(agree);
   });
 });
 

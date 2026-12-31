@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addEvidence, doNotContact, getClub, suppress, updateClub, upsertClub } from './ledger.mjs';
-import { distanceKm, nearbyClubs } from './nearby.mjs';
+import { distanceKm, nearbyClubs, referenceChoices } from './nearby.mjs';
 import { createCampaign, pickClub } from './campaigns.mjs';
 import { HOOK, NOW, STEPS, coldClub, referenceClub, testLedger } from './test-ledger.mjs';
 
@@ -25,6 +25,14 @@ describe('nearbyClubs', () => {
     expect(names(result)).toEqual(['Same Area', 'Same Division', 'Same District']);
     expect(result.candidates[0].why[0]).toBe('same area (District 61, G5)');
     expect(result.excluded).toEqual([]);
+  });
+
+  it('sees one city through the province some lists write after it', () => {
+    const db = testLedger();
+    const reference = referenceClub(db, { region: 'Quebec' });
+    coldClub(db, 'Same City', { city: 'Montreal QC', division: 'B', area: '1' });
+    expect(near(db, reference).candidates[0].why[0]).toBe('same city (Montreal QC)');
+    expect(near(db, reference).candidates[0].why).toContain('both in English');
   });
 
   it('uses distance across district lines, when both places are known', () => {
@@ -98,5 +106,21 @@ describe('nearbyClubs', () => {
     expect(() => near(db, coldClub(db, 'Just A Club'))).toThrow('not known to use the timer');
     // Added the app, and no use on record: "they use it" would not be true.
     expect(() => near(db, referenceClub(db, { name: 'Only Signed Up', usage: 'signed_up' }))).toThrow('not known to use the timer');
+  });
+});
+
+describe('referenceChoices', () => {
+  it('puts the club with the most clubs around it first, and leaves out one that stopped', () => {
+    const db = testLedger();
+    referenceClub(db, { name: 'Alone Abroad', city: 'Bonn', country: 'DE', district: '95' });
+    referenceClub(db);
+    referenceClub(db, { name: 'Stopped Using It', usage: 'lapsed' });
+    referenceClub(db, { name: 'Only Signed Up', usage: 'signed_up' });
+    coldClub(db, 'Reachable');
+    coldClub(db, 'No Basis', {}, { basis: null });
+    expect(referenceChoices(db, { now: NOW }).map(({ club, candidates, mayEmail }) => [club.name, candidates, mayEmail])).toEqual([
+      ['Harbour Lights Toastmasters', 2, 1],
+      ['Alone Abroad', 0, 0],
+    ]);
   });
 });

@@ -47,6 +47,9 @@ describe('importClubs', () => {
     importClubs(db, parseCsv(OUTREACH_LIST), options);
     expect(importClubs(db, parseCsv(OUTREACH_LIST), options)).toMatchObject({ created: 0, updated: 0, unchanged: 2, contacts: 0 });
     expect(listEvidence(db, findClub(db, '#123456').id)).toHaveLength(2);
+    // A week later the same list still says nothing new.
+    importClubs(db, parseCsv(OUTREACH_LIST), { ...options, observedOn: '2026-09-07' });
+    expect(listEvidence(db, findClub(db, '#123456').id)).toHaveLength(2);
   });
 
   it('reads the club registry: activity, display permission, and no test clubs', () => {

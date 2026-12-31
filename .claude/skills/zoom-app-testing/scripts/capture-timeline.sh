@@ -9,7 +9,7 @@ r=(${(s:,:)region})
 [ -n "$start" ] && { "$D/click.sh" "$start" || exit 3; }
 t0=$(date +%s)
 for pair in "$@"; do s=${pair%%:*}; n=${pair#*:}
-  while [ $(( $(date +%s) - t0 )) -lt $s ]; do sleep 1; done
+  left=$(( s - ($(date +%s) - t0) )); [ $left -gt 0 ] && sleep $left
   "$D/snap.sh" "t${s}s-$n" $r >/dev/null
 done
 echo captured

@@ -12,7 +12,8 @@ export function testLedger() {
   setSetting(db, 'sender_name', 'Sam Sender');
   setSetting(db, 'business_name', 'Example Inc.');
   setSetting(db, 'postal_address', '1 Main St, Montreal QC H1H 1H1, Canada');
-  setSetting(db, 'sender_address', 'sam@outreach.example');
+  setSetting(db, 'sender_address', 'sam@example.com');
+  setSetting(db, 'cold_sender_address', 'sam@outreach.example');
   return db;
 }
 

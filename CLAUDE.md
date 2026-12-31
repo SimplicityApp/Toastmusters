@@ -20,6 +20,12 @@ Dev is the `dev` branch, production is `master`.
 | Zoom-client specs | `e2e/zoom-client/*.md` | the real Zoom client: SDK bridge, real video, Zoom dialogs |
 | Reviewer plan | `docs/ZOOM_TEST_PLAN.md` | Marketplace reviewers only; a subset, not our source of truth |
 
+The build publishes the reviewer plan at `https://www.toastmusters.com/test-plan`. Reviewers can't
+open this repository: give them that address, and never link from the plan to another repo file.
+
+On GitHub, `ci.yml` (unit tests, specs, build) runs on every PR and after a merge to `dev`;
+`e2e.yml` (Playwright) runs on every PR that changes more than docs, and not after a merge.
+
 **Rule: a change that alters user-visible behaviour updates its test in the same PR.** For
 anything the real Zoom client shows, that means the matching spec in `e2e/zoom-client/`:
 
@@ -33,6 +39,9 @@ anything the real Zoom client shows, that means the matching spec in `e2e/zoom-c
 
 Read `e2e/zoom-client/README.md` for the spec format. To run the specs against the real Zoom
 client, use the `zoom-app-testing` skill; it starts from `e2e/zoom-client/INDEX.md`.
+The skill drives Zoom through `orca computer` when Orca's computer use answers (background input,
+accessibility tree) and falls back to `cliclick` + `screencapture` otherwise, on the same scripts
+(`ZT_BACKEND=orca|cliclick` forces one; details in its SKILL.md §3a).
 `.githooks/pre-push` blocks a push when code a spec `covers` was committed after the spec was
 last edited ("drift"). Review the spec against the change and commit it; don't bypass with
 `--no-verify` to get around it. Before a release, run `npm run test:specs -- --stale --strict`
@@ -86,8 +95,10 @@ Do these without asking when they are part of finishing a change:
 - Create branches, commit, push a branch other than `dev`/`master`, open a draft PR, set the
   factory labels.
 
-Before the first click in the Zoom client, say once in chat that you're taking the Mac and
-wait 60 seconds (no wait if the user said they're away). When the run ends, quit Zoom
+Before the first click in the Zoom client, say once in chat that you're taking the Mac, then
+run `claim-mac.sh`: no wait on the `orca computer` backend (background input, the user's pointer
+stays theirs), and on the `cliclick` fallback only what is left of 60 seconds after the Mac's idle
+time (none if the user said they're away). When the run ends, quit Zoom
 (`zoom-down.sh`) and say the Mac is free again: a closed Zoom is how the user knows the run
 is over. If `click.sh` refuses because Zoom
 isn't frontmost, the user is on the Mac: stop and wait for them.
