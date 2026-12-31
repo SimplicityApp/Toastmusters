@@ -9,7 +9,11 @@ import { join } from 'node:path';
 
 const SRC = join(__dirname, '..', '.claude/skills/zoom-app-testing/scripts');
 const have = (c) => spawnSync('sh', ['-c', `command -v ${c}`]).status === 0;
-const runnable = have('zsh') && have('jq');
+const missing = ['zsh', 'jq'].filter((c) => !have(c));
+// A computer without them skips these tests. CI must run them, so there a missing one fails the file.
+if (process.env.CI && missing.length) {
+  throw new Error(`These tests must run in CI and need ${missing.join(' and ')}: sudo apt-get install -y ${missing.join(' ')}`);
+}
 
 const WINDOW = { id: 7, x: 100, y: 50, width: 800, height: 600, title: 'Zoom Meeting', isMinimized: false, isOffscreen: false };
 
@@ -80,7 +84,8 @@ function sh(script, args = [], env = {}) {
 const clicks = (c) => c.filter((l) => l.startsWith('orca computer click'));
 const cliclicks = (c) => c.filter((l) => l.startsWith('cliclick'));
 
-describe.skipIf(!runnable)('zoom-app-testing shell scripts', () => {
+// The default 5 s is too short on a busy computer: some tests start two or three scripts.
+describe.skipIf(missing.length > 0)('zoom-app-testing shell scripts', { timeout: 30000 }, () => {
   beforeEach(() => { setup(); });
   afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 

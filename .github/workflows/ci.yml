@@ -46,6 +46,9 @@ jobs:
       # Errors fail the job; warnings do not (eslint exits 0 on warnings alone).
       - name: Lint
         run: npm run lint
+      # scripts/zoom-test-scripts.test.js runs zsh scripts; the runner has jq but no zsh.
+      - name: Install zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh
       - name: Unit tests
         run: npm test
       - name: Zoom-client specs are well formed
