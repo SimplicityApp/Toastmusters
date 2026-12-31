@@ -85,7 +85,19 @@ FLAGS_FORCE "1,new_look=0"; `readout_lane` on): BV-03 passes. After ⋯ → Refr
 with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom raised no prompt. BV-01, BV-02
 and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
+Run 2026-12-30 (bab41ca, the camera size read from `config()`, #346; dev 67768600 with FLAGS_FORCE "1,new_look=0"): BV-03
+passes. After ⋯ → Refresh app in Timer + Camera the badge with its logo is on the video, at the same size and place, in
+every shot (1, 2, 3, 5, 8 and 25 s) and Zoom raised no prompt. BV-01, BV-02 and BV-04 were not rerun. Log:
+test-runs/2026-12-30-camera-size-346/run.md.
+
 ## Not covered
+- Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): `zoomSdk.js` now
+  takes the camera's size from `config()`'s reply on every load, not only from `onMyMediaChange`. The badge rides the same foreground
+  layer in Timer + Camera, so it too is drawn for the right size from the first card; how it is drawn is unchanged. No step
+  moves. BV-03 rerun the same day (above); [timer-core](timer-core.md) TC-31 has the check for a wrong saved size.
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33. The
+  badge's own buttons, size and place are untouched; a larger count-up can sit over the badge only where the user drags it. No step
+  moves. timer-core TC-29 has the check.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): colours and time now reach the
   video with Zoom's Chat over the app, each with the badge as before. Same badge and place; no step moves. timer-core TC-28
   has the check.
@@ -131,4 +143,8 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
   `redirectUri`, nothing on the video, so no step moves. The real run above already used a build
   merged with it (43a5543).
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). The badge rides the foreground layer, which is unchanged, so no step moves. `zoomSdk.test.js` "still pushes built-in cards by fileUrl with a club active" now covers phones and tablets. Not rerun; [timer-core](timer-core.md) TC-20 covers the new way.

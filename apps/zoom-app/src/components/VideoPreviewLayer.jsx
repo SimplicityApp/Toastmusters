@@ -9,10 +9,11 @@ const BADGE_REVEAL = 'opacity-0 transition-opacity group-hover/badge:opacity-100
 // The − / + / eye / reset buttons. Today's panel keeps them translucent, as
 // shipped. In design B the chip and badge can sit over the card's clock and
 // status line, and that text showed through them (2026-11-17 Zoom rerun), so
-// there they are near-opaque.
+// there they are near-opaque. A size button at its limit dims its icon and
+// border, not the button, so that text stays hidden behind it.
 const CONTROL_BUTTON = {
-  always: 'flex items-center justify-center h-6 w-6 rounded bg-black/35 border border-white/50 text-white hover:bg-black/50',
-  hover: 'flex items-center justify-center h-6 w-6 rounded bg-gray-900/90 border border-white/50 text-white hover:bg-gray-800',
+  always: 'flex items-center justify-center h-6 w-6 rounded bg-black/35 border border-white/50 text-white enabled:hover:bg-black/50 disabled:border-white/20 disabled:text-white/30 disabled:cursor-not-allowed',
+  hover: 'flex items-center justify-center h-6 w-6 rounded bg-gray-900/90 border border-white/50 text-white enabled:hover:bg-gray-800 disabled:border-white/20 disabled:text-white/30 disabled:cursor-not-allowed',
 };
 
 /**
@@ -98,6 +99,8 @@ export default function VideoPreviewLayer({
   readoutVisible,
   onToggleReadoutVisible,
   onAdjustReadoutScale,
+  readoutAtSmallest = false,
+  readoutAtLargest = false,
   clubKit,
   badgePlacement,
   badgeMoved,
@@ -247,6 +250,7 @@ export default function VideoPreviewLayer({
           >
             <button
               type="button"
+              data-ph-capture-attribute-control="club-badge-drag"
               onPointerDown={handleBadgePointerDown}
               className={`block w-full touch-none select-none rounded-lg ${
                 draggingBadge ? 'cursor-grabbing' : 'cursor-grab'
@@ -273,6 +277,7 @@ export default function VideoPreviewLayer({
                   <>
                     <button
                       type="button"
+                      data-ph-capture-attribute-control="club-badge-smaller"
                       onClick={() => onAdjustBadgeScale?.(-1)}
                       className={controlButton}
                       aria-label="Make the club badge smaller"
@@ -281,6 +286,7 @@ export default function VideoPreviewLayer({
                     </button>
                     <button
                       type="button"
+                      data-ph-capture-attribute-control="club-badge-larger"
                       onClick={() => onAdjustBadgeScale?.(1)}
                       className={controlButton}
                       aria-label="Make the club badge larger"
@@ -291,6 +297,7 @@ export default function VideoPreviewLayer({
                 )}
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="club-badge-visible"
                   onClick={() => onToggleBadgeVisible?.()}
                   className={controlButton}
                   aria-label={
@@ -304,6 +311,7 @@ export default function VideoPreviewLayer({
                 {badgeMoved && (
                   <button
                     type="button"
+                    data-ph-capture-attribute-control="club-badge-reset"
                     onClick={() => onResetBadgePlacement?.()}
                     className={controlButton}
                     aria-label="Reset to club position"
@@ -347,6 +355,7 @@ export default function VideoPreviewLayer({
         >
           <button
             type="button"
+            data-ph-capture-attribute-control="count-up-drag"
             onPointerDown={handlePointerDown}
             className={`flex items-center gap-1 px-2 py-1 rounded-md ${hover ? 'bg-gray-900/90' : 'bg-black/35'} border border-white/50 text-white text-sm font-mono font-semibold touch-none select-none ${
               dragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -373,7 +382,9 @@ export default function VideoPreviewLayer({
               <>
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="count-up-smaller"
                   onClick={() => onAdjustReadoutScale?.(-1)}
+                  disabled={readoutAtSmallest}
                   className={controlButton}
                   aria-label="Make the count-up smaller"
                 >
@@ -381,7 +392,9 @@ export default function VideoPreviewLayer({
                 </button>
                 <button
                   type="button"
+                  data-ph-capture-attribute-control="count-up-larger"
                   onClick={() => onAdjustReadoutScale?.(1)}
+                  disabled={readoutAtLargest}
                   className={controlButton}
                   aria-label="Make the count-up larger"
                 >
@@ -392,6 +405,7 @@ export default function VideoPreviewLayer({
             const eyeButton = (
               <button
                 type="button"
+                data-ph-capture-attribute-control="count-up-visible"
                 onClick={() => onToggleReadoutVisible?.()}
                 className={controlButton}
                 aria-label={readoutVisible ? 'Hide the count-up from your video' : 'Show the count-up on your video'}

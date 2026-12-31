@@ -42,6 +42,7 @@ function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, on
           type="button"
           {...attributes}
           {...listeners}
+          data-ph-capture-attribute-control="agenda-reorder"
           aria-label={`Reorder ${item.name}`}
           className="flex-shrink-0 cursor-grab touch-none text-slate-400 hover:text-slate-600 active:cursor-grabbing"
         >
@@ -52,6 +53,7 @@ function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, on
       <div className="min-w-0 flex-1">
         <button
           type="button"
+          data-ph-capture-attribute-control="agenda-load-speaker"
           onClick={onClick}
           className="block w-full min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           aria-label={needsRole ? `${item.name}: pick a role first` : `Put ${item.name} on the timer`}
@@ -78,6 +80,7 @@ function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, on
               {item.role ? `(${item.role}) is not one of your roles` : 'No role given'}
             </span>
             <select
+              data-ph-capture-attribute-control="agenda-pick-role"
               aria-label={`Pick a role for ${item.name}`}
               value=""
               onChange={(event) => onPickRole(item, event.target.value)}
@@ -97,10 +100,10 @@ function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, on
       </div>
 
       <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
-        <button type="button" onClick={() => onEdit(item)} aria-label={`Edit ${item.name}`} className="rounded p-1 text-slate-400 hover:text-blue-600">
+        <button type="button" data-ph-capture-attribute-control="agenda-edit" onClick={() => onEdit(item)} aria-label={`Edit ${item.name}`} className="rounded p-1 text-slate-400 hover:text-blue-600">
           <Pencil className="h-4 w-4" aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.name}`} className="rounded p-1 text-slate-400 hover:text-red-600">
+        <button type="button" data-ph-capture-attribute-control="agenda-delete" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.name}`} className="rounded p-1 text-slate-400 hover:text-red-600">
           <Trash2 className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -152,11 +155,11 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           <span className="text-xs text-slate-400">0 speakers</span>
         ) : (
           <>
-            <button type="button" onClick={openImport} aria-label="Paste agenda" className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 text-[13px] font-semibold hover:bg-slate-50">
+            <button type="button" data-ph-capture-attribute-control="agenda-import" onClick={openImport} aria-label="Paste agenda" className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 text-[13px] font-semibold hover:bg-slate-50">
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Paste
             </button>
-            <button type="button" onClick={openAdd} className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[13px] font-semibold text-white hover:bg-blue-700">
+            <button type="button" data-ph-capture-attribute-control="agenda-add" onClick={openAdd} className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[13px] font-semibold text-white hover:bg-blue-700">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add
             </button>
@@ -174,11 +177,11 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
             Add the evening&apos;s speakers once. The timer then loads each one in order, with their role and times.
           </p>
           <div className="mt-2 flex w-full flex-col gap-2">
-            <button type="button" onClick={openImport} className={`${PRIMARY} h-[46px] text-[15px]`}>
+            <button type="button" data-ph-capture-attribute-control="agenda-import" onClick={openImport} className={`${PRIMARY} h-[46px] text-[15px]`}>
               <Upload className="h-4 w-4" aria-hidden="true" />
               Paste your agenda
             </button>
-            <button type="button" onClick={openAdd} className={`${SECONDARY} h-[46px] text-[15px]`}>
+            <button type="button" data-ph-capture-attribute-control="agenda-add" onClick={openAdd} className={`${SECONDARY} h-[46px] text-[15px]`}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add a speaker
             </button>
@@ -224,7 +227,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
             Tap a speaker to put them on the timer. Drag the dots to reorder. Point at a row for edit and remove.
           </p>
           <div className="flex justify-center">
-            <button type="button" onClick={a.handleClearAll} className="text-[13px] font-semibold text-red-600 hover:underline">
+            <button type="button" data-ph-capture-attribute-control="agenda-clear" onClick={a.handleClearAll} className="text-[13px] font-semibold text-red-600 hover:underline">
               Clear the agenda
             </button>
           </div>
@@ -266,6 +269,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           <label className="flex flex-col gap-1 text-[13px] font-semibold text-slate-700">
             Name
             <input
+              data-ph-capture-attribute-control="agenda-form-name"
               value={a.newSpeakerName}
               onChange={(event) => a.setNewSpeakerName(event.target.value)}
               placeholder="Speaker's name"
@@ -275,6 +279,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           <label className="flex flex-col gap-1 text-[13px] font-semibold text-slate-700">
             Role
             <select
+              data-ph-capture-attribute-control="agenda-form-role"
               value={a.newSpeakerRole}
               onChange={(event) => a.setNewSpeakerRole(event.target.value)}
               className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm font-normal text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -312,11 +317,12 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
           )}
         </div>
         <div className="mt-4 flex gap-2">
-          <button type="button" onClick={closeAdd} className={`${SECONDARY} h-11 flex-1 text-sm`}>
+          <button type="button" data-ph-capture-attribute-control="agenda-form-cancel" onClick={closeAdd} className={`${SECONDARY} h-11 flex-1 text-sm`}>
             Cancel
           </button>
           <button
             type="button"
+            data-ph-capture-attribute-control="agenda-form-save"
             onClick={a.editItem ? a.handleUpdate : a.handleAdd}
             disabled={!a.newSpeakerRole || !a.newSpeakerName.trim()}
             className={`${PRIMARY} h-11 flex-1 text-sm`}

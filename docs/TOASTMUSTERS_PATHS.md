@@ -162,7 +162,7 @@ curl -sI "https://www.toastmusters.com/app?role=x" | grep -i location           
 curl -sI https://www.toastmusters.com/tabletopics/ | head -1                       # 200
 curl -sI https://www.tabletopics.toastmusters.com/topics/ | grep -i location       # www.toastmusters.com/tabletopics/topics/
 curl -sI https://www.timer.toastmusters.com/toastmasters-timing-chart | grep -i location  # www.toastmusters.com/toastmasters-timing-chart
-curl -s https://www.timer.simple-tech.app/timer/app | grep -o '<link rel="canonical"[^>]*>' # www.toastmusters.com/ (the old host's / now 301s: step 2a)
+curl -s https://www.timer.simple-tech.app/timer/app | grep -o '<link rel="canonical"[^>]*>' # www.timer.simple-tech.app/ (the old host names itself: step 2a)
 curl -sI https://zoom.timer.simple-tech.app/ | head -1                             # 200, unchanged
 ```
 
@@ -184,13 +184,19 @@ never redirects to a path that no longer serves.
 Issue #98. Search Console reported "Duplicate, Google chose different
 canonical than user" for `www.toastmusters.com/best-toastmasters-timer-apps`:
 the old web host answered the same pages with 200 and the same bytes, and
-Google overrode the canonical tag and chose the old URL. So the old host's
-public pages now 301 to the main site, and its app routes stay.
+Google overrode the canonical tag and chose the old URL. So in October 2026 the
+old host's public pages began to 301 to the main site, and its app routes stay.
+
+**Changed in December 2026:** the homepage and seven guides are served on the
+old host again, because Google ranked them there and does not rank the main
+site's copies ([SEO.md](SEO.md#the-old-host-serves-eight-pages-again-since-december-2026)
+has the numbers, the check date and how to undo it).
 
 ```text
 on an https request to (www.)timer(-dev).simple-tech.app, ROOT_ORIGIN set
-  public page (sitemap list, /tabletopics/*) → 301 ROOT_ORIGIN + same path + query, max-age=86400
-  anything else                              → served as before
+  SERVED_PAGES (/ and seven guides)       → 200, naming this host as its address
+  MOVED_PAGES, /tabletopics/*             → 301 ROOT_ORIGIN + same path + query, max-age=86400
+  anything else                           → served as before
 ```
 
 The rule is Worker code, not a Cloudflare dashboard rule: `oldWebHostTarget()`
@@ -199,27 +205,33 @@ after the API routes and the two legacy-host redirects and before the apex
 rule. That keeps it in version control, tested against the sitemap, rehearsed
 on dev by the normal pipeline and rolled back with the deploy.
 
-- **What moves.** The 17 pages in `apps/web/public/sitemap.xml` (the landing
-  page, the 11 guides, `/tutorials`, `/privacy`, `/support`, `/terms-of-use`,
-  `/documentation`) and everything under `/tabletopics`. `MOVED_PAGES` in
-  `worker/old-web-host.js` lists the pages. When the sitemap gains a page, add
-  it there: the "moves every page the sitemap lists" test in
-  `worker/routing.test.js` fails until you do. The query is kept. A page lands
+- **What is served here.** The landing page and seven guides, `SERVED_PAGES` in
+  `worker/old-web-host.js`. The files are the main site's and name it as their
+  address, so `withOwnAddress()` (step 5 in `fetch`) puts this host in the
+  canonical link, `og:url` and the structured data, on every HTML page outside
+  `/zoom`. Links and images in the page stay as written. This host's
+  `sitemap.xml` lists only these eight pages, and its `robots.txt` names that
+  sitemap.
+- **What moves.** Every other page in `apps/web/public/sitemap.xml` (the other
+  guides, `/tutorials`, `/new-look`, `/pro`, `/about`, `/privacy`, `/support`,
+  `/terms-of-use`, `/documentation`) and everything under `/tabletopics`.
+  `MOVED_PAGES` in `worker/old-web-host.js` lists the pages. When the sitemap
+  gains a page, add it to one of the two lists: the "serves or moves every page
+  the sitemap lists" test in `worker/routing.test.js` fails until you do. The
+  query is kept. A page lands
   without its trailing slash; Table Topics paths land exactly as asked,
   because the slash is part of that site's addresses.
 - **What stays.** Every app route: `/api/*`, `/oauth/redirect`, `/timer/app`,
   `/account`, `/billing/*`, `/club/*`, `/pro/*`, `/r/*`, `/zoom/*`,
   `/add-to-zoom`, `/app`, `/web`, the static files and `robots.txt`.
-- **`/pro` (the Pro page, `apps/web/public/pro.html`).** Until Pro is out for
-  everyone it is for Pro users only, opened from the Zoom app's Pro sheet
-  (`PRO_URL` in `packages/shared/appLinks.js`): `noindex`, not in the sitemap,
-  `MOVED_PAGES`, `llms.txt` or any footer. Its screenshots are in
-  `apps/web/public/zoom/pro/` (never `public/pro/`, which would shadow
-  `/pro/<code>`). When Pro launches: drop its `robots` meta, add it to
-  `scripts/generate-sitemap.mjs` and `MOVED_PAGES`, to `llms.txt`, and to the
-  footers' Resources list (every page in `public/` and `Landing.jsx`). Sign-in,
-  Stripe returns and the Zoom install all come back to `WEB_ORIGIN` on this
-  host, and the session cookie belongs to it. `/app` already 301s to
+- **`/pro` (the Pro page, `apps/web/public/pro.html`).** A public page since Pro
+  launched: search engines may list it, and it is in the sitemap,
+  `MOVED_PAGES`, `llms.txt` and the footers' Resources list. The Zoom app's Pro
+  sheet opens it too (`PRO_URL` in `packages/shared/appLinks.js`), signed in
+  through `WEB_ORIGIN`, so it does not move while the old host is `WEB_ORIGIN`
+  (dev). Its screenshots are in `apps/web/public/zoom/pro/` (never
+  `public/pro/`, which would shadow `/pro/<code>`). Sign-in, Stripe returns
+  and the Zoom install all come back to `WEB_ORIGIN` on this host, and the session cookie belongs to it. `/app` already 301s to
   `/timer/app` on the same host, and stays on that host. `robots.txt` still
   allows everything, because Google has to crawl the old URLs to see the 301s.
   Nobody loses a session or saved data: the web timer and its browser storage
@@ -227,16 +239,12 @@ on dev by the normal pipeline and rolled back with the deploy.
 - **Which hosts.** `timer.simple-tech.app` and `www.timer.simple-tech.app`, and
   their dev twins. Never `zoom.timer(-dev).simple-tech.app` or
   `www.toastmusters.com`, never over http, and never when `ROOT_ORIGIN` is
-  unset. The bare host's public pages reach the main site in one hop; its app
-  paths still go to the old `www` host through the apex rule.
-- **One exception: the reconnect page (#96).** A browser carrying the
-  host-only `tt_approved` mark that opens a bare `/` still gets the 302 to
-  `/reconnect` on this host, not the 301: that root is where Zoom drops a user
-  whose approval lapsed, and the main site cannot read the mark. Any query
-  (`/?home`, `?utm_…`) and every unmarked browser get the 301. Because the
-  answer for a bare `/` depends on the cookie, its 301 carries
-  `Cache-Control: no-store`, never the day of cache below; a cached one would
-  skip the reconnect page once the browser is marked.
+  unset. The bare host's moved pages reach the main site in one hop; the pages
+  served here and its app paths go to the old `www` host through the apex rule.
+- **The reconnect page (#96).** A browser carrying the host-only `tt_approved`
+  mark that opens a bare `/` gets the 302 to `/reconnect` on this host: that
+  root is where Zoom drops a user whose approval lapsed. Any query (`/?home`,
+  `?utm_…`) and every unmarked browser get this host's homepage.
 - **A day of cache.** The 301 carries `Cache-Control: public, max-age=86400`,
   so it is built by hand, not with `Response.redirect()`. Without a lifetime,
   Chromium keeps a 301 until the user clears the cache, and a rollback could
@@ -245,11 +253,12 @@ on dev by the normal pipeline and rolled back with the deploy.
   `zoom.timer.toastmusters.com` for the same reason.)
 - **`/x.html` takes two hops** on the `www` host (the bare host adds the apex
   hop first). A `.html` path is not on the list, so the asset layer's
-  clean-URL redirect to `/x` answers first, and then the 301 moves `/x`. Google indexes the clean URLs, so this matters only to a link
+  clean-URL redirect to `/x` answers first, and then the 301 moves `/x`. For a
+  page served here the first hop is the only one. Google indexes the clean URLs, so this matters only to a link
   that names the file.
 - **Sign-in started on a moved page.** `handleOAuthCallback` (`worker/auth.js`)
-  swaps a `returnTo` that has moved for `/account`, so a sign-in from the
-  landing page ends on `WEB_ORIGIN/account`, signed in, and not on a page
+  swaps a `returnTo` that has moved for `/account`, so a sign-in from, say,
+  `/tutorials` ends on `WEB_ORIGIN/account`, signed in, and not on a page
   that now 301s to a host with no session cookie. It uses the same helper, so
   it turns itself off when `WEB_ORIGIN` moves off the old host.
 - **Marketplace and listing: no change.** The listing's and the manifest's
@@ -264,9 +273,8 @@ on dev by the normal pipeline and rolled back with the deploy.
   links open the same URLs and the browser follows the 301 after it has left
   Zoom. The unit tests (`worker/old-web-host.test.js`, `worker/routing.test.js`,
   `worker/auth.test.js`) and the checklist below cover it.
-- **Keep the 301s.** Google asks for them for at least a year, and the Change
-  of Address forwards signals for 180 days. Do not retire the old host's
-  routes.
+- **Keep the other 301s.** Google asks for them for at least a year. Do not
+  retire the old host's routes.
 
 ### Rollout, in order
 
@@ -275,14 +283,13 @@ on dev by the normal pipeline and rolled back with the deploy.
    below against the `-dev` hosts.
 2. **Prod.** Merge `dev` → `master`, then run the checklist against
    production. No Marketplace setting changes, so there is no gate.
-3. **Search Console, URL Inspection** on the top old URLs (below).
-4. **Search Console, Change of Address** (below).
+3. **Search Console, URL Inspection** on the pages served here (below).
+4. **No Change of Address** while the old homepage is served (below).
 5. **Search Console, sitemaps:** keep
    `https://www.toastmusters.com/sitemap.xml` and
-   `https://www.toastmusters.com/tabletopics/sitemap.xml` submitted. The old
-   host's `sitemap.xml` already lists `www.toastmusters.com` URLs, because the
-   generator hard-codes that origin, so keeping it submitted does not make
-   Google recrawl the old URLs. Step 3 does.
+   `https://www.toastmusters.com/tabletopics/sitemap.xml` submitted, and
+   submit `https://www.timer.simple-tech.app/sitemap.xml`, which lists the
+   eight pages served there.
 
 ### Verify step 2a
 
@@ -296,19 +303,31 @@ OLD=https://www.timer.simple-tech.app  BARE=https://timer.simple-tech.app  NEW=h
 OLD=https://www.timer-dev.simple-tech.app  BARE=https://timer-dev.simple-tech.app  NEW=https://www.timer-dev.toastmusters.com  ZOOM=https://zoom.timer-dev.simple-tech.app
 ```
 
-Public pages move: one 301 to the same path on `$NEW`.
+The homepage and the seven guides are served, each naming `$OLD` as its address.
 
 ```bash
-curl -sI $OLD/ | grep -iE '^(HTTP|location|cache-control)'              # 301, location: $NEW/, cache-control: public, max-age=86400
-curl -sI "$OLD/?utm_source=x" | grep -i location                        # $NEW/?utm_source=x (query kept)
-curl -sI $OLD/toastmasters-timing-chart | grep -i location              # $NEW/toastmasters-timing-chart
+curl -sI $OLD/ | head -1                                                # 200
+curl -s $OLD/ | grep -o '<link rel="canonical"[^>]*>'                   # $OLD/
+curl -s $OLD/toastmasters-timing-chart | grep -o '<link rel="canonical"[^>]*>'  # $OLD/toastmasters-timing-chart
+curl -s $OLD/sitemap.xml | grep -c '<loc>'                              # 8, all on $OLD
+curl -s $OLD/robots.txt | grep Sitemap                                  # $OLD/sitemap.xml, and the Table Topics one
+curl -s $NEW/ | grep -o '<link rel="canonical"[^>]*>'                   # https://www.toastmusters.com/ (on dev too: it is in the file)
+curl -sI $BARE/ | grep -i location                                      # $OLD/ (the apex rule)
+curl -sI $OLD/ | grep -i x-robots-tag                                   # dev: noindex, nofollow. Production: nothing
+```
+
+The other public pages move: one 301 to the same path on `$NEW`.
+
+```bash
+curl -sI $OLD/tutorials | grep -iE '^(HTTP|location|cache-control)'     # 301, location: $NEW/tutorials, cache-control: public, max-age=86400
+curl -sI "$OLD/tutorials?utm_source=x" | grep -i location               # $NEW/tutorials?utm_source=x (query kept)
 curl -sI $OLD/best-toastmasters-timer-apps/ | grep -i location          # $NEW/best-toastmasters-timer-apps (slash dropped)
 curl -sI $OLD/privacy | grep -i location                                # $NEW/privacy (also /support, /terms-of-use, /documentation)
 curl -sI $OLD/tabletopics/ | grep -i location                           # $NEW/tabletopics/
 curl -sI $OLD/tabletopics/topics/ | grep -i location                    # $NEW/tabletopics/topics/
-curl -sI $BARE/ | grep -i location                                      # $NEW/ (one hop from the bare host)
+curl -sI $BARE/tutorials | grep -i location                             # $NEW/tutorials (one hop from the bare host)
 curl -sIL $OLD/best-toastmasters-timer-apps | grep -i '^HTTP'           # 301, then 200 on the new host
-curl -sIL $OLD/toastmasters-timing-chart.html | grep -iE '^(HTTP|location)'  # two redirects (clean URL, then the 301), then 200
+curl -sIL $OLD/tutorials.html | grep -iE '^(HTTP|location)'             # two redirects (clean URL, then the 301), then 200
 ```
 
 The app stays where it was.
@@ -327,10 +346,10 @@ curl -sI $ZOOM/ | head -1                                               # 200, u
 Then, by hand:
 
 - **Dev:** on `https://www.timer-dev.toastmusters.com/`, use "Sign in with Zoom"
-  in the account menu. It ends on `https://www.timer-dev.simple-tech.app/account`,
-  signed in. Not on the web timer: sign-in only signs in. Returning to the
-  page it started from needs step 2b, when the session cookie can live on
-  `www.toastmusters.com`. (Web sign-in was behind the `pro` flag until 2026-12-20;
+  in the account menu. It ends on `https://www.timer-dev.simple-tech.app/`, signed
+  in: the same page on the host that holds the session cookie. From a page that
+  moved, such as `/tutorials`, it ends on `/account` there instead. Ending on the
+  main site needs step 2b. (Web sign-in was behind the `pro` flag until 2026-12-20;
   it no longer is.)
 - **Both:** the web timer at `$OLD/timer/app` loads with no blocked scripts in
   the console, and its saved settings are still there.
@@ -340,43 +359,29 @@ Then, by hand:
 
 ### Search Console
 
-Run these after the production checklist passes (rollout steps 3 and 4).
+Run these after the production checklist passes (rollout steps 3 and 5).
 
-1. **URL Inspection** on the top old URLs: `https://www.timer.simple-tech.app/`,
-   `/toastmasters-timing-chart` and `/best-toastmasters-timer-apps`. Confirm
-   Google sees the 301. Then, on the `www.toastmusters.com` versions of the
-   same three, **Request indexing**.
-2. **Change of Address**, from `sc-domain:timer.simple-tech.app` to
-   `sc-domain:toastmusters.com`. Not from the parent
-   `sc-domain:simple-tech.app`, which is the portfolio. The tool's required
-   pre-move check, a 301 from the old homepage, passes because `/` moves. If a
-   check fails, withdraw the move and write the failure down; the 301s and
-   the indexing requests in step 1 still stand. It is not strictly needed,
-   since the 301s alone would move Google over in time, but it is the
-   strongest signal Google offers for a domain move and forwards the old
-   domain's signals for 180 days.
-3. **Done when**, in the weeks after: URL Inspection shows the Google-selected
-   canonical equal to the declared one on `www.toastmusters.com` for the public
-   pages; the "Duplicate, Google chose different canonical than user" rows
-   clear; and the Performance report by page shows most clicks and impressions
-   on `www.toastmusters.com`. (For scale, the 30 days to 2026-10-12 gave
-   `www.timer.simple-tech.app` pages 42 clicks and about 2,340 impressions, and
-   `www.toastmusters.com` 2 impressions.)
+1. **URL Inspection** on `https://www.timer.simple-tech.app/` and
+   `/toastmasters-timing-chart`: test the live URL, confirm Google gets a 200
+   with that address as canonical, then **Request indexing**.
+2. **No Change of Address.** It was filed on 2026-12-10 and cancelled the next
+   day. Its pre-move check needs the old homepage to 301, so it can't be filed
+   while that page is served, and it would work against this step.
+3. **Check on 2027-01-26** whether the old homepage is back in the first 20 for
+   "toastmasters timer" ([SEO.md](SEO.md#the-old-host-serves-eight-pages-again-since-december-2026)).
+   (For scale, the 30 days to 2026-10-12 gave `www.timer.simple-tech.app` pages
+   42 clicks and about 2,340 impressions, and `www.toastmusters.com` 2
+   impressions.)
 
 Still unknown:
 
-- How Google's Change of Address tool treats a Domain property's `www.`
-  subdomain. Google does not say, and the tool is meant for whole-site moves
-  while the app routes keep serving on the old host. Those routes are
-  `noindex`, or name `www.toastmusters.com/` as their canonical, so they should
-  not block it.
+- Whether Google ranks the old host's pages as it did before October.
 - Two things only Zoom's Marketplace console shows; it has not been read for
   them. Which production setting sends a post-consent landing to
   `https://www.timer.simple-tech.app/` (the one recorded in
   [ZOOM_AUTH_AND_REDIRECTS.md](ZOOM_AUTH_AND_REDIRECTS.md) was on the dev app):
-  `/` now 301s to the main site's landing page, so such a landing would end
-  there, unless the browser carries the reconnect mark (see step 2a, "One
-  exception"). And which Event Subscription URL and full OAuth redirect allow list
+  such a landing gets this host's homepage, or the reconnect page if the
+  browser carries the mark (see step 2a, "The reconnect page"). And which Event Subscription URL and full OAuth redirect allow list
   the production app has registered: the webhook is under `/api/`, which never
   redirects, and `/oauth/redirect` stays.
 
@@ -384,8 +389,7 @@ Still unknown:
 
 Redeploy the previous version of the Worker (`wrangler rollback`, or the
 dashboard's Deployments tab). A browser that has already seen a 301 holds it
-for up to a day (`max-age=86400`). The Search Console steps are not undone by
-a rollback: withdraw the Change of Address there if you roll back for good.
+for up to a day (`max-age=86400`).
 
 ## Step 2b: app routes and `WEB_ORIGIN` (`WEB_ORIGIN` on Zoom's approval; app routes not built)
 

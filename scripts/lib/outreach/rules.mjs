@@ -50,6 +50,8 @@ const PUBLISHED_ALLOWED = new Map([
 const SHARED_MAIL_HOSTS = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|web|proton|protonmail|laposte|orange|free|wanadoo|sfr|bbox|videotron|bell|sympatico)\./;
 
 const DIRECTORY = /(^|\.)toastmasters\.org$/;
+// The host most clubs use. Its footer refuses solicitation on every club's page.
+const FREE_TOAST_HOST = /(^|\.)toastmastersclubs\.org$/;
 
 function publishedProblems(contact, club, now) {
   if (contact.kind === 'personal' || contact.kind === 'event') {
@@ -57,9 +59,9 @@ function publishedProblems(contact, club, now) {
   }
   const problems = [];
   const mailHost = contact.kind === 'form' ? null : contact.address.split('@')[1];
-  if ([hostOf(contact.source), hostOf(contact.address), mailHost].some((host) => DIRECTORY.test(host ?? ''))) {
-    problems.push('it comes from toastmasters.org, whose terms refuse solicitation and commercial use');
-  }
+  const comesFrom = (site) => [hostOf(contact.source), hostOf(contact.address), mailHost].some((host) => site.test(host ?? ''));
+  if (comesFrom(DIRECTORY)) problems.push('it comes from toastmasters.org, whose terms refuse solicitation and commercial use');
+  if (comesFrom(FREE_TOAST_HOST)) problems.push('it comes from a toastmastersclubs.org page, whose footer refuses solicitation');
   if (daysSince(contact.basis_on, now) > LIMITS.checkedWithinDays) {
     problems.push(`the page was last checked on ${contact.basis_on}; look again (every ${LIMITS.checkedWithinDays} days)`);
   }
@@ -91,8 +93,20 @@ export function contactProblems(contact, club, { suppressed = new Map(), now = n
 
 const USES_THE_TIMER = new Set(['active', 'known', 'lapsed']);
 export const usesTheTimer = (club) => USES_THE_TIMER.has(club.usage);
+/** "It times its meetings with this" is true of these, and not of a club that stopped. */
+export const usesTheTimerNow = (club) => usesTheTimer(club) && club.usage !== 'lapsed';
 /** Uses it, or at least added it: not a stranger, and not ours to name. */
 export const knowsTheTimer = (club) => usesTheTimer(club) || club.usage === 'signed_up';
+
+/**
+ * Why other clubs may not be told this club's name, or null when they may. Its
+ * yes ends when it asks to be left alone, and when it closes.
+ */
+export function namingProblem(club) {
+  if (club.do_not_contact_on) return 'asked to be left alone, which takes back a yes to being named';
+  if (club.closed_on) return 'has closed';
+  return club.reference_status === 'approved' ? null : 'has not agreed to be named';
+}
 
 /** Why this club may not be approached at all, whatever the route. */
 export function clubProblems(club, { kind, lastOtherOutreachAt = null, now = new Date() }) {

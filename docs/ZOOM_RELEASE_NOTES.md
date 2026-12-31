@@ -8,7 +8,7 @@
 
 **New domain.** The app and its website move from timer.simple-tech.app to toastmusters.com: Home URL `https://zoom.timer.toastmusters.com`, website `https://www.toastmusters.com`. The old hosts stay served and redirect.
 
-Test plan: https://github.com/SimplicityApp/Toastmusters/blob/master/docs/ZOOM_TEST_PLAN.md (use the development app; Stripe test card 4242 4242 4242 4242).
+Test plan: https://www.toastmusters.com/test-plan (use the development app; Stripe test card 4242 4242 4242 4242).
 
 ## Marketplace checklist for this submission
 
@@ -22,7 +22,7 @@ Reauthorizing grants the app the two new permissions this needs (set/remove virt
 
 If earlier versions already left timer backgrounds on your machine, remove them in Zoom under Settings → Background & effects (the app has no API to delete saved backgrounds on your behalf).
 
-Test plan: https://github.com/SimplicityApp/Toastmusters/blob/master/docs/ZOOM_TEST_PLAN.md
+Test plan: https://www.toastmusters.com/test-plan
 
 ### Marketplace checklist for that submission
 

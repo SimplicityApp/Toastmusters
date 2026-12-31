@@ -62,6 +62,10 @@ jobs:
           npm ci --prefix apps/web
           npm ci --prefix apps/table-topics
           npx playwright install --with-deps chromium webkit
+      # npm test runs zsh scripts (scripts/zoom-test-scripts.test.js); the runner has jq but no zsh.
+      - name: Install zsh
+        if: steps.gate.outputs.issue
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh
       - uses: anthropics/claude-code-action@v1
         id: claude
         if: steps.gate.outputs.issue

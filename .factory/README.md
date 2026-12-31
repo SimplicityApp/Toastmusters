@@ -99,5 +99,5 @@ Zoom station pushes from the Mac. Verify runs the whole suite inside the build a
 `master` is the default branch, so `factory-plan.yml` and `factory-build.yml` must be
 identical on `dev` and `master`: issue-label events run the default branch's copy, and the
 Claude action skips a workflow that differs from it (the run then fails at "Check the station
-ran"). Change them with one PR into each branch, merged together. `ci.yml` reaches `master`
-with the next release.
+ran"). Change them with one PR into each branch, merged together. `ci.yml` and `e2e.yml` reach
+`master` with the next release.

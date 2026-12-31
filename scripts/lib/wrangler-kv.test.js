@@ -72,6 +72,39 @@ describe('wranglerKv', () => {
     expect(calls[0].file).toEqual([{ key: 'maillog:zoom:u1', value: '{"c":{}}' }]);
   });
 
+  // #244 AC-2: a backup needs each key's expiry and metadata, which only `kv key list` returns.
+  it('lists keys with their expiry and metadata, every key when no prefix is given', async () => {
+    const listed = [
+      { name: 'meeting:c1:m1', metadata: { speeches: 3, overtime: 1, title: 'Weekly' } },
+      { name: 'move:zoom:u1', expiration: 1893456000 },
+      { name: 'club:c1' },
+    ];
+    const { run, calls } = fakeWrangler(() => JSON.stringify(listed));
+    const kv = wranglerKv({ env: 'dev', run, command: NPX });
+
+    expect(await kv.listEntries()).toEqual(listed);
+    expect(calls[0].args.slice(1, 4)).toEqual(['kv', 'key', 'list']);
+    expect(calls[0].args).not.toContain('--prefix');
+
+    await kv.listEntries('club:');
+    expect(calls[1].args).toEqual(['wrangler', 'kv', 'key', 'list', '--prefix', 'club:', '--binding', 'PROFILES', '--remote', '--env', 'dev']);
+  });
+
+  // #244 AC-6: restore writes a key back with the expiry and metadata it had.
+  it('writes expiry and metadata with bulk put when an entry has them, and leaves them out when it does not', async () => {
+    const { run, calls } = fakeWrangler(() => '');
+    await wranglerKv({ env: 'dev', run, command: NPX }).putMany([
+      { key: 'meeting:c1:m1', value: '{}', metadata: { speeches: 3 } },
+      { key: 'move:zoom:u1', value: '{"a":1}', expiration: 1893456000 },
+      { key: 'club:c1', value: '{"name":"x"}', expiration: null, metadata: null },
+    ]);
+    expect(calls[0].file).toEqual([
+      { key: 'meeting:c1:m1', value: '{}', metadata: { speeches: 3 } },
+      { key: 'move:zoom:u1', value: '{"a":1}', expiration: 1893456000 },
+      { key: 'club:c1', value: '{"name":"x"}' },
+    ]);
+  });
+
   it('fails loudly when wrangler does, rather than reading an empty list as "no contacts"', async () => {
     const run = vi.fn(() => ({ status: 1, stdout: '', stderr: 'Not logged in' }));
     await expect(wranglerKv({ env: 'dev', run, command: NPX }).listKeys('contact:zoom:')).rejects.toThrow(/Not logged in/);

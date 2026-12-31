@@ -1,10 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { elapse } from './support/clock.js';
 import { handleEmailUpdates, readEmailUpdates } from '../worker/email-updates.js';
 import { mintSessionToken } from '../worker/session-token.js';
 
 // "Email me about new features": the switch in the footer's Feedback menu
-// (components/EmailUpdatesSwitch.jsx), off until it is pressed, and its "Learn
+// (components/EmailUpdatesSwitch.jsx), on until it is turned off, and its "Learn
 // more". The panel talks to the Worker's own code here (worker/email-updates.js)
 // over an in-memory store, so what a press records is what a campaign reads.
 
@@ -70,84 +69,76 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install();
 });
 
+const OFF = JSON.stringify({ optedOutAt: 1 });
+
 for (const look of ['classic', 'new']) {
-  test(`${look} look: off until pressed; a yes is kept with its date, and can be taken back`, async ({ page }) => {
+  test(`${look} look: on by default with a stored yes; turning it off is kept, and a change of mind counts`, async ({ page }) => {
     const worker = memoryWorker();
     await open(page, worker, { look });
     await feedback(page).click();
-    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'false');
-    // Showing it records nothing.
-    expect([...worker.store.keys()]).toEqual([`contact:zoom:${UID}`]);
-
-    await theSwitch(page).click();
-    await expect(page.getByText(/^Thank you! We'll email you/)).toBeVisible();
     await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
-    expect(worker.stored('optin')).toMatchObject({ optedInAt: expect.any(Number), wording: '2026-12' });
+    await expect(theSwitch(page)).toHaveAccessibleDescription('On unless you turn it off.');
+    // The default yes is stored under its own wording, so it can be told from a pressed one.
+    expect(worker.stored('optin')).toMatchObject({ optedInAt: expect.any(Number), wording: '2026-12-default', default: true });
+    expect(worker.stored('optout')).toBeNull();
 
-    await page.reload();
-    await feedback(page).click();
-    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
     await theSwitch(page).click();
     await expect(page.getByText("OK, we won't email you about the app.")).toBeVisible();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'false');
     expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
+
+    // Off stays off after a reload: the default never turns it back on.
+    await page.reload();
+    await feedback(page).click();
+    await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'false');
 
     // A change of mind counts: an opt-out left behind would block every email.
     await theSwitch(page).click();
     await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => worker.stored('optout')).toBeNull();
-    expect(worker.stored('optin')).toMatchObject({ wording: '2026-12' });
+    expect(worker.stored('optin')).toMatchObject({ wording: '2026-12-default' });
   });
 
-  test(`${look} look: Learn more says it in full, closes without an answer, and takes a yes`, async ({ page }) => {
+  test(`${look} look: Learn more says it in full, closes without a change, and can stop the emails`, async ({ page }) => {
     const worker = memoryWorker();
     await open(page, worker, { look });
     await feedback(page).click();
     await page.getByRole('menuitem', { name: 'Learn more' }).click();
-    await expect(details(page)).toContainText('1 Main St, Townsville');
-    await details(page).getByRole('button', { name: 'No thanks' }).click();
-    await expect(details(page)).toHaveCount(0);
-    expect([...worker.store.keys()]).toEqual([`contact:zoom:${UID}`]);
+    const on = page.getByRole('dialog', { name: 'Emails about new features are on' });
+    await expect(on).toContainText('1 Main St, Townsville');
+    await on.getByRole('button', { name: 'Keep them' }).click();
+    await expect(on).toHaveCount(0);
+    expect(worker.stored('optout')).toBeNull();
 
     await feedback(page).click();
     await page.getByRole('menuitem', { name: 'Learn more' }).click();
-    await details(page).getByRole('button', { name: 'Yes, email me' }).click();
-    await expect(page.getByText(/^Thank you! We'll email you/)).toBeVisible();
-    expect(worker.stored('optin')).toMatchObject({ wording: '2026-12' });
+    await on.getByRole('button', { name: 'Stop the emails' }).click();
+    await expect(page.getByText("OK, we won't email you about the app.")).toBeVisible();
+    expect(worker.stored('optout')).toMatchObject({ optedOutAt: expect.any(Number) });
   });
 }
 
-test('nothing pops up after speeches: a dot on Feedback points at the switch until the menu is opened', async ({ page }) => {
-  await open(page, memoryWorker(), { speeches: 2 });
-  const dot = page.getByTestId('feedback-new-dot');
-  await expect(feedback(page)).toBeVisible();
-  await expect(dot).toHaveCount(0);
-
-  await page.getByRole('button', { name: /START/i }).click();
-  await elapse(page, 1200);
-  await page.getByRole('button', { name: /FINISH/i }).click();
-  await expect(dot).toBeVisible();
-  await elapse(page, 5000);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-
+test('someone who turned it off is shown it off, and can say yes in Learn more', async ({ page }) => {
+  const worker = memoryWorker();
+  worker.store.set(`optout:zoom:${UID}`, OFF);
+  await open(page, worker);
   await feedback(page).click();
-  await expect(dot).toHaveCount(0);
-  await page.reload();
-  await expect(feedback(page)).toBeVisible();
-  await expect(dot).toHaveCount(0);
+  await expect(theSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('menuitem', { name: 'Learn more' }).click();
+  await details(page).getByRole('button', { name: 'Yes, email me' }).click();
+  await expect(page.getByText(/^Thank you! We'll email you/)).toBeVisible();
+  expect(worker.stored('optin')).toMatchObject({ wording: '2026-12-default' });
+  await expect.poll(() => worker.stored('optout')).toBeNull();
 });
 
-for (const [why, options] of [
-  ['we have no address for the account', { contact: null }],
-  ['the mailing address is not set', { postalAddress: '' }],
-]) {
-  test(`nothing is offered while ${why}`, async ({ page }) => {
-    await open(page, memoryWorker(options), { speeches: 5 });
-    await expect(page.getByTestId('feedback-new-dot')).toHaveCount(0);
-    await feedback(page).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Send feedback', 'Rate the app']);
-    await expect(theSwitch(page)).toHaveCount(0);
-  });
-}
+test('nothing is offered while we have no address for the account', async ({ page }) => {
+  const worker = memoryWorker({ contact: null });
+  await open(page, worker, { speeches: 5 });
+  await feedback(page).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Send feedback', 'Rate the app']);
+  await expect(theSwitch(page)).toHaveCount(0);
+  expect(worker.stored('optin')).toBeNull();
+});
 
 test('someone who turned it on can turn it off after the mailing address is taken away', async ({ page }) => {
   const worker = memoryWorker({ postalAddress: '' });
@@ -169,10 +160,11 @@ test('at 360px the menu and Learn more fit the panel', async ({ page }) => {
   expect(menu.x + menu.width).toBeLessThanOrEqual(360);
 
   await page.getByRole('menuitem', { name: 'Learn more' }).click();
+  const on = page.getByRole('dialog', { name: 'Emails about new features are on' });
   const [dialog, no, yes] = await Promise.all([
-    details(page).boundingBox(),
-    details(page).getByRole('button', { name: 'No thanks' }).boundingBox(),
-    details(page).getByRole('button', { name: 'Yes, email me' }).boundingBox(),
+    on.boundingBox(),
+    on.getByRole('button', { name: 'Stop the emails' }).boundingBox(),
+    on.getByRole('button', { name: 'Keep them' }).boundingBox(),
   ]);
   expect(dialog.x).toBeGreaterThanOrEqual(0);
   expect(dialog.x + dialog.width).toBeLessThanOrEqual(360);

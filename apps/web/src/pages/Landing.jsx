@@ -965,6 +965,7 @@ export default function Landing() {
               <li><a href="/best-toastmasters-timer-apps" className="text-sm text-stone-500 hover:text-ink transition-colors">Timer Apps Compared</a></li>
               <li><a href="/tutorials" className="text-sm text-stone-500 hover:text-ink transition-colors">Video Tutorials</a></li>
               <li><a href="/new-look" className="text-sm text-stone-500 hover:text-ink transition-colors">New Look Guide</a></li>
+              <li><a href="/pro" className="text-sm text-stone-500 hover:text-ink transition-colors">Timer Pro</a></li>
               <li><a href="/toastmasters-timer-demo" className="text-sm text-stone-500 hover:text-ink transition-colors">Product Demo</a></li>
               <li><a href="/toastmasters-timer-zoom-demo" className="text-sm text-stone-500 hover:text-ink transition-colors">Zoom Demo</a></li>
             </ul>

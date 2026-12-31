@@ -111,6 +111,8 @@ Evidence: `appLinks.test.js`; curl 302.
   "Toastmusters Timer", adds a hero line "An independent app, not affiliated with Toastmasters
   International" linking to /about, and an About link in the footer. Plain web links; no deeplink
   changes and no step moves. `Landing.test.jsx` and `e2e/web.reconnect.spec.js` stand in.
+- Reviewed (`seo/pro-page-in-search`, 2026-12-24): `Landing.jsx` gains a footer link to `/pro`. A
+  plain web link; no deeplink changes and no step moves. `apps/web/src/proPage.test.js` stands in.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `Landing.jsx` gains four FAQ entries (own
   background between speeches, going back to the old look, Zoom's Allow prompt, approving the app
   again), a link under the FAQ to the new `/new-look` guide, and that guide in the footer. Plain
@@ -135,3 +137,6 @@ Evidence: `appLinks.test.js`; curl 302.
 - `zoomOpenableUrl` (2026-12-07) in `appLinks.js`: moves a www.toastmusters.com link to the
   allow-listed apex before `zoomSdk.openUrl`. Reviewed: no deeplink step reads it, and it leaves
   marketplace.zoom.us links alone. [new-look](new-look.md) NL-11 and NL-23 cover it.
+- Reviewed against c0689b1 (#353, 2026-12-30): the "Open in Zoom" link on `/oauth/redirect` gains
+  the `rel="noopener noreferrer"` the other deeplinks already have. Its address is the same; no
+  step moves. `OAuthRedirect.test.jsx` stands in.

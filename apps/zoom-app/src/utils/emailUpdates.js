@@ -4,7 +4,7 @@ import { getSessionToken } from './zoomIdentity';
 
 /**
  * Where this Zoom account stands on email about the app, as the Worker said
- * (worker/email-updates.js): 'ask' (never answered), 'on' or 'off', with the
+ * (worker/email-updates.js): 'on' (the default) or 'off', with the
  * sender's mailing address that Learn more has to show. Null offers nothing: a guest, an
  * account whose address we don't have, or no mailing address to ask with. 'on'
  * needs none, so a yes can always be taken back.
@@ -13,7 +13,7 @@ import { getSessionToken } from './zoomIdentity';
  * to every device and none can disagree with it for longer than one open.
  */
 
-const STATUSES = ['ask', 'on', 'off'];
+const STATUSES = ['on', 'off'];
 
 // A dead connection fails here, not whenever the webview gives up: until then
 // the switch shows an answer nobody has.
@@ -28,26 +28,6 @@ export const getEmailUpdates = () => current;
 export function subscribeEmailUpdates(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
-}
-
-/** Device-local: the Feedback menu was opened with the switch in it. */
-const SEEN_KEY = 'toastmaster_email_switch_seen';
-
-export function wasEmailSwitchSeen() {
-  try {
-    return localStorage.getItem(SEEN_KEY) === '1';
-  } catch {
-    // Storage refused: no dot, rather than one that never goes.
-    return true;
-  }
-}
-
-export function markEmailSwitchSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, '1');
-  } catch {
-    // Storage refused: there was no dot to clear.
-  }
 }
 
 /** Take what the session answered. Anything unexpected offers nothing. */

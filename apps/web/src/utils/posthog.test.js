@@ -49,3 +49,35 @@ describe('initPostHog (website)', () => {
     expect(posthog.init).not.toHaveBeenCalled();
   });
 });
+
+// #255: a click says which control it hit, never whose name was on it.
+describe('click capture', () => {
+  beforeEach(() => {
+    posthog.init.mockClear();
+    vi.stubEnv('VITE_PUBLIC_POSTHOG_KEY', 'phc_test');
+    vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', 'https://e.simple-tech.app');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('sends no element text and no attribute that can hold a name', () => {
+    initPostHog();
+    const config = posthog.init.mock.calls[0][1];
+    expect(config.mask_all_text).toBe(true);
+    expect(config.autocapture.element_attribute_ignorelist).toEqual(
+      expect.arrayContaining(['aria-label', 'title', 'value', 'placeholder', 'href'])
+    );
+  });
+
+  it('cuts the message out of a clicked share link', () => {
+    initPostHog();
+    const { before_send: beforeSend } = posthog.init.mock.calls[0][1];
+    const out = beforeSend({
+      event: '$autocapture',
+      properties: { $external_click_url: 'https://wa.me/?text=Jane%20Doe%206:12' },
+    });
+    expect(out.properties.$external_click_url).toBe('https://wa.me/');
+  });
+});

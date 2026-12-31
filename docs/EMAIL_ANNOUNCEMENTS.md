@@ -1,12 +1,10 @@
 # Announcement email
 
-One email, sent by hand, to every stored Zoom contact who said yes to email updates in the app
-and has not opted out, or to a [segment](#segments) of them. The command leaves everyone else
+One email, sent by hand, to every stored Zoom contact who has email updates on (on by default; a
+[stored yes](#asking-for-a-yes)) and has not opted out, or to a [segment](#segments) of them. The command leaves everyone else
 out by itself, because Resend allows mail only to people who opted in
 ([Consent](#consent)). The first
-use was the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
-Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
-in production.
+use was the Pro launch email (#260), sent in two parts, on 2026-12-22 and 2026-12-30.
 
 - Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
   `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).
@@ -154,7 +152,7 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 | Key | Value | Written by | Deleted |
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
-| `optin:zoom:<uid>` | `{ optedInAt, wording }` | turning the switch on in the Zoom app (`worker/email-updates.js`) | on uninstall |
+| `optin:zoom:<uid>` | `{ optedInAt, wording, default? }` | by default (`default: true`) when the address is first stored (`worker/contact.js`) or the app next sees the person without one (`worker/email-updates.js`), and turning the switch on in the Zoom app ([Asking for a yes](#asking-for-a-yes)) | on uninstall |
 | `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, turning the switch off in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
@@ -171,7 +169,8 @@ out and counted in the dry run.
 
 Uninstall (Zoom's `app_deauthorized` with `user_data_retention: "false"`) deletes all four
 keys (`worker/user-data.js`). A user who later adds the app again is a new contact with no
-answer on record: the switch is off again, and nothing is sent until they turn it on.
+answer on record, so email is on by default again, even for someone who had opted out. The privacy
+policy says so.
 
 Count or inspect them (production; add `--env dev` for dev):
 
@@ -261,6 +260,7 @@ A campaign is one JSON file. The command checks it and names any field that is w
 | `replyTo` | no | Where replies go. |
 | `subject` | yes | Up to 200 characters. |
 | `preheader` | no | The preview line inboxes show after the subject. |
+| `greeting` | no | The opening words, such as `Happy holidays`: sent as "Happy holidays, <first name>!". Up to 60 characters, no end mark. Absent means "Hi <first name>,". |
 | `paragraphs` | yes | The body, one string per paragraph. An `https://` link in the text becomes clickable. |
 | `minDaysSinceLast` | no | Leaves out anyone another campaign wrote to in the last so many days, or is scheduled to. 14 when absent; `0` turns it off, for something people must know now. |
 | `segment` | no | The name of a list of people to keep to ([Segments](#segments)). Absent means everyone who said yes. |
@@ -268,10 +268,11 @@ A campaign is one JSON file. The command checks it and names any field that is w
 | `signoff` | no | Closing lines, one string per line. |
 | `sender.name`, `sender.contactEmail` | yes | Who sends it and an address that answers, for the footer (CASL). |
 
-The command adds the rest itself: "Hi <first name>," (or "Hi," without one), and a footer
+The command adds the rest itself: "Hi <first name>," (or "Hi," without one) unless the campaign
+has its own `greeting`, and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
-`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
-turned on emails about new features in Toastmusters Timer". The email is text and one
+`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "emails about
+new features are on in Toastmusters Timer", and how to turn them off. The email is text and one
 optional button: no images, no tracking.
 
 ### Segments
@@ -436,7 +437,6 @@ them by), with no address, name or message:
 | `announcement_email_sent` | the command or the page, per message Resend accepted | `campaign`, `scheduled`, `scheduled_for`, `test` (a `--only` / "Send test" send), `provider`, `environment`, `$host` |
 | `announcement_email_cancelled` | the command or the page, per scheduled message called back | `campaign`, `environment`, `$host` |
 | `email_unsubscribed` | the Worker, when `/unsubscribe` records a new opt-out | `campaign` (from the link's `c`), `method` (`one-click` from the mail app's button, `page` from ours), `$host` |
-
 | `email_bounced`, `email_complained`, `email_suppressed` | the Worker, when Resend reports one | `campaign`, `lasting` (`false` for a passing bounce), `$host` |
 
 Sends and cancels are recorded only when the command has the public project key
@@ -456,18 +456,18 @@ and the owner's accounts. A scheduled send counts on the day it was scheduled, n
 ## What every message carries (CASL, and Resend's AUP)
 
 - Who sends it: `sender.name`, the mailing address, and a contact address, in the footer.
-- Why the recipient is getting it: they turned on emails about new features in the app, with a link to
-  the privacy policy.
+- Why the recipient is getting it: they have emails about new features on in the app (on unless they turn it off), with a
+  link to the privacy policy.
 - An unsubscribe link in the footer and the one-click headers; it works for at least 60 days
   and is honoured at once (CASL allows 10 business days, Resend 7).
 - Plain text and HTML parts, no images and no tracking.
 
 ## Privacy policy
 
-`apps/zoom-app/public/privacy.html` covers these emails (Last Updated December 22, 2026):
+`apps/zoom-app/public/privacy.html` covers these emails (Last Updated December 29, 2026):
 
 - What they are for (new features, offers, important changes, requests for feedback), that they
-  go only to people who said yes in the app, that the yes is kept with its date and wording, and
+  are on unless the person turns them off, that this is kept with its date and wording, and
   that each one has a way out, as well as the app and writing to us (section 2).
 - That an opt-out is kept as a note against the Zoom user id, and that a record of which
   emails were sent, when and to which address, is kept without the emails themselves
@@ -493,9 +493,11 @@ implied consent (#260).
 **Resend's [Acceptable Use Policy](https://resend.com/legal/acceptable-use)**, as updated on
 2026-12-09, accepts only people who "explicitly opted in", and says it does so even where the
 law asks for less. It can suspend an account without notice, and the club admin links go through
-the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this.
+the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this. It
+went out on 2026-12-30, once every contact who had not opted out had a yes on record (below).
 
-So a campaign goes only to people with a yes on record (`optin:zoom:<uid>`). There is no option
+So a campaign goes only to people with a yes on record (`optin:zoom:<uid>`). Since 2026-12-29 a
+contact gets that record by default when we store their address, as the owner chose (below). There is no option
 or campaign field that sends to the others; a send through a provider whose terms accept implied
 consent would need its own code. A test send (`--only`) is the one exception, for your own
 address.
@@ -505,16 +507,22 @@ This file is not for writing to clubs that don't use the app. Never do that thro
 ### Asking for a yes
 
 The footer's Feedback menu in the Zoom app has a switch, **Email me about new features**. It
-starts off, and nothing pops up to ask. "Learn more" under it says in full what the emails are
-for, who sends them and how to stop, with the same choice. (Owner, 2026-12-22: a switch, not a
-pop-up, and off by default, because a switch that starts on is not an explicit opt-in.)
+starts **on** (owner, 2026-12-29, replacing the 2026-12-22 choice of a switch that starts off),
+and nothing pops up to ask. "Learn more" under it says in full what the emails are for, who
+sends them and how to stop, with the same choice.
+
+**On by default.** A yes is stored for the person, with `default: true` and wording
+`2026-12-default`, when their address is first stored (`worker/contact.js`) or when the app next
+sees them without one (`readEmailUpdates`), and for the contacts stored before that by the one-off
+`node scripts/backfill-default-optin.mjs --env production [--write]` (a dry run without `--write`).
+Never over an opt-out, and never over a spam report. `default: true` tells it from a yes the person
+pressed, which has no `default`. Release the privacy policy change first. Resend's policy asks for an
+explicit opt-in; this is the owner's decision, made knowing that.
 
 - **Who sees it.** Someone signed in to Zoom whose email we already have
   (`contact:zoom:<uid>`). The Worker decides (`emailUpdates` on `/api/zoom/session`), so an
   answer on one computer counts on all of them.
-- **The dot.** After three finished speeches a small dot on Feedback points at it, until the menu
-  is opened once on that device. Never for someone who has already answered.
-- **What is kept.** Turning it on: the date and the id of the words. Turning it off: the same
+- **What is kept.** On: the date and the id of the words, by default or pressed. Turning it off: the same
   opt-out note as an unsubscribe, so no later send reaches them. Turning it on again after that,
   or after an unsubscribe, counts. After a spam report or a dead address the app offers nothing,
   even if the person also unsubscribed.
@@ -527,7 +535,7 @@ pop-up, and off by default, because a switch that starts on is not an explicit o
 
 **Switching it on** (once per environment). A request for consent has to name who is asking and
 their mailing address under CASL; Learn more does. That address is not in this public
-repository, so **nobody is offered the switch until the Worker has it**. Use the address the
+repository, so **nobody who has turned it off is shown the switch until the Worker has it**. Use the address the
 emails carry (`ANNOUNCE_POSTAL_ADDRESS` in [Sending](#sending)). Everyone who opens Learn more
 can read it:
 
@@ -535,8 +543,8 @@ can read it:
 npx wrangler secret put ANNOUNCE_POSTAL_ADDRESS
 ```
 
-Deleting that secret takes the switch away again, except from people who turned it on: they can
-still turn it off. The answers stay.
+Deleting that secret hides Learn more's address for people who have it off; people who have it on
+can still turn it off. The answers stay.
 
 **Changing the words.** They are in `packages/shared/emailUpdates.js`, each version under its own
 id: the switch, its hint and Learn more together. Never edit one that has been out: add a new

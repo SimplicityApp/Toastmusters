@@ -19,7 +19,7 @@ import { isLegacyTableTopicsHost, isTableTopicsPath, legacyTableTopicsTarget, se
 import { MATCH_PATH, handleThemeMatch } from './tabletopics-match.js';
 import { AGENDA_IMPORT_PATH, handleAgendaImport } from './agenda-import.js';
 import { ROLES_IMPORT_PATH, handleRolesImport } from './roles-import.js';
-import { oldWebHostTarget } from './old-web-host.js';
+import { oldWebHostTarget, withOwnAddress } from './old-web-host.js';
 import { withByteRange, withoutRange } from './byte-range.js';
 import { publicUrl } from './edge-http.js';
 import { handleBilling } from './billing.js';
@@ -30,6 +30,7 @@ import { handleStripeWebhook } from './stripe-webhook.js';
 import { handlePolls, handleVotePage } from './polls.js';
 import { handleAnalyticsRelay, isAnalyticsRelayPath } from './analytics-relay.js';
 import { RESEND_WEBHOOK_PATH, handleResendWebhook } from './resend-webhook.js';
+import { BMC_WEBHOOK_PATH, handleBmcWebhook } from './bmc-webhook.js';
 import { UNSUBSCRIBE_PATH, handleUnsubscribe } from './unsubscribe.js';
 
 // The Durable Object class must be exported from the entry point to be bound.
@@ -78,9 +79,10 @@ const HASHED_BUNDLE_PREFIXES = ['/assets/', '/zoom/assets/'];
 // signal to search engines; a redirect makes www the single indexable origin.
 // The timer host under both the old and the new domain (docs/DOMAIN_MIGRATION.md)
 // canonicalizes to its *own* www host. On the old simple-tech.app host the
-// cross-domain redirect of its public pages (step 2c in fetch, worker/old-web-host.js)
-// runs first, so the bare host's public pages reach the main site in one hop;
-// only its app paths come through here to the old www host. The bare
+// cross-domain redirect of the pages that moved (step 2c in fetch,
+// worker/old-web-host.js) runs first, so on the bare host those reach the main
+// site in one hop; the pages it still serves and its app paths come through here
+// to the old www host. The bare
 // toastmusters.com root is parked here for now too.
 const APEX_HOST_PATTERN = /^(timer(-dev)?\.(simple-tech\.app|toastmusters\.com)|toastmusters\.com)$/;
 
@@ -89,8 +91,8 @@ const APEX_HOST_PATTERN = /^(timer(-dev)?\.(simple-tech\.app|toastmusters\.com)|
 // (the web timer's old /app becomes /timer/app). zoom.timer.toastmusters.com
 // is not on this list: it may become the Zoom app's home when the Zoom app
 // moves, and a cached 301 would get in the way. Nor are the simple-tech.app
-// hosts: only their public pages move (step 2c, worker/old-web-host.js); their
-// app routes stay until the WEB_ORIGIN move (docs/TOASTMUSTERS_PATHS.md, step 2).
+// hosts: only some of their public pages move (step 2c, worker/old-web-host.js);
+// the rest and their app routes stay (docs/TOASTMUSTERS_PATHS.md, step 2).
 const LEGACY_TIMER_HOST_PATTERN = /^(www\.)?timer\.toastmusters\.com$/;
 
 /** The main-site URL for a request to the old timer.toastmusters.com host. */
@@ -300,6 +302,11 @@ export default {
       return handleResendWebhook(request, env, { ctx });
     }
 
+    // Buy Me a Coffee's donations and refunds (worker/bmc-webhook.js), signed too.
+    if (pathname === BMC_WEBHOOK_PATH) {
+      return handleBmcWebhook(request, env);
+    }
+
     // The unsubscribe link in announcement email (worker/unsubscribe.js). A
     // Worker-rendered page, ahead of every redirect like the POSTs above: a
     // mail client's one-click unsubscribe (RFC 8058) is a POST to this exact
@@ -368,35 +375,26 @@ export default {
 
     // 2c-pre. "Go to the homepage" on the reconnect page (/?home) from a marked
     //     browser: remember the choice, so its bare / is the homepage again
-    //     (worker/reconnect.js). Ahead of 2c, which would otherwise move /?home
-    //     to the main site, where this host-only cookie cannot be written.
+    //     (worker/reconnect.js).
     const dismissal = reconnectDismissal(request, url);
     if (dismissal) return dismissal;
 
-    // 2c. The old web host's public pages move to the main site (#98). Only the
-    //     public pages: sign-in, Stripe and the Zoom install all come back to
-    //     WEB_ORIGIN on this host, so its app routes keep being served. After
+    // 2c. The old web host's public pages move to the main site (#98), except
+    //     the homepage and the seven guides Google ranks there, which it serves
+    //     itself (SERVED_PAGES). Its app routes keep being served too. After
     //     every API route above (a 301 would drop a POST body) and before the
-    //     apex rule, so the bare timer.simple-tech.app/ takes one hop, not two.
+    //     apex rule, so a moved page on the bare host takes one hop, not two.
     //     The helper holds the https and ROOT_ORIGIN guards, and gets the
     //     https address, so plain http moves in the same one hop. Built by hand
     //     because Response.redirect() cannot carry Cache-Control, and without
     //     one Chromium keeps a 301 until the user clears the cache. A day
     //     still reads as a permanent move to Google, and lets a rollback reach
     //     every browser within a day.
-    //
-    //     One exception: a marked browser's bare / stays for the reconnect page
-    //     (4a). WEB_ORIGIN's root is where Zoom drops a user whose approval
-    //     lapsed, and the mark is host-only, so the main site could not read it.
-    //     For the same reason the bare / 301 is never cached: its answer
-    //     depends on the cookie, and a browser that cached it before it was
-    //     marked would skip the reconnect page.
-    const moved = !site || reconnectRedirect(request, url) ? null : oldWebHostTarget(site, env);
+    const moved = site && oldWebHostTarget(site, env);
     if (moved) {
-      const bareRoot = url.pathname === '/' && !url.search;
       return new Response(null, {
         status: 301,
-        headers: { Location: moved, 'Cache-Control': bareRoot ? 'no-store' : 'public, max-age=86400' },
+        headers: { Location: moved, 'Cache-Control': 'public, max-age=86400' },
       });
     }
 
@@ -479,8 +477,7 @@ export default {
     //     the install landing above) and opens a bare / goes to the reconnect
     //     page: that is where Zoom drops a user whose approval lapsed. Any query
     //     string, the zoom.<domain> host and unmarked browsers fall through to
-    //     the homepage (worker/reconnect.js). Step 2c leaves a marked bare / on
-    //     the old web host for this check. After the apex redirect, so a bare
+    //     the homepage (worker/reconnect.js). After the apex redirect, so a bare
     //     apex visit canonicalizes to www first, and before the asset lookup, so
     //     no cached homepage answers ahead of it.
     const reconnect = reconnectRedirect(request, url);
@@ -520,9 +517,10 @@ export default {
       });
     }
 
-    // 5. Serve the right asset (host-based routing + SPA fallback), then
+    // 5. Serve the right asset (host-based routing + SPA fallback), with the old
+    //    web host's own address on its pages (worker/old-web-host.js), then
     //    attach security headers.
-    const response = await routeAssets(request, env, url);
+    const response = await withOwnAddress(await routeAssets(request, env, url), url, env);
     return withSecurityHeaders(response, request, url);
   },
 };
@@ -700,6 +698,13 @@ function withSecurityHeaders(response, request, url) {
   // unaffected.
   if (url.pathname === '/timer/app' && url.search) {
     headers.set('X-Robots-Tag', 'noindex');
+  }
+
+  // The dev host mirrors production content; keep all of it out of the index, as
+  // withTableTopicsHeaders does for /tabletopics. The Zoom app is noindex in its
+  // own HTML and its headers are left alone.
+  if (!isZoom && url.hostname.includes('-dev.')) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
 
   // Immutable caching for background images (was /zoom/backgrounds/(.*)).

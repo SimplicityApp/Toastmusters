@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged } from '@toastmaster-timer/shared';
-import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, OVERLAY_TIME_SCALE_MIN, OVERLAY_TIME_SCALE_MAX, OVERLAY_TIME_SCALE_STEP, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
 import { trackEvent } from '../utils/posthog';
+import { resolveZoomIdentity } from '../utils/zoomIdentity';
 
 /** Who is on the clock, as far as the name field and role picker care: the row, the name and the role. */
 const speakerKey = (rowId, speaker) => (speaker ? [rowId ?? '', speaker.name || '', speaker.role || ''].join('\u0000') : null);
@@ -249,9 +250,13 @@ export function useLiveTimer() {
     }
   };
 
-  /** One +/- press; the SDK clamps and reports what it actually applied. */
+  /**
+   * One +/- press; the SDK clamps and reports what it actually applied. Rounded
+   * to a hundredth: 0.18 + 3 × 0.09 in floating point can stop a hair short of
+   * the largest size, which would leave + enabled with nothing to do.
+   */
   const handleAdjustReadoutScale = (direction) => {
-    const applied = setOverlayTimeScale(readoutScale + direction * 0.03);
+    const applied = setOverlayTimeScale(Math.round((readoutScale + direction * OVERLAY_TIME_SCALE_STEP) * 100) / 100);
     setReadoutScale(applied);
     (window.requestIdleCallback || setTimeout)(() => trackEvent('readout_scale_adjusted', {
       scale: Math.round(applied * 100) / 100,
@@ -796,8 +801,7 @@ export function useLiveTimer() {
     if (previousRole !== role) {
       (window.requestIdleCallback || setTimeout)(() => trackEvent('speaker_role_changed', {
         previous_role: previousRole,
-        new_role: role,
-        speaker_name: speakerName || 'Unnamed'
+        new_role: role
       }));
     }
   };
@@ -903,17 +907,21 @@ export function useLiveTimer() {
     // Track timer started event. audience_size is the meeting's head count
     // read at START (people join after the app opens); it is left out when
     // Zoom withholds the list (non-host), there's no SDK, or the read fails.
+    // The speaker's name stays here: only how many were timed so far goes out,
+    // counted per meeting, which is why this waits for the session's answer.
     (window.requestIdleCallback || setTimeout)(() => {
-      getZoomParticipants()
-        .catch(() => ({ participants: [], restricted: true }))
-        .then(({ participants, restricted }) => trackEvent('timer_started', {
-          speaker_name: name || 'Unnamed',
+      Promise.all([
+        getZoomParticipants().catch(() => ({ participants: [], restricted: true })),
+        resolveZoomIdentity(),
+      ])
+        .then(([{ participants, restricted }, { meetingId }]) => trackEvent('timer_started', {
           role,
           timing_rules: {
             green: rules.green,
             yellow: rules.yellow,
             red: rules.red
           },
+          ...countSpeakerTimed({ name, role, meetingId }),
           ...(!restricted && participants.length > 0 && { audience_size: participants.length }),
         }));
     });
@@ -934,7 +942,6 @@ export function useLiveTimer() {
     (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_stopped', {
       elapsed_time: elapsedTime,
       final_status: currentStatus,
-      speaker_name: currentSpeaker?.name || 'Unnamed',
       role: currentSpeaker?.role || 'Unknown'
     }));
   };
@@ -1307,6 +1314,8 @@ export function useLiveTimer() {
     overlayMode,
     readoutPosition,
     readoutVisible,
+    readoutAtSmallest: readoutScale <= OVERLAY_TIME_SCALE_MIN,
+    readoutAtLargest: readoutScale >= OVERLAY_TIME_SCALE_MAX,
     clubKit,
     badgePlacement,
     badgeOnCards,

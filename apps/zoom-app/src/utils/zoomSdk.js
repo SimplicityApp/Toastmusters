@@ -334,10 +334,13 @@ export const DEFAULT_OVERLAY_TIME_POSITION = { x: 0.18, y: 0.3 };
 
 // How tall the readout is, as a fraction of the frame. The +/- buttons beside
 // the drag badge step through this range; the floor keeps the text a readable
-// sliver rather than nothing, the ceiling keeps it from filling the tile.
+// sliver rather than nothing, the ceiling keeps it from filling the tile: at
+// 0.45 "05:30" is 63% of a 16:9 frame's width, with the card's color all
+// around it. Three steps from the default reach the ceiling (#335).
 export const DEFAULT_OVERLAY_TIME_SCALE = 0.18;
 export const OVERLAY_TIME_SCALE_MIN = 0.06;
-export const OVERLAY_TIME_SCALE_MAX = 0.33;
+export const OVERLAY_TIME_SCALE_MAX = 0.45;
+export const OVERLAY_TIME_SCALE_STEP = 0.09;
 
 const storedReadout = loadOverlayTimeReadout();
 let overlayTimePosition =
@@ -905,14 +908,17 @@ async function loadCardBandColor(imageUrl) {
   return color;
 }
 
-// Camera resolution reported by onMyMediaChange, or the last one persisted.
+// Camera resolution reported by the client, or the last one persisted.
 //
-// Persisted because Zoom re-creates the webview whenever the panel is closed
-// and reopened, and onMyMediaChange only fires on changes — a reopened panel
-// may never hear the resolution again. The foreground layer is composited
-// onto the video 1:1, so rendering it at the 720p fallback on any other
-// stream maps the readout to the wrong spot, or off the video entirely; the
-// last-known real value beats a guess.
+// The client reports it twice over: in config()'s reply, on every load of the
+// webview, and in onMyMediaChange, which only fires on changes. The foreground
+// layer is composited onto the video 1:1, so rendering it for any other size
+// puts the readout in the wrong spot, or off the video entirely.
+//
+// Persisted for the loads where config() has no size to give, such as one with
+// the video off: the last-known real value beats the 720p guess. But only
+// until the client reports one. The size may have changed while the panel was
+// closed, and the saved one is then as wrong as a guess (#346).
 const CAMERA_RESOLUTION_KEY = 'toastmaster_zoom_camera_resolution';
 
 function readPersistedCameraResolution() {
@@ -928,6 +934,12 @@ function readPersistedCameraResolution() {
 }
 
 let cameraResolution = readPersistedCameraResolution();
+
+// Where cameraResolution came from: 'reported' by the client since this webview
+// loaded, 'saved' by an earlier one, or 'guessed' (null, so 720p is assumed).
+// Goes out on card_color_applied, to say how often a speech runs on a size
+// nobody has confirmed.
+let cameraSizeSource = cameraResolution ? 'saved' : 'guessed';
 
 // Whether a virtual background of ours is currently on the user's video.
 //
@@ -1072,7 +1084,7 @@ async function syncForegroundReadout(timing = null) {
   // where the readout actually lands when its position looks wrong.
   if (!activeForeground || activeForeground.width !== budget.width || activeForeground.height !== budget.height) {
     const cameraNote = cameraResolution
-      ? `camera ${cameraResolution.width}x${cameraResolution.height}`
+      ? `camera ${cameraResolution.width}x${cameraResolution.height}, ${cameraSizeSource}`
       : 'camera unreported, assuming 720p';
     log(`Count-up readout frame: ${budget.width}x${budget.height} (${cameraNote})`, 'info');
     if (cameraResolution && (cameraResolution.width > budget.width || cameraResolution.height > budget.height)) {
@@ -2038,6 +2050,9 @@ async function configureZoomSdk() {
     zoomClientVersion = configResult.clientVersion.slice(0, 32);
   }
   log(`Zoom SDK configured. Config: ${JSON.stringify(configResult)}`, 'info');
+  // The one report a reopened panel can count on: onMyMediaChange stays silent
+  // until something changes.
+  noteCameraResolution(configResult?.media?.video);
   const refused = USED_SDK_APIS.filter((api) => unsupportedApis.has(api.name));
   if (refused.length) {
     log(`Client refused: ${refused.map((api) => `${api.name} (${api.purpose})`).join(', ')}`, 'warn');
@@ -2596,12 +2611,21 @@ export function getCameraResolution() {
 }
 
 /**
- * Track the camera resolution from an onMyMediaChange event and resize the
- * visible overlay to match. Exported for testing.
+ * Track the camera resolution from an onMyMediaChange event. Exported for
+ * testing.
  * @param {Object} event - OnMyMediaChangeEvent
  */
 export function handleMyMediaChange(event) {
-  const video = event?.media?.video;
+  noteCameraResolution(event?.media?.video);
+}
+
+/**
+ * Take a camera resolution the client reported, and resize the visible overlay
+ * to match.
+ * @param {{width?: number, height?: number}|undefined} video - VideoMedia, from
+ *   config()'s reply or an onMyMediaChange event
+ */
+function noteCameraResolution(video) {
   // A payload may carry only { state } when the camera is toggled, and audio
   // events carry no video key at all.
   const width = Number(video?.width);
@@ -2609,6 +2633,8 @@ export function handleMyMediaChange(event) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return;
   }
+  // Before the comparison: a report that matches the saved size confirms it.
+  cameraSizeSource = 'reported';
   if (cameraResolution && cameraResolution.width === width && cameraResolution.height === height) {
     return;
   }
@@ -2619,7 +2645,7 @@ export function handleMyMediaChange(event) {
   try {
     localStorage.setItem(CAMERA_RESOLUTION_KEY, JSON.stringify(cameraResolution));
   } catch {
-    // Worst case the next webview starts from the 720p guess again.
+    // Worst case a webview that is told nothing starts from the 720p guess.
   }
   log(`Camera resolution reported: ${width}x${height}`, 'info');
 
@@ -3153,6 +3179,7 @@ export function getSdkStatus() {
     // Overlay sizing, so a slow-color-change report can be diagnosed from the
     // debug panel without a code change.
     cameraResolution: cameraResolution ? `${cameraResolution.width}x${cameraResolution.height}` : 'unreported',
+    cameraSizeSource,
     overlayBudget: (() => {
       const b = getOverlayBudget();
       return `${b.width}x${b.height}`;
@@ -4045,6 +4072,7 @@ function reportThresholdColor(report, timing) {
     frame_height: frame?.height ?? null,
     camera_width: cameraResolution?.width ?? null,
     camera_height: cameraResolution?.height ?? null,
+    camera_size_source: cameraSizeSource,
     readout_ms_p50: sorted.length ? wholeMs(sorted[Math.ceil(sorted.length / 2) - 1]) : null,
     readout_ms_max: sorted.length ? wholeMs(sorted[sorted.length - 1]) : null,
     readout_count: sorted.length,

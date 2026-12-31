@@ -54,6 +54,7 @@ export default function RolePicker({ role, roleOptions, roleRules, onChange, onE
         type="button"
         role="option"
         aria-selected={selected}
+        data-ph-capture-attribute-control="speaker-role-option"
         onClick={() => choose(name)}
         className={`${OPTION} ${selected ? 'bg-blue-50' : ''}`}
       >
@@ -69,6 +70,7 @@ export default function RolePicker({ role, roleOptions, roleRules, onChange, onE
       <button
         ref={buttonRef}
         type="button"
+        data-ph-capture-attribute-control="speaker-role"
         onClick={() => (open ? setOpen(false) : openList())}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -93,6 +95,7 @@ export default function RolePicker({ role, roleOptions, roleRules, onChange, onE
           </div>
           <button
             type="button"
+            data-ph-capture-attribute-control="edit-rules"
             data-edit-rules
             onClick={() => {
               setOpen(false);

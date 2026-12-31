@@ -51,7 +51,21 @@ describe('saveZoomContact', () => {
     expect(await saveZoomContact({ PROFILES: kv }, UID, zoomMe({ email: ' SARAH@example.com ' }), NOW + 1000))
       .toEqual({ saved: false, reason: 'unchanged' });
     expect(kv.store.get(KEY)).toBe(before);
-    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.put).toHaveBeenCalledTimes(2); // the contact, and its default email yes
+  });
+
+  it('stores a new contact with an address as opted in by default, and leaves an opt-out alone', async () => {
+    const kv = makeKv();
+    await saveZoomContact({ PROFILES: kv }, UID, zoomMe(), NOW);
+    expect(JSON.parse(kv.store.get(`optin:zoom:${UID}`))).toMatchObject({ optedInAt: NOW, default: true });
+
+    const out = makeKv({ [`optout:zoom:${UID}`]: { optedOutAt: 1 } });
+    await saveZoomContact({ PROFILES: out }, UID, zoomMe(), NOW);
+    expect(out.store.has(`optin:zoom:${UID}`)).toBe(false);
+
+    const nameOnly = makeKv();
+    await saveZoomContact({ PROFILES: nameOnly }, UID, { id: UID, first_name: 'Sarah' }, NOW);
+    expect(nameOnly.store.has(`optin:zoom:${UID}`)).toBe(false);
   });
 
   it('updates a changed email and keeps the stored names when Zoom sends none', async () => {

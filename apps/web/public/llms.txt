@@ -14,6 +14,7 @@ Topic: Toastmasters International (https://en.wikipedia.org/wiki/Toastmasters_In
   https://www.wikidata.org/wiki/Q917036) — meeting timing, the Timer role, speech time limits.
 Site: https://www.toastmusters.com/
 Cost: Free. No account, sign-up, payment, or installation required.
+  Pro is an optional paid plan with extras for clubs; the timer itself stays free.
 Platform: Any modern web browser (desktop, tablet, phone) and Zoom.
 Publisher: Simple Tech
 Affiliation: Independent. Not affiliated with, endorsed by, or sponsored by
@@ -70,6 +71,9 @@ Toastmasters International.
   Where each control is in the Zoom app's redesigned panel, and how to time a
   speech, choose how the timer shows, use your own background between
   speeches, add your own cards and clear a stuck timer.
+- [Toastmusters Timer Pro](https://www.toastmusters.com/pro):
+  What the optional paid plan adds to the free timer, where each part is in the
+  Zoom app, and how to buy and manage it. One plan covers a club.
 - [About](https://www.toastmusters.com/about): Who makes the timer, that it is
   independent of Toastmasters International, and how to get in touch.
 

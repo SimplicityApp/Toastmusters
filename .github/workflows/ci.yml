@@ -1,12 +1,18 @@
-# The factory's floor: every PR into dev, master or next, and every push to them, runs the same
-# checks a session runs locally. Agents must not be the only thing checking agents.
+# The factory's floor: every PR into dev, master or next runs the same checks a session runs
+# locally. Agents must not be the only thing checking agents. This file is the fast half (unit
+# tests, specs, build); e2e.yml is the browser half.
+#
+# Minutes are limited once the repository is private, so a merge does not run everything again:
+# its PR already did (in December 2026, 7 of 10 merges were the exact code the PR had tested).
+# dev alone runs this file after a merge, to catch two PRs that pass apart and break together.
+# The browser half sees such a pair on the next PR into dev, or on the release PR.
 name: CI
 
 on:
   pull_request:
     branches: [dev, master, next]
   push:
-    branches: [dev, master, next]
+    branches: [dev]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,8 +22,7 @@ permissions:
   contents: read
 
 jobs:
-  # Unit tests, the spec and oracle checks, and the build. A job of its own so it runs beside
-  # e2e instead of before it, and neither eats the other's time limit.
+  # Unit tests, the spec and oracle checks, and the build.
   checks:
     runs-on: ubuntu-24.04 # Playwright 1.58 has no browsers for ubuntu-latest (26.04)
     timeout-minutes: 20
@@ -38,6 +43,12 @@ jobs:
           npm ci --prefix apps/zoom-app
           npm ci --prefix apps/web
           npm ci --prefix apps/table-topics
+      # Errors fail the job; warnings do not (eslint exits 0 on warnings alone).
+      - name: Lint
+        run: npm run lint
+      # scripts/zoom-test-scripts.test.js runs zsh scripts; the runner has jq but no zsh.
+      - name: Install zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh
       - name: Unit tests
         run: npm test
       - name: Zoom-client specs are well formed
@@ -51,62 +62,3 @@ jobs:
         run: node scripts/factory/check-oracle.mjs --base origin/${{ github.base_ref || 'dev' }}
       - name: Build
         run: npm run build
-
-  # The e2e specs need no build: playwright.config.js starts the dev servers, and
-  # e2e/serve-tabletopics.mjs builds Table Topics itself.
-  # Four machines, split by measured time (2026-12-23: one machine took 9 to 10.5 minutes).
-  # WebKit is 4 in 10 of the tests but about 60% of the test time, so it gets two of them. A plain
-  # `--shard=i/4` over everything splits by test count and would leave the last one almost all
-  # WebKit. A new project in playwright.config.js runs here only once a `run` below names it.
-  e2e:
-    name: e2e (${{ matrix.name }})
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false # one engine's failure must not hide the others' results
-      matrix:
-        include:
-          - name: chromium
-            run: npm run test:e2e -- --project=web --project=zoom --project=tabletopics --grep-invert @performance
-          - name: webkit-1
-            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=1/2
-          - name: webkit-2
-            run: npm run test:e2e -- --project=zoom-webkit --grep-invert @performance --shard=2/2
-          # The @performance specs hold timing budgets (a decode under 50 ms), so they run on
-          # their own with one worker: beside other workers a warm decode took 57 ms.
-          - name: performance
-            run: npm run test:e2e:perf -- --workers=1
-    # Playwright's image has Chromium, WebKit and their system libraries already, so there is
-    # no apt step: `playwright install --with-deps` once took 10.6 minutes on apt mirrors and
-    # pushed the run past its limit. Keep the tag at the @playwright/test version in
-    # package-lock.json.
-    container: mcr.microsoft.com/playwright:v1.58.2-noble
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/*/package-lock.json
-      - name: Install
-        run: |
-          npm ci
-          npm ci --prefix apps/zoom-app
-          npm ci --prefix apps/web
-          npm ci --prefix apps/table-topics
-      # A no-op while the image tag matches @playwright/test. If they drift apart, this
-      # downloads the matching browsers (no apt) instead of failing every spec.
-      # WebKit is for the zoom-webkit project: the Zoom specs again in the engine of Zoom's
-      # macOS client (playwright.config.js).
-      - name: Playwright browsers
-        run: npx playwright install chromium webkit
-      - name: Web e2e
-        run: ${{ matrix.run }}
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report-${{ matrix.name }} # unique within a run, or the upload fails
-          path: playwright-report/
-          retention-days: 7

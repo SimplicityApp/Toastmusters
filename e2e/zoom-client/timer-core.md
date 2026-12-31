@@ -1,10 +1,11 @@
 ---
 id: timer-core
 title: Core timer in the Zoom client
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/context/TimerContext.jsx
   - apps/zoom-app/src/components/LiveTab.jsx
+  - apps/zoom-app/src/components/TimeInput.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.js
   - apps/zoom-app/src/components/SpeakerInput.jsx
   - apps/zoom-app/src/components/StageSpeakerPicker.jsx
@@ -13,9 +14,12 @@ covers:
   - apps/zoom-app/src/utils/zoomSdk.js
   - packages/shared/clubBadge.js
   - packages/shared/speakerEntry.js
+  - packages/shared/speakersTimed.js
+  - packages/shared/timeStep.js
   - packages/ui/SpeakerEntry.jsx
 automated:
   - e2e/zoom.timer-flow.spec.js
+  - e2e/zoom.time-fields.spec.js
   - apps/zoom-app/src/utils/heartbeat.test.js
   - apps/zoom-app/src/utils/zoomSdk.test.js
   - apps/zoom-app/src/components/LiveTab.test.jsx
@@ -33,8 +37,8 @@ needs:
     for machine B's account
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 61de1d8
-verified_on: 2026-11-19 (Zoom 7.2.5, macOS 26.7.2, dev 0ac2f458 with FLAGS_FORCE "1,new_look=0"; 61de1d8 + dev c42fbbf merged locally)
+verified_at: 33d4037
+verified_on: 2026-12-31 (Zoom 7.3.0 (93366), macOS 26.7.3, dev e9b6be74 with FLAGS_FORCE "1,new_look=0"; 33d4037 = dev tip with c93e780 (#351), deployed from the Shuhao/toastmusters-task-530cc8a2 worktree with the public PostHog key. Whole-spec run on 8535ecf, 2026-12-30; TC-16, TC-29 and part of TC-31 rerun on 33d4037, see Not covered)
 ---
 
 # Core timer in the Zoom client
@@ -131,9 +135,12 @@ Do: as host, open the app first; if a second participant is available, let them 
 the app is open. Then press START on any role.
 Expect: the `timer_started` event for this START has `audience_size` equal to the count in
 Zoom's Participants panel at the moment of the press (late joiners included), alongside the
-usual `speaker_name`, `role` and `timing_rules`. A host-only test meeting gives
-`audience_size: 1`; that is accepted as proof the property is attached. No names leave the
-device, only the number. The timer starts at once, not after the participant read.
+usual `role` and `timing_rules`, and no `speaker_name`. A host-only test meeting gives
+`audience_size: 1`; that is accepted as proof the property is attached. With a name in the
+field it also has `speaker_named: true` and `speakers_timed`, the number of different names
+timed so far in this meeting; without one, `speaker_named: false` and the number unchanged.
+No names leave the device, only the numbers. The timer starts at once, not after the
+participant read.
 Evidence: PostHog `timer_started` for this START (`audience_size`, `zoom_meeting_id`);
 screenshot of Zoom's Participants count at the press. Note whether a second participant was
 present.
@@ -180,8 +187,8 @@ Expect:
 Evidence: screenshots of each toast with the name field and role dropdown (and the stage for
 3). Page script (or on-screen rows if the inspector is off): `toastmaster_agenda` has Bob
 `completed: true`, Alex with `role: "Table Topics"`, no `rules`, `completed: false`. PostHog
-from this device: `speech_finished` for Bob with `role: "Ice Breaker"`, and no
-`timer_started` with `speaker_name: "Alex"`.
+from this device: one `speech_finished` with `role: "Ice Breaker"` (Bob's), and only
+one `timer_started`, for the same role: Alex was never timed. Neither carries a name.
 Then: Display mode back to the one used before (closing the stage lands on Timer Only), and
 delete the three rows (Clear All if the agenda held nothing else).
 Run 2026-11-13 (5de8185, dev 5b28ba86, Zoom on macOS): passed. The device ran Claude Test
@@ -306,8 +313,8 @@ Expect:
   the phase line shows the green time saved during the pause. The Finish after it adds a row
   with no name and leaves `Reset Row` not done on the Agenda tab.
 Evidence: screenshots of the name field after each switch, and of the Report tab. PostHog
-from this device: `speech_finished` with `speaker_name: "Spec Speaker"` once, the next with
-`"Unnamed"`.
+from this device: `speech_finished` three times, once per Finish, none with a `speaker_name`;
+who spoke is on the Report tab only.
 Then: delete `Reset Row` from the agenda. If the Report tab held nothing before this step, Clear
 All; otherwise leave the rows.
 Run 2026-11-21 (fix/finish-clears-speaker dea6993, dev 0bcc2458, Zoom on macOS): TC-01…TC-08,
@@ -329,6 +336,33 @@ not verified (worktree build, no key). Only TC-15 ran, so `verified_at` stays on
 run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 2026-11-27: merged with `dev` (#168's on-the-spot speakers, which took TC-14). TC-15 not rerun on
 the merge, so `status: stale` until it is.
+Run 2026-12-30 (8535ecf = dev tip, dev 135de0a2 with FLAGS_FORCE "1,new_look=0", Zoom for Mac 7.3.0, device in
+Claude Test Club, role list stand-ins as in the 11-13 and 11-26 runs): the whole spec. TC-01…TC-08, TC-10, TC-11
+(host alone, `audience_size: 1`), TC-13, TC-14 (steps 1-7), TC-15 (both parts), TC-16 (two samples), TC-29 and
+TC-30 passed; TC-09, TC-12 and TC-17 not run (human). TC-15: after FINISH and the Agenda/Live switch the field
+stayed empty; one `Spec Speaker` row, then two unnamed ones; after a RESET from a pause `Reset Row` stayed not done
+through the next FINISH and the idle phase line read the green saved during the pause (00:20); PostHog
+`speech_finished` carried no name. The webview inspector was off, so the `localStorage` proofs of TC-06 to TC-08
+stand in by the resumed clock, the toasts and the 00:00 boot. Findings, none a failure: TC-16's first green had
+`readout_lag_ms_max` 1085 ms in PostHog (yellow 67, red 74; the second sample's shots went up one digit a second
+through green and yellow); in min:sec mode the four min:sec pairs of a role row overlap each other at the
+sidebar's width, so TC-30's arrows were pressed on the keyboard; dragged to the top right, the largest count-up
+sits over the club badge (TC-29); after Clear All the last loaded speaker stays in the name field as "Not on the
+agenda". Log: test-runs/2026-12-30-timer-core-refresh/run.md (in the hamlet worktree).
+Run 2026-12-31 (33d4037 = dev tip, after c93e780 (#351, #346) and #356's helpers; dev e9b6be74 with FLAGS_FORCE
+"1,new_look=0", Zoom for Mac 7.3.0, Claude Test Club, ChairToast1 0:30/0:45/1:00): TC-16 and TC-29 rerun, both pass.
+TC-16: shots at 2, 10, 28, 32, 43, 47, 58, 62, 70 s show blue, green 00:32, yellow 00:47, red 01:02 with the count-up whole
+and ticking; `card_color_applied` x3: `readout_lane: true`, `readout_lag_ms_max` 125, 55 and 73 ms, camera 1280x720,
+`camera_size_source: reported`. TC-29: Timer + Camera (running, red): + three times gives the largest, + dimmed, all five
+characters inside the frame; dragged to the top right and the bottom left it stays whole and inside the frame (top right
+still sits over the club badge); − five times gives the smallest, − dimmed. Timer Only (started from the smallest size):
++ seven times, then − eight times, each dims at its end, the time goes on, largest and smallest whole on the card. Not
+rerun: TC-31 parts 1-5 (they need Windows, see below), the other steps of the 8535ecf run, Windows. Helpers: the orca
+backend (background input) drove snap.sh, act.sh, ax.sh and scroll.sh; cliclick only for the two corner drags. Findings:
+the first START click after switching to Timer Only only focused the panel (a second click started it); Zoom's toolbar
+hid itself and the Apps icon opened the view menu (Window → Always Show Meeting Controls pinned it; the menu item may
+still be ticked after the run). `readout_scale_adjusted` arrived once (0.36), not per press. Log:
+test-runs/2026-12-31-timer-core-recheck/run.md (in the hamlet worktree).
 
 ### TC-16 · auto · The count-up keeps going through a card change (#266)
 Needs `readout_lane` on (dev's FLAGS_FORCE "1,new_look=0" turns it on). Timer + Camera, camera
@@ -366,7 +400,79 @@ Run 2026-12-22 (machine B in the dev app, so no production flag was needed; a bu
 With #298 a card takes about 0.15 s there, so this run did not hold the count-up against a slow card; #294's
 benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100 ms with it on).
 
+### TC-29 · auto · The count-up reaches its largest size in three presses (#335)
+Today's panel, camera on, count-up shown at its default size and place (remove
+`toastmaster_overlay_time_readout` first if this device has moved or sized it).
+Do:
+1. Timer Only. Start. On the preview press + beside the count-up until it is off, then − until that is off.
+2. The same in Timer + Camera, with the speech running. Then press + three times and drag the count-up to the top right
+   corner, then to the bottom left. Finish.
+Expect:
+- + is off after three presses and − after five more, dimmed, and pressing a dimmed button does nothing. The other button
+  still works.
+- The count-up on the video changes size within about a second of each press, and is the size last asked for.
+- At the largest size all five characters are inside the frame, the card's colour shows all around them, and the time goes
+  on every second. In a corner it moves in from the edge and nothing is cut off.
+Evidence: screenshots of the video at the default, largest and smallest size in both modes and in both corners;
+`toastmaster_overlay_time_readout` (scale 0.45, then 0.06).
+
+### TC-30 · auto · A time field's arrows move the seconds by 15 (#335)
+Do: today's panel, role Custom. Where the club's role list has no Custom, use the same fields in "Edit timing rules"
+(min:sec) and in Take a Break (both modes) instead, and put their times back after. Hover the seconds of Green and click its up arrow, then its down arrow twice. Type 20 there
+and press Tab. Click the up arrow once more. Switch to "seconds" and click Red's up arrow twice.
+Expect: from 0:30 the seconds go 45, 30, 15. The typed 20 stays, with no browser message about a valid value, and the next
+up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move by 1.
+Evidence: a screenshot after each part.
+
+### TC-31 · auto · The count-up fits the video when the saved camera size is wrong (#346)
+Best on Zoom for Windows (machine B): `b.sh js` can plant the saved size there, and Zoom's HD switch changes what the camera
+sends (Logitech BRIO: 1280x720 with HD on, 640x480 with it off). The Mac has no console for the panel, and there neither
+HD, Original ratio nor the window's size moves its camera off 1280x720.
+Today's panel, Timer + Camera, count-up shown at its default size and place (remove `toastmaster_overlay_time_readout`
+first if this device has moved or sized it), HD on. "Plant" is to set `toastmaster_zoom_camera_resolution` and press
+⋯ → Refresh app right after. Never turn the video off and on before part 5: that corrects the size by itself.
+Do:
+1. Saved too big: plant `{"width":1920,"height":1080}`. Start a speech and let it reach green. Finish.
+2. Saved too small: the same with `{"width":640,"height":360}`.
+3. Nothing saved, a camera that isn't 1280x720: HD off, remove the saved size, Refresh app. Start a speech and let it
+   reach green.
+4. HD on again with that speech running. Finish.
+5. Nothing saved, video off: turn the video off, remove the saved size, Refresh app. Turn the video on, start a speech and
+   let it reach green. Finish.
+Expect:
+- Each time the count-up is whole, at the same place and the same share of the frame as in TC-29's default, from its
+  first second. It never jumps to another size during the speech, except in part 4, where it may be off for the second or so
+  Zoom takes to send the new size.
+- `toastmaster_zoom_camera_resolution` has the size Zoom sends before Start is pressed; in part 5, once the video is on.
+- `card_color_applied` has that size in `camera_width` and `camera_height`, and `camera_size_source: reported`.
+Evidence: a screenshot of the video for each part; the saved size before and after each refresh; the event's properties.
+
 ## Not covered
+- Part run, 2026-12-30, on bab41ca (dev c1c9b90a, FLAGS_FORCE "0"), Zoom for Mac 7.3.0 and Zoom for Windows 7.2.5. Only
+  TC-31, so `verified_at`, `verified_on` and `status` stay as they are. Log: test-runs/2026-12-30-camera-size-346/run.md.
+  - TC-31 passes on Windows, all five parts; part 2 with the refresh in the middle of a speech, seen on yellow. The size is
+    saved at load with no `onMyMediaChange`; at 1280x720 the count-up is about 26% of the frame wide. Dev's build without
+    the fix, the same day: 38% with 1920x1080 planted, and small and on top of the card's logo with 640x360. An HD
+    change sends 0x0 twice, which the app ignores, then the new size about 1 s later.
+  - On the Mac, parts 1 and 5 pass, and part 2 with the video off at the refresh, the size planted by a temporary build
+    (part 1 again on 0a021f4, the clean build). Parts 3 and 4 can't be run there. With the video off `config()` gives
+    no size; turning it on sends one. Also right in a fresh meeting and with a second person there.
+  - Not found out: what made this Mac send 640x360 on the morning of 2026-12-30, or whether the size can change with no
+    `onMyMediaChange`. Every change seen on Windows sent one.
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the timer, speaker and stage controls get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
+- Part run, 2026-12-30, on 307e943 (dev 491080a3, FLAGS_FORCE "0,new_look=1"), Zoom for Mac only. Not the whole spec, so
+  `verified_at`, `verified_on` and `status` stay as they are.
+  - TC-29 passes in Timer + Camera and in Timer Only: scale 0.18, 0.27, 0.36, 0.45, then + is off; five presses of −
+    to 0.06, then − is off. At 0.45 the time is about 64% of the frame's width with the card's colour all round it, and
+    whole in the top right and bottom left corners.
+  - TC-30 passes on the stand-in fields, as the test club's list has no Custom role: "seconds" 60, 75, 90; min:sec 0,
+    15, 30, 45, 30, 15; a typed 20 stays with no message and the next up arrow gives 30; the minutes go 10, 11, 10.
+  - Found, older than #335: with 1280x720 saved as the camera's size while Zoom sent 640x360, the count-up in
+    Timer + Camera was twice too big and ran off the right edge, at the default size too. Turning the video off and
+    on put it right. Fixed by #346: TC-31.
+  - Not run: Zoom for Windows.
 - Part run, 2026-12-23, the release check for #303: dev 66a954e with FLAGS_FORCE "0", so with
   `readout_lane` off, as production runs it. Zoom for Mac 7.3.0 (93366) and Zoom for Windows. Not the whole
   spec, so `verified_at`, `verified_on` and `status` stay as they are.
@@ -519,6 +625,10 @@ benchmark did (cards about 0.93 s, longest gap 1,967 ms with the flag off, 1,100
   apex host (`zoomOpenableUrl`), since Zoom's allow list names only toastmusters.com. Reviewed:
   no step here opens an external link. [new-look](new-look.md) NL-11 and NL-23 prove it, with
   `e2e/zoom.external-links.spec.js`. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`; `timer_started` sends how many speakers were timed instead (`speaker_named`, `speakers_timed`), counted on
+  the device. Nothing on screen and no SDK call changes; only the PostHog evidence of TC-11, TC-13 and TC-15 moves.
+  `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against #247 (`feat/247-reauth-funnel-events`, 2026-12-20): in `zoomSdk.js`, `promptZoomAuthorize` returns an object that says whether Zoom took the prompt and, if not, why (`sdk_unavailable`, `not_supported`, `prompt_failed` with a plain error code), and the module notes whether `onMyUserContextChange` took its handler. The prompt itself, when it runs and what it is given are unchanged. No call this spec drives changes, so no step moves. [connection-notice](connection-notice.md) CN-02 and CN-05 cover it. Not rerun for it.
 
 ### TC-20 · auto · Built-in cards go as pixels on a computer (#266)

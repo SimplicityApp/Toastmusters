@@ -6,6 +6,7 @@ import LiveTab from './LiveTab';
 import { BREAK_ROLE, DEFAULT_ROLE_RULES, deriveBreakRules } from '@toastmaster-timer/shared';
 import { applyOverlay, clearVideoPipelines, isOverlayActive, getZoomParticipants, isVideoOverlayMode, getOverlayMode } from '../utils/zoomSdk';
 import { trackEvent } from '../utils/posthog';
+import { resolveZoomIdentity } from '../utils/zoomIdentity';
 
 // Stubbed rather than imported: the real module pulls in @zoom/appssdk, which
 // hangs vitest under jsdom. Faithful to the real return shapes, since the tab
@@ -26,6 +27,9 @@ vi.mock('../utils/zoomSdk', () => ({
   setOverlayTimePosition: vi.fn(),
   getOverlayTimeScale: vi.fn(() => 0.18),
   setOverlayTimeScale: vi.fn((scale) => scale),
+  OVERLAY_TIME_SCALE_MIN: 0.06,
+  OVERLAY_TIME_SCALE_MAX: 0.45,
+  OVERLAY_TIME_SCALE_STEP: 0.09,
   isOverlayTimeVisible: vi.fn(() => true),
   setOverlayTimeVisible: vi.fn(),
   setOverlayTimeLabel: vi.fn(),
@@ -46,6 +50,10 @@ vi.mock('../utils/zoomSdk', () => ({
   OVERLAY_MODE_STAGE: 'stage',
 }));
 vi.mock('../utils/posthog', () => ({ trackEvent: vi.fn() }));
+vi.mock('../utils/zoomIdentity', async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveZoomIdentity: vi.fn().mockResolvedValue({ meetingId: 'meeting-1' }),
+}));
 
 function renderLive() {
   return render(
@@ -389,11 +397,50 @@ describe('timer_started and the meeting audience (#107)', () => {
     await flushIdleWork();
 
     expect(timerStartedProps()).toEqual({
-      speaker_name: 'Alice',
       role: 'Standard Speech',
       timing_rules: { green: STANDARD.green, yellow: STANDARD.yellow, red: STANDARD.red },
+      speaker_named: true,
+      speakers_timed: 1,
       audience_size: 3,
     });
+  });
+
+  it('counts the different speakers timed in this meeting, and starts again in the next one', async () => {
+    await openApp();
+    const startNamed = async (name) => {
+      trackEvent.mockClear();
+      fireEvent.change(screen.getByPlaceholderText('Type speaker name...'), { target: { value: name } });
+      fireEvent.click(startButton());
+      await flushIdleWork();
+      const props = timerStartedProps();
+      // FINISH records nothing, and keeps the speaker, until time has passed.
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      fireEvent.click(screen.getByRole('button', { name: 'FINISH' }));
+      await flushIdleWork();
+      return props;
+    };
+
+    expect(await startNamed('Alice')).toMatchObject({ speaker_named: true, speakers_timed: 1 });
+    expect(await startNamed('Bob')).toMatchObject({ speaker_named: true, speakers_timed: 2 });
+    expect(await startNamed('alice ')).toMatchObject({ speaker_named: true, speakers_timed: 2 });
+    expect(await startNamed('')).toMatchObject({ speaker_named: false, speakers_timed: 2 });
+
+    resolveZoomIdentity.mockResolvedValueOnce({ meetingId: 'meeting-2' });
+    expect(await startNamed('Carol')).toMatchObject({ speaker_named: true, speakers_timed: 1 });
+  });
+
+  it('names nobody when a named speaker is started, stopped, or given another role', async () => {
+    await openApp();
+    fireEvent.change(screen.getByPlaceholderText('Type speaker name...'), { target: { value: 'Alice' } });
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'Ice Breaker' } });
+    fireEvent.click(startButton());
+    await flushIdleWork();
+    fireEvent.click(screen.getByRole('button', { name: /stop/i }));
+    await flushIdleWork();
+
+    const sent = trackEvent.mock.calls.map(([name]) => name);
+    expect(sent).toEqual(expect.arrayContaining(['speaker_role_changed', 'timer_started', 'timer_stopped']));
+    expect(JSON.stringify(trackEvent.mock.calls)).not.toContain('Alice');
   });
 
   it('AC-2: counts the people in the meeting at START, not when the app opened', async () => {

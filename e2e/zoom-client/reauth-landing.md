@@ -125,23 +125,21 @@ Expect: the marked profile's address bar settles on
 Toastmusters Timer to Zoom" and an **Approve in Zoom** button. The homepage never paints first:
 the Worker answers `/` with a redirect, not a document. The header shows the logo and a
 **Homepage** link, both pointing at `/?home`. **Go to the homepage** shows the homepage, and the
-reload keeps it. Since #98 the old web host's public pages live on the main site, so the
-homepage is `https://www.timer-dev.toastmusters.com/`. The second visit to the bare `/` also
-lands on the main site's homepage, not on `/reconnect`: leaving once sticks. The unmarked
-profile's `/` 301s to `https://www.timer-dev.toastmusters.com/`. The `zoom.` host shows the Zoom
-timer app, not the reconnect page.
+reload keeps it. The old web host serves its own homepage, so the address stays
+`https://www.timer-dev.simple-tech.app/`. The second visit to the bare `/` shows that homepage
+too, not `/reconnect`: leaving once sticks. The unmarked profile's `/` shows it as well, at the
+same address. The `zoom.` host shows the Zoom timer app, not the reconnect page.
 Evidence: final URLs (`osascript`, see gotchas.md). In the marked profile, the Network entry for
 the first `/` sends `tt_approved=1` and gets a `302` with
 `Location: https://www.timer-dev.simple-tech.app/reconnect?source=marked_root` and `Cache-Control: no-store`, and
 no `text/html` response for `/`, never a `301` to the main site. The `/?home` entry gets a `302`
 to `/` with `Set-Cookie: tt_reconnect_dismissed=1; … Max-Age=31536000 …`; the second `/` sends
-both cookies and gets a `301` to the main site. PostHog `$pageview` for `/reconnect`, and
+both cookies and gets a `200`. PostHog `$pageview` for `/reconnect`, and
 `cta_clicked` with `cta: home`, `page: /reconnect`, `source: marked_root`. Cross-check without a
 browser: `curl -sI -H 'Cookie: tt_approved=1' https://www.timer-dev.simple-tech.app/` gives the
 `302` to `/reconnect?source=marked_root`; the same against `/?home` gives the `302` to `/` with the dismissal cookie; with
-`Cookie: tt_approved=1; tt_reconnect_dismissed=1`, `/` gives a `301` to the main site; against
-`https://zoom.timer-dev.simple-tech.app/` a `200`. Without the cookie, `/` gives a `301` with
-`Cache-Control: no-store` (a cached one would hide the reconnect page once the browser is marked).
+`Cookie: tt_approved=1; tt_reconnect_dismissed=1`, `/` gives a `200`; against
+`https://zoom.timer-dev.simple-tech.app/` a `200`. Without the cookie, `/` gives a `200` too.
 To see the reconnect page again in this profile, rerun RL-02 (a re-add clears the dismissal) or
 delete `tt_reconnect_dismissed` in DevTools.
 
@@ -208,6 +206,14 @@ Evidence: a screenshot at each width; the `href` of **Add it to Zoom again**; Po
 was clicked.
 
 ## Notes
+- Reviewed (`seo/old-host-serves-guides`, 2026-12-29): the old simple-tech host serves its homepage
+  and seven guides itself again, so in RL-03 the homepage after **Go to the homepage**, the second
+  `/` and the unmarked `/` stay on `https://www.timer-dev.simple-tech.app/` with a `200` instead of
+  a `301` to the main site. The marked `/`, the mark, the dismissal and the reconnect page are
+  unchanged. The "Last run" records above describe the redirects as they were. No real run needed:
+  the website on the `www.` hosts, not the Zoom-only surface. Standing in:
+  `worker/routing.test.js` ("on the old web host, beside the main site") and
+  `worker/old-web-host.test.js`.
 - Reviewed after merging dev (2026-11-01): dev only swapped the demo video on the landing and
   install pages; no step changes.
 - Reviewed for #246 (2026-12-15): a marked `/` now redirects to `/reconnect?source=marked_root`,
@@ -225,11 +231,17 @@ was clicked.
   production. Only the date moved; no step changes. `reconnectCampaign.test.js` (the dates) and
   `e2e/web.reconnect.spec.js` ("the homepage shows the reconnect banner while the scope-update
   campaign runs", and no banner once it is over) stand in until RL-05 runs.
+- Reviewed (`seo/pro-page-in-search`, 2026-12-24): `worker/old-web-host.js` adds `/pro` to the pages
+  the old simple-tech host 301s to www.toastmusters.com, except where that host is `WEB_ORIGIN`
+  (dev), so the Zoom app's signed-in link to it still lands there ([web-handoff](web-handoff.md)
+  WH-03). The reconnect redirect, the mark and the reconnect page are unchanged; no step moves and
+  no real run needed. `worker/routing.test.js` ("keeps /pro on the old host while that host is
+  WEB_ORIGIN…") and `worker/auth-handoff.test.js` stand in.
 - Reviewed (`feat/new-look-guide`, 2026-12-17): `worker/old-web-host.js` adds `/new-look` (the
   new guide page) and `/about` (in the sitemap since 2026-12-11, missing from the list) to the
   pages the old simple-tech host 301s to www.toastmusters.com. The reconnect redirect, the mark
   and the reconnect page are unchanged; no step moves and no real run needed (website hosts
-  only). `worker/routing.test.js` ("moves every page the sitemap lists") stands in.
+  only). `worker/routing.test.js` ("serves or moves every page the sitemap lists") stands in.
 
 - Reviewed (`feat/homepage-clubs-and-reconnect`, 2026-12-23): the banner above the usage numbers
   becomes the note beside **Add to Zoom**, so RL-05's steps are new. Its "Why is Zoom asking?"
@@ -267,3 +279,6 @@ was clicked.
 - What the Zoom client does with a lapsed user's click on the app itself (as opposed to the
   guest-mode approve in RL-04): Zoom offers no way to force a lapsed grant on demand. A scope
   change takes 90 days to lapse (docs/ZOOM_AUTH_AND_REDIRECTS.md).
+- Reviewed against c0689b1 (#353, 2026-12-30): in `OAuthRedirect.jsx` only the "Open in Zoom"
+  link gains `rel="noopener noreferrer"`. The cards and their wording are the same; no step
+  moves. `OAuthRedirect.test.jsx` stands in.
