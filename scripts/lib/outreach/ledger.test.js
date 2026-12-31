@@ -7,7 +7,7 @@ import { createCampaign, logTouch, pickClub, recordOutcome } from './campaigns.m
 import { DatabaseSync } from 'node:sqlite';
 import { backupLedger, ledgerPath, migrate, openLedger, plainly } from './db.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, clubHistory, editClubByHand, findClub, getClub, getContact, listClubs, listContacts, listEvidence, mergeClubs, setBasis,
+  addContact, addEvidence, applyAppRecords, clubHistory, changeClubFromPage, findClub, getClub, getContact, listClubs, listContacts, listEvidence, mergeClubs, setBasis,
   suppress, suppressedAddresses, updateClub, upsertClub,
 } from './ledger.mjs';
 import { HOOK, NOW, STEPS, coldClub, referenceClub, testLedger } from './test-ledger.mjs';
@@ -243,12 +243,12 @@ describe('two rows that are one club', () => {
   it('keep the hand edits of both rows in the history', () => {
     const db = testLedger();
     const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name, usage: 'known' }).id);
-    editClubByHand(db, kept, { usage: 'active' }, { now: new Date('2026-12-23T10:00:00Z') });
-    editClubByHand(db, twin, { verified_on: '2026-12-24' }, { now: new Date('2026-12-24T10:00:00Z') });
+    changeClubFromPage(db, kept, { usage: 'active' }, { now: new Date('2026-12-23T10:00:00Z') });
+    changeClubFromPage(db, twin, { verified_on: '2026-12-24' }, { now: new Date('2026-12-24T10:00:00Z') });
     mergeClubs(db, twin, kept, NOW);
     expect(clubHistory(db, kept).map((item) => item.what)).toEqual([
-      'edited by hand on the outreach page: usage known -> active',
-      'edited by hand on the outreach page: verified_on (empty) -> 2026-12-24',
+      'changed on the outreach page: timer use known -> active',
+      'changed on the outreach page: last looked at (empty) -> 2026-12-24',
     ]);
   });
 
@@ -286,7 +286,7 @@ describe('a ledger made before hand edits were recorded', () => {
     db.prepare("INSERT INTO clubs (name, name_key, created_at, updated_at) VALUES ('River Speakers', 'river speakers', 'x', 'x')").run();
     migrate(db);
     expect(db.prepare('SELECT name FROM clubs').all()).toEqual([{ name: 'River Speakers' }]);
-    editClubByHand(db, 1, { usage: 'known' }, { now: NOW });
+    changeClubFromPage(db, 1, { usage: 'known' }, { now: NOW });
     expect(clubHistory(db, 1)).toHaveLength(1);
   });
 });

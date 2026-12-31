@@ -15,7 +15,7 @@ import { coldPause, logTouch, recordOutcome, recordStop } from './campaigns.mjs'
 import { plainly } from './db.mjs';
 import {
   addContact, addEvidence, clubFields, clubHistory, clubsSharingAddress, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, suppressedAddresses,
-  editClubByHand, upsertClub,
+  changeClubFromPage, upsertClub,
 } from './ledger.mjs';
 import { sameClub } from './listings.mjs';
 import { leadsByClub } from './nearby.mjs';
@@ -117,7 +117,7 @@ function recordEvent(db, club, { what, note, on, address }, now) {
 }
 
 const ACTIONS = {
-  change: (db, club, { fields }, now) => editClubByHand(db, club.id, Object.fromEntries(Object.entries(editable(fields)).map(([name, value]) => [name, value || null])), { now }),
+  change: (db, club, { fields }, now) => changeClubFromPage(db, club.id, Object.fromEntries(Object.entries(editable(fields)).map(([name, value]) => [name, value || null])), { now }),
   event: recordEvent,
   contact: (db, club, { kind, address, name, role, source }, now) => addContact(db, club.id, { kind, address, name: name || null, role: role || null, source }, now),
   stop: (db, club, { note }, now) => {

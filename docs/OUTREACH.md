@@ -182,9 +182,11 @@ npm run outreach -- clubs --due
 ```
 
 `verified_on` means a person looked at the club's own site or spoke to the club that day. A
-cold message needs one from the last 90 days. The page also lets you edit `verified_on` and
-`usage` by hand; each change is written to the club's history (old value, new value, time, "by
-hand on the outreach page") and is never counted as a check, a contact, a reply or evidence.
+cold message needs one from the last 90 days. On the page, the button "I looked at it today"
+sets `verified_on` to today, and that counts as the check. The "The timer" field sets `usage`.
+Each change to either is written to the club's history with the old and new value and the time,
+for example `changed on the outreach page: last looked at 2026-12-10 -> 2026-12-31`. The history
+entry itself is not a contact, a reply or evidence; it only records the change.
 
 ### 1. Ask the reference club
 

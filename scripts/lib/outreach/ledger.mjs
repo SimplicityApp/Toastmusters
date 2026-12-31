@@ -163,16 +163,18 @@ export function upsertClub(db, input, { overwrite = false, into, now = new Date(
   return { id: existing.id, created: false, changed, kept };
 }
 
-/** The facts a hand edit on the page leaves a history entry for. */
+/** The facts a change from the page leaves a history entry for. */
 const WATCHED_FIELDS = ['usage', 'verified_on'];
 
 /**
- * A change made by hand on the outreach page. Like updateClub, but each change
- * to usage or verified_on is also written to the club's history, in the same
- * transaction: neither is saved without the other. It is not a check, a
- * contact or evidence; only the history shows it.
+ * A change made on the outreach page. Like updateClub, but each change to
+ * usage or verified_on is also written to the club's history, with the old and
+ * the new value, in the same transaction: neither is saved without the other.
+ * The new verified_on counts as a check as before (the "I looked at it today"
+ * button sets it); the history entry itself is not a contact, a reply or
+ * evidence, and nothing that counts those reads it.
  */
-export function editClubByHand(db, id, input, { now = new Date() } = {}) {
+export function changeClubFromPage(db, id, input, { now = new Date() } = {}) {
   inTransaction(db, () => {
     const before = getClub(db, id);
     updateClub(db, id, input, { now });
@@ -319,7 +321,7 @@ export const clubHistory = (db, clubId) =>
     .prepare(
       `SELECT sent_at AS at, channel || CASE WHEN campaign_id IS NULL THEN '' ELSE ' (' || campaign_id || ', step ' || step || ')' END || coalesce(': ' || coalesce(note, subject), '') AS what FROM messages WHERE club_id = ? AND status = 'sent'
        UNION ALL SELECT at, kind || coalesce(': ' || note, '') FROM outcomes WHERE club_id = ?
-       UNION ALL SELECT at, 'edited by hand on the ' || source || ': ' || field || ' ' || coalesce(old_value, '(empty)') || ' -> ' || coalesce(new_value, '(empty)') FROM club_edits WHERE club_id = ? ORDER BY 1`
+       UNION ALL SELECT at, 'changed on the ' || source || ': ' || CASE field WHEN 'usage' THEN 'timer use' ELSE 'last looked at' END || ' ' || coalesce(old_value, '(empty)') || ' -> ' || coalesce(new_value, '(empty)') FROM club_edits WHERE club_id = ? ORDER BY 1`
     )
     .all(clubId, clubId, clubId);
 

@@ -81,6 +81,14 @@ test('records a visit and sets a day to follow up', async ({ page }) => {
   expect(getClub(db, ids.near)).toMatchObject({ status: 'contacted', follow_up_on: '2026-12-22' });
 });
 
+test('writes "I looked at it today" to what happened, with the old and the new date', async ({ page }) => {
+  await page.goto(`${page.url()}#${ids.near}`);
+  await panel(page).getByRole('button', { name: 'I looked at it today' }).click();
+  await expect(panel(page).getByText('Last looked at on 2026-12-22.')).toBeVisible();
+  await expect(panel(page).getByRole('heading', { name: 'What happened' })).toBeVisible();
+  await expect(panel(page)).toContainText('changed on the outreach page: last looked at 2026-12-17 -> 2026-12-22');
+});
+
 test('keeps what was typed for one club while another is looked at', async ({ page }) => {
   await page.getByRole('link', { name: 'Riverbend Speakers' }).click();
   await panel(page).getByLabel('Notes').fill('Ask for Ro');

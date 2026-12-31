@@ -146,17 +146,17 @@ describe('what it changes', () => {
   });
 
   describe('a hand edit of usage or verified_on', () => {
-    const edits = (id) => clubHistory(db, id).filter((item) => item.what.startsWith('edited by hand'));
+    const edits = (id) => clubHistory(db, id).filter((item) => item.what.startsWith('changed on the outreach page'));
     const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 
     it('goes into the club history, one entry per changed field, with old value, new value and the time', async () => {
       const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
       await post(`/api/clubs/${id}/change`, { fields: { usage: 'lapsed' } });
-      expect(edits(id)).toEqual([{ at: NOW.toISOString(), what: 'edited by hand on the outreach page: usage known -> lapsed' }]);
+      expect(edits(id)).toEqual([{ at: NOW.toISOString(), what: 'changed on the outreach page: timer use known -> lapsed' }]);
       await post(`/api/clubs/${id}/change`, { fields: { verified_on: '2026-12-20' } });
       expect(edits(id).map((item) => item.what)).toEqual([
-        'edited by hand on the outreach page: usage known -> lapsed',
-        'edited by hand on the outreach page: verified_on 2026-12-10 -> 2026-12-20',
+        'changed on the outreach page: timer use known -> lapsed',
+        'changed on the outreach page: last looked at 2026-12-10 -> 2026-12-20',
       ]);
     });
 
@@ -174,8 +174,8 @@ describe('what it changes', () => {
       await post(`/api/clubs/${id}/change`, { fields: { usage: '', verified_on: '' } });
       expect(getClub(db, id)).toMatchObject({ usage: 'unknown', verified_on: null });
       expect(edits(id).map((item) => item.what)).toEqual([
-        'edited by hand on the outreach page: usage known -> unknown',
-        'edited by hand on the outreach page: verified_on 2026-12-10 -> (empty)',
+        'changed on the outreach page: timer use known -> unknown',
+        'changed on the outreach page: last looked at 2026-12-10 -> (empty)',
       ]);
     });
 
@@ -196,7 +196,7 @@ describe('what it changes', () => {
       expect(getClub(db, id)).toMatchObject({ last_outreach_at: null, last_reply_at: null, status: 'lapsed' });
       expect(lastWrittenTo(db, id)).toBeNull();
       const { history, problems } = await get(`/api/clubs/${id}`);
-      expect(history.map((item) => item.what)).toContain('edited by hand on the outreach page: usage known -> lapsed');
+      expect(history.map((item) => item.what)).toContain('changed on the outreach page: timer use known -> lapsed');
       expect(problems.join(' ')).not.toMatch(/hand|edit/);
     });
   });
