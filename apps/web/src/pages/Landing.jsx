@@ -256,15 +256,15 @@ const FAQS = [
   },
   {
     q: "How does the Toastmasters timer app work in Zoom?",
-    a: "Toastmusters Timer integrates with Zoom as a Zoom app. When timing speeches in a Zoom meeting, the app automatically changes your virtual background color to green, yellow, or red to signal the speaker — no physical cards or screen sharing needed.",
+    a: "Toastmasters Timer integrates with Zoom as a Zoom app. When timing speeches in a Zoom meeting, the app automatically changes your virtual background color to green, yellow, or red to signal the speaker — no physical cards or screen sharing needed.",
   },
   {
     q: "Is the Toastmasters timer free?",
-    a: "Yes, Toastmusters Timer is completely free to use. No account or sign-up is needed — just open it in any modern browser and start timing speeches immediately. The Zoom app integration is also free.",
+    a: "Yes, Toastmasters Timer is completely free to use. No account or sign-up is needed — just open it in any modern browser and start timing speeches immediately. The Zoom app integration is also free.",
   },
   {
     q: "Can I use a timer for online Toastmasters meetings?",
-    a: "Yes. Toastmusters Timer has a dedicated Zoom app that automatically changes your virtual background color to green, yellow, or red as the speaker reaches each time threshold. This replaces the need for physical colored cards in virtual meetings.",
+    a: "Yes. Toastmasters Timer has a dedicated Zoom app that automatically changes your virtual background color to green, yellow, or red as the speaker reaches each time threshold. This replaces the need for physical colored cards in virtual meetings.",
   },
   {
     q: "What colors does the Toastmasters timer use?",
@@ -276,7 +276,7 @@ const FAQS = [
   },
   {
     q: "What happens if a Toastmasters speaker goes over time?",
-    a: "After the red signal, speakers have a 30-second grace period. If they exceed the maximum time plus 30 seconds, they may be disqualified from winning the Best Speaker, Best Table Topics, or Best Evaluator award for that meeting. Toastmusters Timer tracks the exact overage so the Timer can report precise times.",
+    a: "After the red signal, speakers have a 30-second grace period. If they exceed the maximum time plus 30 seconds, they may be disqualified from winning the Best Speaker, Best Table Topics, or Best Evaluator award for that meeting. Toastmasters Timer tracks the exact overage so the Timer can report precise times.",
   },
   {
     q: "Can I use my own background between speeches?",
@@ -632,10 +632,10 @@ export default function Landing() {
                 can't go stale. */}
             <HeroStats />
             <h1 className="mt-7 font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.1] max-w-4xl mx-auto">
-              Toastmusters Timer – Free Toastmasters Speech Timer for the Timer Role
+              Toastmasters Timer – Free Toastmasters Speech Timer for the Timer Role
             </h1>
             <p className="mt-6 text-lg sm:text-xl text-stone-600 max-w-2xl mx-auto leading-relaxed">
-              Toastmusters Timer helps you run the Timer role in Toastmasters meetings.
+              Toastmasters Timer helps you run the Timer role in Toastmasters meetings.
               Add it to Zoom for automatic virtual backgrounds, or use it in your browser.
             </p>
             {/* Near the top, not only in the footer: the name is one letter
@@ -891,7 +891,7 @@ export default function Landing() {
             </li>
           </ul>
           <p className="text-sm text-stone-500 mt-4">
-            Toastmusters Timer is pre-loaded with these rules so you can start timing immediately — no manual setup required.
+            Toastmasters Timer is pre-loaded with these rules so you can start timing immediately — no manual setup required.
           </p>
         </section>
 
