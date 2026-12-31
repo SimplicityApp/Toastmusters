@@ -77,6 +77,7 @@ function InstalledCard() {
         <a
           type="button"
           target="_blank"
+          rel="noopener noreferrer"
           href={zoomAppDeeplink(import.meta.env.VITE_ZOOM_OAUTH_REDIRECT)}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 text-white font-medium hover:bg-white/20 transition-colors cursor-pointer border-0 disabled:opacity-60 disabled:cursor-not-allowed"
         >

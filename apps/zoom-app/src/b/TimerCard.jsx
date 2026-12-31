@@ -40,6 +40,8 @@ export default memo(function TimerCard({
   onReadoutPositionChange,
   onToggleReadoutVisible,
   onAdjustReadoutScale,
+  readoutAtSmallest,
+  readoutAtLargest,
   clubKit,
   badgePlacement,
   badgeMoved,
@@ -104,7 +106,7 @@ export default memo(function TimerCard({
       {showRulesLine && (
         <p className="-mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[13px]">
           <span className="opacity-95">{rulesLine(shownRules)}</span>
-          <button type="button" onClick={onEditRules} className="font-bold underline">
+          <button type="button" data-ph-capture-attribute-control="edit-rules" onClick={onEditRules} className="font-bold underline">
             Edit rules
           </button>
         </p>
@@ -130,6 +132,8 @@ export default memo(function TimerCard({
           readoutVisible={readoutVisible}
           onToggleReadoutVisible={onToggleReadoutVisible}
           onAdjustReadoutScale={onAdjustReadoutScale}
+          readoutAtSmallest={readoutAtSmallest}
+          readoutAtLargest={readoutAtLargest}
           clubKit={clubKit}
           badgePlacement={badgePlacement}
           badgeMoved={badgeMoved}
@@ -164,6 +168,7 @@ export default memo(function TimerCard({
             <button
               key={color}
               type="button"
+              data-ph-capture-attribute-control={`preview-${color}`}
               onClick={() => onPreviewColor(color)}
               disabled={videoOff}
               aria-label={`Preview ${label.toLowerCase()} on your video`}
@@ -179,6 +184,7 @@ export default memo(function TimerCard({
         <div className="flex gap-2" data-tour="controls">
           <button
             type="button"
+            data-ph-capture-attribute-control="timer-start"
             onClick={onStart}
             disabled={videoOff}
             className={`${BUTTON} h-[52px] flex-1 text-[17px] font-extrabold disabled:opacity-50`}
@@ -189,6 +195,7 @@ export default memo(function TimerCard({
           </button>
           <button
             type="button"
+            data-ph-capture-attribute-control="timer-reset"
             onClick={onReset}
             disabled={isClearingVideo}
             aria-label="Reset"
@@ -202,11 +209,11 @@ export default memo(function TimerCard({
 
       {isRunning && (
         <div className="grid grid-cols-2 gap-2" data-tour="controls">
-          <button type="button" onClick={onStop} className={`${BUTTON} h-[52px] text-base font-bold`} style={ghost}>
+          <button type="button" data-ph-capture-attribute-control="timer-stop" onClick={onStop} className={`${BUTTON} h-[52px] text-base font-bold`} style={ghost}>
             <Pause className="h-4 w-4" fill="currentColor" stroke="none" aria-hidden="true" />
             Stop
           </button>
-          <button type="button" onClick={onFinish} className={`${BUTTON} h-[52px] text-base font-extrabold`} style={white}>
+          <button type="button" data-ph-capture-attribute-control="timer-finish" onClick={onFinish} className={`${BUTTON} h-[52px] text-base font-extrabold`} style={white}>
             <Check className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />
             Finish
           </button>
@@ -217,6 +224,7 @@ export default memo(function TimerCard({
         <div className="flex flex-col gap-2" data-tour="controls">
           <button
             type="button"
+            data-ph-capture-attribute-control="timer-continue"
             onClick={onContinue}
             disabled={videoOff}
             className={`${BUTTON} h-[52px] text-[17px] font-extrabold disabled:opacity-50`}
@@ -228,6 +236,7 @@ export default memo(function TimerCard({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              data-ph-capture-attribute-control="timer-reset"
               onClick={onReset}
               disabled={isClearingVideo}
               className={`${BUTTON} h-11 text-[15px] font-bold disabled:opacity-50`}
@@ -236,7 +245,7 @@ export default memo(function TimerCard({
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Reset
             </button>
-            <button type="button" onClick={onFinish} className={`${BUTTON} h-11 text-[15px] font-extrabold`} style={white}>
+            <button type="button" data-ph-capture-attribute-control="timer-finish" onClick={onFinish} className={`${BUTTON} h-11 text-[15px] font-extrabold`} style={white}>
               <Check className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />
               Finish
             </button>

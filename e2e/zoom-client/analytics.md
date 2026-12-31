@@ -6,11 +6,14 @@ covers:
   - apps/zoom-app/src/utils/posthog.js
   - worker/analytics-relay.js
   - packages/shared/analyticsRelay.js
+  - packages/shared/clickCapture.js
 automated:
   - worker/analytics-relay.test.js
   - worker/routing.test.js
   - apps/zoom-app/src/utils/posthog.test.js
   - packages/shared/__tests__/exceptionScrub.test.js
+  - packages/shared/__tests__/clickCapture.test.js
+  - e2e/zoom.click-capture.spec.js
 needs:
   - dev deployed with the PostHog key in the build (a worktree build has none unless
     `VITE_PUBLIC_POSTHOG_KEY` is passed; check `grep -l phc_ dist/zoom/assets/*.js`)
@@ -80,7 +83,23 @@ Evidence: `b.sh js` on `performance.getEntriesByType('resource')` filtered on `/
 PostHog, `$exception` events of the last 30 minutes with `$os = 'Windows'` on the dev host.
 2026-12-17 on d9df4e7 (dev f96b9c69; test-runs/2026-12-17-release-check-268): AN-01 to AN-05 pass, AN-01 to AN-03 and AN-05 on machine B (Zoom for Windows, a guest) and AN-04 on the Mac. This was AN-05's first real run. The value arrived as `AN-05 probe for "[redacted]" at [email]`, exception-autocapture.js came from /api/relay/static/ with 200, and no new host appeared.
 
+### AN-06 · auto · A rage click says which control it hit, and no speaker's name
+Do: on A, open the dev Timer's AGENDA tab, add a speaker called `Zelda Quill` and tap the edit
+button on that row. In the form, click the name field four times within a second. Delete the
+speaker afterwards.
+Expect: within five minutes PostHog has a `$rageclick` with `control` `agenda-form-name` and
+`$autocapture` events with `control` `tab-agenda` and `agenda-edit`. `Zelda` is nowhere in the
+`elements_chain` or the properties of these events. The app's own `speaker_added` does carry the
+name; it is not part of this step.
+Evidence: PostHog, `$rageclick` and `$autocapture` of the last 30 minutes on the dev host.
+
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): a click now carries the
+  control's name (`control`) and no element text, `aria-label`, typed value or link query
+  (`packages/shared/clickCapture.js`). Same events, same relay, no new host: AN-01 to AN-05 do not
+  move. AN-06 is new and gets its real run with the release check; until then
+  `e2e/zoom.click-capture.spec.js` stands in: it runs the real posthog-js in Chromium and WebKit and
+  reads the payload. Not rerun: no SDK bridge, no new host, no load or sign-in change.
 - Reviewed against the Pro launch analytics (`feat/pro-launch-analytics`, 2026-12-16):
   `apps/zoom-app/src/utils/posthog.js` turns on posthog-js exception autocapture (uncaught
   errors and unhandled rejections, not console errors) with `before_send` scrubbing names,

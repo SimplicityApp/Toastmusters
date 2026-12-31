@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectQuickCountUpSize } from './support/countUpSize.js';
 
 // Inject CWV observers before any page JS runs
 const cwvInitScript = () => {
@@ -96,6 +97,11 @@ test.describe('Zoom App — Functional Checks', () => {
 
     // Timer should have advanced past 00:00
     await expect(page.getByTestId('timer-display')).not.toHaveText('00:00');
+  });
+
+  test('the count-up reaches its largest size in three presses, and a button at its limit is off (#335)', async ({ page }) => {
+    await page.goto('/zoom/');
+    await expectQuickCountUpSize(page);
   });
 
   test('the timer goes on while Zoom covers the app', async ({ page }) => {

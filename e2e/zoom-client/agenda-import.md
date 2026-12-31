@@ -572,6 +572,9 @@ video turned green, yellow and red on time. IM-18 was skipped: no club. The othe
 so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
+- Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the Agenda tab's buttons, Paste agenda among them, and the add form's fields get a
+  `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
+  handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
 - Reviewed against the timer going on while Zoom covers the app (`fix/colours-while-app-covered`, 2026-12-24): in `TimerContext.jsx` only the
   running timer's effect changes. The agenda import functions are untouched; no step moves.
 - Reviewed against the performance timings (`feat/perf-timings`, 2026-12-17): `TimerContext.jsx`'s FINISH now asks the overlay layer to time the video going idle. The agenda import functions are untouched; no step moves.
@@ -688,6 +691,10 @@ so `verified_at`, `verified_on` and `status` stay as they are.
   rules (`TimerContext.jsx`, 2026-11-21). Reviewed: it touches `finishCurrentSpeech` and the
   current speaker's rules, not `importBulkSpeakers` or the rows it makes. See
   [timer-core](timer-core.md) TC-15. Not rerun for it.
+- Reviewed against taking speaker names out of analytics (`Shuhao/analytics-remove-speaker-names`, 2026-12-29, #245): the timer and agenda events no longer send
+  `speaker_name`, and `timer_started` sends how many speakers were timed instead, counted on the device. Nothing on screen and no
+  SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
+  `useAgendaEditor.test.jsx` stand in. Not rerun.
 - RESET letting go of the agenda row and taking the role's current rules (`TimerContext.jsx`
   `releaseSpeaker`, 2026-11-25). Reviewed: it clears `activeSpeakerId` and the current speaker,
   not the rows the import made; no step here presses RESET. See [timer-core](timer-core.md)

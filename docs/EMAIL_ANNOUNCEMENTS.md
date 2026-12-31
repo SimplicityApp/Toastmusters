@@ -4,9 +4,7 @@ One email, sent by hand, to every stored Zoom contact who has email updates on (
 [stored yes](#asking-for-a-yes)) and has not opted out, or to a [segment](#segments) of them. The command leaves everyone else
 out by itself, because Resend allows mail only to people who opted in
 ([Consent](#consent)). The first
-use was the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
-Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
-in production.
+use was the Pro launch email (#260), sent in two parts, on 2026-12-22 and 2026-12-30.
 
 - Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
   `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).
@@ -154,7 +152,7 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 | Key | Value | Written by | Deleted |
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
-| `optin:zoom:<uid>` | `{ optedInAt, wording }` | turning the switch on in the Zoom app (`worker/email-updates.js`) | on uninstall |
+| `optin:zoom:<uid>` | `{ optedInAt, wording, default? }` | by default (`default: true`) when the address is first stored (`worker/contact.js`) or the app next sees the person without one (`worker/email-updates.js`), and turning the switch on in the Zoom app ([Asking for a yes](#asking-for-a-yes)) | on uninstall |
 | `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, turning the switch off in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
@@ -273,8 +271,8 @@ A campaign is one JSON file. The command checks it and names any field that is w
 The command adds the rest itself: "Hi <first name>," (or "Hi," without one) unless the campaign
 has its own `greeting`, and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
-`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
-turned on emails about new features in Toastmusters Timer". The email is text and one
+`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "emails about
+new features are on in Toastmusters Timer", and how to turn them off. The email is text and one
 optional button: no images, no tracking.
 
 ### Segments
@@ -439,7 +437,6 @@ them by), with no address, name or message:
 | `announcement_email_sent` | the command or the page, per message Resend accepted | `campaign`, `scheduled`, `scheduled_for`, `test` (a `--only` / "Send test" send), `provider`, `environment`, `$host` |
 | `announcement_email_cancelled` | the command or the page, per scheduled message called back | `campaign`, `environment`, `$host` |
 | `email_unsubscribed` | the Worker, when `/unsubscribe` records a new opt-out | `campaign` (from the link's `c`), `method` (`one-click` from the mail app's button, `page` from ours), `$host` |
-
 | `email_bounced`, `email_complained`, `email_suppressed` | the Worker, when Resend reports one | `campaign`, `lasting` (`false` for a passing bounce), `$host` |
 
 Sends and cancels are recorded only when the command has the public project key
@@ -496,7 +493,8 @@ implied consent (#260).
 **Resend's [Acceptable Use Policy](https://resend.com/legal/acceptable-use)**, as updated on
 2026-12-09, accepts only people who "explicitly opted in", and says it does so even where the
 law asks for less. It can suspend an account without notice, and the club admin links go through
-the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this.
+the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this. It
+went out on 2026-12-30, once every contact who had not opted out had a yes on record (below).
 
 So a campaign goes only to people with a yes on record (`optin:zoom:<uid>`). Since 2026-12-29 a
 contact gets that record by default when we store their address, as the owner chose (below). There is no option
@@ -518,7 +516,7 @@ sends them and how to stop, with the same choice.
 sees them without one (`readEmailUpdates`), and for the contacts stored before that by the one-off
 `node scripts/backfill-default-optin.mjs --env production [--write]` (a dry run without `--write`).
 Never over an opt-out, and never over a spam report. `default: true` tells it from a yes the person
-pressed (`wording: 2026-12`). Release the privacy policy change first. Resend's policy asks for an
+pressed, which has no `default`. Release the privacy policy change first. Resend's policy asks for an
 explicit opt-in; this is the owner's decision, made knowing that.
 
 - **Who sees it.** Someone signed in to Zoom whose email we already have

@@ -43,6 +43,9 @@ jobs:
           npm ci --prefix apps/zoom-app
           npm ci --prefix apps/web
           npm ci --prefix apps/table-topics
+      # Errors fail the job; warnings do not (eslint exits 0 on warnings alone).
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
       - name: Zoom-client specs are well formed

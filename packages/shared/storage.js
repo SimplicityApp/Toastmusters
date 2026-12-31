@@ -27,6 +27,7 @@ const STORAGE_KEYS = {
   REVEAL_FACE_WHEN_IDLE: 'toastmaster_reveal_face_when_idle',
   OVERLAY_TIME_READOUT: 'toastmaster_overlay_time_readout',
   TIMER_SESSION: 'toastmaster_timer_session',
+  SPEAKERS_TIMED: 'toastmaster_speakers_timed',
   SPEAKER_INSERT_POSITION: 'toastmaster_speaker_insert_position',
   SPEAKER_ENTER_ACTION: 'toastmaster_speaker_enter_action',
 };
@@ -100,6 +101,9 @@ export function loadReports() {
 export function clearReports() {
   try {
     forget(STORAGE_KEYS.REPORTS);
+    // The names behind the speaker count (speakersTimed.js) are the same
+    // speakers the reports list.
+    forget(STORAGE_KEYS.SPEAKERS_TIMED);
     // A meeting's poll draft and closed results (polls.js) go with its reports,
     // except a poll still open: its owner has yet to close it.
     let openPoll = false;
@@ -462,6 +466,36 @@ export function clearTimerSession() {
     forget(STORAGE_KEYS.TIMER_SESSION);
   } catch (error) {
     console.error('Failed to clear timer session:', error);
+  }
+}
+
+/**
+ * Keep who has been timed in this meeting, so the count survives the webview
+ * reload that is routine mid-meeting (speakersTimed.js). Device-local like the
+ * timer session: these are names, and only their number may leave the device.
+ *
+ * @param {{scope: string, names: string[]}} record
+ */
+export function saveSpeakersTimed(record) {
+  try {
+    persist(STORAGE_KEYS.SPEAKERS_TIMED, JSON.stringify(record));
+  } catch (error) {
+    console.error('Failed to save the speakers timed:', error);
+  }
+}
+
+/**
+ * Load who has been timed, or null when nothing usable is stored.
+ *
+ * @returns {{scope: string, names: string[]}|null}
+ */
+export function loadSpeakersTimed() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.SPEAKERS_TIMED) ?? 'null');
+    return stored && Array.isArray(stored.names) ? stored : null;
+  } catch (error) {
+    console.error('Failed to load the speakers timed:', error);
+    return null;
   }
 }
 

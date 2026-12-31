@@ -3833,6 +3833,59 @@ describe('the count-up on the pushed card', () => {
     expect(getCameraResolution()).toBeNull();
   });
 
+  // Zoom answers config() with the size of the user's video, on every load. The
+  // saved size is only what an earlier webview heard, and the video may have
+  // changed while the panel was closed (#346).
+  it.each([
+    ['a saved size that is too big', { width: 1280, height: 720 }, { width: 640, height: 360 }, [115, 108]],
+    ['a saved size that is too small', { width: 640, height: 360 }, { width: 1280, height: 720 }, [230, 216]],
+    ['no saved size and a camera that is not 720p', null, { width: 640, height: 360 }, [115, 108]],
+  ])('draws the first count-up at the size config() reports, with %s', async (_label, saved, reported, [x, y]) => {
+    const { operations } = stubCanvas();
+    saveOverlayMode('camera');
+    if (saved) localStorage.setItem('toastmaster_zoom_camera_resolution', JSON.stringify(saved));
+    sdkMock.config.mockResolvedValue({ media: { video: { state: true, ...reported } } });
+    sdkMock.setVirtualForeground.mockResolvedValue({});
+    const { initializeZoomSdk, setOverlayTimeLabel, applyOverlay, getCameraResolution } = await loadModule();
+    await initializeZoomSdk();
+
+    setOverlayTimeLabel('00:05');
+    await applyOverlay('https://zoom.example/backgrounds/green.png');
+
+    // 18% across and 30% down the reported frame, from the first push on: no
+    // onMyMediaChange has fired.
+    expect(getCameraResolution()).toEqual(reported);
+    expect(operations.filter(([op]) => op === 'fillText')).toEqual([['fillText', '00:05', x, y]]);
+    expect(JSON.parse(localStorage.getItem('toastmaster_zoom_camera_resolution'))).toEqual(reported);
+  });
+
+  it('keeps the saved size when config() has none to give, as with the video off', async () => {
+    localStorage.setItem('toastmaster_zoom_camera_resolution', '{"width":640,"height":360}');
+    sdkMock.config.mockResolvedValue({ media: { video: { state: false } } });
+    const { initializeZoomSdk, getCameraResolution, getSdkStatus } = await loadModule();
+    await initializeZoomSdk();
+
+    expect(getCameraResolution()).toEqual({ width: 640, height: 360 });
+    expect(getSdkStatus().cameraSizeSource).toBe('saved');
+  });
+
+  it('re-renders the readout layer when a later config() reports another size', async () => {
+    const { operations } = stubCanvas();
+    saveOverlayMode('camera');
+    sdkMock.config.mockResolvedValue({ media: { video: { state: true, width: 1280, height: 720 } } });
+    sdkMock.setVirtualForeground.mockResolvedValue({});
+    const { initializeZoomSdk, handleMyUserContextChange, setOverlayTimeLabel, applyOverlay } = await loadModule();
+    await initializeZoomSdk();
+    setOverlayTimeLabel('00:05');
+    await applyOverlay('https://zoom.example/backgrounds/green.png');
+
+    sdkMock.config.mockResolvedValue({ media: { video: { state: true, width: 640, height: 360 } } });
+    await handleMyUserContextChange({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(operations.filter(([op]) => op === 'fillText').at(-1)).toEqual(['fillText', '00:05', 115, 108]);
+  });
+
   it('re-renders the readout layer when the camera resolution changes', async () => {
     const { operations } = stubCanvas();
     saveOverlayMode('camera');
@@ -5262,6 +5315,7 @@ describe('card_color_applied', () => {
       frame_height: 320,
       camera_width: null,
       camera_height: null,
+      camera_size_source: 'guessed',
       // The held 00:59 push, which finished before the event went out.
       readout_count: 1,
       detected_at: 1_700_000_000_000,
@@ -5275,6 +5329,35 @@ describe('card_color_applied', () => {
       expect(properties[key], key).toBeGreaterThanOrEqual(0);
     }
     expect(properties.total_ms).toBeGreaterThanOrEqual(properties.queue_wait_ms);
+  });
+
+  it.each([
+    ['guessed', null, {}, null],
+    ['saved', { width: 640, height: 360 }, {}, null],
+    // A report equal to the saved size changes nothing on the video, but it is
+    // still the client confirming it.
+    ['reported', { width: 640, height: 360 }, { width: 640, height: 360 }, null],
+    ['reported', null, {}, { width: 640, height: 360 }],
+  ])('says the camera size was %s (saved %j, config %j, event %j)', async (source, saved, fromConfig, fromEvent) => {
+    stubCanvas();
+    saveOverlayMode('camera');
+    if (saved) localStorage.setItem('toastmaster_zoom_camera_resolution', JSON.stringify(saved));
+    sdkMock.config.mockResolvedValue({ media: { video: { state: true, ...fromConfig } } });
+    const reporter = vi.fn();
+    const mod = await loadModule();
+    await mod.initializeZoomSdk();
+    if (fromEvent) mod.handleMyMediaChange({ media: { video: fromEvent }, timestamp: 1 });
+    mod.setOverlayTimingReporter(reporter);
+    mod.setOverlayTimeLabel('00:05');
+
+    await mod.applyOverlay(YELLOW, thresholdMeta('yellow'));
+    await drain();
+
+    expect(reporter.mock.calls[0][1]).toMatchObject({
+      camera_size_source: source,
+      camera_width: source === 'guessed' ? null : 640,
+      camera_height: source === 'guessed' ? null : 360,
+    });
   });
 
   it('reports once when the Live tab push of the same card joins the queued tick', async () => {

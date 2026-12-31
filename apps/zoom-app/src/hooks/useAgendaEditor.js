@@ -95,9 +95,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
       reorderAgenda(newOrder);
       
       // Track agenda reordered
-      const movedItem = agenda[oldIndex];
       trackEvent('agenda_reordered', {
-        speaker_name: movedItem?.name || 'Unnamed',
         old_index: oldIndex,
         new_index: newIndex
       });
@@ -328,7 +326,6 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     loadSpeakerFromAgenda(item.id);
     // Track speaker loaded from agenda
     trackEvent('speaker_loaded_from_agenda', {
-      speaker_name: item.name || 'Unnamed',
       role: item.role
     });
     if (onSwitchToLive) {
