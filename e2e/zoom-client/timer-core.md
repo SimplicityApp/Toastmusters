@@ -1,7 +1,7 @@
 ---
 id: timer-core
 title: Core timer in the Zoom client
-status: stale
+status: current
 covers:
   - apps/zoom-app/src/context/TimerContext.jsx
   - apps/zoom-app/src/components/LiveTab.jsx
@@ -37,8 +37,8 @@ needs:
     for machine B's account
   - since plan 13, FLAGS_FORCE "1" also turns on `new_look` (design B); these steps are written for
     today's panel, so wherever they say "1", deploy "1,new_look=0" ("0" already has it off)
-verified_at: 61de1d8
-verified_on: 2026-11-19 (Zoom 7.2.5, macOS 26.7.2, dev 0ac2f458 with FLAGS_FORCE "1,new_look=0"; 61de1d8 + dev c42fbbf merged locally)
+verified_at: 33d4037
+verified_on: 2026-12-31 (Zoom 7.3.0 (93366), macOS 26.7.3, dev e9b6be74 with FLAGS_FORCE "1,new_look=0"; 33d4037 = dev tip with c93e780 (#351), deployed from the Shuhao/toastmusters-task-530cc8a2 worktree with the public PostHog key. Whole-spec run on 8535ecf, 2026-12-30; TC-16, TC-29 and part of TC-31 rerun on 33d4037, see Not covered)
 ---
 
 # Core timer in the Zoom client
@@ -336,6 +336,33 @@ not verified (worktree build, no key). Only TC-15 ran, so `verified_at` stays on
 run. Log: test-runs/2026-11-25-finish-clears-speaker-2/run.md.
 2026-11-27: merged with `dev` (#168's on-the-spot speakers, which took TC-14). TC-15 not rerun on
 the merge, so `status: stale` until it is.
+Run 2026-12-30 (8535ecf = dev tip, dev 135de0a2 with FLAGS_FORCE "1,new_look=0", Zoom for Mac 7.3.0, device in
+Claude Test Club, role list stand-ins as in the 11-13 and 11-26 runs): the whole spec. TC-01…TC-08, TC-10, TC-11
+(host alone, `audience_size: 1`), TC-13, TC-14 (steps 1-7), TC-15 (both parts), TC-16 (two samples), TC-29 and
+TC-30 passed; TC-09, TC-12 and TC-17 not run (human). TC-15: after FINISH and the Agenda/Live switch the field
+stayed empty; one `Spec Speaker` row, then two unnamed ones; after a RESET from a pause `Reset Row` stayed not done
+through the next FINISH and the idle phase line read the green saved during the pause (00:20); PostHog
+`speech_finished` carried no name. The webview inspector was off, so the `localStorage` proofs of TC-06 to TC-08
+stand in by the resumed clock, the toasts and the 00:00 boot. Findings, none a failure: TC-16's first green had
+`readout_lag_ms_max` 1085 ms in PostHog (yellow 67, red 74; the second sample's shots went up one digit a second
+through green and yellow); in min:sec mode the four min:sec pairs of a role row overlap each other at the
+sidebar's width, so TC-30's arrows were pressed on the keyboard; dragged to the top right, the largest count-up
+sits over the club badge (TC-29); after Clear All the last loaded speaker stays in the name field as "Not on the
+agenda". Log: test-runs/2026-12-30-timer-core-refresh/run.md (in the hamlet worktree).
+Run 2026-12-31 (33d4037 = dev tip, after c93e780 (#351, #346) and #356's helpers; dev e9b6be74 with FLAGS_FORCE
+"1,new_look=0", Zoom for Mac 7.3.0, Claude Test Club, ChairToast1 0:30/0:45/1:00): TC-16 and TC-29 rerun, both pass.
+TC-16: shots at 2, 10, 28, 32, 43, 47, 58, 62, 70 s show blue, green 00:32, yellow 00:47, red 01:02 with the count-up whole
+and ticking; `card_color_applied` x3: `readout_lane: true`, `readout_lag_ms_max` 125, 55 and 73 ms, camera 1280x720,
+`camera_size_source: reported`. TC-29: Timer + Camera (running, red): + three times gives the largest, + dimmed, all five
+characters inside the frame; dragged to the top right and the bottom left it stays whole and inside the frame (top right
+still sits over the club badge); − five times gives the smallest, − dimmed. Timer Only (started from the smallest size):
++ seven times, then − eight times, each dims at its end, the time goes on, largest and smallest whole on the card. Not
+rerun: TC-31 parts 1-5 (they need Windows, see below), the other steps of the 8535ecf run, Windows. Helpers: the orca
+backend (background input) drove snap.sh, act.sh, ax.sh and scroll.sh; cliclick only for the two corner drags. Findings:
+the first START click after switching to Timer Only only focused the panel (a second click started it); Zoom's toolbar
+hid itself and the Apps icon opened the view menu (Window → Always Show Meeting Controls pinned it; the menu item may
+still be ticked after the run). `readout_scale_adjusted` arrived once (0.36), not per press. Log:
+test-runs/2026-12-31-timer-core-recheck/run.md (in the hamlet worktree).
 
 ### TC-16 · auto · The count-up keeps going through a card change (#266)
 Needs `readout_lane` on (dev's FLAGS_FORCE "1,new_look=0" turns it on). Timer + Camera, camera
