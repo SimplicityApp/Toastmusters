@@ -147,7 +147,7 @@ step group.**
 | Picked when | `orca computer capabilities` answers with click + background input | otherwise, or `ZT_BACKEND=cliclick` |
 | Look | screenshot of Zoom's own window (works while another app covers it) at 1x | `screencapture` of the display (full-res png + ≤1600 px view) |
 | Click | into the window in the background; no raise, no pointer move | `cliclick`, only if Zoom is frontmost and the notice was given (exit 3 otherwise) |
-| Element clicks, waiting on text | `ax.sh click "Start"`, `ax.sh find`, `ax.sh tree`, `waitfor.sh text` | not available (`ax.sh` exits 4): use `snap.sh` + `act.sh` |
+| Element clicks, waiting on text | `ax.sh click "Start"`, `ax.sh find`, `ax.sh tree`, `waitfor.sh text` | not available (`ax.sh` exits 5): use `snap.sh` + `act.sh` |
 | Before the first click | none | rest of the 60 s notice, minus the Mac's idle time |
 
 The choice is made once per run (`test-runs/.bin/backend`, cleared by `new-run.sh`);
@@ -170,6 +170,17 @@ Use `ax.sh` for Zoom's own chrome (meeting toolbar, More → Apps, dialogs, the 
 the element is in the tree; it needs no screenshot and no coordinates. Zoom does not expose every
 element (gotchas.md: some popovers), and the sidebar app is a web view, so look at the tree once
 (`ax.sh tree`, `ax.sh find <text>`) before relying on it, and use `act.sh` where an element is missing.
+`ax.sh click` follows `click.sh`'s reply rules (one shared function): exit 3 = nothing clicked
+(`background_unavailable`: it never falls back to cliclick, use `snap.sh` + `act.sh`; or the window is
+stale: look again), exit 4 = unclear, it may have clicked, never click again (also when the second
+`--activate` click fails after the first landed), exit 5 = no tree on the cliclick backend.
+
+Which window `zt_orca_window` returns: the `list-windows` entry titled `ZT_WINDOW`, else the first usable
+one. When `list-windows` is empty it asks `get-app-state` (window `--window-index` 0 to 5 if the answer is
+not the wanted title) and says on stderr which window it kept when none matches. Not proven until a real
+Zoom run: which window `get-app-state` answers without a selector, whether `--window-index` counts from 0
+or 1, and what id that window carries. Check `lastwin.json` and the stderr line against the meeting window
+before the first click.
 
 Long waits (a speech through green/yellow/red): `$S/capture-timeline.sh --start X,Y --region
 x,y,w,h 8:blue 36:green 50:yellow 66:red` in the background, then Read the shots.

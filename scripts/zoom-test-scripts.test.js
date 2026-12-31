@@ -18,7 +18,21 @@ const FAKE_ORCA = `#!/bin/sh
 echo "orca $*" >> "$FAKE_LOG"
 case "$2" in
   capabilities) echo "click background=true";;
-  list-windows) echo '{"result":{"windows":[${JSON.stringify(WINDOW)}]}}';;
+  list-windows) printf '{"result":{"windows":%s}}\\n' "$FAKE_WINDOWS";;
+  get-app-state)
+    sel=""; prev=""
+    for a in "$@"; do
+      [ "$prev" = --window-index ] && sel="$a"; [ "$prev" = --window-id ] && sel=id; prev=$a
+    done
+    case "$sel" in
+      id) w="$FAKE_ID_WINDOW";;
+      0) w="$FAKE_SNAP_0";; 1) w="$FAKE_SNAP_1";; 2) w="$FAKE_SNAP_2";;
+      3) w="$FAKE_SNAP_3";; 4) w="$FAKE_SNAP_4";; 5) w="$FAKE_SNAP_5";;
+      *) w="$FAKE_SNAP_DEFAULT";;
+    esac
+    if [ -z "$w" ]; then echo '{"ok":false,"error":{"code":"window_not_found"}}'; exit 1; fi
+    printf '{"ok":true,"result":{"snapshot":{"window":%s,"treeText":"%s"}}}\\n' "$w" "$FAKE_TREE";;
+  wait) exit 0;;
   click)
     n=$(grep -c '^orca computer click' "$FAKE_LOG")
     mode="$FAKE_ORCA_CLICK"; [ "$n" -ge 2 ] && [ -n "$FAKE_ORCA_CLICK2" ] && mode="$FAKE_ORCA_CLICK2"
@@ -57,7 +71,7 @@ function setup() {
 }
 function sh(script, args = [], env = {}) {
   const r = spawnSync('zsh', [join(dir, '.claude/skills/zoom-app-testing/scripts', script), ...args], {
-    env: { HOME: process.env.HOME, PATH: `${bin}:/usr/bin:/bin`, FAKE_LOG: log, ZT_BACKEND: 'orca', ZT_ORCA_TIMEOUT: '1', ...env },
+    env: { HOME: process.env.HOME, FAKE_WINDOWS: JSON.stringify([WINDOW]), FAKE_ID_WINDOW: JSON.stringify(WINDOW), FAKE_TREE: '12 button Start', PATH: `${bin}:/usr/bin:/bin`, FAKE_LOG: log, ZT_BACKEND: 'orca', ZT_ORCA_TIMEOUT: '1', ...env },
     encoding: 'utf8',
     timeout: 20000,
   });
@@ -265,6 +279,197 @@ describe.skipIf(!runnable)('zoom-app-testing shell scripts', () => {
       const r = sh('act.sh', ['v.png', '1', '2', 'step'], { FAKE_ORCA_CLICK: 'garbage', FAKE_RUNLOG: runlog });
       expect(r.code).toBe(4);
       expect(readFileSync(runlog, 'utf8')).toMatch(/exit 4/);
+    });
+  });
+
+  describe('ZT_ORCA_APP', () => {
+    const orcaCalls = (c, verb) => c.filter((l) => l.startsWith(`orca computer ${verb}`));
+    const setRun = () => {
+      const run = join(dir, 'test-runs/2026-12-31-t');
+      mkdirSync(join(run, 'shots'), { recursive: true });
+      writeFileSync(join(dir, 'test-runs/.current'), run + '\n');
+    };
+    // click (cached window -> no lookup), list-windows + get-app-state (window lookup), wait (waitfor.sh)
+    const drive = (env) => {
+      setRun();
+      const all = [];
+      const take = (r) => { all.push(...r.calls); writeFileSync(log, ''); return r; };
+      take(sh('click.sh', ['300,200'], { FAKE_ORCA_CLICK: 'ok', ...env }));
+      take(sh('ax.sh', ['tree'], { FAKE_WINDOWS: '[]', FAKE_SNAP_DEFAULT: JSON.stringify(WINDOW), ...env }));
+      take(sh('waitfor.sh', ['text', 'Start', '--timeout', '1'], env));
+      take(sh('waitfor.sh', ['window', 'Zoom Meeting', '--timeout', '1'], env));
+      return all.filter((l) => !l.startsWith('orca computer capabilities'));
+    };
+
+    it('defaults to the bundle id us.zoom.xos on click, list-windows, get-app-state and wait', () => {
+      const calls = drive({});
+      for (const verb of ['click', 'list-windows', 'get-app-state', 'wait']) {
+        const v = calls.filter((l) => l.startsWith(`orca computer ${verb}`));
+        expect(v.length, verb).toBeGreaterThan(0);
+        for (const l of v) expect(l, l).toContain('--app us.zoom.xos ');
+      }
+      expect(calls.some((l) => l.includes('--app zoom.us'))).toBe(false);
+    });
+
+    it('passes a ZT_ORCA_APP override to every orca call', () => {
+      const calls = drive({ ZT_ORCA_APP: 'com.example.other' });
+      for (const verb of ['click', 'list-windows', 'get-app-state', 'wait']) {
+        const v = calls.filter((l) => l.startsWith(`orca computer ${verb}`));
+        expect(v.length, verb).toBeGreaterThan(0);
+        for (const l of v) expect(l, l).toContain('--app com.example.other ');
+      }
+      expect(calls.some((l) => l.includes('us.zoom.xos'))).toBe(false);
+    });
+  });
+
+  describe('zt_orca_window', () => {
+    const MEETING = { ...WINDOW, id: 9, title: 'Zoom Meeting' };
+    const HOME = { ...WINDOW, id: 3, title: 'Zoom Workplace', x: 10, y: 10 };
+    const j = (o) => JSON.stringify(o);
+    // runs the function itself, so stdout and stderr are the function's own
+    const win = (env = {}) => {
+      const r = spawnSync('zsh', ['-c', `source ${join(dir, '.claude/skills/zoom-app-testing/scripts/_env.sh')}; zt_orca_window`], {
+        env: { HOME: process.env.HOME, FAKE_WINDOWS: '[]', PATH: `${bin}:/usr/bin:/bin`, FAKE_LOG: log, ZT_BACKEND: 'orca', ...env },
+        encoding: 'utf8',
+      });
+      return { code: r.status, out: r.stdout.trim(), err: r.stderr, calls: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+    };
+
+    it('list-windows answers: prefers the meeting window, no get-app-state needed', () => {
+      const r = win({ FAKE_WINDOWS: j([HOME, MEETING]) });
+      expect(JSON.parse(r.out).id).toBe(9);
+      expect(r.calls.filter((l) => l.includes('get-app-state'))).toHaveLength(0);
+    });
+
+    it('empty list-windows, then the snapshot window', () => {
+      const r = win({ FAKE_SNAP_DEFAULT: j(MEETING) });
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.out)).toMatchObject({ id: 9, x: 100, y: 50, width: 800, height: 600, title: 'Zoom Meeting' });
+      expect(r.err).toBe('');
+      expect(existsSync(join(dir, 'test-runs/.bin/lastwin.json'))).toBe(true);
+    });
+
+    it('home window first, meeting window second: finds the meeting window by --window-index', () => {
+      const r = win({ FAKE_SNAP_DEFAULT: j(HOME), FAKE_SNAP_0: j(HOME), FAKE_SNAP_1: j(MEETING) });
+      expect(JSON.parse(r.out).id).toBe(9);
+      expect(r.err).toBe('');
+      expect(r.calls.filter((l) => l.includes('--window-index'))).not.toHaveLength(0);
+    });
+
+    it('no meeting window anywhere: keeps the first usable window, names it on stderr, stdout stays JSON', () => {
+      const r = win({ FAKE_SNAP_DEFAULT: j(HOME), FAKE_SNAP_0: j(HOME) });
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.out).id).toBe(3);
+      expect(r.err).toMatch(/Zoom Workplace/);
+      expect(r.err).toMatch(/Zoom Meeting/);
+    });
+
+    it('honours ZT_WINDOW as the wanted title', () => {
+      const r = win({ ZT_WINDOW: 'Zoom Workplace', FAKE_SNAP_DEFAULT: j(MEETING), FAKE_SNAP_1: j(HOME) });
+      expect(JSON.parse(r.out).id).toBe(3);
+      expect(r.err).toBe('');
+    });
+
+    it('skips an offscreen or minimized default window and uses the next usable one', () => {
+      for (const bad of [{ isOffscreen: true }, { isMinimized: true }]) {
+        const r = win({ FAKE_SNAP_DEFAULT: j({ ...MEETING, ...bad }), FAKE_SNAP_2: j({ ...MEETING, id: 11 }) });
+        expect(JSON.parse(r.out).id).toBe(11);
+      }
+    });
+
+    it('an offscreen or minimized window alone is no window', () => {
+      for (const bad of [{ isOffscreen: true }, { isMinimized: true }]) {
+        const r = win({ FAKE_SNAP_DEFAULT: j({ ...MEETING, ...bad }) });
+        expect(r.code).toBe(1);
+        expect(r.out).toBe('');
+      }
+    });
+
+    it.each([['"none"', 'none'], ['empty', ''], ['missing', undefined]])('a snapshot window with id %s is no window', (_n, id) => {
+      const w = { ...MEETING };
+      if (id === undefined) delete w.id; else w.id = id;
+      const r = win({ FAKE_SNAP_DEFAULT: j(w) });
+      expect(r.code).toBe(1);
+      expect(r.out).toBe('');
+    });
+
+    it('no window at all returns 1 and writes nothing', () => {
+      const r = win();
+      expect(r.code).toBe(1);
+      expect(existsSync(join(dir, 'test-runs/.bin/lastwin.json'))).toBe(false);
+    });
+
+    it('click.sh with no window at all still falls back to cliclick, behind its guards', () => {
+      const ok = sh('click.sh', ['300,200'], { FAKE_WINDOWS: '[]', CLAIM_AWAY: '1' });
+      expect(ok.code).toBe(0);
+      expect(clicks(ok.calls)).toHaveLength(0);
+      expect(cliclicks(ok.calls)).toEqual(['cliclick c:300,200']);
+      writeFileSync(log, '');
+      const busy = sh('click.sh', ['300,200'], { FAKE_WINDOWS: '[]', FAKE_IDLE: '3' });
+      expect(busy.code).toBe(3);
+      expect(cliclicks(busy.calls)).toHaveLength(0);
+    });
+  });
+
+  describe('ax.sh click', () => {
+    const ax = (env = {}, extra = []) => sh('ax.sh', ['click', 'Start', ...extra], { FAKE_TREE: '12 button Start', ...env });
+
+    it('clicks the element once and exits 0', () => {
+      const r = ax({ FAKE_ORCA_CLICK: 'ok' });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/clicked: /);
+      expect(clicks(r.calls)).toHaveLength(1);
+      expect(clicks(r.calls)[0]).toContain('--element-index 12');
+    });
+
+    it.each(['hang', 'empty', 'garbage', 'bare', 'err:action_timeout', 'err:accessibility_error', 'err:window_not_focused', 'err:odd_code'])(
+      'exits 4 with one click and no "clicked" on an unclear reply (%s)',
+      (mode) => {
+        const r = ax({ FAKE_ORCA_CLICK: mode }, ['--activate']);
+        expect(r.code).toBe(4);
+        expect(r.err).toMatch(/UNCLEAR/);
+        expect(r.out).not.toMatch(/clicked/);
+        expect(clicks(r.calls)).toHaveLength(1);
+      },
+    );
+
+    it.each(['window_stale', 'window_not_found'])('exits 3 and drops the cached window on %s', (code) => {
+      const r = ax({ FAKE_ORCA_CLICK: `err:${code}` });
+      expect(r.code).toBe(3);
+      expect(r.err).toMatch(/new look/);
+      expect(clicks(r.calls)).toHaveLength(1);
+      expect(existsSync(join(dir, 'test-runs/.bin/lastwin.json'))).toBe(false);
+    });
+
+    it('exits 3 on background_unavailable and never calls cliclick', () => {
+      const r = ax({ FAKE_ORCA_CLICK: 'err:background_unavailable', CLAIM_AWAY: '1' });
+      expect(r.code).toBe(3);
+      expect(r.err).toMatch(/act\.sh/);
+      expect(clicks(r.calls)).toHaveLength(1);
+      expect(cliclicks(r.calls)).toHaveLength(0);
+    });
+
+    it('--activate: two clicks when both land', () => {
+      const r = ax({ FAKE_ORCA_CLICK: 'ok' }, ['--activate']);
+      expect(r.code).toBe(0);
+      expect(clicks(r.calls)).toHaveLength(2);
+    });
+
+    it.each(['err:action_timeout', 'err:window_stale', 'err:background_unavailable', 'hang'])(
+      '--activate: a second click answering %s exits 4, says the first landed, and prints no "clicked"',
+      (mode) => {
+        const r = ax({ FAKE_ORCA_CLICK: 'ok', FAKE_ORCA_CLICK2: mode }, ['--activate']);
+        expect(r.code).toBe(4);
+        expect(r.err).toMatch(/first click .* landed/);
+        expect(r.out).not.toMatch(/clicked/);
+        expect(clicks(r.calls)).toHaveLength(2);
+        expect(cliclicks(r.calls)).toHaveLength(0);
+      },
+    );
+
+    it('uses exit 5, not 4, for "no tree on the cliclick backend"', () => {
+      const r = sh('ax.sh', ['tree'], { ZT_BACKEND: 'cliclick' });
+      expect(r.code).toBe(5);
     });
   });
 });

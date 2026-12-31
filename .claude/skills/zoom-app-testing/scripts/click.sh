@@ -21,25 +21,9 @@ p="$1"; shift; [ -z "$p" ] && { echo "usage: click.sh X,Y [--activate] [--app na
 [[ "$p" =~ '^-?[0-9]+(\.[0-9]+)?,-?[0-9]+(\.[0-9]+)?$' ]] || { echo "bad point '$p': expected X,Y" >&2; exit 1; }
 act=""; app="zoom.us"
 while [ -n "$1" ]; do case $1 in --activate) act=1; shift;; --app) need_args "$1" $# 2; app=$2; shift 2;; *) shift;; esac; done
-# oc <wx> <wy> <window id>: 0 = clicked, 1 = orca said nothing was sent and the point is still valid
-# (background_unavailable), 2 = unclear (may have clicked), 3 = the window is gone or stale.
-oc() {
-  local out pid i max=$(( ${ZT_ORCA_TIMEOUT:-15} * 10 )); out=$(mktemp)
-  orca computer click --app "$ZT_ORCA_APP" --window-id "$3" --x $1 --y $2 --no-screenshot --json >"$out" 2>/dev/null &
-  pid=$!; i=0
-  while kill -0 $pid 2>/dev/null; do
-    i=$((i+1)); [ $i -gt $max ] && { kill $pid 2>/dev/null; rm -f "$out"; return 2; }
-    sleep 0.1
-  done
-  wait $pid 2>/dev/null
-  if jq -e '.ok == true' "$out" >/dev/null 2>&1; then rm -f "$out"; return 0; fi
-  local code; code=$(jq -r 'select(.ok == false) | .error.code // empty' "$out" 2>/dev/null); rm -f "$out"
-  case $code in
-    background_unavailable) return 1;;
-    window_not_found|window_stale) return 3;;
-    *) return 2;;
-  esac
-}
+# oc <wx> <wy> <window id>: zt_orca_click (backend.sh): 0 clicked, 1 nothing sent (background_unavailable),
+# 2 unclear (may have clicked), 3 the window is gone or stale.
+oc() { zt_orca_click "$3" --x $1 --y $2; }
 if [ "$(zt_backend)" = orca ] && [ "$app" = "$ZT_APP" ]; then
   w=$(cat "$BIN/lastwin.json" 2>/dev/null); [ -n "$w" ] || w=$(zt_orca_window)
   if [ -n "$w" ]; then
