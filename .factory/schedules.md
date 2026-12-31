@@ -31,7 +31,7 @@ Run the Toastmusters factory's Zoom station on this Mac. This is an unattended d
    - `git fetch origin && git switch --detach origin/dev`.
 
 4. Run the station. Read these files from disk and follow them: `CLAUDE.md`, `.factory/README.md`, then `.claude/skills/factory-zoom/SKILL.md` with the argument `next`. When it says so, read and follow `.claude/skills/zoom-app-testing/SKILL.md` and `.claude/skills/factory-report/SKILL.md`. Read them as files: this session may have started before those skills were checked out, so their slash commands may not exist.
-   - Post the take-the-Mac notice and wait 60 s, as the skill says. The user may be at the Mac.
+   - Post the take-the-Mac notice, then run `claim-mac.sh`, as the skill says: no wait on the orca backend; on the cliclick backend it waits out what is left of 60 s after the Mac's idle time. The user may be at the Mac, and a cliclick click or scroll is refused without that notice.
    - If `click.sh` refuses, the user is back: do the skill's step 5 (remove `zoom:testing`, comment that the run is waiting), then go to step 5 below.
    - Skip human-only steps and sign-in prompts as the skill says, and list them. Don't wait for an answer.
    - When a PR finishes, start the next PR labelled `needs:zoom-test` only if it is before 17:45 and the last run didn't fail.

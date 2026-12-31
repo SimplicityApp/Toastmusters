@@ -15,7 +15,7 @@ case $cmd in
   find) state "$1" | grep -iF -- "$1" | grep -E '^[[:space:]]*[0-9]+ ';;
   click)
     text=$1; shift; act=""; nth=1
-    while [ -n "$1" ]; do case $1 in --activate) act=1; shift;; --nth) nth=$2; shift 2;; *) shift;; esac; done
+    while [ -n "$1" ]; do case $1 in --activate) act=1; shift;; --nth) need_args "$1" $# 2; nth=$2; shift 2;; *) shift;; esac; done
     lines=$(state "$text" | grep -iF -- "$text" | grep -E '^[[:space:]]*[0-9]+ ')
     pick=$(print -r -- "$lines" | grep -iE '[0-9]+ (button|link|menu item|menu button|checkbox|radio button|tab|pop up button|switch|text field)' | sed -n "${nth}p")
     [ -n "$pick" ] || pick=$(print -r -- "$lines" | sed -n "${nth}p")

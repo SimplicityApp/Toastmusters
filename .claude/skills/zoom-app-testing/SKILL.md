@@ -112,14 +112,22 @@ step group.**
      for what Zoom shows. With neither it pauses `--settle` (0.7 s). A wait that times out is
      logged in `run.md` and shown as ⚠️, not fatal.
    - `--activate` in the Zoom panel when a first click only highlights; never on dropdowns/toggles.
-   - Exit 3 = **the user is using the Mac** (cliclick backend, Zoom not frontmost): stop, say
-     what you were about to do, and wait for them to hand it back. Never "fix" it by forcing
-     Zoom to the front mid-task, and never fire a test click at arbitrary coordinates (a click
-     at 10,10 opens the Apple menu). Typing (`cliclick t:`) has no guard, so check the frontmost
-     app yourself before typing. The orca backend has no such refusal: it never touches the
-     user's pointer.
+   - Exit 3 = **nothing was clicked**: the user is using the Mac (a cliclick click while Zoom is
+     not frontmost), the 60 s notice was not given (see §3a), or the point is outside Zoom's
+     window. Stop, say what you were about to do, and wait for them to hand it back. Never "fix"
+     it by forcing Zoom to the front mid-task, and never fire a test click at arbitrary
+     coordinates (a click at 10,10 opens the Apple menu). Exit 4 = **orca gave no clear answer
+     and the click may have landed** (timeout, no reply, unreadable reply, or the second click of
+     `--activate` failed): never click again and never fall back; look at a snapshot, then decide.
+   - Typing (`cliclick t:`, `cliclick kp:`) has no guard of its own, and it is the same on the orca
+     backend: `cliclick` always goes to the user's real keyboard and whatever app is frontmost.
+     Before any `cliclick` typing, check the frontmost app yourself (`frontmost_app` from
+     `_env.sh` must print `zoom.us`) and that the 60 s notice was given (`claim-mac.sh` on the
+     cliclick backend, or the Mac idle). On the orca backend prefer `ax.sh click`, which goes to the
+     window in the background. `scroll.sh` has the click guards
+     (frontmost app, notice, point inside the window) on both backends.
    - The pieces still work alone: `to-pt.sh <view.png> <vx> <vy>` → `X,Y`, `click.sh X,Y
-     [--activate]`, `cliclick t:"text"`, `cliclick kp:return`, `$S/scroll.sh X,Y -10`.
+     [--activate]`, `cliclick t:"text"` (guard it yourself, above), `cliclick kp:return`, `$S/scroll.sh X,Y -10`.
 3. **Prefer evidence that doesn't depend on reading pixels:** `$S/reqs.sh 5` (route + status),
    the club/state API, `localStorage` via a page script, KV (`$S/w.sh kv key get …`; allow
    ~60 s after a write — reads are cached).
@@ -137,13 +145,19 @@ step group.**
 |---|---|---|
 | Picked when | `orca computer capabilities` answers with click + background input | otherwise, or `ZT_BACKEND=cliclick` |
 | Look | screenshot of Zoom's own window (works while another app covers it) at 1x | `screencapture` of the display (full-res png + ≤1600 px view) |
-| Click | into the window in the background; no raise, no pointer move | `cliclick`, only if Zoom is frontmost (exit 3 otherwise) |
+| Click | into the window in the background; no raise, no pointer move | `cliclick`, only if Zoom is frontmost and the notice was given (exit 3 otherwise) |
 | Element clicks, waiting on text | `ax.sh click "Start"`, `ax.sh find`, `ax.sh tree`, `waitfor.sh text` | not available (`ax.sh` exits 4): use `snap.sh` + `act.sh` |
 | Before the first click | none | rest of the 60 s notice, minus the Mac's idle time |
 
 The choice is made once per run (`test-runs/.bin/backend`, cleared by `new-run.sh`);
-`ZT_BACKEND=orca|cliclick` forces one. If an orca snapshot or click fails, that one call falls
-back to the cliclick path and says so on stderr. A region snapshot (`snap.sh <name> x y w h`)
+`ZT_BACKEND=orca|cliclick` forces one. If an orca snapshot fails, that call falls back to
+`screencapture` and says so on stderr. A click falls back to `cliclick` only when it is certain
+orca did not click: orca answered that it refused, or the app has no window for it. That fallback
+moves the user's real pointer, so it needs the same frontmost-Zoom guard and the 60 s notice as
+the cliclick backend: `claim-mac.sh` on the cliclick backend stamps the run, and so does an idle Mac
+(60 s or more) or `CLAIM_AWAY=1`. The orca backend's `claim-mac.sh` stamps nothing, so on an
+occupied Mac the fallback is refused (exit 3) instead of moving the pointer. A timeout, no reply,
+or a reply `click.sh` cannot read is not a refusal: it exits 4 and never falls back. A region snapshot (`snap.sh <name> x y w h`)
 always uses `screencapture`: it is how to get exact pixels, e.g. colours on the video. The app is
 `ZT_APP` (default `zoom.us`), the window `ZT_WINDOW` (default `Zoom Meeting`).
 
