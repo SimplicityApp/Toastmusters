@@ -38,6 +38,9 @@ jobs:
           npm ci --prefix apps/zoom-app
           npm ci --prefix apps/web
           npm ci --prefix apps/table-topics
+      # Errors fail the job; warnings do not (eslint exits 0 on warnings alone).
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
       - name: Zoom-client specs are well formed
@@ -104,8 +107,10 @@ jobs:
         run: npx playwright install chromium webkit
       - name: Web e2e
         run: ${{ matrix.run }}
+      # On green runs too, so the screenshots a spec attaches can be looked at without a
+      # failure. Skipped only when the run was cancelled (concurrency above).
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report-${{ matrix.name }} # unique within a run, or the upload fails
           path: playwright-report/
