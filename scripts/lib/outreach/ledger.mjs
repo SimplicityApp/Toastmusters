@@ -182,6 +182,52 @@ export function updateClub(db, id, input, { now = new Date() } = {}) {
 }
 
 /**
+ * An address both rows hold: the kept contact's known facts win and its blanks
+ * come from the old one. The basis, its note and its date move as one group.
+ * A different known basis on the old row is written down as evidence, never
+ * swapped in. Messages that went to the old contact now point at the kept one.
+ */
+function mergeSharedContacts(db, fromId, intoId) {
+  const pairs = db
+    .prepare('SELECT old.id AS old_id, kept.id AS kept_id FROM contacts old JOIN contacts kept ON kept.address = old.address AND kept.club_id = ? WHERE old.club_id = ?')
+    .all(intoId, fromId);
+  for (const pair of pairs) {
+    const [old, kept] = [getContact(db, pair.old_id), getContact(db, pair.kept_id)];
+    const fill = {};
+    for (const name of ['name', 'role', 'verified_on']) if (isBlank(kept[name]) && !isBlank(old[name])) fill[name] = old[name];
+    if (kept.basis === 'unknown' && old.basis !== 'unknown') {
+      Object.assign(fill, { basis: old.basis, basis_note: old.basis_note, basis_on: old.basis_on });
+      // A published address needs the page it is published on.
+      if (old.basis === 'published' && !hostOf(kept.source) && hostOf(old.source)) fill.source = old.source;
+    } else if (old.basis !== 'unknown' && (old.basis !== kept.basis || old.basis_note !== kept.basis_note || old.basis_on !== kept.basis_on)) {
+      addEvidence(db, intoId, {
+        kind: 'other',
+        note: `Merged contact ${old.address}: the other row recorded basis ${old.basis} (${old.basis_note}), source ${old.source}; this row keeps ${kept.basis}.`,
+        observedOn: old.basis_on,
+      });
+    }
+    const names = Object.keys(fill);
+    if (names.length) db.prepare(`UPDATE contacts SET ${names.map((name) => `${name} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(fill), kept.id);
+    db.prepare('UPDATE messages SET contact_id = ? WHERE contact_id = ?').run(kept.id, old.id);
+    db.prepare('DELETE FROM contacts WHERE id = ?').run(old.id);
+  }
+}
+
+/** Evidence both rows hold is one fact: the kept row takes the link and the source it lacked. */
+function mergeSharedEvidence(db, fromId, intoId) {
+  const pairs = db
+    .prepare(
+      `SELECT old.source_url AS url, old.related_club_id AS related, kept.id AS kept_id FROM evidence old
+       JOIN evidence kept ON kept.club_id = ? AND kept.kind = old.kind AND kept.observed_on = old.observed_on AND kept.note = old.note WHERE old.club_id = ?`
+    )
+    .all(intoId, fromId);
+  for (const { url, related, kept_id: keptId } of pairs) {
+    const link = related === fromId || related === intoId ? null : related;
+    db.prepare('UPDATE evidence SET source_url = coalesce(source_url, ?), related_club_id = coalesce(related_club_id, ?) WHERE id = ?').run(url, link, keptId);
+  }
+}
+
+/**
  * Two rows turned out to be one club: everything known about `fromId` goes to
  * `intoId`, whose own facts win, and the row `fromId` is deleted.
  */
@@ -192,7 +238,9 @@ export function mergeClubs(db, fromId, intoId, now = new Date()) {
   const campaign = db.prepare('SELECT campaign_id FROM messages WHERE club_id = ? AND campaign_id IS NOT NULL UNION SELECT id FROM campaigns WHERE reference_club_id = ?').get(fromId, fromId);
   if (campaign) throw new Error(`${from.name} is part of campaign ${campaign.campaign_id}. Merge the other row into it instead.`);
   inTransaction(db, () => {
-    // What both rows hold stays with the old row and goes with it.
+    // A contact or evidence both rows hold would collide: fold the old one into the kept one first.
+    mergeSharedContacts(db, fromId, intoId);
+    mergeSharedEvidence(db, fromId, intoId);
     for (const table of ['contacts', 'evidence', 'messages', 'outcomes']) db.prepare(`UPDATE OR IGNORE ${table} SET club_id = ? WHERE club_id = ?`).run(intoId, fromId);
     db.prepare('UPDATE evidence SET related_club_id = ? WHERE related_club_id = ?').run(intoId, fromId);
     // A link between the two rows links nothing now.

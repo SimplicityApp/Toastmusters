@@ -167,6 +167,76 @@ describe('two rows that are one club', () => {
     expect(listEvidence(db, kept)[0].related_club_id).toBeNull();
   });
 
+  describe('with a contact both rows hold', () => {
+    const pair = () => {
+      const db = testLedger();
+      const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name }).id);
+      const both = (id) => addContact(db, id, { kind: 'club_inbox', address: 'both@river.example', source: 'given' }, NOW).id;
+      return { db, kept, twin, keptContact: both(kept), twinContact: both(twin) };
+    };
+
+    it('moves the basis, its note and its date together onto a kept contact that had none', () => {
+      const { db, kept, twin, keptContact, twinContact } = pair();
+      setBasis(db, twinContact, { basis: 'express', note: 'asked us by email', on: '2026-12-01' });
+      mergeClubs(db, twin, kept, NOW);
+      expect(listContacts(db, kept)).toHaveLength(1);
+      expect(getContact(db, keptContact)).toMatchObject({ basis: 'express', basis_note: 'asked us by email', basis_on: '2026-12-01' });
+    });
+
+    it('keeps the kept basis whole, fills its blanks, and writes the other basis down as evidence', () => {
+      const { db, kept, twin, keptContact, twinContact } = pair();
+      db.prepare('UPDATE contacts SET name = ?, role = ?, verified_on = ? WHERE id = ?').run('Sam', 'President', '2026-11-01', twinContact);
+      db.prepare('UPDATE contacts SET name = ? WHERE id = ?').run('Kept Name', keptContact);
+      setBasis(db, keptContact, { basis: 'inquiry', note: 'they wrote first', on: '2026-12-05' });
+      setBasis(db, twinContact, { basis: 'express', note: 'asked us by email', on: '2026-12-01', source: 'given' });
+      db.prepare('UPDATE contacts SET verified_on = ? WHERE id = ?').run('2026-11-01', twinContact);
+      mergeClubs(db, twin, kept, NOW);
+      expect(getContact(db, keptContact)).toMatchObject({
+        name: 'Kept Name', role: 'President', verified_on: '2026-11-01', basis: 'inquiry', basis_note: 'they wrote first', basis_on: '2026-12-05',
+      });
+      const [note] = listEvidence(db, kept);
+      expect(note).toMatchObject({ kind: 'other', observed_on: '2026-12-01' });
+      expect(note.note).toContain('both@river.example');
+      expect(note.note).toContain('express (asked us by email)');
+    });
+
+    it('leaves a recorded basis alone when the old contact has none', () => {
+      const { db, kept, twin, keptContact } = pair();
+      setBasis(db, keptContact, { basis: 'customer', note: 'paid in 2026', on: '2026-12-05' });
+      mergeClubs(db, twin, kept, NOW);
+      expect(getContact(db, keptContact)).toMatchObject({ basis: 'customer', basis_note: 'paid in 2026', basis_on: '2026-12-05' });
+      expect(listEvidence(db, kept)).toHaveLength(0);
+    });
+
+    it('points the messages that went to the old contact at the kept one', () => {
+      const { db, kept, twin, keptContact, twinContact } = pair();
+      const send = (club, contact) =>
+        Number(db.prepare("INSERT INTO messages (club_id, contact_id, channel, status, created_at) VALUES (?, ?, 'email', 'draft', ?)").run(club, contact, NOW.toISOString()).lastInsertRowid);
+      const message = send(twin, twinContact);
+      mergeClubs(db, twin, kept, NOW);
+      expect(db.prepare('SELECT club_id, contact_id FROM messages WHERE id = ?').get(message)).toEqual({ club_id: kept, contact_id: keptContact });
+    });
+  });
+
+  it('keep the source and the link of evidence both rows hold', () => {
+    const db = testLedger();
+    const [kept, twin, other] = ['River Speakers', 'River Speaker Club', 'Lake Speakers'].map((name) => upsertClub(db, { name }).id);
+    addEvidence(db, kept, { kind: 'public_listing', note: 'listed', observedOn: '2026-12-01' });
+    addEvidence(db, twin, { kind: 'public_listing', note: 'listed', sourceUrl: 'https://listing.example/river', relatedClubId: other, observedOn: '2026-12-01' });
+    mergeClubs(db, twin, kept, NOW);
+    expect(listEvidence(db, kept)).toHaveLength(1);
+    expect(listEvidence(db, kept)[0]).toMatchObject({ source_url: 'https://listing.example/river', related_club_id: other });
+  });
+
+  it('keep what the kept evidence already says over the old row\'s', () => {
+    const db = testLedger();
+    const [kept, twin, a, b] = ['River Speakers', 'River Speaker Club', 'Lake Speakers', 'Hill Speakers'].map((name) => upsertClub(db, { name }).id);
+    addEvidence(db, kept, { kind: 'warm_path', note: 'knows them', sourceUrl: 'https://kept.example', relatedClubId: a, observedOn: '2026-12-01' });
+    addEvidence(db, twin, { kind: 'warm_path', note: 'knows them', sourceUrl: 'https://old.example', relatedClubId: b, observedOn: '2026-12-01' });
+    mergeClubs(db, twin, kept, NOW);
+    expect(listEvidence(db, kept)[0]).toMatchObject({ source_url: 'https://kept.example', related_club_id: a });
+  });
+
   it('keep a stop that either of them had', () => {
     const db = testLedger();
     const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name }).id);
