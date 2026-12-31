@@ -1,15 +1,18 @@
 import { afterEach, describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCampaign, logTouch, pickClub, recordOutcome } from './campaigns.mjs';
-import { backupLedger, ledgerPath, openLedger, plainly } from './db.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { backupLedger, ledgerPath, migrate, openLedger, plainly } from './db.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, clubHistory, findClub, getClub, getContact, listClubs, listContacts, listEvidence, mergeClubs, setBasis,
+  addContact, addEvidence, applyAppRecords, clubHistory, editClubByHand, findClub, getClub, getContact, listClubs, listContacts, listEvidence, mergeClubs, setBasis,
   suppress, suppressedAddresses, updateClub, upsertClub,
 } from './ledger.mjs';
 import { HOOK, NOW, STEPS, coldClub, referenceClub, testLedger } from './test-ledger.mjs';
 
+const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'outreach', 'migrations');
 const dirs = [];
 const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-test-'));
@@ -237,6 +240,18 @@ describe('two rows that are one club', () => {
     expect(listEvidence(db, kept)[0]).toMatchObject({ source_url: 'https://kept.example', related_club_id: a });
   });
 
+  it('keep the hand edits of both rows in the history', () => {
+    const db = testLedger();
+    const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name, usage: 'known' }).id);
+    editClubByHand(db, kept, { usage: 'active' }, { now: new Date('2026-12-23T10:00:00Z') });
+    editClubByHand(db, twin, { verified_on: '2026-12-24' }, { now: new Date('2026-12-24T10:00:00Z') });
+    mergeClubs(db, twin, kept, NOW);
+    expect(clubHistory(db, kept).map((item) => item.what)).toEqual([
+      'edited by hand on the outreach page: usage known -> active',
+      'edited by hand on the outreach page: verified_on (empty) -> 2026-12-24',
+    ]);
+  });
+
   it('keep a stop that either of them had', () => {
     const db = testLedger();
     const [kept, twin] = ['River Speakers', 'River Speaker Club'].map((name) => upsertClub(db, { name }).id);
@@ -257,6 +272,22 @@ describe('two rows that are one club', () => {
     pickClub(db, 'pilot', cold, { hook: HOOK }, NOW);
     for (const id of [reference, cold]) expect(() => mergeClubs(db, id, a)).toThrow('is part of campaign pilot');
     expect(listClubs(db)).toHaveLength(4);
+  });
+});
+
+describe('a ledger made before hand edits were recorded', () => {
+  it('still opens, keeps its clubs, and takes the new table', () => {
+    const old = join(tempDir(), 'old');
+    mkdirSync(old);
+    copyFileSync(join(MIGRATIONS, '0001_ledger.sql'), join(old, '0001_ledger.sql'));
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, old);
+    db.prepare("INSERT INTO clubs (name, name_key, created_at, updated_at) VALUES ('River Speakers', 'river speakers', 'x', 'x')").run();
+    migrate(db);
+    expect(db.prepare('SELECT name FROM clubs').all()).toEqual([{ name: 'River Speakers' }]);
+    editClubByHand(db, 1, { usage: 'known' }, { now: NOW });
+    expect(clubHistory(db, 1)).toHaveLength(1);
   });
 });
 

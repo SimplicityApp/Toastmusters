@@ -1,6 +1,6 @@
 import { request as httpRequest } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getClub, listClubs, listContacts, suppressedAddresses, upsertClub } from './ledger.mjs';
+import { clubHistory, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, suppressedAddresses, upsertClub } from './ledger.mjs';
 import { listen, pageServer } from './page.mjs';
 import { coldClub, NOW, referenceClub, testLedger } from './test-ledger.mjs';
 
@@ -143,6 +143,62 @@ describe('what it changes', () => {
     expect(await post(`/api/clubs/${id}/change`, { fields: { reference_status: 'approved' } })).toMatchObject({ status: 400, error: expect.stringContaining('reference_status') });
     expect((await post(`/api/clubs/${id}/change`, { fields: { website: 'javascript:alert(1)' } })).status).toBe(400);
     expect((await post(`/api/clubs/${id}/change`, { fields: { format: 'on the moon' } })).error).toMatch(/^format must be one of/);
+  });
+
+  describe('a hand edit of usage or verified_on', () => {
+    const edits = (id) => clubHistory(db, id).filter((item) => item.what.startsWith('edited by hand'));
+    const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+    it('goes into the club history, one entry per changed field, with old value, new value and the time', async () => {
+      const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
+      await post(`/api/clubs/${id}/change`, { fields: { usage: 'lapsed' } });
+      expect(edits(id)).toEqual([{ at: NOW.toISOString(), what: 'edited by hand on the outreach page: usage known -> lapsed' }]);
+      await post(`/api/clubs/${id}/change`, { fields: { verified_on: '2026-12-20' } });
+      expect(edits(id).map((item) => item.what)).toEqual([
+        'edited by hand on the outreach page: usage known -> lapsed',
+        'edited by hand on the outreach page: verified_on 2026-12-10 -> 2026-12-20',
+      ]);
+    });
+
+    it('is one entry for each field when both change in one save, and none for one that did not', async () => {
+      const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
+      await post(`/api/clubs/${id}/change`, { fields: { usage: 'active', verified_on: '2026-12-21', notes: 'x' } });
+      expect(edits(id)).toHaveLength(2);
+      await post(`/api/clubs/${id}/change`, { fields: { usage: 'active', verified_on: '2026-12-21' } });
+      await post(`/api/clubs/${id}/change`, { fields: { notes: 'y' } });
+      expect(edits(id)).toHaveLength(2);
+    });
+
+    it('records a cleared value as a change', async () => {
+      const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
+      await post(`/api/clubs/${id}/change`, { fields: { usage: '', verified_on: '' } });
+      expect(getClub(db, id)).toMatchObject({ usage: 'unknown', verified_on: null });
+      expect(edits(id).map((item) => item.what)).toEqual([
+        'edited by hand on the outreach page: usage known -> unknown',
+        'edited by hand on the outreach page: verified_on 2026-12-10 -> (empty)',
+      ]);
+    });
+
+    it('is not written when the save is refused, and the field change is not either', async () => {
+      const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
+      expect((await post(`/api/clubs/${id}/change`, { fields: { usage: 'lapsed', verified_on: 'not a date' } })).status).toBe(400);
+      expect((await post(`/api/clubs/${id}/change`, { fields: { usage: 'lapsed', website: 'javascript:alert(1)' } })).status).toBe(400);
+      expect((await post(`/api/clubs/${id}/change`, { fields: { usage: 'on the moon' } })).status).toBe(400);
+      expect(getClub(db, id)).toMatchObject({ usage: 'known', verified_on: '2026-12-10' });
+      expect(edits(id)).toEqual([]);
+    });
+
+    it('is no contact, message, reply or evidence, and shows in the page\'s history', async () => {
+      const id = coldClub(db, 'Riverbend Speakers', { usage: 'known', verified_on: '2026-12-10' });
+      const before = { messages: count('messages'), outcomes: count('outcomes'), evidence: listEvidence(db, id).length };
+      await post(`/api/clubs/${id}/change`, { fields: { usage: 'lapsed', verified_on: '2026-12-21' } });
+      expect({ messages: count('messages'), outcomes: count('outcomes'), evidence: listEvidence(db, id).length }).toEqual(before);
+      expect(getClub(db, id)).toMatchObject({ last_outreach_at: null, last_reply_at: null, status: 'lapsed' });
+      expect(lastWrittenTo(db, id)).toBeNull();
+      const { history, problems } = await get(`/api/clubs/${id}`);
+      expect(history.map((item) => item.what)).toContain('edited by hand on the outreach page: usage known -> lapsed');
+      expect(problems.join(' ')).not.toMatch(/hand|edit/);
+    });
   });
 
   it('records a visit and an answer, on the day they happened', async () => {

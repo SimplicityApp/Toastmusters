@@ -7,7 +7,7 @@ their own mailbox and tells the ledger.
 
 - Command: `npm run outreach -- help` (`scripts/outreach.mjs`, logic in `scripts/lib/outreach/`).
 - Page: `npm run outreach -- page`, to look through the clubs and keep them up (`scripts/outreach/page/`).
-- The ledger's shape: `scripts/outreach/migrations/0001_ledger.sql`.
+- The ledger's shape: `scripts/outreach/migrations/` (`0001_ledger.sql`, then `0002_club_edits.sql`).
 - Message templates: `scripts/outreach/templates.json`.
 - The rules in code: `scripts/lib/outreach/rules.mjs`.
 
@@ -182,7 +182,9 @@ npm run outreach -- clubs --due
 ```
 
 `verified_on` means a person looked at the club's own site or spoke to the club that day. A
-cold message needs one from the last 90 days.
+cold message needs one from the last 90 days. The page also lets you edit `verified_on` and
+`usage` by hand; each change is written to the club's history (old value, new value, time, "by
+hand on the outreach page") and is never counted as a check, a contact, a reply or evidence.
 
 ### 1. Ask the reference club
 

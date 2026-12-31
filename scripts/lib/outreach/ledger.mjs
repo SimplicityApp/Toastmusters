@@ -163,6 +163,27 @@ export function upsertClub(db, input, { overwrite = false, into, now = new Date(
   return { id: existing.id, created: false, changed, kept };
 }
 
+/** The facts a hand edit on the page leaves a history entry for. */
+const WATCHED_FIELDS = ['usage', 'verified_on'];
+
+/**
+ * A change made by hand on the outreach page. Like updateClub, but each change
+ * to usage or verified_on is also written to the club's history, in the same
+ * transaction: neither is saved without the other. It is not a check, a
+ * contact or evidence; only the history shows it.
+ */
+export function editClubByHand(db, id, input, { now = new Date() } = {}) {
+  inTransaction(db, () => {
+    const before = getClub(db, id);
+    updateClub(db, id, input, { now });
+    const after = getClub(db, id);
+    for (const field of WATCHED_FIELDS) {
+      if (before[field] === after[field]) continue;
+      db.prepare('INSERT INTO club_edits (club_id, field, old_value, new_value, at) VALUES (?, ?, ?, ?, ?)').run(id, field, before[field], after[field], now.toISOString());
+    }
+  });
+}
+
 /** Set fields of one club. A null clears a field. */
 export function updateClub(db, id, input, { now = new Date() } = {}) {
   const row = {};
@@ -241,7 +262,7 @@ export function mergeClubs(db, fromId, intoId, now = new Date()) {
     // A contact or evidence both rows hold would collide: fold the old one into the kept one first.
     mergeSharedContacts(db, fromId, intoId);
     mergeSharedEvidence(db, fromId, intoId);
-    for (const table of ['contacts', 'evidence', 'messages', 'outcomes']) db.prepare(`UPDATE OR IGNORE ${table} SET club_id = ? WHERE club_id = ?`).run(intoId, fromId);
+    for (const table of ['contacts', 'evidence', 'messages', 'outcomes', 'club_edits']) db.prepare(`UPDATE OR IGNORE ${table} SET club_id = ? WHERE club_id = ?`).run(intoId, fromId);
     db.prepare('UPDATE evidence SET related_club_id = ? WHERE related_club_id = ?').run(intoId, fromId);
     // A link between the two rows links nothing now.
     db.prepare('UPDATE evidence SET related_club_id = NULL WHERE club_id = related_club_id').run();
@@ -297,9 +318,10 @@ export const clubHistory = (db, clubId) =>
   db
     .prepare(
       `SELECT sent_at AS at, channel || CASE WHEN campaign_id IS NULL THEN '' ELSE ' (' || campaign_id || ', step ' || step || ')' END || coalesce(': ' || coalesce(note, subject), '') AS what FROM messages WHERE club_id = ? AND status = 'sent'
-       UNION ALL SELECT at, kind || coalesce(': ' || note, '') FROM outcomes WHERE club_id = ? ORDER BY 1`
+       UNION ALL SELECT at, kind || coalesce(': ' || note, '') FROM outcomes WHERE club_id = ?
+       UNION ALL SELECT at, 'edited by hand on the ' || source || ': ' || field || ' ' || coalesce(old_value, '(empty)') || ' -> ' || coalesce(new_value, '(empty)') FROM club_edits WHERE club_id = ? ORDER BY 1`
     )
-    .all(clubId, clubId);
+    .all(clubId, clubId, clubId);
 
 export const listContacts = (db, clubId) => db.prepare('SELECT * FROM contacts WHERE club_id = ? ORDER BY id').all(clubId);
 export const getContact = (db, id) => db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) ?? null;
