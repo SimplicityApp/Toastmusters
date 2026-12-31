@@ -211,6 +211,10 @@ will write, asks you to type `212`, and copies the ledger first. It changes none
 Speakers' facts. If another club has got the id 212 since, the command says so and records the
 rest.
 
+Then check in that copy whether either row was stopped or had declined, because an old merge could
+lose that and `record-merge` doesn't bring it back. If so, run `stop` on the kept club again, or
+`reference <club> --no` if the "no" was only to being named.
+
 #### Other places to look
 
 For the rest, search the web town by town, read the clubs' own sites and the pages where they
@@ -231,6 +235,11 @@ npm run outreach -- club "River Speakers"
 npm run outreach -- set "River Speakers" verified_on=2026-12-22 meeting="Tue 19:00" follow_up_on=2027-01-15
 npm run outreach -- clubs --due
 ```
+
+A club is given by its ledger id, its club number (`#900015`) or its whole name. A part of the name
+will do only for `club`, `near`, `merge` and `record-merge`, which write nothing or show the club and
+ask first. A name that fits several clubs, or that one club has and another had before a merge, is
+refused with a list of them: use the id.
 
 `verified_on` means a person looked at the club's own site or spoke to the club that day. A
 cold message needs one from the last 90 days. On the page, the button "I looked at it today"

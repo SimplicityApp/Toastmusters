@@ -38,7 +38,8 @@ const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), 'outreach', '
 
 const HELP = `Usage: npm run outreach -- <command>
 
-A <club> is its ledger id (12), its club number (#900015) or its name.
+A <club> is its ledger id (12), its club number (#900015) or its whole name. A part of the name
+will do for club, near, merge and record-merge: they write nothing, or show the club and ask first.
 
 The ledger
   import <file.csv> [--overwrite] [--evidence <kind>] [--observed-on <date>]
@@ -208,7 +209,7 @@ const commands = {
   },
 
   club(db, [query]) {
-    const club = findClub(db, need(query, 'a club'));
+    const club = findClub(db, need(query, 'a club'), { partOfName: true });
     for (const [name, value] of Object.entries(club)) {
       if (value !== null && value !== '' && !['name_key', 'created_at', 'updated_at'].includes(name)) say(`${name.padEnd(22)}${value}`);
     }
@@ -289,7 +290,7 @@ const commands = {
   },
 
   async merge(db, [query], flags) {
-    const [from, into] = [findClub(db, need(query, 'a club')), findClub(db, need(flags.into, '--into, the club to keep'))];
+    const [from, into] = [need(query, 'a club'), need(flags.into, '--into, the club to keep')].map((given) => findClub(db, given, { partOfName: true }));
     const shown = mergePreview(db, from.id, into.id);
     say(`Row ${from.id} becomes part of row ${into.id}, and row ${from.id} is deleted:\n${line(from)}\n${line(into)}\n`);
     if ([from, into].every((club) => club.lat !== null && club.lon !== null)) say(`  distance: ${Math.round(distanceKm(from, into))} km`);
@@ -300,7 +301,7 @@ const commands = {
 
   async 'record-merge'(db, [id], flags) {
     const oldId = whole(id, 'the id the old row had');
-    const into = findClub(db, need(flags.into, '--into, the club it was merged into'));
+    const into = findClub(db, need(flags.into, '--into, the club it was merged into'), { partOfName: true });
     const old = { oldId, name: need(flags.name, '--name, what the old row was called'), number: flags.number, website: flags.website };
     const { lines: shown } = earlierMerge(db, into.id, old);
     say(`Record that row ${oldId} was merged into row ${into.id} earlier:\n`);
@@ -326,7 +327,7 @@ const commands = {
       }
       return say(`\n${choices.length} club(s) that use the timer. See the clubs around one with "near <club>".`);
     }
-    const reference = findClub(db, need(query, 'a club'));
+    const reference = findClub(db, need(query, 'a club'), { partOfName: true });
     const { candidates, excluded } = nearbyClubs(db, reference);
     const shown = candidates.slice(0, flags.limit === undefined ? 20 : whole(flags.limit, '--limit'));
     say(`Near ${reference.name} (${[reference.city, reference.country].filter(Boolean).join(', ')}, D${reference.district ?? '?'})`);

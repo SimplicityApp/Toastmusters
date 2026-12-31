@@ -104,31 +104,47 @@ export function mergedAway(db, oldId) {
 
 /**
  * The one club a person means: "12" is a ledger id, "#900015" a club number,
- * anything else a name. Throws when it is none or several, so a command never
- * acts on the wrong club.
+ * anything else its name. Throws when that is none, several, or what a club was
+ * called before a merge, and says which clubs it may be, so a command never acts
+ * on the wrong one.
+ *
+ * @param {{partOfName?: boolean}} options - partOfName: a part of one club's name
+ *   will do. Only for a command that writes nothing, or shows the club and asks first
  */
-export function findClub(db, query) {
+export function findClub(db, query, { partOfName = false } = {}) {
   const given = String(query ?? '').trim();
-  let rows;
-  if (/^#\d+$/.test(given)) rows = db.prepare('SELECT id FROM clubs WHERE club_number = ?').all(clubNumber(given));
-  else if (/^\d+$/.test(given)) rows = db.prepare('SELECT id FROM clubs WHERE id = ?').all(Number(given));
-  else {
-    rows = db.prepare('SELECT id FROM clubs WHERE name_key = ?').all(nameKey(given));
-    if (!rows.length && given) {
-      // Whole words only: "art" must not find Smart Speakers.
-      rows = db.prepare("SELECT id FROM clubs WHERE instr(' ' || name_key || ' ', ' ' || ? || ' ') > 0").all(nameKey(given));
-    }
+  const merged = (name, club) => new Error(`${name} was merged into ${club.name}. Use its ledger id, ${club.id}.`);
+  const none = () => new Error(`No club matches "${given}". Use its ledger id, #club-number or name; "clubs" lists them, and "import" adds clubs from a CSV file.`);
+  if (/^\d+$/.test(given)) {
+    const club = getClub(db, Number(given));
+    const gone = club ? null : mergedAway(db, Number(given));
+    if (gone) throw merged(gone.row.name, gone.club);
+    if (!club) throw none();
+    return club;
   }
-  if (rows.length === 1) return getClub(db, rows[0].id);
-  if (!rows.length) {
-    const merged = /^\d+$/.test(given)
-      ? db.prepare('SELECT * FROM merged_clubs WHERE old_id = ?').get(Number(given))
-      : db.prepare('SELECT * FROM merged_clubs WHERE club_number = ? OR name_key = ?').get(/^#/.test(given) ? clubNumber(given) : null, nameKey(given));
-    if (merged) throw new Error(`${merged.name} was merged into ${getClub(db, merged.club_id).name}. Use its ledger id, ${merged.club_id}.`);
+
+  const isNumber = given.startsWith('#') && clubNumber(given) !== null;
+  const wanted = isNumber ? clubNumber(given) : nameKey(given);
+  const rows = wanted ? listIdentities(db) : [];
+  // The whole name first, also one from before a merge: the club that had it
+  // must not lose to another one whose name only holds it.
+  const whole = rows.filter((row) => (isNumber ? row.club_number : row.name_key) === wanted);
+  // Whole words only: "art" must not find Smart Speakers.
+  const found = whole.length || isNumber ? whole : rows.filter((row) => ` ${row.name_key} `.includes(` ${wanted} `));
+  // A club found by its own row and by one merged into it is one club. Its own row comes first.
+  const clubs = found.filter((row, at) => found.findIndex((other) => other.id === row.id) === at);
+  if (!clubs.length) throw none();
+  if (clubs.length > 1) {
+    const names = clubs.slice(0, 8).map((row) => {
+      const club = getClub(db, row.id);
+      return `${club.id} ${club.name}${club.city ? ` in ${club.city}` : ''}${row.formerly ? `, once filed as ${row.name}` : ''}`;
+    });
+    throw new Error(`"${given}" matches ${clubs.length} clubs: ${names.join('; ')}. Use the ledger id.`);
   }
-  if (!rows.length) throw new Error(`No club matches "${given}". Use its ledger id, #club-number or name; "clubs" lists them, and "import" adds clubs from a CSV file.`);
-  const names = rows.slice(0, 8).map((row) => `${row.id} ${getClub(db, row.id).name}`);
-  throw new Error(`"${given}" matches ${rows.length} clubs: ${names.join('; ')}. Use the ledger id.`);
+  const club = getClub(db, clubs[0].id);
+  if (clubs[0].formerly) throw merged(clubs[0].name, club);
+  if (!whole.length && !partOfName) throw new Error(`No club is called "${given}". That is a part of the name ${club.name} (id ${club.id}). If you mean that club, use its id or its whole name.`);
+  return club;
 }
 
 /** Whether one text holds all of the other, word for word: "Montreal QC" and "Montreal". */
