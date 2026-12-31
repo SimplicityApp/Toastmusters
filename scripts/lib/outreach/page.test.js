@@ -1,16 +1,19 @@
 import { request as httpRequest } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clubHistory, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, suppressedAddresses, upsertClub } from './ledger.mjs';
+import { coldPause, createCampaign, draftsToReview, approveDrafts, dueMessages, markSent, pickClub, resumeCold } from './campaigns.mjs';
+import { clubHistory, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, mergeClubs, suppressedAddresses, upsertClub } from './ledger.mjs';
 import { listen, pageServer } from './page.mjs';
-import { coldClub, NOW, referenceClub, testLedger } from './test-ledger.mjs';
+import { coldClub, daysAgo, HOOK, NOW, referenceClub, STEPS, testLedger } from './test-ledger.mjs';
 
 let db;
 let server;
 let home;
+let clock;
 
 beforeEach(async () => {
   db = testLedger();
-  server = pageServer(db, { clock: () => NOW });
+  clock = NOW;
+  server = pageServer(db, { clock: () => clock });
   home = await listen(server, 0);
 });
 afterEach(() => new Promise((done) => {
@@ -136,6 +139,26 @@ describe('what it changes', () => {
     expect(listClubs(db)).toHaveLength(2);
   });
 
+  it('asks before adding a club that was merged into another one', async () => {
+    const kept = coldClub(db, 'River Speakers');
+    mergeClubs(db, coldClub(db, 'Les Orateurs'), kept, NOW);
+    expect(await post('/api/clubs', { fields: { name: 'Les Orateurs', city: 'Laval', country: 'CA' } })).toMatchObject({
+      status: 409, twin: kept, error: 'This may be River Speakers in Laval, which is already here: that club was once filed as Les Orateurs.',
+    });
+    expect(await get(`/api/clubs/${kept}`)).toMatchObject({ formerly: ['Les Orateurs'] });
+  });
+
+  it('sends what was meant for a merged row to no other club, and says where it went', async () => {
+    const kept = coldClub(db, 'River Speakers');
+    const twin = coldClub(db, 'Les Orateurs');
+    mergeClubs(db, twin, kept, NOW);
+    const newest = coldClub(db, 'Unrelated Hilltop');
+    for (const [action, body] of [['stop', { note: 'told us no' }], ['change', { fields: { notes: 'x' } }], ['event', { what: 'opted_out', on: '2026-12-22' }]]) {
+      expect(await post(`/api/clubs/${twin}/${action}`, body)).toMatchObject({ status: 410, merged: kept, error: expect.stringContaining('Les Orateurs was merged into River Speakers') });
+    }
+    for (const id of [kept, newest]) expect(getClub(db, id)).toMatchObject({ do_not_contact_on: null, notes: null });
+  });
+
   it('changes and clears facts, and only those meant for the page', async () => {
     const id = coldClub(db, 'Riverbend Speakers');
     await post(`/api/clubs/${id}/change`, { fields: { follow_up_on: '2027-01-05', notes: 'Ask after the holidays', meeting: '' } });
@@ -209,6 +232,23 @@ describe('what it changes', () => {
     expect(getClub(db, id).status).toBe('replied');
     const { history } = await get(`/api/clubs/${id}`);
     expect(history.map(({ at }) => at.slice(0, 10))).toEqual(['2026-12-15', '2026-12-17']);
+  });
+
+  it('pauses cold messages for a spam report found today, also when it is dated before the last resume', async () => {
+    createCampaign(db, { id: 'pilot', kind: 'cold', steps: [STEPS[1]] }, NOW);
+    const clubs = ['One', 'Two', 'Three'].map((name) => coldClub(db, `${name} Speakers`));
+    clubs.forEach((club) => pickClub(db, 'pilot', club, { hook: HOOK }, NOW));
+    approveDrafts(db, 'pilot', { shown: draftsToReview(db, 'pilot', NOW), by: 'Sam' }, NOW);
+    for (const { id } of dueMessages(db, 'pilot', NOW).ready.slice(0, 2)) markSent(db, id, NOW);
+    expect((await post(`/api/clubs/${clubs[0]}/event`, { what: 'complained', on: '2026-12-22' })).paused).toBe('1 marked as spam');
+    resumeCold(db, 'fixed the wording', daysAgo(-1));
+    expect(coldPause(db)).toBeNull();
+
+    clock = daysAgo(-2);
+    expect((await post(`/api/clubs/${clubs[1]}/event`, { what: 'complained', note: 'in the evening', on: '2026-12-23' })).paused).toBe('1 marked as spam');
+    expect(dueMessages(db, 'pilot', clock)).toMatchObject({ ready: [], stopped: expect.stringContaining('paused') });
+    expect((await get(`/api/clubs/${clubs[1]}`)).history.at(-1)).toEqual({ at: '2026-12-23T12:00:00.000Z', what: 'complained: in the evening' });
+    expect(getClub(db, clubs[1]).do_not_contact_on).toBe('2026-12-23');
   });
 
   it('refuses an event with no words, no day, or a day to come', async () => {

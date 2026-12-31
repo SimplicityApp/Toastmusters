@@ -24,14 +24,14 @@ import { parseCsv, toCsv } from './lib/outreach/csv.mjs';
 import { backupLedger, checkoutOf, ledgerPath, openLedger, plainly } from './lib/outreach/db.mjs';
 import { importClubs } from './lib/outreach/import.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, clubHistory, findClub, getClub, getContact, getSetting, listClubs, listContacts, listEvidence, mergeClubs,
-  setBasis, setSetting, suppressedAddresses, updateClub,
+  addContact, addEvidence, applyAppRecords, clubHistory, earlierMerge, findClub, getClub, getContact, getSetting, listClubs, listContacts, listEvidence, listMerged,
+  mergeClubs, mergePreview, recordEarlierMerge, setBasis, setSetting, suppressedAddresses, updateClub,
 } from './lib/outreach/ledger.mjs';
 import { captureListings, listingsIn } from './lib/outreach/listings.mjs';
-import { nearbyClubs, referenceChoices } from './lib/outreach/nearby.mjs';
+import { distanceKm, nearbyClubs, referenceChoices } from './lib/outreach/nearby.mjs';
 import { isoDate } from './lib/outreach/normalize.mjs';
 import { listen, pageServer } from './lib/outreach/page.mjs';
-import { contactProblems } from './lib/outreach/rules.mjs';
+import { contactProblems, namingProblem } from './lib/outreach/rules.mjs';
 import { wranglerKv } from './lib/wrangler-kv.mjs';
 
 const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), 'outreach', 'templates.json');
@@ -56,7 +56,10 @@ The ledger
   basis <contact id> --basis published --url <page> --no-refusal-on-page --on <date> [--kind <kind>]
   reference <club> --yes|--no --note <who said it and where> --on <date>
   stop <club or address> --reason <why>
-  merge <club> --into <club>       two rows are one club: move everything to the second, delete the first
+  merge <club> --into <club>       two rows are one club: move everything to the second, delete the first.
+                                   Shows what changes, makes a backup and asks you to type the id
+  record-merge <old id> --into <club> --name <old name> [--number <old number>] [--website <old page>]
+                                   remember a row merged before the ledger kept them; asks and backs up too
   settings [<name>=<value> ...]    who the messages are from
 
 Clubs nearby
@@ -88,7 +91,7 @@ Housekeeping
 const OPTIONS = {
   ...Object.fromEntries(
     ['status', 'district', 'country', 'evidence', 'observed-on', 'kind', 'note', 'url', 'with', 'into', 'on', 'address', 'source', 'name', 'role',
-      'basis', 'reason', 'limit', 'csv', 'template', 'reference', 'hook', 'contact', 'body-file', 'subject', 'by', 'channel', 'message', 'env', 'port'].map((name) => [name, { type: 'string' }])
+      'number', 'website', 'basis', 'reason', 'limit', 'csv', 'template', 'reference', 'hook', 'contact', 'body-file', 'subject', 'by', 'channel', 'message', 'env', 'port'].map((name) => [name, { type: 'string' }])
   ),
   ...Object.fromEntries(['overwrite', 'due', 'no-refusal-on-page', 'yes', 'no', 'apply', 'help'].map((name) => [name, { type: 'boolean' }])),
 };
@@ -149,6 +152,14 @@ const pairs = (args) =>
 const line = (club) =>
   `${String(club.id).padStart(4)}  ${club.name}${club.club_number ? ` #${club.club_number}` : ''} | ${[club.city, club.country].filter(Boolean).join(', ')} | D${club.district ?? '?'} | ${club.status}`;
 
+/** Show what is about to change, ask for a typed yes, and copy the ledger first. True when it may go ahead. */
+async function agreed(db, lines, question, expected) {
+  say(lines.map((one) => `  ${one}`).join('\n'));
+  if (!(await typed(`\n${question} Type ${expected}: `, expected))) return false;
+  say(`Copied the ledger to ${backupLedger(db, ledgerPath())}`);
+  return true;
+}
+
 function showMessage(message) {
   say(`\n===== message ${message.id}: ${message.club_name}, step ${message.step} =====`);
   say(`${message.channel === 'form' ? 'Form' : 'To'}: ${message.address ?? 'contact deleted'}`);
@@ -172,7 +183,7 @@ const commands = {
     const result = captureListings(db, listingsIn(JSON.parse(readFileSync(path, 'utf8'))), { observedOn: dateFrom(flags['observed-on'] ?? today(), '--observed-on'), country: flags.country });
     keepList(path);
     say(`${result.created} added, ${result.updated} filled in, ${result.unchanged} unchanged, ${result.skipped.length + result.unsure.length + result.problems.length} left out.`);
-    for (const [title, lines] of [['Not clubs to file', result.skipped], ['Maybe already here. If it is another club, add it on the page', result.unsure], ['Problems', result.problems]]) {
+    for (const [title, lines] of [['Taken for a club that is here', result.matched], ['Not clubs to file', result.skipped], ['Maybe already here. If it is another club, add it on the page', result.unsure], ['Problems', result.problems]]) {
       if (lines.length) say(`\n${title}:\n  ${lines.join('\n  ')}`);
     }
   },
@@ -201,6 +212,7 @@ const commands = {
     for (const [name, value] of Object.entries(club)) {
       if (value !== null && value !== '' && !['name_key', 'created_at', 'updated_at'].includes(name)) say(`${name.padEnd(22)}${value}`);
     }
+    for (const row of listMerged(db, club.id)) say(`${'merged into it'.padEnd(22)}${row.name}${row.old_id ? ` (row ${row.old_id})` : ''}, ${row.merged_at.slice(0, 10)}`);
     const suppressed = suppressedAddresses(db);
     say('\nContacts');
     for (const contact of listContacts(db, club.id)) {
@@ -262,7 +274,8 @@ const commands = {
     const club = findClub(db, need(query, 'a club'));
     if (Boolean(flags.yes) === Boolean(flags.no)) throw new Error('Say --yes or --no.');
     updateClub(db, club.id, { reference_status: flags.yes ? 'approved' : 'declined', reference_note: need(flags.note, '--note, who said it and where'), reference_on: need(flags.on, '--on, the date') });
-    say(`${club.name} ${flags.yes ? 'may' : 'may not'} be named to other clubs.`);
+    const problem = namingProblem(getClub(db, club.id));
+    say(flags.yes && problem ? `Recorded, but ${club.name} still may not be named to other clubs: it ${problem}.` : `${club.name} ${flags.yes ? 'may' : 'may not'} be named to other clubs.`);
   },
 
   stop(db, [target], flags) {
@@ -275,10 +288,25 @@ const commands = {
     if (paused) say(`All cold outreach is now paused: ${paused}. Look at why before "resume".`);
   },
 
-  merge(db, [query], flags) {
+  async merge(db, [query], flags) {
     const [from, into] = [findClub(db, need(query, 'a club')), findClub(db, need(flags.into, '--into, the club to keep'))];
-    mergeClubs(db, from.id, into.id);
+    const shown = mergePreview(db, from.id, into.id);
+    say(`Row ${from.id} becomes part of row ${into.id}, and row ${from.id} is deleted:\n${line(from)}\n${line(into)}\n`);
+    if ([from, into].every((club) => club.lat !== null && club.lon !== null)) say(`  distance: ${Math.round(distanceKm(from, into))} km`);
+    if (!(await agreed(db, shown, `Are these one club? This deletes row ${from.id}.`, String(from.id)))) return say('Not merged.');
+    mergeClubs(db, from.id, into.id, new Date(), { shown });
     say(`${from.name} (id ${from.id}) is now part of ${into.name} (id ${into.id}).`);
+  },
+
+  async 'record-merge'(db, [id], flags) {
+    const oldId = whole(id, 'the id the old row had');
+    const into = findClub(db, need(flags.into, '--into, the club it was merged into'));
+    const old = { oldId, name: need(flags.name, '--name, what the old row was called'), number: flags.number, website: flags.website };
+    const { lines: shown } = earlierMerge(db, into.id, old);
+    say(`Record that row ${oldId} was merged into row ${into.id} earlier:\n`);
+    if (!(await agreed(db, shown, 'Is this right?', String(oldId)))) return say('Not recorded.');
+    recordEarlierMerge(db, into.id, old, new Date(), { shown });
+    say(`${into.name} (id ${into.id}) is now also known as ${flags.name}.`);
   },
 
   settings(db, args) {
@@ -302,7 +330,7 @@ const commands = {
     const { candidates, excluded } = nearbyClubs(db, reference);
     const shown = candidates.slice(0, flags.limit === undefined ? 20 : whole(flags.limit, '--limit'));
     say(`Near ${reference.name} (${[reference.city, reference.country].filter(Boolean).join(', ')}, D${reference.district ?? '?'})`);
-    say(`Naming it to these clubs: ${reference.reference_status === 'approved' ? `allowed (${reference.reference_note}, ${reference.reference_on})` : 'NOT allowed, it has not agreed'}\n`);
+    say(`Naming it to these clubs: ${namingProblem(reference) ? `NOT allowed, it ${namingProblem(reference)}` : `allowed (${reference.reference_note}, ${reference.reference_on})`}\n`);
     for (const { club, score, why, routes, unsure } of shown) {
       say(`${String(score).padStart(3)}  ${line(club).trim()}`);
       say(`       why: ${why.join('; ')}`);
@@ -374,7 +402,7 @@ const commands = {
     const clubs = new Set(drafts.map((draft) => draft.club_id)).size;
     const count = String(drafts.length);
     if (!(await typed(`\nApprove these ${count} message(s) to ${clubs} club(s), exactly as written? Type ${count}: `, count))) return say('Not approved.');
-    say(`Approved ${approveDrafts(db, campaign, { ids: drafts.map((draft) => draft.id), by })} message(s).`);
+    say(`Approved ${approveDrafts(db, campaign, { shown: drafts, by })} message(s).`);
   },
 
   async next(db, [campaign], flags) {
@@ -455,7 +483,7 @@ async function main() {
   if (flags.help || !name || name === 'help') return say(HELP);
   const command = Object.hasOwn(commands, name) ? commands[name] : null;
   if (!command) throw new Error(`No command "${name}". See "npm run outreach -- help".`);
-  const db = openLedger(ledgerPath());
+  const db = openLedger(ledgerPath(), { onBackup: (file) => say(`The ledger gets a newer shape. The one from before is kept at ${file}\n`) });
   try {
     await command(db, args, flags);
   } finally {

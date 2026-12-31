@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { coldPause, logTouch, recordOutcome, recordStop } from './campaigns.mjs';
 import { plainly } from './db.mjs';
 import {
-  addContact, addEvidence, clubFields, clubHistory, clubsSharingAddress, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, suppressedAddresses,
-  changeClubFromPage, upsertClub,
+  addContact, addEvidence, clubFields, clubHistory, clubsSharingAddress, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, listIdentities, listMerged,
+  mergedAway, suppressedAddresses, changeClubFromPage, upsertClub,
 } from './ledger.mjs';
 import { sameClub } from './listings.mjs';
 import { leadsByClub } from './nearby.mjs';
@@ -90,13 +90,14 @@ function clubPage(db, club, now) {
     evidence: listEvidence(db, club.id),
     history: clubHistory(db, club.id),
     sharing: clubsSharingAddress(db, club.id).map(({ name }) => name),
+    formerly: listMerged(db, club.id).map(({ name }) => name),
   };
 }
 
 /** Add a club, unless it looks like one we have and nobody has said it isn't. */
 function addClub(db, { fields, isAnother = false }, now) {
   const club = clubFields(editable(fields));
-  const { same, maybe, why } = sameClub(listClubs(db), club);
+  const { same, maybe, why } = sameClub(listIdentities(db), club);
   const twin = same ?? maybe;
   if (twin && !isAnother) {
     throw new Refused(409, `This may be ${twin.name}${twin.city ? ` in ${twin.city}` : ''}, which is already here${why ? `: ${why}` : ''}.`, { twin: twin.id });
@@ -112,7 +113,7 @@ function recordEvent(db, club, { what, note, on, address }, now) {
   if (!words && (TOUCHES.has(what) || what === 'demo')) throw new Error('Say in a few words what happened.');
   if (TOUCHES.has(what)) logTouch(db, club.id, { channel: what, note: words, at }, now);
   else if (what === 'demo') addEvidence(db, club.id, { kind: 'demo', note: words, observedOn: on });
-  else return recordOutcome(db, club.id, { kind: what, note: words || null, address: address || null }, at);
+  else return recordOutcome(db, club.id, { kind: what, note: words || null, address: address || null, at }, now);
   return {};
 }
 
@@ -143,6 +144,12 @@ async function answer(db, request, now) {
   const { pathname } = new URL(request.url, 'http://localhost');
   const [, id, action] = pathname.match(/^\/api\/clubs(?:\/(\d+)(?:\/([a-z]+))?)?$/) ?? [];
   const club = id === undefined ? null : getClub(db, Number(id));
+  // A page opened before a merge still shows the row that is gone. What a person
+  // meant for it must reach the club it is part of now, and they decide that.
+  const merged = id !== undefined && !club ? mergedAway(db, Number(id)) : null;
+  if (merged) {
+    throw new Refused(410, `Nothing was changed: ${merged.row.name} was merged into ${merged.club.name} after this page was loaded. Do it there if it still holds.`, { merged: merged.club.id });
+  }
   if (!pathname.startsWith('/api/clubs') || (id !== undefined && !club)) throw new Refused(404, 'There is no such page.');
 
   if (request.method === 'GET' && !action) return club ? clubPage(db, club, now) : overview(db, now);

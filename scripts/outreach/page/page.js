@@ -172,8 +172,17 @@ async function act(club, action, body, done, formName) {
     await refresh();
     say(paused ? `${done} All cold messages are now paused: ${paused}.` : done);
   } catch (error) {
-    say(error.message, true);
+    await failed(error);
   }
+}
+
+/** Say what went wrong. When the club was merged away meanwhile, show the one it is part of now. */
+async function failed(error) {
+  if (error.merged) {
+    history.replaceState(null, '', `#${error.merged}`);
+    await refresh().catch(() => {});
+  }
+  say(error.message, true);
 }
 
 const change = (club, fields, done, formName) => act(club, 'change', { fields }, done, formName);
@@ -291,6 +300,7 @@ function clubPanel(club) {
 
     el('details', { id: 'more-evidence' },
       el('summary', {}, 'How we know it'),
+      detail.formerly.length > 0 && el('p', { class: 'quiet' }, `Merged into this one: ${detail.formerly.join(', ')}.`),
       detail.evidence.length ? el('ul', {}, detail.evidence.map((item) => el('li', {}, `${item.observed_on}  ${item.note || item.kind.replace('_', ' ')} `, item.source_url && webLink(item.source_url, 'Open')))) : el('p', {}, 'Nothing recorded.'),
       el('p', { class: 'quiet' }, 'The same club twice? In the terminal: ', el('code', {}, `npm run outreach -- merge ${club.id} --into <the id to keep>`))),
 
@@ -383,12 +393,11 @@ async function refresh() {
   await showClub();
 }
 
-const wrong = (error) => say(error.message, true);
 for (const id of ['query', 'near', 'country', 'unchecked']) $(id).addEventListener('input', showList);
 $('add').addEventListener('click', showAdding);
 addEventListener('hashchange', () => {
   if ($('said').classList.contains('wrong')) say('');
   showList();
-  showClub().catch(wrong);
+  showClub().catch(failed);
 });
-refresh().catch(wrong);
+refresh().catch(failed);

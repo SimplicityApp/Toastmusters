@@ -9,7 +9,7 @@
  */
 
 import { inTransaction } from './db.mjs';
-import { addEvidenceOnce, listClubs, upsertClub } from './ledger.mjs';
+import { addEvidenceOnce, listIdentities, upsertClub } from './ledger.mjs';
 import { distanceKm } from './nearby.mjs';
 import { clubNumber, countryCode, distinctName, hostOf, nameKey, regionsAgree, sameTown, townOf } from './normalize.mjs';
 
@@ -116,54 +116,98 @@ function whereabouts(a, b) {
   return regionsAgree(townOf(a).region, townOf(b).region) ? 'unknown' : 'far';
 }
 
+/** Whether two rows give the same town: 'same', 'other', or 'unknown' when one of them gives none. */
+function towns(a, b) {
+  if (!townOf(a).city || !townOf(b).city) return 'unknown';
+  return sameTown(a, b) ? 'same' : 'other';
+}
+
 const holds = (a, b) => Boolean(a && b) && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
 
 /**
+ * Whether one row of the ledger is this club: { sure, why }, or null for no
+ * likeness. A town in a name tells clubs apart ("Laval Speakers", "Longueuil
+ * Speakers") except between two clubs of that town, so it is left out of the
+ * comparison only to find what a person should look at. Two rows that give two
+ * towns are never one club for sure.
+ */
+function likeness(row, club, isTheirSite) {
+  const town = towns(row, club);
+  const [theirs, ours] = [row, club].map(({ name }) => distinctName(name, row.city, club.city));
+  const [theirsWhole, oursWhole] = [row, club].map(({ name }) => distinctName(name));
+  const townAlone = !theirs && !ours && town === 'same';
+
+  if (isTheirSite) {
+    const agree = town === 'same' ? holds(theirs, ours) || townAlone : town === 'unknown' && holds(theirs, ours) && holds(theirsWhole, oursWhole);
+    if (agree) return { sure: true };
+  }
+  const where = whereabouts(row, club);
+  if (where !== 'far' && theirs && theirs === ours) {
+    if (where === 'unknown') return { sure: false, why: `the same name, and where ${row.city ? `${row.city} is from here` : 'that one is'} is not recorded` };
+    if (town === 'same' || (town === 'unknown' && theirsWhole === oursWhole)) return { sure: true };
+    if (town === 'other') return { sure: false, why: `${theirsWhole === oursWhole ? 'the same name' : 'the same name but for the town'}, and that one is in ${row.city}` };
+    return { sure: false, why: 'the same name but for a town, in the same area' };
+  }
+  if (isTheirSite) return { sure: false, why: 'both have the same website' };
+  return where === 'near' && (holds(theirs, ours) || townAlone) ? { sure: false, why: 'nearly the same name, in the same area' } : null;
+}
+
+/**
  * Which of the ledger's clubs this one is. Map listings write names, towns and
- * links their own way, so a likeness that proves nothing is handed to a person.
+ * links their own way, so a likeness that proves nothing is handed to a person,
+ * and so is one that fits several clubs.
  *
+ * @param {Object[]} rows - from listIdentities: a club is also known by the rows merged into it
  * @returns {{same?: Object, maybe?: Object, why?: string}} neither when it is a new club
  */
-export function sameClub(clubs, club) {
-  const byNumber = club.club_number && clubs.find((other) => other.club_number === club.club_number);
-  const names = (other) => [distinctName(other.name, other.city, club.city), distinctName(club.name, other.city, club.city)];
+export function sameClub(rows, club) {
+  const current = (row) => rows.find((other) => other.id === row.id && !other.formerly);
+  const once = (row) => (row.formerly ? `that club was once filed as ${row.name}` : null);
+  const say = (...why) => why.filter(Boolean).join('; ');
+
+  const byNumber = club.club_number && (rows.find((row) => !row.formerly && row.club_number === club.club_number) ?? rows.find((row) => row.club_number === club.club_number));
   if (byNumber) {
-    const [theirs, ours] = names(byNumber);
-    return theirs === ours || holds(theirs, ours) ? { same: byNumber } : { maybe: byNumber, why: `both are club #${club.club_number}` };
+    const fits = rows.filter((row) => row.id === byNumber.id).find((row) => {
+      const [theirs, ours] = [row, club].map(({ name }) => distinctName(name, row.city, club.city));
+      return theirs === ours || holds(theirs, ours);
+    });
+    if (!fits) return { maybe: current(byNumber), why: `both are club #${club.club_number}` };
+    return { same: current(fits), ...(once(fits) && { why: once(fits) }) };
   }
+
   const site = siteKey(club.website);
-  const onSite = clubs.filter((other) => site && siteKey(other.website) === site);
+  const onSite = new Set(rows.filter((row) => site && siteKey(row.website) === site).map((row) => row.id));
+  const sure = new Map();
   let maybe = {};
-  for (const other of clubs) {
-    if (other.club_number && club.club_number) continue; // Two numbers, two clubs.
-    const [theirs, ours] = names(other);
+  for (const row of rows) {
+    const twoNumbers = row.club_number && club.club_number;
+    if (twoNumbers && !row.formerly) continue; // Two numbers, two clubs.
     // A site that several clubs give lists them all, and is no one's own.
-    if (onSite.length === 1 && other === onSite[0]) {
-      if (holds(theirs, ours) || (!theirs && !ours && sameTown(other, club))) return { same: other };
-      maybe = { maybe: other, why: 'both have the same website' };
-    }
-    const where = whereabouts(other, club);
-    if (where === 'far') continue;
-    if (theirs && theirs === ours) {
-      if (where === 'near') return { same: other };
-      maybe = { maybe: other, why: `the same name, and where ${other.city ? `${other.city} is from here` : 'that one is'} is not recorded` };
-    } else if (where === 'near' && (holds(theirs, ours) || (!theirs && !ours && sameTown(other, club)))) {
-      maybe = { maybe: other, why: 'nearly the same name, in the same area' };
-    }
+    const found = likeness(row, club, onSite.size === 1 && siteKey(row.website) === site);
+    if (!found) continue;
+    if (found.sure && !twoNumbers) {
+      if (!sure.has(row.id)) sure.set(row.id, row);
+    } else maybe = { maybe: current(row), why: say(twoNumbers ? `that club is #${row.club_number}` : found.why, once(row)) };
   }
-  return maybe;
+  if (sure.size > 1) {
+    const clubs = [...sure.values()].map(current);
+    return { maybe: clubs[0], why: `it fits ${clubs.length} clubs here: ${clubs.map((one) => `${one.name}${one.city ? ` in ${one.city}` : ''} (id ${one.id})`).join(', ')}` };
+  }
+  const [row] = sure.values();
+  return row ? { same: current(row), ...(once(row) && { why: once(row) }) } : maybe;
 }
 
 /**
  * File the clubs of a saved search. Fills blanks of a club the ledger already
- * has, and leaves out what might be one of them under another name.
+ * has and says which one it took the listing for, and leaves out what might be
+ * one of them under another name.
  *
  * @param {Object[]} listings - from listingsIn
  * @param {{observedOn: string, country?: string, now?: Date}} options
  *   country: where the search was made, for an address that doesn't say
  */
 export function captureListings(db, listings, { observedOn, country, now = new Date() }) {
-  const result = { created: 0, updated: 0, unchanged: 0, skipped: [], unsure: [], problems: [] };
+  const result = { created: 0, updated: 0, unchanged: 0, matched: [], skipped: [], unsure: [], problems: [] };
   const inCountry = country ? countryCode(country) : null;
   if (country && !inCountry) throw new Error(`Not a country I know: ${country}`);
   inTransaction(db, () => {
@@ -174,15 +218,17 @@ export function captureListings(db, listings, { observedOn, country, now = new D
         result.skipped.push(`${label}: ${skip}`);
         continue;
       }
-      const { same, maybe, why } = sameClub(listClubs(db), club);
+      const { same, maybe, why } = sameClub(listIdentities(db), club);
+      const listed = `${label}${club.city ? ` (${club.city})` : ''}`;
       if (maybe) {
-        result.unsure.push(`${label}${club.city ? ` (${club.city})` : ''} may be ${maybe.name} (id ${maybe.id}): ${why}`);
+        result.unsure.push(`${listed} may be ${maybe.name} (id ${maybe.id}): ${why}`);
         continue;
       }
       try {
         const { id, created, changed } = upsertClub(db, club, { into: same?.id ?? null, now });
         addEvidenceOnce(db, id, { ...evidence, observedOn });
         result[created ? 'created' : changed.length ? 'updated' : 'unchanged'] += 1;
+        if (same) result.matched.push(`${listed} is ${same.name}${same.city ? ` in ${same.city}` : ''} (id ${id})${why ? `, ${why}` : ''}${changed.length ? `; filled in ${changed.join(', ')}` : ''}`);
       } catch (error) {
         result.problems.push(`${label}: ${error.message}`);
       }

@@ -26,8 +26,8 @@ export function nameKey(name) {
   return folded.split(' ').filter((word) => !FILLER.has(word)).join(' ') || folded;
 }
 
-/** One spelling for a place: "Saint-Bruno" is "St. Bruno", and Bengaluru was Bangalore. */
-const foldPlace = (value) => foldText(value).replace(/\bsainte?\b/g, 'st').replace(/\bbengaluru\b/g, 'bangalore');
+/** One spelling for a place: "Saint-Bruno" is "St. Bruno", "Ste-Marthe" is "Sainte-Marthe", and Bengaluru was Bangalore. */
+const foldPlace = (value) => foldText(value).replace(/\b(sainte?|ste)\b/g, 'st').replace(/\bbengaluru\b/g, 'bangalore');
 
 /**
  * What is left of a club's name without the filler and its own town, in one

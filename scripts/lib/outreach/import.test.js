@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseCsv } from './csv.mjs';
 import { importClubs } from './import.mjs';
-import { findClub, listContacts, listEvidence } from './ledger.mjs';
+import { findClub, listClubs, listContacts, listEvidence, mergeClubs, upsertClub } from './ledger.mjs';
 import { contactProblems } from './rules.mjs';
 import { testLedger } from './test-ledger.mjs';
 
@@ -50,6 +50,22 @@ describe('importClubs', () => {
     // A week later the same list still says nothing new.
     importClubs(db, parseCsv(OUTREACH_LIST), { ...options, observedOn: '2026-09-07' });
     expect(listEvidence(db, findClub(db, '#123456').id)).toHaveLength(2);
+  });
+
+  it('files a list under the club a row was merged into, by its old name or its old number', () => {
+    const db = testLedger();
+    const kept = upsertClub(db, { name: 'River Speakers', city: 'Laval', country: 'CA' }).id;
+    const twin = upsertClub(db, { name: 'Les Orateurs', club_number: '900015', city: 'Laval', country: 'CA' }).id;
+    mergeClubs(db, twin, kept);
+    const list = (number) => parseCsv(`club_name,club_number,city,country,email\nLes Orateurs,${number},Laval,Canada,info@orateurs.example\n`);
+    expect(importClubs(db, list(''), options)).toMatchObject({ created: 0, contacts: 1, problems: [] });
+    expect(importClubs(db, list('900015'), options)).toMatchObject({ created: 0, contacts: 0, problems: [] });
+    expect(listContacts(db, kept).map((contact) => contact.address)).toEqual(['info@orateurs.example']);
+    // Another number says it is another club, and the name says it is this one: a person decides.
+    expect(importClubs(db, list('900016'), options)).toMatchObject({ created: 0, problems: [expect.stringContaining(`a Les Orateurs was merged into River Speakers (id ${kept}), which is #900015, and this one is #900016`)] });
+    expect(listClubs(db)).toHaveLength(1);
+    // The same name in another country is another club, as ever.
+    expect(importClubs(db, parseCsv('club_name,country\nLes Orateurs,Ghana\n'), options)).toMatchObject({ created: 1 });
   });
 
   it('reads the club registry: activity, display permission, and no test clubs', () => {
