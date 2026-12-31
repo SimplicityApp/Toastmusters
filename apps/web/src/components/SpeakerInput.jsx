@@ -80,6 +80,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
         <label className="block text-sm font-medium text-gray-700 mb-1">Timing Role</label>
         <div className="relative">
           <select
+            data-ph-capture-attribute-control="speaker-role"
             value={selectedRole}
             onChange={(e) => onRoleChange(e.target.value)}
             className="w-full pl-3 pr-10 py-2 text-base border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 appearance-none bg-white"
@@ -91,6 +92,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
           <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
         </div>
         <a
+          data-ph-capture-attribute-control="edit-rules"
           href="#"
           onClick={(e) => {
             e.preventDefault();
@@ -106,6 +108,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
         <input
           ref={inputRef}
           type="text"
+          data-ph-capture-attribute-control="speaker-name"
           value={value || ''}
           onChange={(e) => {
             onChange(e.target.value);
@@ -124,6 +127,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
             {suggestions.map((item, index) => (
               <li
                 key={item.id}
+                data-ph-capture-attribute-control="speaker-pick-agenda"
                 onMouseDown={() => handleSelect(item)}
                 onMouseEnter={() => setHighlightIndex(index)}
                 className={`px-3 py-2 cursor-pointer text-sm ${
@@ -136,7 +140,7 @@ export default memo(function SpeakerInput({ value, onChange, onRoleChange, selec
             ))}
             {isCustomName && (
               <li className="px-3 py-2 text-sm text-gray-500 border-t border-gray-100">
-                New Speaker: "{value.trim()}"
+                New Speaker: &quot;{value.trim()}&quot;
               </li>
             )}
           </ul>

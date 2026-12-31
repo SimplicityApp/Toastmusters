@@ -125,6 +125,8 @@ flow or URL changes. CN-02's Evidence and the new CN-05 hold the real-client hal
 `zoomSdk.test.js` ("guest mode: re-approving the app from inside Zoom") stand in for the logic.
 
 ## Not covered
+- Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): in `zoomSdk.js` only the
+  count-up's step and largest size change. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
 - Reviewed against the colour benchmark (#294, merged to dev 2026-12-22, #266): `zoomSdk.js` adds `addOverlayTimingListener` and `setReadoutLaneOverride`, used only by a dev-only bench panel. `promptZoomAuthorize`, the user context and the notice are untouched; no step changes. `zoomSdk.test.js` stands in.
 - Reviewed against the old colour that came back over a new one (`fix/old-colour-back-after-slow-push`, 2026-12-23): in `zoomSdk.js` only the redraw of a card already
   up changes. `promptZoomAuthorize`, the user context and the notice are untouched; no step moves.
