@@ -398,24 +398,40 @@ up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move
 Evidence: a screenshot after each part.
 
 ### TC-31 · auto · The count-up fits the video when the saved camera size is wrong (#346)
+Best on Zoom for Windows (machine B): `b.sh js` can plant the saved size there, and Zoom's HD switch changes what the camera
+sends (Logitech BRIO: 1280x720 with HD on, 640x480 with it off). The Mac has no console for the panel, and there neither
+HD, Original ratio nor the window's size moves its camera off 1280x720.
 Today's panel, Timer + Camera, count-up shown at its default size and place (remove `toastmaster_overlay_time_readout`
-first if this device has moved or sized it). The camera's size is changed with Zoom → Settings → Video → HD, only while
-the app's panel is closed, so the app hears of no change. Never turn the video off and on: that corrects the size by itself.
+first if this device has moved or sized it), HD on. "Plant" is to set `toastmaster_zoom_camera_resolution` and press
+⋯ → Refresh app right after. Never turn the video off and on before part 5: that corrects the size by itself.
 Do:
-1. Saved too big: HD on, open the app, check that `toastmaster_zoom_camera_resolution` says 1280x720, close the panel.
-   HD off, open the panel again, start a speech and let it reach green. Finish.
-2. Saved too small: the same the other way round, from 640x360 to HD on.
-3. Nothing saved: quit Zoom, remove `toastmaster_zoom_camera_resolution`, start the meeting with HD off, open the app,
-   start a speech and let it reach green. Finish.
-4. Put the HD setting back as it was.
+1. Saved too big: plant `{"width":1920,"height":1080}`. Start a speech and let it reach green. Finish.
+2. Saved too small: the same with `{"width":640,"height":360}`.
+3. Nothing saved, a camera that isn't 1280x720: HD off, remove the saved size, Refresh app. Start a speech and let it
+   reach green.
+4. HD on again with that speech running. Finish.
+5. Nothing saved, video off: turn the video off, remove the saved size, Refresh app. Turn the video on, start a speech and
+   let it reach green. Finish.
 Expect:
 - Each time the count-up is whole, at the same place and the same share of the frame as in TC-29's default, from its
-  first second. It never jumps to another size during the speech.
-- `toastmaster_zoom_camera_resolution` has the size Zoom sends, before Start is pressed.
+  first second. It never jumps to another size during the speech, except in part 4, where it may be off for the second or so
+  Zoom takes to send the new size.
+- `toastmaster_zoom_camera_resolution` has the size Zoom sends before Start is pressed; in part 5, once the video is on.
 - `card_color_applied` has that size in `camera_width` and `camera_height`, and `camera_size_source: reported`.
-Evidence: a screenshot of the video for each part; the saved size before and after each reopening; the event's properties.
+Evidence: a screenshot of the video for each part; the saved size before and after each refresh; the event's properties.
 
 ## Not covered
+- Part run, 2026-12-30, on bab41ca (dev c1c9b90a, FLAGS_FORCE "0"), Zoom for Mac 7.3.0 and Zoom for Windows 7.2.5. Only
+  TC-31, so `verified_at`, `verified_on` and `status` stay as they are. Log: test-runs/2026-12-30-camera-size-346/run.md.
+  - TC-31 passes on Windows, all five parts; part 2 with the refresh in the middle of a speech, seen on yellow. The size is
+    saved at load with no `onMyMediaChange`; at 1280x720 the count-up is about 26% of the frame wide. Dev's build without
+    the fix, the same day: 38% with 1920x1080 planted, and small and on top of the card's logo with 640x360. An HD
+    change sends 0x0 twice, which the app ignores, then the new size about 1 s later.
+  - On the Mac, parts 1 and 5 pass, and part 2 with the video off at the refresh, the size planted by a temporary build
+    (part 1 again on 0a021f4, the clean build). Parts 3 and 4 can't be run there. With the video off `config()` gives
+    no size; turning it on sends one. Also right in a fresh meeting and with a second person there.
+  - Not found out: what made this Mac send 640x360 on the morning of 2026-12-30, or whether the size can change with no
+    `onMyMediaChange`. Every change seen on Windows sent one.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the timer, speaker and stage controls get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
