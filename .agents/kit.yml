@@ -1,0 +1,69 @@
+# Project kit: describes this repo to an automated pipeline. Keep it short.
+# Every command below was run on Node 22 (nvm v22.19.0) from the repo root.
+project: toastmusters-timer
+node: "22"
+principles: .agents/principles.md
+goals: .agents/goals.md
+
+commands:
+  install: npm ci && npm ci --prefix apps/zoom-app && npm ci --prefix apps/web && npm ci --prefix apps/table-topics
+  # Unit tests plus the Zoom-client spec validator. No lint exists yet: add it here when it does.
+  check: npm test && npm run test:specs
+  # Proves a UI change in a plain browser (Zoom SDK mocked). Use --project=zoom for the Zoom app,
+  # or no flag for all projects. Ports 3000-3002 must be free.
+  verify: npx playwright test --project=web
+  build: npm run build
+
+# High globs are the riskHigh list in .factory/config.json (that file is the source; keep equal).
+risk:
+  high:   # human approval
+    - worker/auth.js
+    - worker/billing.js
+    - worker/club-token.js
+    - worker/entitlements.js
+    - worker/flags.js
+    - worker/session.js
+    - worker/session-token.js
+    - worker/stripe.js
+    - worker/stripe-webhook.js
+    - worker/zoom-verify.js
+    - worker/zoom-webhook.js
+    - packages/shared/entitlement.js
+    - packages/shared/flags.js
+    - api/
+    - wrangler.jsonc
+    - .github/
+  medium: # CI green plus a reviewer
+    - "**/TimerContext.*"
+    - packages/shared/timerLogic.js
+    - apps/zoom-app/src/utils/zoomSdk.js
+    - apps/zoom-app/src/utils/heartbeat*.js
+    - packages/shared/clubBadge.js
+    - packages/ui/ClubBadge.jsx
+    - packages/shared/cardAssetSync.js
+    - packages/shared/cardImages.js
+  low:    # may auto-merge on green
+    - "**/*.md"
+    - docs/
+    - apps/web/src/pages/Landing.jsx
+    - apps/web/public/
+    - apps/table-topics/
+    - apps/zoom-app/src/components/   # only with Playwright coverage in the same PR
+  never:
+    - branch: master
+    - environment: production
+    - service: stripe
+    - action: sending messages (email, Slack, Zoom chat)
+
+models:
+  high:   { model: claude-fable-5-1, effort: high }
+  medium: { model: claude-fable-5-1, effort: high }
+  low:    { model: claude-sonnet-5-5, effort: medium }
+
+sandbox:
+  check_network: off          # install may use the network; check/verify/build may not
+  secrets: none               # never read .env; no tokens in the environment
+  git:
+    base: dev
+    push_to: [dev, "feature branches"]
+    never_write: [master]
