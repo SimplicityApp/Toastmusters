@@ -15,7 +15,7 @@ if [ -z "$5" ] && [ "$(zt_backend)" = orca ]; then
   for try in cached fresh; do
     if [ $try = cached ]; then w=$(cat "$BIN/lastwin.json" 2>/dev/null); else w=$(zt_orca_window); fi
     [ -n "$w" ] || continue
-    j=$(orca computer get-app-state --app "$ZT_APP" --window-id "$(jq -r .id <<<"$w")" --max-elements 1 --screenshot-scale 1 --json 2>/dev/null) || continue
+    j=$(orca computer get-app-state --app "$ZT_ORCA_APP" --window-id "$(jq -r .id <<<"$w")" --max-elements 1 --screenshot-scale 1 --json 2>/dev/null) || continue
     p=$(jq -r '.result.screenshot.path // empty' <<<"$j"); [ -s "$p" ] || continue
     w=$(jq -c '.result.snapshot.window | {id,x,y,width,height,title}' <<<"$j"); print -r -- "$w" > "$BIN/lastwin.json"
     cp "$p" "$f"; cp "$p" "$v"

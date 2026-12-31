@@ -12,9 +12,9 @@ end=$(( $(date +%s) + tmo ))
 case $kind in
   text)
     [ "$(zt_backend)" = orca ] || { echo "waitfor text needs the orca backend" >&2; exit 4; }
-    orca computer wait --app "$ZT_APP" --text "$what" --timeout $(( tmo * 1000 )) >/dev/null 2>&1; exit $?;;
+    orca computer wait --app "$ZT_ORCA_APP" --text "$what" --timeout $(( tmo * 1000 )) >/dev/null 2>&1; exit $?;;
   window)
-    if [ "$(zt_backend)" = orca ]; then orca computer wait --app "$ZT_APP" --window-title "$what" --timeout $(( tmo * 1000 )) >/dev/null 2>&1; exit $?; fi
+    if [ "$(zt_backend)" = orca ]; then orca computer wait --app "$ZT_ORCA_APP" --window-title "$what" --timeout $(( tmo * 1000 )) >/dev/null 2>&1; exit $?; fi
     while [ "$(date +%s)" -lt $end ]; do
       osascript -e "tell application \"System Events\" to tell process \"$ZT_APP\" to get name of every window" 2>/dev/null | grep -qF -- "$what" && exit 0; sleep 0.3
     done; exit 1;;

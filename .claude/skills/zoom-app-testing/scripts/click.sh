@@ -14,7 +14,7 @@ if [ "$(zt_backend)" = orca ] && [ "$app" = "$ZT_APP" ]; then
   w=$(cat "$BIN/lastwin.json" 2>/dev/null); [ -n "$w" ] || w=$(zt_orca_window)
   if [ -n "$w" ]; then
     wx=$(( ${p%,*} - $(jq -r .x <<<"$w") )); wy=$(( ${p#*,} - $(jq -r .y <<<"$w") )); id=$(jq -r .id <<<"$w")
-    oc() { orca computer click --app "$ZT_APP" --window-id "$id" --x $wx --y $wy --no-screenshot --json 2>/dev/null | jq -e .ok >/dev/null; }
+    oc() { orca computer click --app "$ZT_ORCA_APP" --window-id "$id" --x $wx --y $wy --no-screenshot --json 2>/dev/null | jq -e .ok >/dev/null; }
     if oc && { [ -z "$act" ] || { sleep 0.4; oc; }; }; then exit 0; fi
   fi
   echo "orca click failed: falling back to cliclick" >&2
