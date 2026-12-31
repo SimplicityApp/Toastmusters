@@ -3,7 +3,7 @@
 # Prints ✅/❌ per item with the fix. Exit 1 if any blocker fails.
 source "$(dirname "$0")/_env.sh"
 KV=""; NOZOOM=""
-while [ -n "$1" ]; do case $1 in --kv) KV=$2; shift 2;; --no-zoom) NOZOOM=1; shift;; *) shift;; esac; done
+while [ -n "$1" ]; do case $1 in --kv) need_args "$1" $# 2; KV=$2; shift 2;; --no-zoom) NOZOOM=1; shift;; *) shift;; esac; done
 B=$(zt_backend)
 fail=0; ok(){ echo "✅ $1"; }; bad(){ echo "❌ $1"; echo "   fix: $2"; fail=1; }; warn(){ echo "⚠️  $1"; [ -n "$2" ] && echo "   note: $2"; }
 screen_locked && bad "the Mac's screen is locked: Zoom can show no window and take no clicks" "the user has to unlock it (human-only). The run is blocked until then: don't deploy or flip flags for it yet" \

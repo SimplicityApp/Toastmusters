@@ -6,7 +6,7 @@
 D="${0:A:h}"; source "$D/_env.sh"
 [ -n "$1" ] || { echo 'usage: start-run.sh <name> "<context>" [--kv ID] [--tail worker]'; exit 1; }
 name=$1 ctx=$2; shift; [ $# -gt 0 ] && shift; kv=(); tw=()
-while [ -n "$1" ]; do case $1 in --kv) kv=(--kv $2); shift 2;; --tail) tw=($2); shift 2;; *) shift;; esac; done
+while [ -n "$1" ]; do case $1 in --kv) need_args "$1" $# 2; kv=(--kv $2); shift 2;; --tail) need_args "$1" $# 2; tw=($2); shift 2;; *) shift;; esac; done
 "$D/new-run.sh" "$name" "$ctx" >/dev/null; source "$D/_env.sh"; need_run
 echo "run:     ${RUN#$ROOT/}"; echo "backend: $(zt_backend)  (ZT_BACKEND=orca|cliclick forces one)"
 mkdir -p "$BIN"; : > "$BIN/pids"
