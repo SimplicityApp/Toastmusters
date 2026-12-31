@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DISCLAIMER, LIMITS, PAUSE_AT, clubProblems, contactProblems, pauseReason, verificationProblems, wordingProblems } from './rules.mjs';
+import { DISCLAIMER, LIMITS, PAUSE_AT, clubProblems, contactProblems, namingProblem, pauseReason, verificationProblems, wordingProblems } from './rules.mjs';
 import { NOW, dateOf, daysAgo } from './test-ledger.mjs';
 
 const club = (fields = {}) => ({ country: 'CA', usage: 'unknown', do_not_contact_on: null, closed_on: null, verified_on: dateOf(daysAgo(1)), ...fields });
@@ -79,6 +79,15 @@ describe('clubProblems', () => {
     expect(problems({}, at(LIMITS.coldCooldownDays - 1))).toHaveLength(1);
     expect(problems({}, at(LIMITS.coldCooldownDays))).toEqual([]);
     expect(problems({}, { ...at(LIMITS.warmCooldownDays), kind: 'warm' })).toEqual([]);
+  });
+});
+
+describe('namingProblem', () => {
+  it('allows a club that said yes, until it asks to be left alone or closes', () => {
+    expect(namingProblem(club({ reference_status: 'approved' }))).toBeNull();
+    for (const reference_status of ['unknown', 'not_asked', 'declined']) expect(namingProblem(club({ reference_status }))).toBe('has not agreed to be named');
+    expect(namingProblem(club({ reference_status: 'approved', do_not_contact_on: '2026-12-01' }))).toContain('asked to be left alone');
+    expect(namingProblem(club({ reference_status: 'approved', closed_on: '2026-12-01' }))).toBe('has closed');
   });
 });
 

@@ -9,7 +9,7 @@
 
 import { lastWrittenTo, listClubs, listContacts, suppressedAddresses } from './ledger.mjs';
 import { sameTown } from './normalize.mjs';
-import { clubProblems, contactProblems, usesTheTimer, usesTheTimerNow, verificationProblems } from './rules.mjs';
+import { clubProblems, contactProblems, namingProblem, usesTheTimer, usesTheTimerNow, verificationProblems } from './rules.mjs';
 
 /** Great-circle distance in kilometres. */
 export function distanceKm(a, b) {
@@ -72,7 +72,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
 
   // Warm before cold: an introduction, then turning up, and email last.
   const routes = [];
-  if (reference.reference_status === 'approved') routes.push(`introduction by ${reference.name}`);
+  if (!namingProblem(reference)) routes.push(`introduction by ${reference.name}`);
   if (club.meeting) routes.push(isOnline(club) ? 'visit online as a guest' : 'visit as a guest');
   const checked = contacts.map((contact) => ({ contact, problems: contactProblems(contact, club, { suppressed, now }) }));
   const open = checked.find((entry) => !entry.problems.length);
@@ -87,7 +87,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
   const stale = verificationProblems(club, now);
   if (stale.length) unsure.push(stale[0]);
   else add(5, 'details checked lately');
-  if (reference.reference_status === 'approved') add(5, 'the reference club agreed to be named');
+  if (!namingProblem(reference)) add(5, 'the reference club agreed to be named');
 
   return { club, score, why, routes, unsure, mayEmail: Boolean(open) };
 }

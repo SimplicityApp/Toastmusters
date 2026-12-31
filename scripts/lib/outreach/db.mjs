@@ -40,14 +40,20 @@ export function checkoutOf(path) {
   }
 }
 
+/** The migrations this ledger has not had, oldest first. */
+function pendingMigrations(db, dir) {
+  const known = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ledger_migrations'").get();
+  const done = new Set(known ? db.prepare('SELECT name FROM ledger_migrations').all().map((row) => row.name) : []);
+  return readdirSync(dir).filter((name) => name.endsWith('.sql') && !done.has(name)).sort();
+}
+
 /** Run the migrations this ledger has not had, each in one transaction. */
 export function migrate(db, dir = MIGRATIONS) {
   db.exec('CREATE TABLE IF NOT EXISTS ledger_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const done = new Set(db.prepare('SELECT name FROM ledger_migrations').all().map((row) => row.name));
-  const files = readdirSync(dir).filter((name) => name.endsWith('.sql')).sort();
-  for (const name of files) {
-    if (done.has(name)) continue;
+  for (const name of pendingMigrations(db, dir)) {
     inTransaction(db, () => {
+      // Another command may have run it while this one waited its turn.
+      if (db.prepare('SELECT 1 FROM ledger_migrations WHERE name = ?').get(name)) return;
       db.exec(readFileSync(join(dir, name), 'utf8'));
       db.prepare('INSERT INTO ledger_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
     });
@@ -75,11 +81,15 @@ export function plainly(message) {
 }
 
 /**
- * Open the ledger, creating it on first use, readable by this user only.
+ * Open the ledger, creating it on first use, readable by this user only. One
+ * that is about to get a newer shape is copied first; with no copy, it is left
+ * as it was.
  *
  * @param {string} path - from ledgerPath, or ':memory:' in tests
+ * @param {{migrations?: string, onBackup?: (file: string) => void}} options
+ *   onBackup: told where the copy is
  */
-export function openLedger(path) {
+export function openLedger(path, { migrations = MIGRATIONS, onBackup = () => {} } = {}) {
   if (path !== ':memory:') {
     const checkout = checkoutOf(path);
     if (checkout) {
@@ -88,19 +98,26 @@ export function openLedger(path) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   }
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA foreign_keys = ON');
-  // The page can be open while a command runs: wait for the other to finish its write.
-  db.exec('PRAGMA busy_timeout = 3000');
-  migrate(db);
-  if (path !== ':memory:') chmodSync(path, 0o600);
+  try {
+    db.exec('PRAGMA foreign_keys = ON');
+    // The page can be open while a command runs: wait for the other to finish its write.
+    db.exec('PRAGMA busy_timeout = 3000');
+    const holdsSomething = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clubs'").get();
+    if (path !== ':memory:' && holdsSomething && pendingMigrations(db, migrations).length) onBackup(backupLedger(db, path, new Date(), 'before-update-'));
+    migrate(db, migrations);
+    if (path !== ':memory:') chmodSync(path, 0o600);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }
 
-/** A dated copy beside the ledger, complete even while it is open. */
-export function backupLedger(db, path, now = new Date()) {
+/** A dated copy beside the ledger, complete even while it is open. `label` says what it was made for. */
+export function backupLedger(db, path, now = new Date(), label = '') {
   const dir = join(dirname(path), 'backups');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `${basename(path, '.db')}-${now.toISOString().replace(/[:.]/g, '-')}.db`);
+  const file = join(dir, `${basename(path, '.db')}-${label}${now.toISOString().replace(/[:.]/g, '-')}.db`);
   db.prepare('VACUUM INTO ?').run(file);
   chmodSync(file, 0o600);
   return file;

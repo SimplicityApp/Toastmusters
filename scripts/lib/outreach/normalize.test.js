@@ -82,6 +82,7 @@ describe('towns', () => {
     expect(sameTown({ city: 'Portland OR' }, { city: 'Portland', region: 'Maine' })).toBe(false);
     expect(sameTown({ city: null }, { city: null })).toBe(false);
     expect(sameTown({ city: 'Saint-Bruno' }, { city: 'St. Bruno QC' })).toBe(true);
+    expect(sameTown({ city: 'Ste-Marthe', region: 'QC' }, { city: 'Sainte-Marthe', region: 'Quebec' })).toBe(true);
     expect(sameTown({ city: 'Bengaluru', region: 'Karnataka' }, { city: 'Bangalore' })).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addContact, getClub, upsertClub } from '../scripts/lib/outreach/ledger.mjs';
+import { addContact, getClub, mergeClubs, upsertClub } from '../scripts/lib/outreach/ledger.mjs';
 import { listen, pageServer } from '../scripts/lib/outreach/page.mjs';
 import { coldClub, NOW, referenceClub, testLedger } from '../scripts/lib/outreach/test-ledger.mjs';
 
@@ -127,6 +127,25 @@ test('leaves a club alone for good only after a yes, and says who else that stop
   await panel(page).getByRole('button', { name: 'Never contact it again' }).click();
   await expect(list(page, 'Closed or left alone')).toHaveText('Closed or left alone2');
   expect(getClub(db, ids.near).status).toBe('do_not_contact');
+});
+
+test('left open across a merge, stops no other club and shows where the merged one went', async ({ page }) => {
+  await page.goto(`${page.url()}#${ids.far}`);
+  await panel(page).getByText('Leave this club alone').click();
+  await panel(page).getByLabel('Why').fill('Told us no at the contest');
+  // Meanwhile, in the terminal: the last row is merged away, and another club comes in.
+  db.prepare("UPDATE clubs SET country = 'CA' WHERE id = ?").run(ids.far);
+  mergeClubs(db, ids.far, ids.near, NOW);
+  const { id: newest } = upsertClub(db, { name: 'Unrelated Hilltop', city: 'Laval', country: 'CA' }, { now: NOW });
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await panel(page).getByRole('button', { name: 'Never contact it again' }).click();
+  await expect(page.getByRole('status')).toHaveText('Nothing was changed: Southern Star was merged into Riverbend Speakers after this page was loaded. Do it there if it still holds.');
+  await expect(panel(page).getByRole('heading', { name: 'Riverbend Speakers' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#${ids.near}$`));
+  await panel(page).getByText('How we know it').click();
+  await expect(panel(page)).toContainText('Merged into this one: Southern Star.');
+  for (const id of [ids.near, newest]) expect(getClub(db, id).do_not_contact_on).toBeNull();
 });
 
 test('adds a club, and asks first when it may be here already', async ({ page }) => {

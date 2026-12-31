@@ -78,6 +78,16 @@ describe('nearbyClubs', () => {
     expect(near(db, reference).candidates[0].routes).toEqual(['introduction by Harbour Lights Toastmasters', 'visit online as a guest', 'email']);
   });
 
+  it('offers no introduction by a club that asked to be left alone', () => {
+    const db = testLedger();
+    const reference = referenceClub(db);
+    coldClub(db, 'Reachable');
+    doNotContact(db, reference, 'asked us to stop', NOW);
+    const [entry] = near(db, reference).candidates;
+    expect(entry.routes).toEqual(['visit online as a guest', 'email']);
+    expect(entry.why).not.toContain('the reference club agreed to be named');
+  });
+
   it('follows a known link to a club that is not near', () => {
     const db = testLedger();
     const reference = referenceClub(db);

@@ -98,6 +98,16 @@ export const usesTheTimerNow = (club) => usesTheTimer(club) && club.usage !== 'l
 /** Uses it, or at least added it: not a stranger, and not ours to name. */
 export const knowsTheTimer = (club) => usesTheTimer(club) || club.usage === 'signed_up';
 
+/**
+ * Why other clubs may not be told this club's name, or null when they may. Its
+ * yes ends when it asks to be left alone, and when it closes.
+ */
+export function namingProblem(club) {
+  if (club.do_not_contact_on) return 'asked to be left alone, which takes back a yes to being named';
+  if (club.closed_on) return 'has closed';
+  return club.reference_status === 'approved' ? null : 'has not agreed to be named';
+}
+
 /** Why this club may not be approached at all, whatever the route. */
 export function clubProblems(club, { kind, lastOtherOutreachAt = null, now = new Date() }) {
   const problems = [];
