@@ -111,11 +111,10 @@ What sharing one account costs, accepted by the owner on 2026-12-21:
 
 - **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for the whole account.
   Speaker Passport (`passport.toastmusters.com`, its own repo) has sent through it too since
-  2026-12-25: up to 70 a day, 60 sign-in codes and 10 report emails. That leaves 30 for the
-  campaign and the admin link, so send at most `--limit 20` a day, or move to Resend Pro. With
-  the day used up, no admin link goes out until midnight UTC (the Worker logs "Club magic link
-  not sent: Resend's daily quota is used up"), and nobody can sign in to Speaker Passport by
-  email.
+  2026-12-25, up to 70 a day for sign-in codes and reports. That leaves 30 for the campaign and
+  the admin link, so send at most `--limit 20` a day, or move to Resend Pro. With the day used
+  up, no admin link goes out until midnight UTC (the Worker logs "Club magic link not sent:
+  Resend's daily quota is used up"), and nobody can sign in to Speaker Passport by email.
 - **Reputation.** A campaign that draws complaints hurts the domain the admin link is sent
   from too. Suppressions are per team: an address that hard-bounced or marked an
   announcement as spam is skipped for the admin link as well. Resend accepts the call and
