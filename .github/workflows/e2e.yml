@@ -17,6 +17,8 @@ on:
       - e2e/zoom-client/**
       - CLAUDE.md
       - README.md
+  # By hand, as in ci.yml. The path filter above does not apply to it: every spec runs.
+  workflow_dispatch:
 
 concurrency:
   group: e2e-${{ github.ref }}

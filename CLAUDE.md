@@ -25,6 +25,11 @@ open this repository: give them that address, and never link from the plan to an
 
 On GitHub, `ci.yml` (unit tests, specs, build) runs on every PR and after a merge to `dev`;
 `e2e.yml` (Playwright) runs on every PR that changes more than docs, and not after a merge.
+- Changing a PR's base branch starts neither. After it, push to the PR's branch, or start both by
+  hand: `scripts/factory/gh.sh workflow run ci.yml --ref <branch>`, then the same with `e2e.yml`.
+  Runs by hand work only once both workflow files are on `master` with their `workflow_dispatch`.
+- Merge a release PR (`dev` into `master`) only when E2E is green on its last commit: no test runs
+  after that merge.
 
 **Rule: a change that alters user-visible behaviour updates its test in the same PR.** For
 anything the real Zoom client shows, that means the matching spec in `e2e/zoom-client/`:
