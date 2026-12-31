@@ -579,6 +579,18 @@ describe('/passport', () => {
     expect(assetPathsFetched(env)).toEqual([]);
   });
 
+  // The old web host sends most other pages to the main site first
+  // (worker/old-web-host.js, on with ROOT_ORIGIN). This one takes a single hop.
+  it('302s the old web host straight to Speaker Passport', async () => {
+    const env = { ...makeEnv(['/index.html', '/404.html']), ROOT_ORIGIN: 'https://www.toastmusters.com' };
+    const res = await worker.fetch(get('https://www.timer.simple-tech.app/passport'), env, ctx);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(PASSPORT);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+  });
+
   it.each(['/passport', '/passport/'])('leaves %s on the zoom host to the sidebar app', async (path) => {
     const env = makeEnv(['/zoom/index.html']);
     const res = await worker.fetch(get(`https://zoom.timer.toastmusters.com${path}`), env, ctx);
