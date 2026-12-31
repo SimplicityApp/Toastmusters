@@ -67,6 +67,13 @@ export function inTransaction(db, work) {
   }
 }
 
+/** SQLite's own words for a value the ledger does not take, as a person would say it. */
+export function plainly(message) {
+  const check = message.match(/CHECK constraint failed: (\w+) IN \(([^)]*)\)/);
+  if (check) return `${check[1]} must be one of: ${check[2].replace(/'/g, '').replace(/\s+/g, ' ').trim()}.`;
+  return /UNIQUE constraint failed: clubs\.club_number/.test(message) ? 'Another club in the ledger has that club number.' : message;
+}
+
 /**
  * Open the ledger, creating it on first use, readable by this user only.
  *
@@ -82,6 +89,8 @@ export function openLedger(path) {
   }
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
+  // The page can be open while a command runs: wait for the other to finish its write.
+  db.exec('PRAGMA busy_timeout = 3000');
   migrate(db);
   if (path !== ':memory:') chmodSync(path, 0o600);
   return db;

@@ -6,7 +6,8 @@ what the rules below forbid. **It never sends anything**: the owner sends each m
 their own mailbox and tells the ledger.
 
 - Command: `npm run outreach -- help` (`scripts/outreach.mjs`, logic in `scripts/lib/outreach/`).
-- The ledger's shape: `scripts/outreach/migrations/0001_ledger.sql`.
+- Page: `npm run outreach -- page`, to look through the clubs and keep them up (`scripts/outreach/page/`).
+- The ledger's shape: `scripts/outreach/migrations/` (`0001_ledger.sql`, then `0002_club_edits.sql`).
 - Message templates: `scripts/outreach/templates.json`.
 - The rules in code: `scripts/lib/outreach/rules.mjs`.
 
@@ -20,7 +21,7 @@ Email to people who already use the Zoom app is another system: [EMAIL_ANNOUNCEM
 ~/Library/Application Support/Toastmusters/
   outreach.db          the ledger
   club-registry.csv    the club registry of #295
-  imports/             the lists that were imported, as they were
+  imports/             the lists and saved searches that were read, as they were
   backups/             copies made by "backup"
 ```
 
@@ -61,6 +62,9 @@ sender has to prove all three. So:
   details, and visits for a commercial purpose without written consent, and its club contact
   form says "Solicitations are not allowed". The command never fetches the directory, and
   refuses its addresses and its form.
+- **Never an address or form from a FreeToastHost page** (`toastmastersclubs.org`), where most
+  clubs have their site. Its standard footer says "not to be used for solicitation", and the
+  command refuses it. Clubs with their own domain often use the same host: read the footer.
 - **A web form counts as an email.** No regulator says otherwise.
 
 Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
@@ -74,7 +78,7 @@ Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
 - A reference club is named only when `reference <club> --yes` records who agreed and when.
   Showing a club on the public globe (#295) is another question with its own field; it does
   not allow naming the club in a message. When a club takes its yes back, messages that name
-  it stop, approved or not.
+  it stop, approved or not. They stop too when it no longer uses the timer.
 - No other club that uses the timer may be named, and nothing about how a club uses it.
 - Nothing that reads as an endorsement by Toastmasters International or a district.
 - Every message ends with who sent it, the business, its mailing address, why this club gets
@@ -101,7 +105,8 @@ only one of them.
 |---|---|
 | Club admin links and receipts | Resend, `updates.toastmusters.com` |
 | News to people who use the app | Resend, the same domain ([EMAIL_ANNOUNCEMENTS.md](EMAIL_ANNOUNCEMENTS.md)) |
-| Outreach to clubs, cold or warm | The owner's own mailbox at Zoho, on another domain |
+| Warm outreach: clubs that know the timer | `sender_address`: an alias on `toastmusters.com`, sent from the owner's mailbox at Zoho |
+| Cold outreach | `cold_sender_address`: that mailbox's own address, on another domain |
 
 The command refuses a cold sender on `toastmusters.com`, so a complaint can't hurt the domain
 that carries club admin links. **Never send cold mail through Resend**: its
@@ -113,13 +118,60 @@ account that sends the admin links.
 ### Once
 
 ```bash
-npm run outreach -- settings sender_name="…" business_name="…" postal_address="…" sender_address="…"
+npm run outreach -- settings sender_name="…" business_name="…" postal_address="…" \
+  sender_address="…" cold_sender_address="…"
 npm run outreach -- import clubs.csv
 ```
 
 `import` takes a CSV file with a name column and whatever else is known (city, country, club
 number, district, website, …). It fills blanks and never overwrites unless told to. A row that
 might be another club, such as a known number under a new name, is left out and reported.
+
+### The page
+
+```bash
+npm run outreach -- page
+```
+
+It prints an address to open in the browser and runs until Ctrl+C. Only this computer can open
+it, and the clubs never leave the Mac. There you search and sort the clubs into who to approach,
+who to follow up and who is left alone, see which club that uses the timer each one is near,
+write down what happened, correct details, add a club, and say that a club wants no more.
+
+What decides whether a club may be written to or named stays in the command: `basis`,
+`reference`, `approve`. So does `merge`, which deletes a row.
+
+### Find more clubs
+
+```bash
+npm run outreach -- capture montreal.json --observed-on 2026-12-22
+npm run outreach -- merge 212 --into 45
+```
+
+`capture` reads a saved map search, in either of two forms:
+
+- **Google's business listings**: the JSON that OpenSEO's `search_local_businesses` returns for
+  "Toastmasters" around a town. It costs credits and gives 50 listings at a time (`offset` for
+  the next ones).
+- **OpenStreetMap**: the JSON from [Overpass](https://overpass-turbo.eu/) for places with
+  "Toastmasters" in their name. Free, but it knows very few clubs.
+
+It takes the club's name, town, position and website, and leaves the phone number, the street
+address and the description in the file. Clubs already in the ledger get their blanks filled. A
+listing that may be a club we have is left out and reported: add it on the page if it is
+another one, or `merge` two rows that turn out to be one club. A listing doesn't prove that a
+club still meets, so nothing captured counts as checked, and no address comes with it.
+
+For the rest, search the web town by town, read the clubs' own sites and the pages where they
+link to each other, and `import` a list of what you found. Ask the reference club too: it knows
+its neighbours. Not these:
+
+| Where | Why not |
+|---|---|
+| toastmasters.org | Its terms, above. By hand or by script |
+| FreeToastHost's lists of clubs | Its `robots.txt` refuses them |
+| District sites' lists of clubs | Many say they are for members only and not for solicitation. Read the footer first |
+| Sites that republish the directory | The same data, without the right to it |
 
 ### Learn about a club
 
@@ -130,10 +182,11 @@ npm run outreach -- clubs --due
 ```
 
 `verified_on` means a person looked at the club's own site or spoke to the club that day. A
-cold message needs one from the last 90 days.
-
-Look for clubs on their own sites, their district's site, or ask the reference club. Not in
-the toastmasters.org directory, by hand or by script.
+cold message needs one from the last 90 days. On the page, the button "I looked at it today"
+sets `verified_on` to today, and that counts as the check. The "The timer" field sets `usage`.
+Each change to either is written to the club's history with the old and new value and the time,
+for example `changed on the outreach page: last looked at 2026-12-10 -> 2026-12-31`. The history
+entry itself is not a contact, a reply or evidence; it only records the change.
 
 ### 1. Ask the reference club
 
@@ -152,6 +205,7 @@ npm run outreach -- reference "Harbour Lights" --yes --note "yes by email from t
 ### 2. Find the clubs near it
 
 ```bash
+npm run outreach -- near                    # which clubs that use the timer have clubs around them
 npm run outreach -- near "Harbour Lights"
 ```
 
@@ -171,7 +225,9 @@ public way in. A shared officer or a visit counts once it is recorded
 (`evidence <club> --kind warm_path --with <reference club> --note "…"`).
 
 **Try the routes in the order shown.** An introduction by the reference club comes first, then
-visiting a meeting as a guest. Email is last.
+visiting a meeting as a guest. Email is last, and for most clubs it is not open at all: of 19
+club sites read for the first pilot, 12 refuse solicitation and only 3 clearly publish a general
+inbox with no such line.
 
 ### 3. Clear an address
 
@@ -182,6 +238,9 @@ solicitation, stop: that club can't be written to.
 npm run outreach -- contact "River Speakers" --kind club_inbox --address … --source https://…/contact
 npm run outreach -- basis <contact id> --basis published --url https://…/contact --no-refusal-on-page --on 2026-12-22
 ```
+
+An imported address marked `personal` may be the club's own inbox after all. When the page shows
+that, add `--kind club_inbox` to `basis`.
 
 ### 4. Write, approve, send
 

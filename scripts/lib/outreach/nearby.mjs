@@ -8,7 +8,8 @@
  */
 
 import { lastWrittenTo, listClubs, listContacts, suppressedAddresses } from './ledger.mjs';
-import { clubProblems, contactProblems, usesTheTimer, verificationProblems } from './rules.mjs';
+import { sameTown } from './normalize.mjs';
+import { clubProblems, contactProblems, usesTheTimer, usesTheTimerNow, verificationProblems } from './rules.mjs';
 
 /** Great-circle distance in kilometres. */
 export function distanceKm(a, b) {
@@ -18,6 +19,7 @@ export function distanceKm(a, b) {
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
 const hasPlace = (club) => club.lat !== null && club.lon !== null;
 const same = (a, b, field) => Boolean(a[field]) && a[field] === b[field];
 
@@ -33,7 +35,7 @@ function nearness(reference, club) {
     const km = Math.round(distanceKm(reference, club));
     const points = km <= 15 ? 35 : km <= 50 ? 28 : km <= 150 ? 15 : 0;
     if (points) ties.push([points, `${km} km away`]);
-  } else if (same(reference, club, 'country') && reference.city && club.city && reference.city.toLowerCase() === club.city.toLowerCase()) {
+  } else if (same(reference, club, 'country') && sameTown(reference, club)) {
     ties.push([30, `same city (${club.city})`]);
   }
   if (!ties.length) return null;
@@ -60,7 +62,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
   const ours = new Set(reference.languages.split(',').filter(Boolean));
   const theirs = club.languages.split(',').filter(Boolean);
   const shared = theirs.filter((code) => ours.has(code));
-  if (shared.length) add(10, `shares ${shared.join(' and ')}`);
+  if (shared.length) add(10, `both in ${shared.map((code) => LANGUAGE_NAMES.of(code)).join(' and ')}`);
   else unsure.push(theirs.length && ours.size ? `no shared language (${club.languages})` : 'language not recorded');
 
   if (isOnline(club)) add(10, `meets ${club.format}`);
@@ -92,7 +94,7 @@ export function scoreClub(reference, club, { contacts, warmPaths = [], suppresse
 
 /**
  * @param {Object} reference - a club from getClub
- * @returns {{candidates: Array, excluded: Array<{club: Object, reason: string}>}}
+ * @returns {{candidates: Array, excluded: Array}} both as scoreClub gives them, and why for the excluded ones
  */
 export function nearbyClubs(db, reference, { now = new Date() } = {}) {
   if (!usesTheTimer(reference)) throw new Error(`${reference.name} is not known to use the timer, so it can't be a reference club. If it does use it, run: set ${reference.id} usage=active`);
@@ -113,9 +115,42 @@ export function nearbyClubs(db, reference, { now = new Date() } = {}) {
     const problems = clubProblems(club, { kind: 'cold', lastOtherOutreachAt: lastWrittenTo(db, club.id), now });
     if (inPlay.has(club.id)) problems.push('already in an open campaign');
     if (!club.meeting && !contacts.length && !club.website) problems.push('no public way to reach it');
-    if (problems.length) excluded.push({ club, reason: problems.join('; ') });
+    if (problems.length) excluded.push({ ...scored, reason: problems.join('; ') });
     else candidates.push(scored);
   }
   candidates.sort((a, b) => b.score - a.score || a.club.name.localeCompare(b.club.name));
   return { candidates, excluded };
+}
+
+/**
+ * The clubs that could be a reference, the one with the most clubs around it
+ * first: where to start. One that stopped using the timer is no example.
+ *
+ * @returns {Array<{club: Object, candidates: number, mayEmail: number}>}
+ */
+export const referenceChoices = (db, { now = new Date() } = {}) =>
+  shortlists(db, now).map(({ reference, candidates }) => ({ club: reference, candidates: candidates.length, mayEmail: candidates.filter((entry) => entry.mayEmail).length }));
+
+/** Each club that could be a reference with the clubs around it, the longest list first. */
+const shortlists = (db, now) =>
+  listClubs(db)
+    .filter((club) => usesTheTimerNow(club) && !clubProblems(club, { kind: 'warm', now }).length)
+    .map((reference) => ({ reference, ...nearbyClubs(db, reference, { now }) }))
+    .sort((a, b) => b.candidates.length - a.candidates.length || a.reference.name.localeCompare(b.reference.name));
+
+/**
+ * The same seen from the other side: which clubs that use the timer each club
+ * is near, the best one to go through first. Nearness stays true of a club that
+ * is left out of a shortlist, so those are here too.
+ *
+ * @returns {Map<number, Array<{reference: Object, score: number, why: string[], routes: string[], unsure: string[]}>>}
+ *   by club id; a club near none of them is not in it
+ */
+export function leadsByClub(db, { now = new Date() } = {}) {
+  const leads = new Map();
+  for (const { reference, candidates, excluded } of shortlists(db, now)) {
+    for (const { club, score, why, routes, unsure } of [...candidates, ...excluded]) leads.set(club.id, [...(leads.get(club.id) ?? []), { reference, score, why, routes, unsure }]);
+  }
+  for (const list of leads.values()) list.sort((a, b) => b.score - a.score);
+  return leads;
 }
