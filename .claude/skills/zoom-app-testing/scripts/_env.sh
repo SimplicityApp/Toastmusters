@@ -4,7 +4,8 @@ ROOT="$(git -C "$(dirname "${(%):-%x}")" rev-parse --show-toplevel 2>/dev/null)"
 RUN="$(cat "$ROOT/test-runs/.current" 2>/dev/null)"
 BIN="$ROOT/test-runs/.bin"
 # Wrangler refuses Node < 22; a fresh shell after sleep/restart may default to 20.
-for n in "$HOME"/.nvm/versions/node/v2[2-9]*/bin /opt/homebrew/opt/node@2[2-9]/bin; do
+# (N): a pattern that matches nothing is dropped. Without it zsh stops reading this file here.
+for n in "$HOME"/.nvm/versions/node/v2[2-9]*/bin(N) /opt/homebrew/opt/node@2[2-9]/bin(N); do
   [ -x "$n/node" ] && { export PATH="$n:$PATH"; break; }
 done
 # True while the Mac's screen is locked. A locked screen still lets screencapture
