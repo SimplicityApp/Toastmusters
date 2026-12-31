@@ -195,7 +195,7 @@ describe('the old toastmusters.com timer hosts move to www.toastmusters.com', ()
   it.each([
     ['https://timer.toastmusters.com//evil.test/x', 'https://www.toastmusters.com//evil.test/x'],
     ['https://www.timer.toastmusters.com///evil.test', 'https://www.toastmusters.com///evil.test'],
-    ['https://tabletopics.toastmusters.com//evil.test/x', 'https://www.toastmusters.com/tabletopics//evil.test/x'],
+    ['https://tabletopics.toastmusters.com//evil.test/x', 'https://www.toastmusters.com/tabletopics//evil.test/x/'],
   ])('keeps %s on the main site', async (from, to) => {
     const res = await worker.fetch(get(from), prod(), ctx);
 
