@@ -137,7 +137,7 @@ export function TimerProvider({ children }) {
   const [waitingSpeakerIds, setWaitingSpeakerIds] = useState([]);
   // The times set by hand on the Timer tab for Custom, null while there are none.
   // They go on for the next speech and for a speaker added there until another role
-  // or an agenda row is picked. A row's own times never get here (#379).
+  // or an agenda row with other times is picked. A row's own never get here (#379).
   const [timesByHand, setTimesByHand] = useState(null);
   const speakerDraftRef = useRef(null);
   const rememberSpeakerDraft = useCallback((draft) => { speakerDraftRef.current = draft; }, []);
@@ -551,7 +551,9 @@ export function TimerProvider({ children }) {
       const { name, role, rules } = withRoleRules(speaker, roleRules);
       setCurrentSpeaker({ name, role, ...timingFor({ role, rules }, roleRules), ...(speaker.rules && { savedTimes: speaker.savedTimes }) });
       resetTimer();
-      setTimesByHand(null);
+      // The times set by hand go on past a row that was added with them (a run of
+      // Custom speakers), not past one with other times or one that follows the saved ones.
+      setTimesByHand(prev => (!speaker.savedTimes && keepsTiming(speaker, { role: 'Custom', rules: prev }, roleRules) ? prev : null));
       setActiveSpeakerId(id);
     }
   }, [agenda, roleRules, resetTimer]);

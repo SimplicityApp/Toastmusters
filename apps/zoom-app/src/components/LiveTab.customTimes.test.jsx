@@ -162,6 +162,14 @@ describe.each(['today', 'new'])('the times of the Custom role, %s look (#379)', 
     if (role) fireEvent.change(screen.getByLabelText('Role for the new speaker'), { target: { value: role } });
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Add ${who}`) }));
   };
+  /** A speech in which this speaker is added, so that FINISH puts them on the clock. Needs fake timers. */
+  const finishWithNext = (who) => {
+    press('start');
+    act(() => { vi.advanceTimersByTime(1000); });
+    addSpeaker(who);
+    press('finish');
+    expect(ctx.currentSpeaker.name).toBe(who);
+  };
   const setByHand = () => ['green', 'yellow', 'red'].forEach((field) => look.set(field, SET[field]));
 
   /** The fields, the card before START, and the speech START begins all have these times. */
@@ -311,8 +319,35 @@ describe.each(['today', 'new'])('the times of the Custom role, %s look (#379)', 
     expectTimes(SET);
   });
 
+  it('set by hand are those of each speaker added while the one before speaks, and of the speech after them', () => {
+    vi.useFakeTimers();
+    open();
+    look.pick('Custom');
+    setByHand();
+    addSpeaker('Ann');
+    ['Bea', 'Cal', 'Dee'].forEach(finishWithNext);
+    expect(ctx.agenda.map((row) => [row.name, row.rules])).toEqual([['Ann', SET], ['Bea', SET], ['Cal', SET], ['Dee', SET]]);
+    vi.useRealTimers();
+    speak('finish');
+    expectTimes(SET);
+  });
+
+  it('set by hand, then saved for the role, they follow the next edit of the saved rules once such a speaker is up', () => {
+    vi.useFakeTimers();
+    open();
+    look.pick('Custom');
+    setByHand();
+    act(() => ctx.updateRoleRules('Custom', SET));
+    addSpeaker('Ann');
+    finishWithNext('Bea');
+    act(() => ctx.updateRoleRules('Custom', EDITED));
+    vi.useRealTimers();
+    speak('finish');
+    expectTimes(EDITED);
+  });
+
   it.each([
-    ['an agenda row was loaded', () => act(() => ctx.loadSpeakerFromAgenda('c'))],
+    ['an agenda row with other times was loaded', () => act(() => ctx.loadSpeakerFromAgenda('c'))],
     ['speakers with other times were added', () => { addSpeaker('Eve', 'Ice Breaker'); addSpeaker('Dan', 'Custom'); }],
   ])('set by hand, they are gone once %s', (_, turnTo) => {
     open([ANA, CY]);

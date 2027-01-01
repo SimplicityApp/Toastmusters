@@ -462,6 +462,8 @@ Do:
 4. Agenda tab, Add Item `Staged`, any role but Custom. Pick them on Live, pick Custom, set Green 10, open Report, then Live.
    Press "Update Staged on the agenda".
 5. Set Custom's saved Green back to 30.
+6. Role Custom: set 15, 30, 45 again. Add a speaker `Run 1` on Live, press START, add `Run 2` during the speech, Finish. Do the
+   same with `Run 2` on the clock and `Run 3` added.
 Expect:
 - 1: after Report the fields still read 15, 30, 45 and the phase line "Blue phase (ends at 00:15)". On the video green comes at
   0:15, yellow at 0:30 and red at 0:45, not at 0:30, 0:45 and 1:00. After Finish the fields keep those times.
@@ -470,8 +472,9 @@ Expect:
 - 3: the form starts on 20, 45, 60, the saved times. On Live the fields read 15, 30, 45 and the phase line 00:15, before the
   new name and after it. After Finish they read 20, 45, 60 and 00:20: an agenda row's own times go with its speaker.
 - 4: after Report the role is still Custom with Green 10 and "Unsaved changes"; only Update puts 00:10 on the phase line.
+- 6: `Run 2` and `Run 3` both come up with 15, 30, 45 in the fields and 00:15 on the phase line.
 Evidence: a screenshot of the tab after each part, and of the video at 0:16, 0:31 and 0:46 in part 1.
-Then: delete the two agenda rows.
+Then: delete the five agenda rows.
 
 ## Not covered
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): Custom's times live with the speaker on the clock instead of in the
