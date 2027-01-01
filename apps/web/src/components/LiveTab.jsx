@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo, lazy, Suspense } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { Play, Square, RotateCcw, Image, Volume2, Lock } from 'lucide-react';
@@ -125,7 +125,10 @@ export default memo(function LiveTab({ onTimerStart }) {
   // wins when nothing is loaded yet and the timer is idle; otherwise the
   // default role applies. A speaker that is already there (restored state)
   // is left alone. Either way the link params are consumed off the URL.
-  useEffect(() => {
+  //
+  // A layout effect, so it runs before anyone can use the picker. As a plain
+  // effect it ran a moment after the draw and replaced a role picked in between.
+  useLayoutEffect(() => {
     if (initializedRef.current || !selectedRole || !roleRules || Object.keys(roleRules).length === 0) return;
     if (!currentSpeaker) {
       const linked = isRunning ? null : parseSpeakerFromSearch(window.location.search, roleOptions);

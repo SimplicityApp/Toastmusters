@@ -363,3 +363,7 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
   `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about polls or the chat calls changes, so no step moves. Not rerun.
+- Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
+  can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
+  count-up and the callbacks at load are the same, in the same order. Nothing about polls changes, so no step moves.
+  `LiveTab.firstPick.test.jsx` (both looks) stands in. Not rerun.

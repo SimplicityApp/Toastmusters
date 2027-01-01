@@ -23,6 +23,7 @@ automated:
   - apps/zoom-app/src/utils/heartbeat.test.js
   - apps/zoom-app/src/utils/zoomSdk.test.js
   - apps/zoom-app/src/components/LiveTab.test.jsx
+  - apps/zoom-app/src/components/LiveTab.firstPick.test.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
   - e2e/zoom.speaker-entry.spec.js
   - apps/zoom-app/src/components/LiveTab.speakerEntry.test.jsx
@@ -450,6 +451,10 @@ Expect:
 Evidence: a screenshot of the video for each part; the saved size before and after each refresh; the event's properties.
 
 ## Not covered
+- Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
+  can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
+  count-up and the callbacks at load are the same, in the same order. Every step that picks a role (TC-02 on) picks it long after the panel is drawn, so no step moves.
+  `LiveTab.firstPick.test.jsx` (both looks) stands in. Not rerun.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): the Timer
   tab, the rules window and the Agenda tab's form now read min:sec or seconds from one shared setting, where each
   kept its own copy. TC-30 gains a last part for it. No SDK call, colour or threshold changes, so not the Zoom-only
