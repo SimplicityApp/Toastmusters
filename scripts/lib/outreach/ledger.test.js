@@ -127,8 +127,97 @@ describe('clubs', () => {
     expect(() => findClub(db, 'Harbour Lights')).toThrow('matches 2 clubs');
     expect(() => findClub(db, 'Nowhere')).toThrow('No club matches');
     const smart = upsertClub(db, { name: 'Smart Speakers of Hull' }).id;
-    expect(() => findClub(db, 'art')).toThrow('No club matches');
-    expect(findClub(db, 'smart speakers').id).toBe(smart);
+    expect(() => findClub(db, 'art', { partOfName: true })).toThrow('No club matches');
+    expect(findClub(db, 'smart speakers', { partOfName: true }).id).toBe(smart);
+  });
+
+  it('takes a part of a name only when it is told to', () => {
+    const db = testLedger();
+    const smart = upsertClub(db, { name: 'Smart Speakers of Hull', club_number: '900015' }).id;
+    expect(() => findClub(db, 'smart speakers')).toThrow(`No club is called "smart speakers". That is a part of the name Smart Speakers of Hull (id ${smart}). If you mean that club, use its id or its whole name.`);
+    for (const query of [String(smart), '#0900015', 'Smart Speakers of Hull', 'The smart speakers of HULL toastmasters club']) expect(findClub(db, query).id).toBe(smart);
+    // Clubs with no number are not the ones a number too long to be one means.
+    upsertClub(db, { name: 'Hill Speakers' });
+    for (const query of ['#12345678901', '', '!', '999', '#900016']) expect(() => findClub(db, query, { partOfName: true })).toThrow('No club matches');
+  });
+
+  describe('looks for a whole name first, also one from before a merge', () => {
+    const NAMES = ['River Speakers', 'Les Orateurs', 'Les Orateurs de Sherbrooke'];
+    const ledger = () => {
+      const db = testLedger();
+      const [kept, twin, other] = NAMES.map((name) => upsertClub(db, { name, city: name.split(' de ')[1] ?? 'Laval' }, { now: NOW }).id);
+      return { db, kept, twin, other };
+    };
+    const EITHER = [{}, { partOfName: true }];
+
+    it('so a merged club\'s old name is never a part of another club\'s', () => {
+      const { db, kept, twin, other } = ledger();
+      expect(findClub(db, 'Les Orateurs').id).toBe(twin);
+      mergeClubs(db, twin, kept, NOW);
+      for (const options of EITHER) {
+        for (const query of ['Les Orateurs', 'les orateurs toastmasters', String(twin)]) {
+          expect(() => findClub(db, query, options)).toThrow(`Les Orateurs was merged into River Speakers. Use its ledger id, ${kept}.`);
+        }
+        expect(findClub(db, 'Les Orateurs de Sherbrooke', options).id).toBe(other);
+        expect(findClub(db, String(other), options).id).toBe(other);
+      }
+    });
+
+    it('through a chain of merges', () => {
+      const { db, kept, twin, other } = ledger();
+      const third = upsertClub(db, { name: 'Lake Speakers', city: 'Laval' }, { now: NOW }).id;
+      const longer = upsertClub(db, { name: 'River Speakers of Gatineau', city: 'Gatineau' }, { now: NOW }).id;
+      mergeClubs(db, twin, kept, NOW);
+      mergeClubs(db, kept, third, NOW);
+      for (const options of EITHER) {
+        for (const [query, name] of [['Les Orateurs', 'Les Orateurs'], [String(twin), 'Les Orateurs'], ['River Speakers', 'River Speakers'], [String(kept), 'River Speakers']]) {
+          expect(() => findClub(db, query, options)).toThrow(`${name} was merged into Lake Speakers. Use its ledger id, ${third}.`);
+        }
+      }
+      for (const id of [third, other, longer]) expect(findClub(db, String(id)).id).toBe(id);
+    });
+
+    it('and picks none when one club has the name and another one had it', () => {
+      const { db, kept, twin } = ledger();
+      mergeClubs(db, twin, kept, NOW);
+      const namesake = upsertClub(db, { name: 'Les Orateurs', city: 'Gatineau' }, { into: null, now: NOW }).id;
+      for (const options of EITHER) {
+        expect(() => findClub(db, 'Les Orateurs', options)).toThrow(`"Les Orateurs" matches 2 clubs: ${namesake} Les Orateurs in Gatineau; ${kept} River Speakers in Laval, once filed as Les Orateurs. Use the ledger id.`);
+      }
+      for (const id of [namesake, kept]) expect(findClub(db, String(id)).id).toBe(id);
+    });
+
+    it('and picks none when two clubs had it', () => {
+      const { db, kept, twin, other } = ledger();
+      mergeClubs(db, twin, kept, NOW);
+      const namesake = upsertClub(db, { name: 'Les Orateurs', city: 'Sherbrooke' }, { into: null, now: NOW }).id;
+      mergeClubs(db, namesake, other, NOW);
+      expect(() => findClub(db, 'Les Orateurs')).toThrow(`matches 2 clubs: ${kept} River Speakers in Laval, once filed as Les Orateurs; ${other} Les Orateurs de Sherbrooke in Sherbrooke, once filed as Les Orateurs. Use the ledger id.`);
+    });
+
+    it('and finds the club when the other row had its name or number too', () => {
+      const db = testLedger();
+      const kept = upsertClub(db, { name: 'River Speakers' }, { now: NOW }).id;
+      const twin = upsertClub(db, { name: 'River Speakers Toastmasters', club_number: '900015' }, { into: null, now: NOW }).id;
+      expect(() => findClub(db, 'River Speakers')).toThrow('matches 2 clubs');
+      mergeClubs(db, twin, kept, NOW);
+      for (const query of ['River Speakers', '#900015']) expect(findClub(db, query).id).toBe(kept);
+    });
+
+    it('and does the same with a club number', () => {
+      const { db, kept } = ledger();
+      recordEarlierMerge(db, kept, { oldId: 70, name: 'Late Risers', number: '900015' }, NOW);
+      expect(() => findClub(db, '#900015')).toThrow(`Late Risers was merged into River Speakers. Use its ledger id, ${kept}.`);
+      const holder = upsertClub(db, { name: 'Hill Speakers', club_number: '900015' }, { into: null, now: NOW }).id;
+      expect(() => findClub(db, '#900015')).toThrow(`"#900015" matches 2 clubs: ${holder} Hill Speakers; ${kept} River Speakers in Laval, once filed as Late Risers. Use the ledger id.`);
+    });
+
+    it('and counts former names when it looks for a part of one', () => {
+      const { db, kept, twin, other } = ledger();
+      mergeClubs(db, twin, kept, NOW);
+      expect(() => findClub(db, 'orateurs', { partOfName: true })).toThrow(`"orateurs" matches 2 clubs: ${other} Les Orateurs de Sherbrooke in Sherbrooke; ${kept} River Speakers in Laval, once filed as Les Orateurs.`);
+      expect(findClub(db, 'sherbrooke', { partOfName: true }).id).toBe(other);
+    });
   });
 
   it('will not record a permission to be named without who gave it', () => {

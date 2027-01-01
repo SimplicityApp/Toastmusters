@@ -1,5 +1,6 @@
-// The outreach command itself, where a person has to type a yes: `npm run outreach -- approve`,
-// `merge` and `record-merge`. It runs on a made-up ledger in a temporary folder (OUTREACH_DB).
+// The outreach command itself: where a person has to type a yes (`npm run outreach -- approve`,
+// `merge`, `record-merge`), and which club each command takes a name for. It runs on a made-up
+// ledger in a temporary folder (OUTREACH_DB).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCampaign, draftsToReview, pickClub } from './lib/outreach/campaigns.mjs';
 import { openLedger } from './lib/outreach/db.mjs';
-import { getClub, listClubs, listMerged, setSetting, upsertClub } from './lib/outreach/ledger.mjs';
+import { getClub, listClubs, listMerged, mergeClubs, setSetting, updateClub, upsertClub } from './lib/outreach/ledger.mjs';
 import { HOOK, coldClub, dateOf } from './lib/outreach/test-ledger.mjs';
 
 const COMMAND = fileURLToPath(new URL('./outreach.mjs', import.meta.url));
@@ -142,5 +143,77 @@ describe('record-merge', () => {
     writeFileSync(search, JSON.stringify({ businesses: [{ title: 'Les Orateurs', url: 'https://orateurs.example/', address: '1 Rue Exemple, Laval, Quebec H7N 1A1', latitude: 45.6, longitude: -73.75 }] }));
     expect((await outreach(['capture', search])).out).toContain(`Taken for a club that is here:\n  Les Orateurs (Laval) is River Speakers in Laval (id ${kept}), that club was once filed as Les Orateurs; filled in region, lat, lon, website`);
     ledger((db) => expect(listClubs(db)).toHaveLength(1));
+  });
+});
+
+describe('the club a command means', () => {
+  // River Speakers was also filed as Les Orateurs, and Les Orateurs de Sherbrooke is another club.
+  const rows = () =>
+    ledger((db) => {
+      const [kept, twin, other] = ['River Speakers', 'Les Orateurs', 'Les Orateurs de Sherbrooke'].map((name) => upsertClub(db, { name, country: 'CA' }).id);
+      mergeClubs(db, twin, kept);
+      return { kept, twin, other };
+    });
+  const TABLES = ['clubs', 'contacts', 'evidence', 'suppressions', 'campaigns', 'messages', 'outcomes', 'club_edits', 'merged_clubs'];
+  const contents = () => ledger((db) => Object.fromEntries(TABLES.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()])));
+  const statuses = () => ledger((db) => Object.fromEntries(listClubs(db).map((club) => [club.name, club.status])));
+
+  it('is not another one when a merged club asks to stop by its old name', async () => {
+    const { kept } = rows();
+    const before = contents();
+    expect(await outreach(['stop', 'Les Orateurs', '--reason', 'asked by mail'])).toEqual({ code: 1, out: `Les Orateurs was merged into River Speakers. Use its ledger id, ${kept}.\n` });
+    expect(contents()).toEqual(before);
+    expect(await outreach(['stop', String(kept), '--reason', 'asked by mail'])).toEqual({ code: 0, out: expect.stringContaining('Marked do not contact: River Speakers.') });
+    expect(statuses()).toEqual({ 'River Speakers': 'do_not_contact', 'Les Orateurs de Sherbrooke': 'unknown' });
+  });
+
+  const WRITES = [
+    ['set', (club) => ['set', club, 'meeting=Wed']],
+    ['evidence', (club) => ['evidence', club, '--kind', 'other', '--note', 'seen']],
+    ['evidence --with', (club) => ['evidence', 'River Speakers', '--kind', 'warm_path', '--note', 'met', '--with', club]],
+    ['contact', (club) => ['contact', club, '--kind', 'club_inbox', '--address', 'info@orateurs.example', '--source', 'given']],
+    ['reference', (club) => ['reference', club, '--yes', '--note', 'by mail', '--on', '2026-12-22']],
+    ['stop', (club) => ['stop', club, '--reason', 'asked by mail']],
+    ['log', (club) => ['log', club, '--channel', 'visit', '--note', 'went there']],
+    ['outcome', (club) => ['outcome', club, 'declined']],
+    ['campaign --reference', (club) => ['campaign', 'pilot', '--template', 'nearby-club', '--reference', club]],
+    ['pick', (club) => ['pick', 'pilot', club, '--hook', HOOK]],
+    ['unpick', (club) => ['unpick', 'pilot', club]],
+  ];
+  it.each(WRITES)('is never guessed from a part of a name by "%s", which writes', async (_, args) => {
+    const { other } = rows();
+    const before = contents();
+    expect(await outreach(args('Sherbrooke'))).toEqual({
+      code: 1, out: `No club is called "Sherbrooke". That is a part of the name Les Orateurs de Sherbrooke (id ${other}). If you mean that club, use its id or its whole name.\n`,
+    });
+    expect(contents()).toEqual(before);
+  });
+
+  it('can be given by its whole name, its number or its id to stop it', async () => {
+    const { other } = rows();
+    ledger((db) => upsertClub(db, { name: 'Hill Speakers', club_number: '900015' }));
+    const asked = await Promise.all(['Les Orateurs de Sherbrooke', '#900015'].map((club) => outreach(['stop', club, '--reason', 'asked by mail'])));
+    expect(asked.map(({ code }) => code)).toEqual([0, 0]);
+    expect(statuses()).toEqual({ 'River Speakers': 'unknown', 'Les Orateurs de Sherbrooke': 'do_not_contact', 'Hill Speakers': 'do_not_contact' });
+    expect((await outreach(['stop', String(other), '--reason', 'asked again'])).out).toContain('Marked do not contact: Les Orateurs de Sherbrooke.');
+  });
+
+  it('may be given by a part of its name where nothing is written before a yes', async () => {
+    const { other } = rows();
+    ledger((db) => updateClub(db, other, { usage: 'active' }));
+    const before = contents();
+    const [club, near, merge, record] = await Promise.all([
+      outreach(['club', 'Sherbrooke']),
+      outreach(['near', 'Sherbrooke']),
+      outreach(['merge', 'River', '--into', 'Sherbrooke'], { answer: 'no' }),
+      outreach(['record-merge', '70', '--into', 'Sherbrooke', '--name', 'Late Risers'], { answer: 'no' }),
+    ]);
+    expect(club.out).toContain('Les Orateurs de Sherbrooke');
+    expect(near.out).toContain('Near Les Orateurs de Sherbrooke');
+    expect(merge.out).toContain(`Row 1 becomes part of row ${other}`);
+    expect(merge.out).toContain('Not merged.');
+    expect(record.out).toContain(`kept row: Les Orateurs de Sherbrooke (id ${other})`);
+    expect(record.out).toContain('Not recorded.');
+    expect(contents()).toEqual(before);
   });
 });
