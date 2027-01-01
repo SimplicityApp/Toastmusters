@@ -103,6 +103,19 @@ export function withRoleRules(speaker, roleRules) {
   return rules && rules !== speaker.rules ? { ...speaker, rules } : speaker;
 }
 
+/**
+ * Whether an edit of an agenda row leaves its role and times as they are, so that
+ * only the name can be new: it brings no times, or those the row has now. An edit
+ * form starts on these, not on the copy the row holds.
+ *
+ * @param {Object|undefined} row
+ * @param {{role: string, rules?: Object}} edit
+ * @param {Object} roleRules - the saved rules per role
+ */
+export function keepsTiming(row, { role, rules }, roleRules) {
+  return row?.role === role && (!rules || sameTimes(rules, timingFor(withRoleRules(row, roleRules), roleRules).rules));
+}
+
 /** Default grace (sec) after red before disqualification: 15 for short/table-topics-eval, 30 otherwise */
 export function getDefaultGraceAfterRed(role) {
   return role === 'Short Roles' || role === 'Table Topics Evaluation' ? 15 : 30;

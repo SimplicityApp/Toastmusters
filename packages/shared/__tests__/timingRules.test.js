@@ -6,6 +6,7 @@ import {
   deriveBreakRules,
   timingFor,
   withRoleRules,
+  keepsTiming,
   BREAK_ROLE,
 } from '../timingRules.js';
 
@@ -167,6 +168,18 @@ describe('timingFor and withRoleRules (#379)', () => {
     for (const own of [speaker('Custom', byHand), speaker(BREAK_ROLE, deriveBreakRules(180))]) {
       expect(withRoleRules(own, { ...edited, [BREAK_ROLE]: deriveBreakRules(600) })).toBe(own);
     }
+  });
+
+  it('tells an edit of a row that leaves its role and times as they are', () => {
+    // A row's copy of the saved rules may be old: what counts is what it follows.
+    const row = speaker('Custom');
+    expect(keepsTiming(row, { role: 'Custom', rules: edited.Custom }, edited)).toBe(true);
+    expect(keepsTiming(row, { role: 'Custom', rules: row.rules }, edited)).toBe(false);
+    expect(keepsTiming(speaker('Custom', byHand), { role: 'Custom', rules: { ...byHand } }, edited)).toBe(true);
+    expect(keepsTiming(speaker('Ice Breaker'), { role: 'Ice Breaker' }, edited)).toBe(true);
+    expect(keepsTiming(speaker(BREAK_ROLE, deriveBreakRules(180)), { role: BREAK_ROLE }, edited)).toBe(true);
+    expect(keepsTiming(speaker('Ice Breaker'), { role: 'Standard Speech' }, edited)).toBe(false);
+    expect(keepsTiming(undefined, { role: 'Custom' }, edited)).toBe(false);
   });
 
   it('returns the same speaker when nothing changes', () => {

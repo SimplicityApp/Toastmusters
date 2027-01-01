@@ -63,6 +63,26 @@ describe('AgendaTab', () => {
   });
 
   describe('Add Item modal', () => {
+    it('edits a speaker who follows the saved Custom times, or is switched to Custom, on the saved times of now (#379)', async () => {
+      localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Custom: { green: 90, yellow: 120, red: 150, graceAfterRed: 15 } }));
+      localStorage.setItem('toastmaster_agenda', JSON.stringify([
+        { id: 'c', name: 'Cy', role: 'Custom', rules: { green: 15, yellow: 30, red: 45, graceAfterRed: 15 }, savedTimes: true, completed: false },
+        { id: 'a', name: 'Ana', role: 'Ice Breaker', rules: { green: 240, yellow: 300, red: 360, graceAfterRed: 30 }, completed: false },
+      ]));
+      const user = userEvent.setup();
+      renderWithProviders(<AgendaTab />);
+      const green = () => ['min', 'sec'].map((part) => document.querySelector(`[data-ph-capture-attribute-control="time-green-${part}"]`).value);
+      const [editCy, editAna] = document.querySelectorAll('[data-ph-capture-attribute-control="agenda-edit"]');
+
+      await user.click(editCy);
+      expect(green()).toEqual(['1', '30']);
+      await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+
+      await user.click(editAna);
+      await user.selectOptions(document.querySelector('.fixed select'), 'Custom');
+      expect(green()).toEqual(['1', '30']);
+    });
+
     it('starts a new Custom speaker on the saved times, and one with own times on those (#379)', async () => {
       localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Custom: { green: 90, yellow: 120, red: 150, graceAfterRed: 15 } }));
       localStorage.setItem('toastmaster_agenda', JSON.stringify([

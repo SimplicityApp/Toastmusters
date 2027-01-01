@@ -74,8 +74,9 @@ const control = (name) => document.querySelector(`[data-ph-capture-attribute-con
 
 /** Opens the new look's speaker popover, where the name field and Update are. */
 const openSpeaker = () => {
-  fireEvent.click(within(screen.getByTestId('timer-card')).getByRole('button', { name: /^Speaker/ }));
-  return screen.getByRole('textbox', { name: 'Type a name, or pick one' });
+  const field = () => screen.queryByRole('textbox', { name: 'Type a name, or pick one' });
+  if (!field()) fireEvent.click(within(screen.getByTestId('timer-card')).getByRole('button', { name: /^(Speaker|Who's speaking)/ }));
+  return field();
 };
 
 const LOOKS = {
@@ -145,7 +146,22 @@ describe.each(['today', 'new'])('the times of the Custom role, %s look (#379)', 
     press(button);
     vi.useRealTimers();
   };
+  /** A running speech of one second. */
+  const begin = () => {
+    vi.useFakeTimers();
+    press('start');
+    act(() => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+  };
   const update = () => fireEvent.click(screen.getByRole('button', { name: /^Update .* on the agenda$/ }));
+  /** A speaker added from the Timer tab, as the role it shows or this one. */
+  const addSpeaker = (who, role) => {
+    if (name === 'new') openSpeaker();
+    fireEvent.click(screen.getByRole('button', { name: /^Add a speaker/ }));
+    fireEvent.change(screen.getByLabelText('New speaker’s name'), { target: { value: who } });
+    if (role) fireEvent.change(screen.getByLabelText('Role for the new speaker'), { target: { value: role } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Add ${who}`) }));
+  };
   const setByHand = () => ['green', 'yellow', 'red'].forEach((field) => look.set(field, SET[field]));
 
   /** The fields, the card before START, and the speech START begins all have these times. */
@@ -265,5 +281,80 @@ describe.each(['today', 'new'])('the times of the Custom role, %s look (#379)', 
     update();
     expect(ctx.agenda[0]).toMatchObject({ name: 'Cyd', rules: EDITED });
     expectTimes({ ...SET, graceAfterRed: EDITED.graceAfterRed });
+  });
+
+  it('set by hand for a role staged on a loaded row, they are gone once another role was picked', () => {
+    open([ANA]);
+    act(() => ctx.loadSpeakerFromAgenda('a'));
+    look.pick('Custom');
+    setByHand();
+    look.pick('Standard Speech');
+    look.pick('Custom');
+    expect(['green', 'yellow', 'red'].map(look.field)).toEqual([SAVED.green, SAVED.yellow, SAVED.red]);
+  });
+
+  it.each(['loaded', 'speaking'])('of an agenda row are not those of a speaker added while it is %s', (when) => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    if (when === 'speaking') begin();
+    addSpeaker('Dan');
+    expect(ctx.agenda[1]).toMatchObject({ name: 'Dan', role: 'Custom', rules: SAVED, savedTimes: true });
+  });
+
+  it('set by hand are those of a speaker added next, and stay after that speech', () => {
+    open([ANA]);
+    look.pick('Custom');
+    setByHand();
+    addSpeaker('Dan');
+    expect(ctx.agenda[1]).toMatchObject({ name: 'Dan', role: 'Custom', rules: SET });
+    speak('finish');
+    expectTimes(SET);
+  });
+
+  it.each([
+    ['an agenda row was loaded', () => act(() => ctx.loadSpeakerFromAgenda('c'))],
+    ['speakers with other times were added', () => { addSpeaker('Eve', 'Ice Breaker'); addSpeaker('Dan', 'Custom'); }],
+  ])('set by hand, they are gone once %s', (_, turnTo) => {
+    open([ANA, CY]);
+    look.pick('Custom');
+    setByHand();
+    turnTo();
+    act(() => { for (const row of ctx.agenda) if (row.id !== ctx.activeSpeakerId) ctx.removeFromAgenda(row.id); });
+    speak('finish');
+    expectTimes(SAVED);
+  });
+
+  it('typed back to the saved ones are not set by hand: they follow an edit of the saved rules after the speech too', () => {
+    open();
+    look.pick('Custom');
+    look.set('green', 15);
+    look.set('green', SAVED.green);
+    act(() => ctx.updateRoleRules('Custom', EDITED));
+    speak('finish');
+    expectTimes(EDITED);
+  });
+
+  it.each(['finish', 'reset'])('of an agenda row are not those of the next speech after %s', (button) => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    if (button === 'reset') speak('stop');
+    button === 'reset' ? press('reset') : speak('finish');
+    expectTimes(SAVED);
+  });
+
+  it('of an agenda row stay with it after "Switch to quick timing", but for a speech under way', () => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    look.nameField();
+    fireEvent.click(screen.getByRole('button', { name: /^Switch to quick timing/ }));
+    expect(ctx.currentSpeaker).toMatchObject({ name: '', role: 'Custom', rules: SAVED });
+
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    begin();
+    look.nameField();
+    fireEvent.click(screen.getByRole('button', { name: /^Switch to quick timing/ }));
+    expect(ctx.currentSpeaker).toMatchObject({ name: '', role: 'Custom', rules: EDITED });
+    press('finish');
+    expectTimes(SAVED);
   });
 });

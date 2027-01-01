@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, timingFor, withRoleRules, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, timingFor, withRoleRules, keepsTiming, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports } from '@toastmaster-timer/shared';
 import { insertAfter } from '@toastmaster-timer/shared';
@@ -61,6 +61,10 @@ export function TimerProvider({ children }) {
   // wait on the agenda in the order added, so the next one goes behind them
   // (afterQueue), not in front.
   const [waitingSpeakerIds, setWaitingSpeakerIds] = useState([]);
+  // The times set by hand on the Timer tab for Custom, null while there are none.
+  // They go on for the next speech and for a speaker added there until another role
+  // or an agenda row is picked. A row's own times never get here (#379).
+  const [timesByHand, setTimesByHand] = useState(null);
   const speakerDraftRef = useRef(null);
   const rememberSpeakerDraft = useCallback((draft) => { speakerDraftRef.current = draft; }, []);
   const recallSpeakerDraft = useCallback(() => speakerDraftRef.current, []);
@@ -205,6 +209,20 @@ export function TimerProvider({ children }) {
     setActiveSpeakerId(null);
   }, []);
 
+  /**
+   * Let go of whoever was up, once FINISH or RESET has ended their speech: no name,
+   * no agenda row, and the role's current rules. As in the Zoom app's context, which
+   * says why it is here and not only in the tab's field.
+   */
+  const releaseSpeaker = useCallback(() => {
+    setActiveSpeakerId(null);
+    setCurrentSpeaker((prev) => prev && {
+      ...withRoleRules(prev, roleRules),
+      name: '',
+      ...(prev.role === 'Custom' && timingFor({ role: 'Custom', rules: timesByHand }, roleRules)),
+    });
+  }, [roleRules, timesByHand]);
+
   const setCurrentSpeakerAction = useCallback((speaker) => {
     if (!speaker) {
       setCurrentSpeaker(null);
@@ -229,6 +247,7 @@ export function TimerProvider({ children }) {
     setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, ...timing, completed: false }));
     if (!activate && afterId) setWaitingSpeakerIds(prev => [...prev, id]);
     if (activate) {
+      if (!speaker.rules) setTimesByHand(null);
       setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules: timing.rules });
       setActiveSpeakerId(id);
     }
@@ -259,12 +278,17 @@ export function TimerProvider({ children }) {
 
   // Edit a speaker in place so their position in the agenda is preserved
   const updateAgendaItem = useCallback((id, speaker) => {
+    // Only a new name: the speech under way keeps its times, whatever the row's are now.
+    if (keepsTiming(agenda.find(item => item.id === id), speaker, roleRules)) {
+      renameAgendaSpeaker(id, speaker.name);
+      return;
+    }
     const timing = timingFor(speaker, roleRules);
     setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, ...timing } : item)));
     if (activeSpeakerId === id) {
       setCurrentSpeaker(prev => (prev ? { ...prev, name: speaker.name, role: speaker.role, ...timing } : prev));
     }
-  }, [roleRules, activeSpeakerId]);
+  }, [agenda, roleRules, activeSpeakerId, renameAgendaSpeaker]);
 
   const clearAllAgenda = useCallback(() => {
     const agendaCount = agenda.length;
@@ -284,12 +308,14 @@ export function TimerProvider({ children }) {
     const speaker = agenda.find(item => item.id === id);
     if (speaker) {
       // The role's rules as they are now, not the copy the row took when it was
-      // added: START looks them up again. Times of the row's own stay.
+      // added: START looks them up again. Times of the row's own stay its own.
       const { name, role, rules } = withRoleRules(speaker, roleRules);
-      setCurrentSpeakerAction({ name, role, rules });
+      setCurrentSpeaker({ name, role, ...timingFor({ role, rules }, roleRules), ...(speaker.rules && { savedTimes: speaker.savedTimes }) });
+      resetTimer();
+      setTimesByHand(null);
       setActiveSpeakerId(id);
     }
-  }, [agenda, roleRules, setCurrentSpeakerAction]);
+  }, [agenda, roleRules, resetTimer]);
 
   // Rows read out of an agenda's text, written to the agenda. A row gets a
   // role only when the agenda names one the dropdown offers, by that role's
@@ -446,9 +472,9 @@ export function TimerProvider({ children }) {
       recordSpeechFinished();
       if (activeSpeakerId) markCompleted(activeSpeakerId);
       resetTimer();
-      setActiveSpeakerId(null);
+      releaseSpeaker();
     }
-  }, [currentSpeaker, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, formatPassedRedComment, formatBeforeGreenComment]);
+  }, [currentSpeaker, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, releaseSpeaker, formatPassedRedComment, formatBeforeGreenComment]);
 
   // An idle speaker shows the rules START will use, as in the Zoom app: after an
   // edit of the saved rules, wherever it was made, the copy they carry is old. A
@@ -561,6 +587,8 @@ export function TimerProvider({ children }) {
     releasedRowId,
     waitingSpeakerIds,
     setReleasedRowId,
+    timesByHand,
+    setTimesByHand,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,
@@ -571,6 +599,7 @@ export function TimerProvider({ children }) {
     resetTimer,
     setCurrentSpeaker: setCurrentSpeakerAction,
     updateSpeakerName,
+    releaseSpeaker,
     clearActiveSpeaker,
     addToAgenda,
     removeFromAgenda,
@@ -597,6 +626,7 @@ export function TimerProvider({ children }) {
     activeSpeakerId,
     releasedRowId,
     waitingSpeakerIds,
+    timesByHand,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,
@@ -607,6 +637,7 @@ export function TimerProvider({ children }) {
     resetTimer,
     setCurrentSpeakerAction,
     updateSpeakerName,
+    releaseSpeaker,
     clearActiveSpeaker,
     addToAgenda,
     removeFromAgenda,

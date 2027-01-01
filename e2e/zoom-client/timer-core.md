@@ -458,7 +458,7 @@ Do:
 1. Role Custom: set Green 15, Yellow 30, Red 45. Open Report, then Live. Press START, let it pass 0:45, Finish.
 2. Edit timing rules, set Custom's Green to 20, Save. Pick any other role, then Custom again.
 3. Agenda tab, Add Item `Own Times`, role Custom; look at the times, set 15, 30, 45 and add. Pick them on Live, change the
-   name to `Own Times 2`, press Return.
+   name to `Own Times 2`, press Return. Press START, Finish after about 3 s.
 4. Agenda tab, Add Item `Staged`, any role but Custom. Pick them on Live, pick Custom, set Green 10, open Report, then Live.
    Press "Update Staged on the agenda".
 5. Set Custom's saved Green back to 30.
@@ -468,7 +468,7 @@ Expect:
 - 2: after Save the fields still read 15, 30, 45: they were set by hand. After the other role they read 20, 45, 60 and the
   phase line says 00:20.
 - 3: the form starts on 20, 45, 60, the saved times. On Live the fields read 15, 30, 45 and the phase line 00:15, before the
-  new name and after it.
+  new name and after it. After Finish they read 20, 45, 60 and 00:20: an agenda row's own times go with its speaker.
 - 4: after Report the role is still Custom with Green 10 and "Unsaved changes"; only Update puts 00:10 on the phase line.
 Evidence: a screenshot of the tab after each part, and of the video at 0:16, 0:31 and 0:46 in part 1.
 Then: delete the two agenda rows.
@@ -479,7 +479,8 @@ Then: delete the two agenda rows.
   differ from before, so TC-32 part 1 wants a real run; not run yet. Stand-ins: `LiveTab.customTimes.test.jsx` (both looks) and
   "times set for the Custom role stay after another tab was open (#379)" in `e2e/zoom.time-fields.spec.js`, Chromium and WebKit. Also, a
   row loaded after a rules edit shows the edited times on the phase line at once, where it showed its old copy until START
-  (`TimerContext.test.jsx`). TC-14 and TC-15 read the same as before. Not rerun.
+  (`TimerContext.test.jsx`). "Switch to quick timing" before a speech leaves a Custom row's own times with the row, and a new name given on
+  the Agenda tab no longer changes the times of a speech under way. TC-14 and TC-15 read the same as before. Not rerun.
 - Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
   can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
   count-up and the callbacks at load are the same, in the same order. Every step that picks a role (TC-02 on) picks it long after the panel is drawn, so no step moves.

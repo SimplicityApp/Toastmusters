@@ -8,7 +8,7 @@ const EditRulesModal = lazy(() => import('./EditRulesModal'));
 const CardImagesModal = lazy(() => import('./CardImagesModal'));
 const SoundsModal = lazy(() => import('./SoundsModal'));
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, timingFor, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { parseSpeakerFromSearch, stripSpeakerParams } from '../utils/speakerDeepLink';
 import { getCardImageUrl, preloadCardImages } from '../utils/cardArtwork';
@@ -37,6 +37,7 @@ export default memo(function LiveTab({ onTimerStart }) {
     resetTimer,
     setCurrentSpeaker,
     updateSpeakerName,
+    releaseSpeaker,
     clearActiveSpeaker,
     finishCurrentSpeech,
     roleRules,
@@ -46,10 +47,11 @@ export default memo(function LiveTab({ onTimerStart }) {
     loadSpeakerFromAgenda,
     addToAgenda,
     updateAgendaItem,
-    renameAgendaSpeaker,
     releasedRowId,
     waitingSpeakerIds,
     setReleasedRowId,
+    timesByHand,
+    setTimesByHand,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -87,15 +89,13 @@ export default memo(function LiveTab({ onTimerStart }) {
   // field. Synced settings, shared with both looks of the Zoom app.
   const [speakerInsertPosition, setSpeakerInsertPosition] = useState(loadSpeakerInsertPosition);
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
-  // Times set by hand for a Custom role that is staged on the loaded row: only
-  // Update gives them to the speaker. Null while there are none.
-  const [stagedTimes, setStagedTimes] = useState(restoredDraft?.rules ?? null);
   // Custom's times: the speaker's own once Custom is on the clock, so that the
   // fields, the card and START say the same, and a tab switch, which unmounts this
-  // tab, loses none (#379). Otherwise the staged ones, or the role's saved ones.
+  // tab, loses none (#379). Otherwise those set by hand for a Custom role staged on
+  // the loaded row, which only Update gives to the speaker, or the role's saved ones.
   const customRules = {
     ...DEFAULT_CUSTOM_RULES,
-    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && stagedTimes) || roleRules['Custom']),
+    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
   };
   const timeInputMode = useTimeInputMode();
   const [showEditRulesModal, setShowEditRulesModal] = useState(false);
@@ -219,8 +219,8 @@ export default memo(function LiveTab({ onTimerStart }) {
   // Keep a staged edit where a remount can find it (see restoredDraft).
   useEffect(() => {
     const changes = pendingChanges({ row: loadedRow, name: speakerName, role: selectedRole });
-    rememberSpeakerDraft(changes ? { rowId: loadedRow.id, name: speakerName, role: selectedRole, rules: stagedTimes } : null);
-  }, [loadedRow, speakerName, selectedRole, stagedTimes, rememberSpeakerDraft]);
+    rememberSpeakerDraft(changes ? { rowId: loadedRow.id, name: speakerName, role: selectedRole } : null);
+  }, [loadedRow, speakerName, selectedRole, rememberSpeakerDraft]);
 
   const handleSpeakerChange = (name) => {
     setSpeakerName(name || '');
@@ -245,17 +245,20 @@ export default memo(function LiveTab({ onTimerStart }) {
       loadSpeakerFromAgenda(item.id);
       return;
     }
-    const rules = item.role === 'Custom' ? customRules : undefined;
+    const rules = rulesFor(item.role);
     setCurrentSpeaker({ name: item.name, role: item.role, ...(rules && { rules }) });
   };
 
+  /** The rules a role carries on the speaker: Custom's, if set by hand here. */
+  const rulesFor = (role) => (role === 'Custom' && selectedRole === 'Custom' && timesByHand) || undefined;
+
   const handleRoleChange = (role) => {
     setSelectedRole(role);
-    if (role !== selectedRole) setStagedTimes(null);
+    if (role !== selectedRole) setTimesByHand(null);
     // With a row loaded the role is staged with the name until Update; a quick
     // timing takes it on the clock now.
     if (!loadedRow) {
-      const rules = role === 'Custom' ? customRules : undefined;
+      const rules = rulesFor(role);
       setCurrentSpeaker({ name: speakerName || '', role, ...(rules && { rules }) });
     }
     (window.requestIdleCallback || setTimeout)(() => trackEvent('speaker_role_changed', { role }));
@@ -283,7 +286,7 @@ export default memo(function LiveTab({ onTimerStart }) {
       insertPosition: speakerInsertPosition,
       anchorId: speechActive ? afterQueue(agenda, anchorId, waitingSpeakerIds) : anchorId,
     });
-    const rules = role === 'Custom' ? customRules : undefined;
+    const rules = rulesFor(role);
     addToAgenda({ name: typed, role, ...(rules && { rules }) }, plan);
     showToast(
       !plan.activate && plan.insertAfter && loadedRow
@@ -299,13 +302,9 @@ export default memo(function LiveTab({ onTimerStart }) {
     if (!changes) return;
     const name = changes.name ?? loadedRow.name;
     const role = changes.role ?? loadedRow.role;
-    if (changes.role) {
-      const rules = role === 'Custom' ? customRules : undefined;
-      updateAgendaItem(loadedRow.id, { name, role, ...(rules && { rules }) });
-    } else {
-      // A rename leaves the times alone: the row's own, and those on the clock.
-      renameAgendaSpeaker(loadedRow.id, name);
-    }
+    // A rename brings no rules, which leaves the row's own and those on the clock alone.
+    const rules = changes.role && rulesFor(role);
+    updateAgendaItem(loadedRow.id, { name, role, ...(rules && { rules }) });
     showToast(`Updated ${name} on the agenda`, 'success');
   };
 
@@ -337,9 +336,14 @@ export default memo(function LiveTab({ onTimerStart }) {
   const handleSwitchToQuickTiming = () => {
     if (!loadedRow) return;
     setReleasedRowId(loadedRow.id);
-    clearActiveSpeaker();
     setSpeakerName('');
-    updateSpeakerName('');
+    // Before a speech, the row's own times stay with the row.
+    if (speechActive) {
+      clearActiveSpeaker();
+      updateSpeakerName('');
+    } else {
+      releaseSpeaker();
+    }
   };
 
   /**
@@ -397,11 +401,11 @@ export default memo(function LiveTab({ onTimerStart }) {
 
   const handleCustomRuleChange = (field, value) => {
     const newRules = { ...customRules, [field]: value };
+    // Typed back to the saved times, none are set by hand.
+    setTimesByHand(timingFor({ role: 'Custom', rules: newRules }, roleRules).savedTimes ? null : newRules);
     // A Custom role staged for a loaded row takes these rules on Update instead.
     if (selectedRole === 'Custom' && (!loadedRow || currentSpeaker?.role === 'Custom')) {
       setCurrentSpeaker({ name: (loadedRow ? currentSpeaker?.name : speakerName) || '', role: 'Custom', rules: newRules });
-    } else {
-      setStagedTimes(newRules);
     }
   };
   const formatTimeReadable = (seconds) => {
@@ -467,6 +471,7 @@ export default memo(function LiveTab({ onTimerStart }) {
     (window.requestIdleCallback || setTimeout)(() => trackEvent('timer_reset', { role: selectedRole, elapsed_time: elapsedTime }));
     resetTimer();
     setSpeakerName('');
+    releaseSpeaker();
   };
   const handleFinish = () => {
     const currentAgendaId = activeSpeakerId;

@@ -64,7 +64,21 @@ describe('web Live tab: the times of the Custom role (#379)', () => {
     press(button);
     vi.useRealTimers();
   };
+  /** A running speech of one second. */
+  const begin = () => {
+    vi.useFakeTimers();
+    press('start');
+    act(() => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+  };
   const update = () => fireEvent.click(screen.getByRole('button', { name: /^Update .* on the agenda$/ }));
+  /** A speaker added from the Live tab, as the role it shows or this one. */
+  const addSpeaker = (who, role) => {
+    fireEvent.click(screen.getByRole('button', { name: /^Add a speaker/ }));
+    fireEvent.change(screen.getByLabelText('New speaker’s name'), { target: { value: who } });
+    if (role) fireEvent.change(screen.getByLabelText('Role for the new speaker'), { target: { value: role } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Add ${who}`) }));
+  };
   const setByHand = () => ['green', 'yellow', 'red'].forEach((field) => set(field, SET[field]));
 
   /** The fields, the card before START, and the speech START begins all have these times. */
@@ -184,5 +198,124 @@ describe('web Live tab: the times of the Custom role (#379)', () => {
     pick('Standard Speech');
     act(() => ctx.loadSpeakerFromAgenda('a'));
     expect(document.body).toHaveTextContent('Blue phase (ends at 01:30)');
+  });
+
+  it('set by hand for a role staged on a loaded row, they are gone once another role was picked', () => {
+    open([ANA]);
+    act(() => ctx.loadSpeakerFromAgenda('a'));
+    pick('Custom');
+    setByHand();
+    pick('Standard Speech');
+    pick('Custom');
+    expect(['green', 'yellow', 'red'].map(fieldValue)).toEqual([SAVED.green, SAVED.yellow, SAVED.red]);
+  });
+
+  it.each(['loaded', 'speaking'])('of an agenda row are not those of a speaker added while it is %s', (when) => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    if (when === 'speaking') begin();
+    addSpeaker('Dan');
+    expect(ctx.agenda[1]).toMatchObject({ name: 'Dan', role: 'Custom', rules: SAVED, savedTimes: true });
+  });
+
+  it('set by hand are those of a speaker added next, and stay after that speech', () => {
+    open([ANA]);
+    pick('Custom');
+    setByHand();
+    addSpeaker('Dan');
+    expect(ctx.agenda[1]).toMatchObject({ name: 'Dan', role: 'Custom', rules: SET });
+    speak('finish');
+    expectTimes(SET);
+  });
+
+  it.each([
+    ['an agenda row was loaded', () => act(() => ctx.loadSpeakerFromAgenda('c'))],
+    ['speakers with other times were added', () => { addSpeaker('Eve', 'Ice Breaker'); addSpeaker('Dan', 'Custom'); }],
+  ])('set by hand, they are gone once %s', (_, turnTo) => {
+    open([ANA, CY]);
+    pick('Custom');
+    setByHand();
+    turnTo();
+    act(() => { for (const row of ctx.agenda) if (row.id !== ctx.activeSpeakerId) ctx.removeFromAgenda(row.id); });
+    speak('finish');
+    expectTimes(SAVED);
+  });
+
+  it('typed back to the saved ones are not set by hand: they follow an edit of the saved rules after the speech too', () => {
+    open();
+    pick('Custom');
+    set('green', 15);
+    set('green', SAVED.green);
+    act(() => ctx.updateRoleRules('Custom', EDITED));
+    speak('finish');
+    expectTimes(EDITED);
+  });
+
+  it.each(['finish', 'reset'])('of an agenda row are not those of the next speech after %s', (button) => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    if (button === 'reset') speak('stop');
+    button === 'reset' ? press('reset') : speak('finish');
+    expectTimes(SAVED);
+  });
+
+  it('of an agenda row stay with it after "Switch to quick timing", but for a speech under way', () => {
+    open([CY]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    fireEvent.click(screen.getByRole('button', { name: /^Switch to quick timing/ }));
+    expect(ctx.currentSpeaker).toMatchObject({ name: '', role: 'Custom', rules: SAVED });
+
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    begin();
+    fireEvent.click(screen.getByRole('button', { name: /^Switch to quick timing/ }));
+    expect(ctx.currentSpeaker).toMatchObject({ name: '', role: 'Custom', rules: EDITED });
+    press('finish');
+    expectTimes(SAVED);
+  });
+});
+
+/** The Zoom app does this since its releaseSpeaker; here the name came back with #379's first fix. */
+describe('web Live tab: FINISH and RESET let go of the speaker', () => {
+  const nameField = () => screen.getByPlaceholderText('Type speaker name...');
+  const press = (button) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${button}`, 'i') }));
+  const speak = (...buttons) => {
+    vi.useFakeTimers();
+    press('start');
+    act(() => { vi.advanceTimersByTime(1000); });
+    buttons.forEach(press);
+    vi.useRealTimers();
+  };
+  const open = (agenda = []) => {
+    localStorage.setItem('toastmaster_agenda', JSON.stringify(agenda));
+    return render(page('live'));
+  };
+
+  beforeEach(() => localStorage.clear());
+
+  it.each([
+    ['Custom', 'finish'], ['Custom', 'reset'], ['Ice Breaker', 'finish'], ['Ice Breaker', 'reset'],
+  ])('%s, %s: no name in the field, after a rules edit and a tab visit too, and none on the next speech', (role, button) => {
+    const view = open();
+    pick(role);
+    fireEvent.change(nameField(), { target: { value: 'Bob' } });
+    speak(...(button === 'reset' ? ['stop', 'reset'] : ['finish']));
+    expect(nameField()).toHaveValue('');
+    act(() => ctx.updateRoleRules(role, EDITED));
+    expect(nameField()).toHaveValue('');
+    view.rerender(page('report'));
+    view.rerender(page('live'));
+    expect(nameField()).toHaveValue('');
+    expect(document.querySelector('select')).toHaveValue(role);
+    speak('finish');
+    expect(ctx.reports.map((report) => report.name)).toEqual(button === 'reset' ? [''] : ['Bob', '']);
+  });
+
+  it.each(['finish', 'reset'])('%s lets go of the last agenda row with its name', (button) => {
+    open([{ ...CY, rules: SAVED, savedTimes: true }]);
+    act(() => ctx.loadSpeakerFromAgenda('c'));
+    speak(...(button === 'reset' ? ['stop', 'reset'] : ['finish']));
+    expect(nameField()).toHaveValue('');
+    expect(ctx.activeSpeakerId).toBeNull();
+    expect(ctx.agenda[0].completed).toBe(button === 'finish');
   });
 });
