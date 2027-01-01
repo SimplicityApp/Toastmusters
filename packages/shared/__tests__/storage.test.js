@@ -15,6 +15,7 @@ import {
   loadOverlayMode,
   saveTimeInputMode,
   loadTimeInputMode,
+  subscribeTimeInputMode,
   saveTimerSession,
   loadTimerSession,
   clearTimerSession,
@@ -173,6 +174,46 @@ describe('Time input mode storage', () => {
   it('saves and loads "minsec" mode explicitly', () => {
     saveTimeInputMode('minsec');
     expect(loadTimeInputMode()).toBe('minsec');
+  });
+
+  it('tells every subscriber about a change, and they read the new mode (#348)', () => {
+    const seen = [];
+    const stops = ['tab', 'window'].map((name) => subscribeTimeInputMode(() => seen.push([name, loadTimeInputMode()])));
+    saveTimeInputMode('seconds');
+    expect(seen).toEqual([['tab', 'seconds'], ['window', 'seconds']]);
+
+    stops[0]();
+    saveTimeInputMode('minsec');
+    expect(seen.slice(2)).toEqual([['window', 'minsec']]);
+    stops[1]();
+  });
+
+  it('keeps telling the others when one subscriber throws', () => {
+    const heard = vi.fn();
+    const stops = [subscribeTimeInputMode(() => { throw new Error('bad subscriber'); }), subscribeTimeInputMode(heard)];
+    saveTimeInputMode('seconds');
+    expect(heard).toHaveBeenCalledTimes(1);
+    stops.forEach((stop) => stop());
+  });
+
+  it('still changes for this session when storage is full, and is saved again once it can be', () => {
+    saveTimeInputMode('minsec');
+    const heard = vi.fn();
+    const stop = subscribeTimeInputMode(heard);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    saveTimeInputMode('seconds');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(loadTimeInputMode()).toBe('seconds');
+    full.mockRestore();
+    error.mockRestore();
+
+    expect(localStorage.getItem('toastmaster_time_input_mode')).toBe('minsec');
+    saveTimeInputMode('seconds');
+    expect(localStorage.getItem('toastmaster_time_input_mode')).toBe('seconds');
+    saveTimeInputMode('minsec');
+    expect(loadTimeInputMode()).toBe('minsec');
+    stop();
   });
 });
 

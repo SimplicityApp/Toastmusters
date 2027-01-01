@@ -182,6 +182,9 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
+  min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the cues and the break music are unchanged;
+  no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): `LiveTab.jsx`'s buttons, Sounds among them, get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.

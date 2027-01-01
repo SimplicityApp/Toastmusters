@@ -22,7 +22,6 @@ export default function EditRulesModal({ isOpen, onClose }) {
     showResetAllConfirm,
     setShowResetAllConfirm,
     timeInputMode,
-    setTimeInputMode,
     source,
     publishing,
     showForkConfirm,
@@ -69,7 +68,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
           </p>
           <div className="flex items-center gap-1.5 text-xs text-gray-500 shrink-0 ml-4">
             <span>Input:</span>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
         </div>
 

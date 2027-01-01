@@ -43,17 +43,12 @@ export default function RulesSheet({ open, onClose }) {
     if (!open) setExpanded(null);
   }, [open]);
 
-  const changeMode = (mode) => {
-    saveTimeInputMode(mode);
-    e.setTimeInputMode(mode);
-  };
-
   return (
     <>
       <Sheet open={open && !bulk.open && !bulk.showUpgrade} onClose={onClose} title="Roles & timing rules">
         <div className="mb-3 flex items-center gap-2">
           <p className="m-0 flex-1 text-[13px] text-slate-500">The times each role starts with.</p>
-          <TimeModeSwitch mode={e.timeInputMode} onModeChange={changeMode} />
+          <TimeModeSwitch mode={e.timeInputMode} onModeChange={saveTimeInputMode} />
         </div>
 
         {e.clubHasPresets && (

@@ -419,9 +419,11 @@ Evidence: screenshots of the video at the default, largest and smallest size in 
 ### TC-30 · auto · A time field's arrows move the seconds by 15 (#335)
 Do: today's panel, role Custom. Where the club's role list has no Custom, use the same fields in "Edit timing rules"
 (min:sec) and in Take a Break (both modes) instead, and put their times back after. Hover the seconds of Green and click its up arrow, then its down arrow twice. Type 20 there
-and press Tab. Click the up arrow once more. Switch to "seconds" and click Red's up arrow twice.
+and press Tab. Click the up arrow once more. Switch to "seconds" and click Red's up arrow twice. Last, open "Edit timing
+rules", press "min:sec" there and press Cancel (#348).
 Expect: from 0:30 the seconds go 45, 30, 15. The typed 20 stays, with no browser message about a valid value, and the next
-up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move by 1.
+up arrow gives 30. In "seconds" mode Red goes 60, 75, 90. The minutes still move by 1. The rules window opens in
+"seconds", as the tab is, and after Cancel the tab's switch and its fields are in min:sec.
 Evidence: a screenshot after each part.
 
 ### TC-31 · auto · The count-up fits the video when the saved camera size is wrong (#346)
@@ -448,6 +450,11 @@ Expect:
 Evidence: a screenshot of the video for each part; the saved size before and after each refresh; the event's properties.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): the Timer
+  tab, the rules window and the Agenda tab's form now read min:sec or seconds from one shared setting, where each
+  kept its own copy. TC-30 gains a last part for it. No SDK call, colour or threshold changes, so not the Zoom-only
+  surface: `e2e/zoom.time-fields.spec.js` "the time format changes in the rules window, on the Timer tab and in the
+  Agenda tab together (#348)" stands in, in Chromium and WebKit. Not rerun.
 - Part run, 2026-12-30, on bab41ca (dev c1c9b90a, FLAGS_FORCE "0"), Zoom for Mac 7.3.0 and Zoom for Windows 7.2.5. Only
   TC-31, so `verified_at`, `verified_on` and `status` stay as they are. Log: test-runs/2026-12-30-camera-size-346/run.md.
   - TC-31 passes on Windows, all five parts; part 2 with the refresh in the middle of a speech, seen on yellow. The size is

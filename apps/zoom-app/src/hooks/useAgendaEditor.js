@@ -8,7 +8,6 @@ import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
   DEFAULT_ROLE_RULES,
   DEFAULT_CUSTOM_RULES,
-  loadTimeInputMode,
   agendaItemNeedsRole,
   agendaReadRoles,
   agendaReadRoleTimes,
@@ -23,6 +22,7 @@ import {
 import { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import { useCreateRoles } from '@toastmaster-timer/ui/CreateRolesPanel';
 import { useAgendaAiAccess } from './useAgendaAi';
+import { useTimeInputMode } from './useTimeInputMode';
 
 /**
  * Everything the Agenda tab does, apart from how it looks: importing an agenda
@@ -73,7 +73,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [newSpeakerRole, setNewSpeakerRole] = useState(defaultRole);
   const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteItemId, setDeleteItemId] = useState(null);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
@@ -362,7 +362,6 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     customRules,
     setCustomRules,
     timeInputMode,
-    setTimeInputMode,
     showDeleteConfirm,
     setShowDeleteConfirm,
     setDeleteItemId,

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { X, Plus, Trash2, FileText } from 'lucide-react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, loadTimeInputMode, saveTimeInputMode } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, saveTimeInputMode } from '@toastmaster-timer/shared';
 import {
   AGENDA_FILE_ACCEPT,
   agendaReadRoles,
@@ -35,6 +35,7 @@ import ClubPresetBanner from './ClubPresetBanner';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { trackEvent } from '../utils/posthog';
 import { useRolesAiAccess } from '../hooks/useRolesAi';
+import { useTimeInputMode } from '../hooks/useTimeInputMode';
 
 const isBuiltInRole = (role) => role in DEFAULT_ROLE_RULES;
 
@@ -49,7 +50,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
   const [removedRoles, setRemovedRoles] = useState([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [showResetAllConfirm, setShowResetAllConfirm] = useState(false);
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const prevOpenRef = useRef(false);
 
   // --- the club's list -----------------------------------------------------
@@ -379,7 +380,7 @@ export default function EditRulesModal({ isOpen, onClose }) {
           <p className="text-sm text-gray-600">Adjust the default timing rules for each speech type.</p>
           <div className="flex items-center gap-1.5 text-xs text-gray-500 shrink-0 ml-4">
             <span>Input:</span>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
         </div>
         {clubHasPresets ? (

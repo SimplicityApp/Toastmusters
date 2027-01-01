@@ -239,12 +239,15 @@ Evidence: screenshots; `POST /api/club/meetings/...` in the Worker log.
 
 ### NL-16 · auto · Roles & timing rules: edit, save, and the club's list
 Do: ⋯ → Roles & timing rules; open Short Roles; set Green to 0:20; Save. Start a Short Roles
-speech. On the club device (FLAGS_FORCE "1"), open the sheet again.
+speech. On the club device (FLAGS_FORCE "1"), open the sheet again. Last, with Take a Break and
+its Custom length on the Timer tab, press "seconds" in the sheet and close it without Save (#348).
 Expect: rows show each role's three times; one row opens at a time; no role row shows below the
 Reset all / Save footer; after Save the role list shows 0:20 · 0:45 · 1:00 and the video turns
 green at 0:20. On the club device the strip reads "Using Claude Test Club's timings" with
 "Use mine", or, once this device saved its own rules, "Using your own timings" with "Use Claude
-Test Club's"; each button switches to the other and back without losing the device's rules.
+Test Club's"; each button switches to the other and back without losing the device's rules. After
+the last part the tab's own switch is on "seconds" and the break's length is in seconds; "min:sec"
+there puts it back, and the sheet opens in min:sec.
 Evidence: screenshots; `toastmaster_role_rules`.
 
 ### NL-17 · auto · The footer's Pro slot and ⋯ once Pro is released
@@ -621,6 +624,11 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 client when added (2026-12-24): see the first note under Not covered.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): the Timer tab,
+  the rules sheet and the Agenda tab's form read min:sec or seconds from one shared setting, where each
+  kept its own copy. NL-16 gains a last part for it. No SDK call changes, so not the Zoom-only surface:
+  `e2e/zoom.new-look.spec.js` "the time format changes in the rules sheet, on the Timer tab and in the
+  Agenda tab together (#348)" stands in, in Chromium and WebKit. Not rerun.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): design B's tabs, agenda, timer card and speaker controls, and the count-up and badge buttons on the preview get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` ("new look") stands in. Not rerun.

@@ -317,6 +317,11 @@ Evidence: screenshots of both sheets. PostHog `roles_bulk_edit_opened` (`surface
 controls, and a row's unsaved edit kept across the swap.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `EditRulesModal.jsx`
+  and `useRulesEditor.js` read min:sec or seconds from the shared setting, so the switch in Edit Timing
+  Rules also changes the Timer tab. The rows, the bulk edit and its text (always m:ss) are unchanged; no
+  step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)")
+  stand in. Not rerun.
 - Reviewed against the overlapping time fields (`fix/347-timing-rules-fields-overlap`, 2026-12-31,
   #347): `EditRulesModal.jsx` puts a role's four times two to a line in a window under 640 px, where
   four in a row overlapped in min:sec. Layout only, not the Zoom-only surface: RB-01 now says how

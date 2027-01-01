@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, loadTimeInputMode, BREAK_ROLE, applyRoleListDiff, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, useClubPresets, usePersonalPresets } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, applyRoleListDiff, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, useClubPresets, usePersonalPresets } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { getSessionToken } from '../utils/zoomIdentity';
+import { useTimeInputMode } from './useTimeInputMode';
 
 /**
  * Everything the Roles & timing rules editor does, apart from how it looks:
@@ -32,7 +33,7 @@ export function useRulesEditor({ isOpen, onClose }) {
   // on Save, unlike the Remove button, so Cancel leaves every role where it was.
   const [removedRoles, setRemovedRoles] = useState([]);
   const [showResetAllConfirm, setShowResetAllConfirm] = useState(false);
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const prevOpenRef = useRef(false);
 
   // --- the club's list -----------------------------------------------------
@@ -397,7 +398,6 @@ export function useRulesEditor({ isOpen, onClose }) {
     showResetAllConfirm,
     setShowResetAllConfirm,
     timeInputMode,
-    setTimeInputMode,
     source,
     publishing,
     showForkConfirm,
