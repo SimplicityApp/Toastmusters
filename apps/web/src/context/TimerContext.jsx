@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, timingFor, withRoleRules, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports } from '@toastmaster-timer/shared';
 import { insertAfter } from '@toastmaster-timer/shared';
@@ -211,8 +211,7 @@ export function TimerProvider({ children }) {
       resetTimer();
       return;
     }
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setCurrentSpeaker({ ...speaker, rules });
+    setCurrentSpeaker({ ...speaker, ...timingFor(speaker, roleRules) });
     resetTimer();
   }, [roleRules, resetTimer]);
 
@@ -226,11 +225,11 @@ export function TimerProvider({ children }) {
    */
   const addToAgenda = useCallback((speaker, { activate = false, insertAfter: afterId = null } = {}) => {
     const id = Date.now().toString();
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, rules, completed: false }));
+    const timing = timingFor(speaker, roleRules);
+    setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, ...timing, completed: false }));
     if (!activate && afterId) setWaitingSpeakerIds(prev => [...prev, id]);
     if (activate) {
-      setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules });
+      setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules: timing.rules });
       setActiveSpeakerId(id);
     }
     trackEvent('speaker_added', { role: speaker.role });
@@ -260,10 +259,10 @@ export function TimerProvider({ children }) {
 
   // Edit a speaker in place so their position in the agenda is preserved
   const updateAgendaItem = useCallback((id, speaker) => {
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, rules } : item)));
+    const timing = timingFor(speaker, roleRules);
+    setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, ...timing } : item)));
     if (activeSpeakerId === id) {
-      setCurrentSpeaker(prev => (prev ? { ...prev, name: speaker.name, role: speaker.role, rules } : prev));
+      setCurrentSpeaker(prev => (prev ? { ...prev, name: speaker.name, role: speaker.role, ...timing } : prev));
     }
   }, [roleRules, activeSpeakerId]);
 
@@ -284,12 +283,13 @@ export function TimerProvider({ children }) {
   const loadSpeakerFromAgenda = useCallback((id) => {
     const speaker = agenda.find(item => item.id === id);
     if (speaker) {
-      const speakerData = { name: speaker.name, role: speaker.role };
-      if (speaker.rules) speakerData.rules = speaker.rules;
-      setCurrentSpeakerAction(speakerData);
+      // The role's rules as they are now, not the copy the row took when it was
+      // added: START looks them up again. Times of the row's own stay.
+      const { name, role, rules } = withRoleRules(speaker, roleRules);
+      setCurrentSpeakerAction({ name, role, rules });
       setActiveSpeakerId(id);
     }
-  }, [agenda, setCurrentSpeakerAction]);
+  }, [agenda, roleRules, setCurrentSpeakerAction]);
 
   // Rows read out of an agenda's text, written to the agenda. A row gets a
   // role only when the agenda names one the dropdown offers, by that role's
@@ -449,6 +449,14 @@ export function TimerProvider({ children }) {
       setActiveSpeakerId(null);
     }
   }, [currentSpeaker, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, formatPassedRedComment, formatBeforeGreenComment]);
+
+  // An idle speaker shows the rules START will use, as in the Zoom app: after an
+  // edit of the saved rules, wherever it was made, the copy they carry is old. A
+  // speech under way, or paused, keeps the rules it started with.
+  const idle = !isRunning && elapsedTime === 0;
+  useEffect(() => {
+    if (idle) setCurrentSpeaker((prev) => withRoleRules(prev, roleRules));
+  }, [idle, roleRules]);
 
   const updateRoleRules = useCallback((role, rules) => {
     setRoleRules(prev => {

@@ -603,6 +603,24 @@ test('the time format changes in the rules sheet, on the Timer tab and in the Ag
   await expectFormat(custom, 'seconds', '30');
 });
 
+test('times set for the Custom role stay after another tab was open (#379)', async ({ page }) => {
+  await openPanel(page);
+  const card = page.getByTestId('timer-card');
+  await page.getByRole('button', { name: /Timing role/ }).click();
+  await page.getByRole('option', { name: /^Custom/ }).click();
+  const times = { Green: '0:15', Yellow: '0:30', Red: '0:45' };
+  for (const [label, time] of Object.entries(times)) await page.getByLabel(label, { exact: true }).fill(time);
+
+  await tab(page, 'Report').click();
+  await expect(card).toHaveCount(0);
+  await tab(page, 'Timer').click();
+
+  for (const [label, time] of Object.entries(times)) await expect(page.getByLabel(label, { exact: true })).toHaveValue(time);
+  await expect(card).toContainText('Ready · green at 0:15');
+  await card.getByRole('button', { name: 'Start' }).click();
+  await expect(card).toContainText('Blue · green at 0:15');
+});
+
 // ── Phase 3: Pro, notices, stage ─────────────────────────────────────────
 
 test('the top banner says the new look is in; no announcement strip says it too', async ({ page }) => {

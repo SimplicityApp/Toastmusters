@@ -45,6 +45,7 @@ export function useLiveTimer() {
     loadSpeakerFromAgenda,
     addToAgenda,
     updateAgendaItem,
+    renameAgendaSpeaker,
     releasedRowId,
     waitingSpeakerIds,
     setReleasedRowId,
@@ -83,7 +84,16 @@ export function useLiveTimer() {
   // field. Synced settings, shared by both looks and the web Live tab.
   const [speakerInsertPosition, setSpeakerInsertPosition] = useState(loadSpeakerInsertPosition);
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
-  const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
+  // Times set by hand for a Custom role that is staged on the loaded row: only
+  // Update gives them to the speaker. Null while there are none.
+  const [stagedTimes, setStagedTimes] = useState(restoredDraft?.rules ?? null);
+  // Custom's times: the speaker's own once Custom is on the clock, so that the
+  // fields, the card and START say the same, and a tab switch, which unmounts this
+  // tab, loses none (#379). Otherwise the staged ones, or the role's saved ones.
+  const customRules = {
+    ...DEFAULT_CUSTOM_RULES,
+    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && stagedTimes) || roleRules['Custom']),
+  };
   // Break Time counts down from this. Not persisted: 10 minutes is the meeting
   // norm, and a club that broke for 5 yesterday should not silently break for
   // 5 forever.
@@ -290,8 +300,8 @@ export function useLiveTimer() {
   // Keep a staged edit where a remount can find it (see restoredDraft).
   useEffect(() => {
     const changes = pendingChanges({ row: loadedRow, name: speakerName, role: selectedRole });
-    rememberSpeakerDraft(changes ? { rowId: loadedRow.id, name: speakerName, role: selectedRole } : null);
-  }, [loadedRow, speakerName, selectedRole, rememberSpeakerDraft]);
+    rememberSpeakerDraft(changes ? { rowId: loadedRow.id, name: speakerName, role: selectedRole, rules: stagedTimes } : null);
+  }, [loadedRow, speakerName, selectedRole, stagedTimes, rememberSpeakerDraft]);
 
   // The selected role left the list (removed in Edit Rules, or by a club
   // publish): move to the default rather than leave START with no rules. Never
@@ -393,7 +403,7 @@ export function useLiveTimer() {
     }
   }, [roleRules, selectedRole, currentSpeaker, setCurrentSpeaker]); // Include all dependencies
 
-  // Update local state when currentSpeaker changes (but preserve custom rules if Custom role).
+  // Update local state when currentSpeaker changes.
   // START sets the loaded speaker again (a new object, same row, name and role),
   // which must not wipe an edit staged for Update; any other change refills the
   // fields. Seeded so a draft restored on mount survives the first run.
@@ -413,29 +423,16 @@ export function useLiveTimer() {
         setSelectedRole(currentSpeaker.role);
       }
       isLocalNameEdit.current = false;
-      // If custom role and has custom rules, update local state (merge so missing graceAfterRed is filled)
-      if (currentSpeaker.role === 'Custom' && currentSpeaker.rules) {
-        setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...currentSpeaker.rules });
-      }
       // A break loaded from the agenda carries its length in its rules; the
       // picker has to show that length, not whatever was picked last.
       if (currentSpeaker.role === BREAK_ROLE && currentSpeaker.rules?.red) {
         setBreakSeconds(currentSpeaker.rules.red);
       }
-      // If switching to Custom role but no rules yet, keep current customRules (don't reset)
     } else {
       setSpeakerName('');
       setSelectedRole(defaultRole);
-      // Don't reset custom rules here - they should persist until explicitly changed
     }
   }, [currentSpeaker]);
-
-  // When switching to Custom role for the first time, use the default from roleRules (merge for graceAfterRed)
-  useEffect(() => {
-    if (selectedRole === 'Custom' && roleRules['Custom']) {
-      setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...roleRules['Custom'] });
-    }
-  }, [selectedRole, roleRules]);
 
   // Set up log callback for zoomSdk
   useEffect(() => {
@@ -702,9 +699,13 @@ export function useLiveTimer() {
     if (!changes) return;
     const name = changes.name ?? loadedRow.name;
     const role = changes.role ?? loadedRow.role;
-    // A rename keeps the row's own rules (a break's length, a custom set).
-    const rules = changes.role ? rulesFor(role) : loadedRow.rules;
-    updateAgendaItem(loadedRow.id, { name, role, ...(rules && { rules }) });
+    if (changes.role) {
+      const rules = rulesFor(role);
+      updateAgendaItem(loadedRow.id, { name, role, ...(rules && { rules }) });
+    } else {
+      // A rename leaves the times alone: the row's own, and those on the clock.
+      renameAgendaSpeaker(loadedRow.id, name);
+    }
     showToast(`Updated ${name} on the agenda`, 'success');
   };
 
@@ -777,6 +778,7 @@ export function useLiveTimer() {
   const handleRoleChange = (role) => {
     const previousRole = selectedRole;
     setSelectedRole(role);
+    if (previousRole !== role) setStagedTimes(null);
     // Custom and Break carry their rules on the speaker: Custom's are edited by
     // hand, Break's are derived from the length picked below.
     const rules = rulesFor(role);
@@ -811,8 +813,6 @@ export function useLiveTimer() {
 
   const handleCustomRuleChange = (field, value) => {
     const newRules = { ...customRules, [field]: value };
-    setCustomRules(newRules);
-
     // If Custom is on the clock, update immediately (name is optional). A Custom
     // role staged for a loaded row takes these rules on Update instead.
     if (selectedRole === 'Custom' && (!loadedRow || currentSpeaker?.role === 'Custom')) {
@@ -821,6 +821,8 @@ export function useLiveTimer() {
         role: 'Custom',
         rules: newRules,
       });
+    } else {
+      setStagedTimes(newRules);
     }
   };
 

@@ -4,6 +4,9 @@ import {
   DEFAULT_CUSTOM_RULES,
   getDefaultGraceAfterRed,
   deriveBreakRules,
+  timingFor,
+  withRoleRules,
+  BREAK_ROLE,
 } from '../timingRules.js';
 
 describe('DEFAULT_ROLE_RULES', () => {
@@ -133,5 +136,42 @@ describe('deriveBreakRules', () => {
     // A half-typed custom value must not produce a zero-length break.
     expect(deriveBreakRules(0).red).toBe(30);
     expect(deriveBreakRules(undefined).red).toBe(30);
+  });
+});
+
+describe('timingFor and withRoleRules (#379)', () => {
+  const saved = { ...DEFAULT_ROLE_RULES, Custom: { green: 90, yellow: 120, red: 150, graceAfterRed: 15 } };
+  const edited = { ...saved, Custom: { green: 10, yellow: 20, red: 30, graceAfterRed: 15 }, 'Ice Breaker': { green: 1, yellow: 2, red: 3 } };
+  const byHand = { green: 15, yellow: 30, red: 45, graceAfterRed: 15 };
+  const speaker = (role, rules) => ({ role, ...timingFor({ role, rules }, saved) });
+
+  it('gives a speaker the rules they came with, or the saved ones of their role', () => {
+    expect(speaker('Ice Breaker').rules).toBe(DEFAULT_ROLE_RULES['Ice Breaker']);
+    expect(speaker('Custom').rules).toBe(saved.Custom);
+    expect(speaker('Custom', byHand).rules).toBe(byHand);
+    expect(speaker('A role since removed').rules).toBe(DEFAULT_ROLE_RULES['Standard Speech']);
+  });
+
+  it('marks a Custom speaker at the saved times, and nobody else', () => {
+    expect(speaker('Custom').savedTimes).toBe(true);
+    // Typed back to the saved times, or saved before the grace time existed.
+    expect(speaker('Custom', { green: 90, yellow: 120, red: 150 }).savedTimes).toBe(true);
+    expect(speaker('Custom', byHand).savedTimes).toBeUndefined();
+    expect(speaker('Custom', { ...saved.Custom, graceAfterRed: 5 }).savedTimes).toBeUndefined();
+    expect(speaker('Ice Breaker').savedTimes).toBeUndefined();
+  });
+
+  it('follows an edit of the saved rules, but for times set by hand and a break', () => {
+    expect(withRoleRules(speaker('Ice Breaker'), edited).rules).toBe(edited['Ice Breaker']);
+    expect(withRoleRules(speaker('Custom'), edited)).toMatchObject({ rules: edited.Custom, savedTimes: true });
+    for (const own of [speaker('Custom', byHand), speaker(BREAK_ROLE, deriveBreakRules(180))]) {
+      expect(withRoleRules(own, { ...edited, [BREAK_ROLE]: deriveBreakRules(600) })).toBe(own);
+    }
+  });
+
+  it('returns the same speaker when nothing changes', () => {
+    const ana = speaker('Ice Breaker');
+    expect(withRoleRules(ana, saved)).toBe(ana);
+    expect(withRoleRules(null, saved)).toBeNull();
   });
 });

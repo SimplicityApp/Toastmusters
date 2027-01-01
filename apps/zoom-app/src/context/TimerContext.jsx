@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, withRoleRules, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime, getDisplaySeconds } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports, loadRevealFaceWhenIdle, saveTimerSession, loadTimerSession, clearTimerSession } from '@toastmaster-timer/shared';
 import { applyOverlay, removeOverlay, getBackgroundUrl, isOverlayActive, getOverlayMode, isVideoOverlayMode, setOverlayTimeLabel, OVERLAY_MODE_CARD } from '../utils/zoomSdk';
@@ -62,30 +62,6 @@ export const TIMER_SESSION_MAX_AGE_MS = 60 * 60 * 1000;
  */
 function floorToTenth(seconds) {
   return Math.floor(seconds * 10 + 1e-6) / 10;
-}
-
-/**
- * Custom's rules are typed in by hand and Break's derive from the length
- * picked, so both travel on the speaker. Every other role is timed by the
- * role's own rules: START looks them up again whatever the speaker carried.
- */
-function carriesOwnRules(speaker) {
-  return speaker.role === 'Custom' || speaker.role === BREAK_ROLE || Boolean(speaker.rules?.countdown);
-}
-
-/**
- * The speaker with the role's current rules in place of the copy taken when
- * they were picked. The same object back when nothing would change, so a
- * state update with it renders nothing.
- *
- * @param {Object|null} speaker
- * @param {Object} roleRules
- * @returns {Object|null}
- */
-function withRoleRules(speaker, roleRules) {
-  if (!speaker || carriesOwnRules(speaker)) return speaker;
-  const rules = roleRules[speaker.role];
-  return rules && rules !== speaker.rules ? { ...speaker, rules } : speaker;
 }
 
 /**
@@ -480,8 +456,7 @@ export function TimerProvider({ children }) {
       resetTimer();
       return;
     }
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setCurrentSpeaker({ ...speaker, rules });
+    setCurrentSpeaker({ ...speaker, ...timingFor(speaker, roleRules) });
     resetTimer();
   }, [roleRules, resetTimer]);
 
@@ -500,11 +475,11 @@ export function TimerProvider({ children }) {
    */
   const addToAgenda = useCallback((speaker, { activate = false, insertAfter: afterId = null } = {}) => {
     const id = Date.now().toString();
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, rules, completed: false }));
+    const timing = timingFor(speaker, roleRules);
+    setAgenda(prev => insertAfter(prev, afterId, { id, name: speaker.name, role: speaker.role, ...timing, completed: false }));
     if (!activate && afterId) setWaitingSpeakerIds(prev => [...prev, id]);
     if (activate) {
-      setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules });
+      setCurrentSpeakerAction({ name: speaker.name, role: speaker.role, rules: timing.rules });
       setActiveSpeakerId(id);
     }
     trackEvent('speaker_added', { role: speaker.role });
@@ -534,9 +509,9 @@ export function TimerProvider({ children }) {
 
   // Edit a speaker in place so their position in the agenda is preserved
   const updateAgendaItem = useCallback((id, speaker) => {
-    const rules = speaker.rules || roleRules[speaker.role] || DEFAULT_ROLE_RULES['Standard Speech'];
-    setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, rules } : item)));
-    setCurrentSpeaker(prev => (prev && activeSpeakerId === id ? { ...prev, name: speaker.name, role: speaker.role, rules } : prev));
+    const timing = timingFor(speaker, roleRules);
+    setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, ...timing } : item)));
+    setCurrentSpeaker(prev => (prev && activeSpeakerId === id ? { ...prev, name: speaker.name, role: speaker.role, ...timing } : prev));
   }, [roleRules, activeSpeakerId]);
 
   const clearAllAgenda = useCallback(() => {
@@ -556,12 +531,13 @@ export function TimerProvider({ children }) {
   const loadSpeakerFromAgenda = useCallback((id) => {
     const speaker = agenda.find(item => item.id === id);
     if (speaker) {
-      const speakerData = { name: speaker.name, role: speaker.role };
-      if (speaker.rules) speakerData.rules = speaker.rules;
-      setCurrentSpeakerAction(speakerData);
+      // The role's rules as they are now, not the copy the row took when it was
+      // added: START looks them up again. Times of the row's own stay.
+      const { name, role, rules } = withRoleRules(speaker, roleRules);
+      setCurrentSpeakerAction({ name, role, rules });
       setActiveSpeakerId(id);
     }
-  }, [agenda, setCurrentSpeakerAction]);
+  }, [agenda, roleRules, setCurrentSpeakerAction]);
 
   // Rows read out of an agenda's text, written to the agenda. A row gets a
   // role only when the agenda names one the dropdown offers, by that role's

@@ -776,6 +776,16 @@ describe('the speaker the timer sits on once a speech is over', () => {
     });
   });
 
+  it('an agenda speaker loaded after a rules edit gets the edited rules, not the copy on their row (#379)', () => {
+    const edited = { green: 240, yellow: 270, red: 300, graceAfterRed: 30 };
+    const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+    let id;
+    act(() => { id = result.current.timer.addToAgenda({ name: 'Alice', role: 'Standard Speech' }); });
+    act(() => { result.current.timer.updateRoleRules('Standard Speech', edited); });
+    act(() => { result.current.timer.loadSpeakerFromAgenda(id); });
+    expect(result.current.timer.currentSpeaker).toMatchObject({ name: 'Alice', rules: edited });
+  });
+
   it('releaseSpeaker (RESET) drops the name and the agenda link, and takes rules edited during a pause', () => {
     // RESET from a pause changes nothing the idle effect watches, so the
     // rules edited during that pause come in here or not at all.

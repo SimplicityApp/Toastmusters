@@ -59,6 +59,50 @@ export function isCountdownRules(rules) {
   return rules?.countdown === true;
 }
 
+const sameTimes = (a, b) =>
+  ['green', 'yellow', 'red', 'graceAfterRed'].every((key) => (a[key] ?? DEFAULT_CUSTOM_RULES[key]) === (b[key] ?? DEFAULT_CUSTOM_RULES[key]));
+
+/**
+ * What a speaker or an agenda row is timed by: the rules that came with them, or
+ * the role's saved ones. `savedTimes` marks a Custom speaker at the saved times:
+ * nobody set others by hand, so they follow an edit of the saved ones.
+ *
+ * @param {{role: string, rules?: Object}} speaker
+ * @param {Object} roleRules - the saved rules per role
+ * @returns {{rules: Object, savedTimes: (true|undefined)}}
+ */
+export function timingFor({ role, rules }, roleRules) {
+  const saved = roleRules[role];
+  return {
+    rules: rules || saved || DEFAULT_ROLE_RULES['Standard Speech'],
+    savedTimes: (role === 'Custom' && (!rules || Boolean(saved && sameTimes(rules, saved)))) || undefined,
+  };
+}
+
+/**
+ * Custom's times set by hand, and a break's, which derive from the length
+ * picked, travel on the speaker. Everyone else is timed by the role's own
+ * rules: START looks them up again whatever the speaker carried.
+ */
+function carriesOwnRules({ role, rules, savedTimes }) {
+  return Boolean(rules) && ((role === 'Custom' && !savedTimes) || role === BREAK_ROLE || isCountdownRules(rules));
+}
+
+/**
+ * The speaker, or agenda row, with the role's current rules in place of the copy
+ * taken when they were picked. The same object back when nothing would change, so
+ * a state update with it renders nothing.
+ *
+ * @param {Object|null} speaker
+ * @param {Object} roleRules - the saved rules per role
+ * @returns {Object|null}
+ */
+export function withRoleRules(speaker, roleRules) {
+  if (!speaker || carriesOwnRules(speaker)) return speaker;
+  const rules = roleRules[speaker.role];
+  return rules && rules !== speaker.rules ? { ...speaker, rules } : speaker;
+}
+
 /** Default grace (sec) after red before disqualification: 15 for short/table-topics-eval, 30 otherwise */
 export function getDefaultGraceAfterRed(role) {
   return role === 'Short Roles' || role === 'Table Topics Evaluation' ? 15 : 30;

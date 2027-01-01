@@ -74,6 +74,24 @@ const UNKNOWN_FORMAT = [
 ].join('\n');
 
 describe('AgendaTab', () => {
+  it('starts a new Custom speaker on the saved times, and one with own times on those (#379)', async () => {
+    localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Custom: { green: 90, yellow: 120, red: 150, graceAfterRed: 15 } }));
+    localStorage.setItem('toastmaster_agenda', JSON.stringify([
+      { id: 'c', name: 'Cy', role: 'Custom', rules: { green: 15, yellow: 30, red: 45, graceAfterRed: 15 }, completed: false },
+    ]));
+    const user = userEvent.setup();
+    renderWithProviders(<AgendaTab />);
+    const green = () => ['min', 'sec'].map((part) => document.querySelector(`[data-ph-capture-attribute-control="time-green-${part}"]`).value);
+
+    await user.click(screen.getByRole('button', { name: /add item/i }));
+    await user.selectOptions(document.querySelector('.fixed select'), 'Custom');
+    expect(green()).toEqual(['1', '30']);
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+
+    await user.click(document.querySelector('[data-ph-capture-attribute-control="agenda-edit"]'));
+    expect(green()).toEqual(['0', '15']);
+  });
+
   describe('roles that need picking (#91)', () => {
     const importSimple = importPaste;
     const row = (name) => screen.getByText(name, { selector: '.font-medium' }).closest('[data-needs-role], div.flex');

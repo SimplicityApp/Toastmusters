@@ -19,7 +19,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport, rolesToCreate, checkRolesToCreate, clubPresetsLive, ensureForked, loadClub } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, withRoleRules, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport, rolesToCreate, checkRolesToCreate, clubPresetsLive, ensureForked, loadClub } from '@toastmaster-timer/shared';
 import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import CreateRolesPanel, { CreateRolesOffer, useCreateRoles } from '@toastmaster-timer/ui/CreateRolesPanel';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
@@ -195,8 +195,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     setNewSpeakerName(item.name);
     // A role that isn't listed can't be shown by the select; start on "Pick a role…".
     setNewSpeakerRole(needsRole(item) ? '' : item.role);
-    if (item.role === 'Custom' && item.rules) setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...item.rules });
-    else setCustomRules({ ...DEFAULT_CUSTOM_RULES });
+    setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...(item.role === 'Custom' ? withRoleRules(item, roleRules).rules : roleRules.Custom) });
     setShowAddModal(true);
   };
 
@@ -255,7 +254,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
         <button data-ph-capture-attribute-control="agenda-import" onClick={openImport} className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
           <Upload className="h-4 w-4" /> Import Text
         </button>
-        <button data-ph-capture-attribute-control="agenda-add" onClick={() => { setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES }); setShowAddModal(true); }} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
+        <button data-ph-capture-attribute-control="agenda-add" onClick={() => { setEditItem(null); setNewSpeakerName(''); setNewSpeakerRole(defaultRole); setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...roleRules.Custom }); setShowAddModal(true); }} className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2">
           <Plus className="h-4 w-4" /> Add Item
         </button>
         {agenda.length > 0 && (

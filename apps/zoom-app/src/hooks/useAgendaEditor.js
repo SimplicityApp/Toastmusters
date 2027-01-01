@@ -8,6 +8,7 @@ import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
   DEFAULT_ROLE_RULES,
   DEFAULT_CUSTOM_RULES,
+  withRoleRules,
   agendaItemNeedsRole,
   agendaReadRoles,
   agendaReadRoleTimes,
@@ -236,12 +237,8 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     setNewSpeakerName(item.name);
     // A role that isn't listed can't be shown by the select; start on "Pick a role…".
     setNewSpeakerRole(needsRole(item) ? '' : item.role);
-    // If item has custom rules, load them (merge so missing graceAfterRed is filled)
-    if (item.role === 'Custom' && item.rules) {
-      setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...item.rules });
-    } else {
-      setCustomRules({ ...DEFAULT_CUSTOM_RULES });
-    }
+    // A Custom speaker's own times, or the saved ones (merge so missing graceAfterRed is filled)
+    setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...(item.role === 'Custom' ? withRoleRules(item, roleRules).rules : roleRules.Custom) });
     setShowAddModal(true);
   };
 
@@ -361,6 +358,7 @@ export function useAgendaEditor({ onSwitchToLive } = {}) {
     setNewSpeakerRole,
     customRules,
     setCustomRules,
+    roleRules,
     timeInputMode,
     showDeleteConfirm,
     setShowDeleteConfirm,
