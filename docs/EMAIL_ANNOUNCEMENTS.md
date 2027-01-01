@@ -47,7 +47,8 @@ and [Sending](#sending)):
 
 3. Send it to yourself (`--send --only <your address>`, with the three variables in
    [Sending](#sending) set), then press its unsubscribe link to check the link works.
-4. Send it to everyone (`--send`, plus `--limit 100` a day on Resend Free). It asks you to
+4. Send it to everyone (`--send`, plus `--limit 20` a day on Resend Free: see **Quota** in
+   [Sending path](#sending-path-resend-for-this-and-the-club-admin-link)). It asks you to
    type the recipient count first. To have it delivered later instead, add `--at` with a
    time, such as `--at 2027-01-05T09:00-05:00` ([Scheduling](#scheduling)).
 5. Watch bounces and complaints in the Resend dashboard ([Bounces and complaints](#bounces-and-complaints)).
@@ -108,10 +109,12 @@ Service carries neither:
 
 What sharing one account costs, accepted by the owner on 2026-12-21:
 
-- **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for both together. A
-  campaign run with `--limit 100` uses up the day, and no admin link goes out until midnight
-  UTC: the Worker logs "Club magic link not sent: Resend's daily quota is used up". On a day
-  that matters, send `--limit 90` to leave room, or move to Resend Pro.
+- **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for the whole account.
+  Speaker Passport (`passport.toastmusters.com`, its own repo) has sent through it too since
+  2026-12-25, up to 70 a day for sign-in codes and reports. That leaves 30 for the campaign and
+  the admin link, so send at most `--limit 20` a day, or move to Resend Pro. With the day used
+  up, no admin link goes out until midnight UTC (the Worker logs "Club magic link not sent:
+  Resend's daily quota is used up"), and nobody can sign in to Speaker Passport by email.
 - **Reputation.** A campaign that draws complaints hurts the domain the admin link is sent
   from too. Suppressions are per team: an address that hard-bounced or marked an
   announcement as spam is skipped for the admin link as well. Resend accepts the call and
@@ -137,8 +140,8 @@ uninstall with everything else, and Resend only sees each address at the moment 
 | Batch call | up to 100 messages, all or nothing | same |
 | Rate | 10 requests a second per team | same |
 
-About 170 contacts (production, 2026-12-16) is two UTC days on Free (`--limit 100`, then the
-same command the next day), or one run on Pro for a month.
+About 170 contacts (production, 2026-12-16) is nine UTC days on Free (`--limit 20`, then the
+same command each day), or one run on Pro for a month.
 
 Sending from a subdomain (`updates.toastmusters.com`) keeps the reputation of this mail apart
 from the apex `toastmusters.com`, which receives mail for hello@ (Cloudflare Email Routing).
@@ -336,12 +339,11 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
 4. **Send.** It asks you to type the recipient count before the first batch:
 
    ```bash
-   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --limit 100
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --limit 20
    ```
 
-   On Resend Free, run the same command again after midnight UTC for the rest (a test send
-   that day used one of the 100; the run just stops at the quota). Drop `--limit` on a paid
-   plan.
+   On Resend Free, run the same command again each day after midnight UTC until everyone has
+   it (a run that hits the quota just stops). Drop `--limit` on a paid plan.
 5. **Afterwards,** look at the bounce and complaint rates in the Resend dashboard the same day
    and the next ([Bounces and complaints](#bounces-and-complaints)). Answer the replies: anyone
    who asks to stop in words, opt out by hand (above).
@@ -363,7 +365,7 @@ the time.
 - **Opt-outs are checked when you run the command, not at delivery.** Someone who
   unsubscribes after you schedule still gets this one email (CASL allows 10 business days).
   Keep the gap short: a day or two, not weeks.
-- **On Resend Free, schedule at most 100 a day** (`--limit 100`). Resend's docs don't say
+- **On Resend Free, schedule at most 20 a day** (`--limit 20`). Resend's docs don't say
   whether a scheduled email counts against the daily quota when you schedule it or when it
   goes out; a run that hits the quota stops, and the same command the next day schedules
   the rest for the same time if it is still ahead.

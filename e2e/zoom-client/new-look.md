@@ -629,6 +629,11 @@ client when added (2026-12-24): see the first note under Not covered.
   video, because the saved camera size was not the one Zoom was sending: see [timer-core](timer-core.md)'s note of the
   same day. The other steps were not rerun, so `verified_at`, `verified_on` and `status` stay as they are.
 - Reviewed against email on by default (`feat/email-default-on`, 2026-12-29): the footer's Feedback button loses the red dot and its "Feedback, new" name, and the first-open memory behind it (`markEmailSwitchSeen`); the switch in the Feedback menu now starts on. The three columns, their labels and NL-11's menu items do not change, and no NL step mentioned the dot, so no step moves. The note above about a dot on Feedback no longer applies. `e2e/zoom.email-updates.spec.js` (new look) and `e2e/zoom.new-look.spec.js` stand in. Not rerun.
+- Reviewed (`claude/friendly-newton-93e228`, 2026-12-27): `appLinks.js` gains `PASSPORT_URL`, a Speaker
+  Passport entry in `TOOLS` and `toolHref`, for the website's and Table Topics' footers. The Zoom app
+  reads none of them, so the panel has no new link, and the links it opens (`zoomOpenableUrl`, NL-11,
+  NL-23) are unchanged. No step moves and no real run; `appLinks.test.js` and
+  `e2e/zoom.external-links.spec.js` stand in.
 - Added 2026-12-24 (`feat/new-look-way-back`): "Use the new look" at the end of today's panel's
   display menu (`OverlayModeMenu.jsx`) while `new_look` is on, NL-33. Until then a device that closed
   its banner had no way to design B before January 30. NL-26 to NL-28 are unchanged: the banners and

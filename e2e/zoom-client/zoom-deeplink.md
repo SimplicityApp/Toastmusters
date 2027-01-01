@@ -89,6 +89,11 @@ Evidence: `appLinks.test.js`; curl 302.
 2026-12-17 on d9df4e7 (test-runs/2026-12-17-release-check-268): DL-01 passes. The landing page has four "Add to Zoom" hrefs and one in the demo dialog, and /reconnect has two links, all with kgpoX2A6TY2BvdctzK9iw; the production id is on neither page. DL-02 (curl: dev 200 "not found", production 302) and DL-03 pass.
 
 ## Not covered
+- Reviewed (`claude/friendly-newton-93e228`, 2026-12-27): `Landing.jsx`'s footer gains a link to Speaker
+  Passport (passport.toastmusters.com), and `appLinks.js` gains `PASSPORT_URL`, its entry in `TOOLS`
+  and `toolHref`. Plain web links; `zoomAppDeeplink()` and the install links are unchanged, so no step
+  moves and no real run. `appLinks.test.js` ("toolHref"), `Landing.test.jsx` ("links to Speaker
+  Passport as a visit from the timer") and `e2e/web.passport-link.spec.js` stand in.
 - Reviewed against the Home URL cutover (`chore/zoom-home-url-cutover`, 2026-12-12, #81):
   `ZOOM_OAUTH_REDIRECT_URL` becomes `https://www.toastmusters.com/oauth/redirect`, so
   `ZOOM_INSTALL_URL` installs through the new host, and the two support help links move to

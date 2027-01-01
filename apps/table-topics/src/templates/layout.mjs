@@ -1,3 +1,4 @@
+import { toolHref } from '@toastmaster-timer/shared/appLinks';
 import { organization, webSite } from './seo.mjs';
 
 /** Escape for HTML text content (quotes stay readable in titles and prose). */
@@ -27,7 +28,7 @@ export function zoomPitch(config, location) {
 
 export function footer(config) {
   const tools = config.tools
-    .map((t) => `<li><a href="${attr(t.url)}/"${t.slug === 'table-topics' ? ' aria-current="true"' : ''}>${esc(t.name)}</a></li>`)
+    .map((t) => `<li><a href="${attr(toolHref(t, 'table-topics'))}"${t.slug === 'table-topics' ? ' aria-current="true"' : ''}>${esc(t.name)}</a></li>`)
     .join('\n            ');
   const timer = config.tools.find((t) => t.slug === 'timer')?.url ?? config.timerOrigin;
   return `

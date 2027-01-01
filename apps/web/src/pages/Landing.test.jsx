@@ -1,7 +1,7 @@
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Landing from './Landing';
-import { TOOLS } from '@toastmaster-timer/shared';
+import { TOOLS, toolHref } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import clubs from '../data/clubs.json';
 
@@ -315,9 +315,21 @@ describe('Landing footer tools', () => {
     );
 
     for (const tool of TOOLS.filter((entry) => entry.slug !== 'timer')) {
-      expect(screen.getByRole('link', { name: tool.name })).toHaveAttribute('href', `${tool.url}/`);
+      expect(screen.getByRole('link', { name: tool.name })).toHaveAttribute('href', toolHref(tool, 'timer'));
     }
     expect(screen.getByText(/Toastmusters Timer \(this site\)/)).toBeInTheDocument();
+  });
+
+  it('links to Speaker Passport as a visit from the timer', () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    const link = screen.getByRole('link', { name: 'Speaker Passport' });
+    expect(link.closest('footer')).not.toBeNull();
+    expect(link).toHaveAttribute('href', 'https://passport.toastmusters.com/?from=timer');
   });
 });
 

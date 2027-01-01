@@ -1,7 +1,7 @@
 # Toastmusters on one host: `www.toastmusters.com/<tool>`
 
 Every tool in the suite is a path on **`www.toastmusters.com`**, the main
-site. This replaces the one-subdomain-per-tool plan in
+site, except Speaker Passport, a separate product on `passport.toastmusters.com`. This replaces the one-subdomain-per-tool plan in
 [DOMAIN_MIGRATION.md](DOMAIN_MIGRATION.md) and tracks issue #81.
 Keyword targets and content rules are in [SEO.md](SEO.md).
 
@@ -35,6 +35,7 @@ Four decisions shape it:
 | `www.toastmusters.com/timer` | 302 → `/` (held for a future timer landing page) | step 1 |
 | `www.toastmusters.com/app` | 301 → `/timer/app`, query kept | step 1 |
 | `www.toastmusters.com/add-to-zoom` | 302 → this deployment's Zoom install screen, or the Marketplace listing if it has none (`noindex`, not cached) | step 1 |
+| `www.toastmusters.com/passport` | 302 → `passport.toastmusters.com/?from=timer`, Speaker Passport: a separate product on its own host (`noindex`, not cached) | 2026-12 |
 | `www.toastmusters.com/<guide>` | The timer guides (`/toastmasters-timing-chart` etc.), 200 | unchanged |
 | `www.toastmusters.com/tabletopics/…` | Table Topics, from the timer Worker's own assets | step 1 |
 | `www.toastmusters.com/zoom/…` | Zoom app shell in a browser (not the Zoom URL) | unchanged |
