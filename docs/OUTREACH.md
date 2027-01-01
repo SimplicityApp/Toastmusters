@@ -96,7 +96,7 @@ Sources: [CASL, section 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/),
 |---|---|
 | Cold messages | 5 a day, 15 a week, all campaigns together |
 | Messages to one club | 1, then at most 2 follow-ups at least 7 days apart |
-| Before a club hears from another campaign | 180 days cold, 30 days warm |
+| Before a club hears from another campaign | 180 days; 30 for a warm message when the club has answered our last one |
 | Cold outreach pauses itself at | 1 spam report, 2 bounces or 3 stops written down since a person last looked, whatever day they are dated |
 | Contacts that led nowhere are deleted after | 12 months (`purge --apply`) |
 
@@ -104,6 +104,22 @@ A stop is for good. It covers the club, all its addresses, every club that share
 and every campaign. A decline counts as a stop. A bounce blocks only the address that bounced.
 Two clubs with one inbox are one reader: they share the limits, and one campaign writes to
 only one of them.
+
+The 30 days need an answer to our **last** message, recorded with `outcome` or on the page:
+
+- **An answer** is `replied`, `referred` or `demo_booked`. A bounce is not one, and neither is
+  adding, using or buying the app. Nor is an automatic reply: don't record it as `replied`.
+- **A yes recorded with `reference` or `basis`, a visit, or a demo you gave** doesn't count by
+  itself. Record what the club said as `replied` too.
+- **An answer to an earlier message** doesn't count. When you write back and `log` that email, the
+  wait starts again, and it is 180 days until the club answers that one.
+- **On the day of the message**, an answer counts when it was written down after the message.
+  `outcome` dates an answer today. Record one from an earlier day on the page, which asks for the day.
+- **Clubs that share an address, and rows that were merged**, have one wait: from the last message
+  to any of them, by email or web form, until an answer from any of them.
+
+Follow-ups of one campaign don't wait for this: they go at least 7 days apart, and stop at any
+answer. An email or form sent outside the campaign in between does hold them up.
 
 ### Who it comes from
 
@@ -260,7 +276,12 @@ it has used the timer.
 ```bash
 npm run outreach -- set "Harbour Lights" usage=active
 npm run outreach -- reference "Harbour Lights" --yes --note "yes by email from the president" --on 2026-12-22
+npm run outreach -- outcome "Harbour Lights" replied --note "said yes to being named"
 ```
+
+The last line is for an answer to a message: without it the next warm message waits 180 days
+instead of 30. `reference-ask` is one message with no reminder, and another campaign to a club that
+did not answer it waits 180 days.
 
 ### 2. Find the clubs near it
 

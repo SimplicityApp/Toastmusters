@@ -80,6 +80,7 @@ Campaigns
   sent <message id>
   log <club> --channel visit|introduction|email|form|other --note <text> [--on <date>]
   outcome <club> <kind> [--note <text>] [--message <id>] [--address <address>]
+                                   "replied" is a person's answer, never an automatic reply
   resume --note <what changed>     after a pause
   report [<campaign>]
   close <campaign>                 what was not sent never will be

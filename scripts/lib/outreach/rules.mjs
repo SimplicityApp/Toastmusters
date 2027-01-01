@@ -16,8 +16,10 @@ export const LIMITS = Object.freeze({
   // One first message and at most two follow-ups, then silence.
   maxSteps: 3,
   followUpAfterDays: 7,
-  // From the last message of any other campaign.
+  // From the last message of any other campaign. A warm one waits the short time
+  // only when the club has answered that last message (ANSWERS).
   coldCooldownDays: 180,
+  warmUnansweredCooldownDays: 180,
   warmCooldownDays: 30,
   // How long "I looked at their page" stays true.
   checkedWithinDays: 90,
@@ -28,6 +30,13 @@ export const LIMITS = Object.freeze({
   // Contacts of clubs that never answered are deleted after this.
   retentionMonths: 12,
 });
+
+/**
+ * The outcomes that are an answer: a person at the club turned to us. Not a
+ * bounce; not a stop or a decline, which end it for good; and not adding, using
+ * or buying the app, which a club does without a word to us.
+ */
+export const ANSWERS = Object.freeze(['replied', 'referred', 'demo_booked']);
 
 /** How many of each stop all cold sending until a person has looked. */
 export const PAUSE_AT = Object.freeze({ complained: 1, bounced: 2, opted_out: 3 });
@@ -108,17 +117,29 @@ export function namingProblem(club) {
   return club.reference_status === 'approved' ? null : 'has not agreed to be named';
 }
 
-/** Why this club may not be approached at all, whatever the route. */
-export function clubProblems(club, { kind, lastOtherOutreachAt = null, now = new Date() }) {
+/** How long a club is left in peace after the last message, which it may have answered since. */
+function cooldownDays(kind, answered) {
+  if (kind === 'cold') return LIMITS.coldCooldownDays;
+  return answered ? LIMITS.warmCooldownDays : LIMITS.warmUnansweredCooldownDays;
+}
+
+/**
+ * Why this club may not be approached at all, whatever the route.
+ *
+ * @param {{kind: string, lastOther?: {at: string, answered: boolean}|null, now?: Date}} options
+ *   lastOther: the last message from outside this campaign, from lastWrittenTo
+ */
+export function clubProblems(club, { kind, lastOther = null, now = new Date() }) {
   const problems = [];
   if (club.do_not_contact_on) problems.push(`do not contact (${club.do_not_contact_reason}, ${club.do_not_contact_on})`);
   if (club.closed_on) problems.push(`closed (${club.closed_on})`);
   if (kind === 'cold' && knowsTheTimer(club)) {
     problems.push(`${usesTheTimer(club) ? 'already uses the timer' : 'someone from it added the timer'}, so it is not a cold club`);
   }
-  const cooldown = kind === 'cold' ? LIMITS.coldCooldownDays : LIMITS.warmCooldownDays;
-  if (lastOtherOutreachAt && daysSince(lastOtherOutreachAt, now) < cooldown) {
-    problems.push(`written to on ${lastOtherOutreachAt.slice(0, 10)}, less than ${cooldown} days ago`);
+  if (lastOther) {
+    const cooldown = cooldownDays(kind, lastOther.answered);
+    const silence = kind === 'cold' || lastOther.answered ? '' : ', and no answer is recorded since';
+    if (daysSince(lastOther.at, now) < cooldown) problems.push(`written to on ${lastOther.at.slice(0, 10)}, less than ${cooldown} days ago${silence}`);
   }
   return problems;
 }

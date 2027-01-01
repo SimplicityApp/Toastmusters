@@ -5,7 +5,8 @@
 
 import { isEmailish, normalizeEmail } from '../../../worker/email.js';
 import { inTransaction } from './db.mjs';
-import { clubNumber, countryCode, divisionAndArea, foldText, hostOf, isoDate, languageCodes, nameKey } from './normalize.mjs';
+import { clubNumber, countryCode, divisionAndArea, foldText, hostOf, isoDate, languageCodes, localDay, nameKey } from './normalize.mjs';
+import { ANSWERS } from './rules.mjs';
 
 const CLUB_FIELDS = [
   'name', 'club_number', 'city', 'region', 'country', 'lat', 'lon', 'district', 'division', 'area', 'meeting',
@@ -610,18 +611,35 @@ export function clubsSharingAddress(db, clubId) {
 }
 
 /**
- * When the people behind this club were last written to, by anything but
- * `exceptCampaign`: the club, or another club with the same address. A visit
- * is not a message.
+ * Sorts messages and answers by when they happened. What is written down by hand
+ * has only its day and stands at noon, so within one day the order in which they
+ * were recorded decides. Nothing happened after it was recorded.
+ */
+function inOrder({ at, recorded_at: recordedAt }) {
+  return `${localDay(new Date(at < recordedAt ? at : recordedAt))} ${recordedAt}`;
+}
+
+/**
+ * The last message to the people behind this club, by anything but
+ * `exceptCampaign`: to the club, or to another club with the same address. A
+ * visit is not a message.
+ *
+ * @returns {{at: string, answered: boolean}|null} answered: whether any of those
+ *   clubs has answered since (ANSWERS); what it said before that message doesn't count
  */
 export function lastWrittenTo(db, clubId, { exceptCampaign = null } = {}) {
   const ids = [clubId, ...clubsSharingAddress(db, clubId).map((club) => club.id)];
-  return db
+  const slots = (values) => values.map(() => '?').join(', ');
+  const messages = db
     .prepare(
-      `SELECT MAX(sent_at) AS at FROM messages WHERE club_id IN (${ids.map(() => '?').join(', ')})
+      `SELECT sent_at AS at, CASE WHEN campaign_id IS NULL THEN created_at ELSE sent_at END AS recorded_at FROM messages WHERE club_id IN (${slots(ids)})
        AND status = 'sent' AND channel IN ('email', 'form') AND (? IS NULL OR campaign_id IS NOT ?)`
     )
-    .get(...ids, exceptCampaign, exceptCampaign).at;
+    .all(...ids, exceptCampaign, exceptCampaign);
+  if (!messages.length) return null;
+  const answers = db.prepare(`SELECT at, coalesce(recorded_at, at) AS recorded_at FROM outcomes WHERE club_id IN (${slots(ids)}) AND kind IN (${slots(ANSWERS)})`).all(...ids, ...ANSWERS);
+  const latest = (values) => values.sort().at(-1) ?? '';
+  return { at: latest(messages.map(({ at }) => at)), answered: latest(answers.map(inOrder)) > latest(messages.map(inOrder)) };
 }
 
 /** The do-not-write list: address to reason. */

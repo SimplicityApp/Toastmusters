@@ -112,7 +112,7 @@ export function nearbyClubs(db, reference, { now = new Date() } = {}) {
     const warmPaths = warm.filter((row) => row.club_id === club.id || row.related_club_id === club.id).map((row) => row.note);
     const scored = scoreClub(reference, club, { contacts, warmPaths, suppressed, now });
     if (!scored) continue;
-    const problems = clubProblems(club, { kind: 'cold', lastOtherOutreachAt: lastWrittenTo(db, club.id), now });
+    const problems = clubProblems(club, { kind: 'cold', lastOther: lastWrittenTo(db, club.id), now });
     if (inPlay.has(club.id)) problems.push('already in an open campaign');
     if (!club.meeting && !contacts.length && !club.website) problems.push('no public way to reach it');
     if (problems.length) excluded.push({ ...scored, reason: problems.join('; ') });

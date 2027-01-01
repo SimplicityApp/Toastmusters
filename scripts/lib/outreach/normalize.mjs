@@ -135,6 +135,9 @@ export function isoDate(value) {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== given ? null : given;
 }
 
+/** The day it is where the owner is, which in the evening is not the day in UTC. */
+export const localDay = (now) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
 /** "Montreal QC (online)" as { city: 'Montreal', region: 'QC' }: the lists write one town several ways. */
 export function townOf({ city, region }) {
   const given = text(city).replace(/\s*\([^)]*\)/g, '');
