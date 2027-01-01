@@ -182,6 +182,9 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
+  It only changes which times a Custom speech has: the cues follow the colours as before;
+  no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
   min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the cues and the break music are unchanged;
   no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.

@@ -555,6 +555,18 @@ describe('TimerContext', () => {
     });
   });
 
+  it.each([
+    ['a paste', (timer) => timer.importAgendaText('Alice (Custom)\nBob (Standard Speech)')],
+    ['an AI read', (timer) => timer.importAgendaItems([{ name: 'Alice', role: 'Custom' }])],
+  ])('a Custom speaker from %s follows an edit of the saved times: nobody set others by hand (#379)', (_, importRows) => {
+    const edited = { green: 20, yellow: 50, red: 70, graceAfterRed: 30 };
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    act(() => { importRows(result.current); });
+    act(() => { result.current.updateRoleRules('Custom', edited); });
+    act(() => { result.current.loadSpeakerFromAgenda(result.current.agenda[0].id); });
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Alice', role: 'Custom', rules: edited });
+  });
+
   // ---------------------------------------------------------------------------
   // importAgendaText
   // ---------------------------------------------------------------------------

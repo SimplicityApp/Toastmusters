@@ -572,6 +572,10 @@ video turned green, yellow and red on time. IM-18 was skipped: no club. The othe
 so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): an imported row whose role is Custom follows a later edit of
+  the saved Custom times until someone sets others on it, and the Agenda tab's form starts on the saved Custom times. What an
+  import reads and how many rows it adds are the same; no step moves. `TimerContext.test.jsx` ("a Custom speaker from a paste …
+  (#379)") and `AgendaTab.test.jsx` stand in. Not rerun.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `AgendaTab.jsx` and
   `useAgendaEditor.js` read min:sec or seconds for the add form's Custom times from the shared setting
   instead of a copy of their own. Import and Create roles are unchanged; no step moves.

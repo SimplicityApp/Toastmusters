@@ -304,7 +304,7 @@ export function TimerProvider({ children }) {
       id: `${stamp}-${index}`,
       name,
       role: role ?? roleText,
-      ...(role && roleRules[role] && { rules: roleRules[role] }),
+      ...(role && roleRules[role] && timingFor({ role }, roleRules)),
       ...(!role && slotLength && { slotLength }),
       completed: false,
     }));
@@ -353,7 +353,7 @@ export function TimerProvider({ children }) {
         id: `${stamp}-${index}`,
         name,
         role: listed ?? (roleOptions.includes(written) ? '' : written),
-        ...(listed && roleRules[listed] && { rules: roleRules[listed] }),
+        ...(listed && roleRules[listed] && timingFor({ role: listed }, roleRules)),
         ...(listed && shortRole && { originalShortRole: shortRole }),
         ...(!listed && slotLength && { slotLength }),
         completed: false,

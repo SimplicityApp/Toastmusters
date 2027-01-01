@@ -786,6 +786,18 @@ describe('the speaker the timer sits on once a speech is over', () => {
     expect(result.current.timer.currentSpeaker).toMatchObject({ name: 'Alice', rules: edited });
   });
 
+  it.each([
+    ['a paste', (timer) => timer.importAgendaText('Alice (Custom)\nBob (Standard Speech)')],
+    ['an AI read', (timer) => timer.importAgendaItems([{ name: 'Alice', role: 'Custom' }])],
+  ])('a Custom speaker from %s follows an edit of the saved times: nobody set others by hand (#379)', (_, importRows) => {
+    const edited = { green: 20, yellow: 50, red: 70, graceAfterRed: 30 };
+    const { result } = renderHook(() => ({ timer: useTimer(), tick: useTimerTick() }), { wrapper });
+    act(() => { importRows(result.current.timer); });
+    act(() => { result.current.timer.updateRoleRules('Custom', edited); });
+    act(() => { result.current.timer.loadSpeakerFromAgenda(result.current.timer.agenda[0].id); });
+    expect(result.current.timer.currentSpeaker).toMatchObject({ name: 'Alice', role: 'Custom', rules: edited });
+  });
+
   it('releaseSpeaker (RESET) drops the name and the agenda link, and takes rules edited during a pause', () => {
     // RESET from a pause changes nothing the idle effect watches, so the
     // rules edited during that pause come in here or not at all.
