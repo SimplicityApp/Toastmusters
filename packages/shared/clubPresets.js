@@ -210,12 +210,12 @@ export function resetToClub() {
 }
 
 /** Move to this device's own list without copying anything into it. */
-export function usePersonalPresets() {
+export function switchToPersonalPresets() {
   writePresetSource(PRESET_SOURCE_PERSONAL);
 }
 
 /** Move to the club's list, leaving this device's own keys untouched. */
-export function useClubPresets() {
+export function switchToClubPresets() {
   writePresetSource(PRESET_SOURCE_CLUB);
 }
 

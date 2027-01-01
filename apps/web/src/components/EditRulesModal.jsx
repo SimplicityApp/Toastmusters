@@ -27,8 +27,8 @@ import {
   publishPresets,
   resetToClub,
   resolveActiveRules,
-  useClubPresets,
-  usePersonalPresets,
+  switchToClubPresets,
+  switchToPersonalPresets,
 } from '@toastmaster-timer/shared';
 import ConfirmModal from './ConfirmModal';
 import ClubPresetBanner from './ClubPresetBanner';
@@ -118,8 +118,8 @@ export default function EditRulesModal({ isOpen, onClose }) {
     return proceed;
   };
 
-  const handleUseClubPresets = () => { useClubPresets(); showLiveList(); };
-  const handleUseMyPresets = () => { usePersonalPresets(); showLiveList(); };
+  const handleUseClubPresets = () => { switchToClubPresets(); showLiveList(); };
+  const handleUseMyPresets = () => { switchToPersonalPresets(); showLiveList(); };
   const handleResetToClub = () => {
     if (!resetToClub()) return;
     showLiveList();

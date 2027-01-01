@@ -101,3 +101,10 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 - Reviewed against the copy fix (`fix/zoom-copy-native`): `useReportView.js` and `ReportTab.jsx`
   only change how Copy report and Copy link reach the clipboard (the way Ctrl+C does, since Zoom
   refuses `navigator.clipboard`). The gate is untouched; see [new-look](new-look.md) NL-14.
+- Reviewed against the preset-switch rename (`fix/rename-preset-switch-functions`, 2027-01-01):
+  `clubPresets.js`'s `usePersonalPresets` and `useClubPresets` are now `switchToPersonalPresets`
+  and `switchToClubPresets`. They were never React hooks, only one-line writes of the preset
+  source, and the `use` prefix drew `react-hooks/rules-of-hooks` warnings at their four call
+  sites. Same body, same callers, no Zoom-only surface: no step moves, not rerun.
+  `packages/shared/__tests__/clubPresets.test.js` and both apps' `EditRulesModal.test.jsx`
+  (the club / Mine tabs) stand in.
