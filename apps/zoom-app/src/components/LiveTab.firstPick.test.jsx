@@ -1,3 +1,5 @@
+import { Suspense, useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import '@testing-library/jest-dom';
 import { DEFAULT_ROLE_RULES } from '@toastmaster-timer/shared';
@@ -61,8 +63,9 @@ vi.mock('../utils/zoomIdentity', () => ({
  * #374: a role picked the instant the panel is drawn stays picked, in both
  * looks. The panel is rendered without act(), as in Zoom: act() runs the effects
  * before it returns, which hides the moment between the first draw and the
- * effects. A MutationObserver runs straight after the draw, inside that moment
- * every time.
+ * effects. The pick comes from AtDraw's layout effect. React runs layout effects
+ * as part of the draw, the tab's before AtDraw's, and plain effects only after
+ * them all, so the pick lands in that moment however fast the draw is.
  */
 const LOOKS = {
   'today\'s look': {
@@ -76,8 +79,9 @@ const LOOKS = {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     },
   },
-  // Opening the list is a click of its own, and React runs the waiting effects
-  // for it: the role was never lost here. Kept so that it stays that way.
+  // A guard, not a reproduction: this look passes without the fix too. Opening the
+  // list is a click of its own, and React runs the waiting effects for it, so the
+  // role was never lost here. Kept so that it stays that way.
   'the new look': {
     view: () => <TimerTab onGoToAgenda={() => {}} onOpenRules={() => {}} />,
     iceBreakerRules: /Green 4:00 · Yellow 5:00 · Red 6:00/,
@@ -97,7 +101,7 @@ const roleButton = () => document.querySelector('button[aria-label^="Timing role
 describe.each(Object.entries(LOOKS))('Zoom app, %s: a role picked as soon as the picker is drawn (#374)', (_, look) => {
   let root;
   let container;
-  let observer;
+  let setLoading;
   const ctx = {};
 
   function Probe() {
@@ -105,26 +109,44 @@ describe.each(Object.entries(LOOKS))('Zoom app, %s: a role picked as soon as the
     return null;
   }
 
-  /** Draw the panel, calling `onDraw` once, the moment the role picker is in the document. */
+  /** After the tab, so its layout effect runs after the tab's own. */
+  function AtDraw({ onDraw }) {
+    useLayoutEffect(() => { onDraw(); }, [onDraw]);
+    return null;
+  }
+
+  /**
+   * Another tab, in the shell's Suspense boundary: while its code loads, React
+   * hides the Timer tab but keeps it mounted, and runs its layout effects again
+   * if it comes back.
+   */
+  function OtherTab() {
+    const [loading, set] = useState(false);
+    setLoading = set;
+    if (loading) throw new Promise(() => {});
+    return null;
+  }
+
+  /** Past every effect and the renders they ask for. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  /** Draw the panel, calling `onDraw` as part of the first draw, with the role picker in the document. */
   async function draw(onDraw = () => {}) {
     const drawn = vi.fn(onDraw);
-    observer = new MutationObserver(() => {
-      if (!look.picker()) return;
-      observer.disconnect();
-      drawn();
-    });
-    observer.observe(container, { childList: true, subtree: true });
     root.render(
       <ToastProvider>
         <TimerProvider>
           <Probe />
-          {look.view()}
+          <Suspense fallback={null}>
+            {look.view()}
+            <OtherTab />
+          </Suspense>
+          <AtDraw onDraw={drawn} />
         </TimerProvider>
       </ToastProvider>
     );
     await vi.waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
-    // Past every effect and the renders they ask for.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settled();
   }
 
   beforeEach(() => {
@@ -135,7 +157,6 @@ describe.each(Object.entries(LOOKS))('Zoom app, %s: a role picked as soon as the
   });
 
   afterEach(async () => {
-    observer.disconnect();
     root.unmount();
     await new Promise((resolve) => setTimeout(resolve, 0));
     container.remove();
@@ -173,5 +194,21 @@ describe.each(Object.entries(LOOKS))('Zoom app, %s: a role picked as soon as the
     expect(ctx.currentSpeaker).toMatchObject({ name: 'Bea', role: 'Ice Breaker' });
     expect(ctx.isRunning).toBe(true);
     expect(ctx.elapsedTime).toBeGreaterThanOrEqual(65);
+  });
+
+  it('does not set the default role again when the tab is hidden and shown', async () => {
+    await draw();
+    await look.pick('Ice Breaker');
+    await vi.waitFor(() => expect(ctx.currentSpeaker.role).toBe('Ice Breaker'));
+    const picked = ctx.currentSpeaker;
+
+    flushSync(() => setLoading(true));
+    expect(look.picker()).not.toBeVisible();
+    flushSync(() => setLoading(false));
+    expect(look.picker()).toBeVisible();
+
+    await settled();
+    expect(look.shown()).toBe('Ice Breaker');
+    expect(ctx.currentSpeaker).toBe(picked);
   });
 });
