@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
@@ -378,8 +378,10 @@ export function useLiveTimer() {
   };
 
 
-  // Initialize currentSpeaker on mount if it's null
-  useEffect(() => {
+  // Initialize currentSpeaker on mount if it's null. A layout effect, so it runs
+  // before anyone can use the role picker. As a plain effect it ran a moment after
+  // the draw and replaced a role picked in between.
+  useLayoutEffect(() => {
     if (!initializedRef.current && !currentSpeaker && selectedRole && roleRules && Object.keys(roleRules).length > 0) {
       // Initialize with default role (Standard Speech)
       // setCurrentSpeaker will automatically add rules from roleRules
