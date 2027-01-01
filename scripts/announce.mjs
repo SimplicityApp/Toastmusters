@@ -6,7 +6,7 @@
  *
  *   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json
  *   node scripts/announce.mjs --env production --campaign <file> --send --only <your uid or address>
- *   node scripts/announce.mjs --env production --campaign <file> --send [--limit 100]
+ *   node scripts/announce.mjs --env production --campaign <file> --send [--limit 20]
  *   node scripts/announce.mjs --env production --campaign <file> --send --at 2027-01-05T14:00Z
  *   node scripts/announce.mjs --env production --campaign <file> --cancel-scheduled
  *
