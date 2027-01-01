@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, render } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   peekPanelRequest,
   requestPanel,
@@ -21,6 +21,12 @@ function Taker({ parts, onRequest }) {
 function Switcher({ onRequest }) {
   usePanelRequest(['sounds'], onRequest, { take: false });
   return null;
+}
+
+function SoundsTab() {
+  const [open, setOpen] = useState(null);
+  usePanelRequest(['sounds'], setOpen);
+  return open ? <p>{open} sheet</p> : null;
 }
 
 describe('panel requests', () => {
@@ -54,12 +60,39 @@ describe('panel requests', () => {
     expect(switchTab).toHaveBeenCalledWith('sounds');
     expect(peekPanelRequest()).toBe('sounds');
 
-    function Tab() {
-      const [open, setOpen] = useState(null);
-      usePanelRequest(['sounds'], setOpen);
-      return open ? <p>{open} sheet</p> : null;
+    const { getByText } = render(<SoundsTab />);
+    expect(getByText('sounds sheet')).toBeInTheDocument();
+    expect(peekPanelRequest()).toBeNull();
+  });
+
+  it('reaches the shell first, even when the tab that takes it mounted before (#373)', () => {
+    const order = [];
+    render(<Taker parts={['sounds', 'cards']} onRequest={(part) => order.push(`tab ${part}`)} />);
+    render(<Switcher onRequest={(part) => order.push(`shell ${part}`)} />);
+    act(() => requestPanel('sounds'));
+    expect(order).toEqual(['shell sounds', 'tab sounds']);
+    expect(peekPanelRequest()).toBeNull();
+  });
+
+  it('is not lost to the tab just left, when it comes as the next one is drawn (#373)', () => {
+    // A layout effect runs in that gap: the last tab is gone, its plain effects are not cleaned up yet.
+    function NextTab() {
+      useLayoutEffect(() => requestPanel('sounds'), []);
+      return <p>next tab</p>;
     }
-    const { getByText } = render(<Tab />);
+    function Shell() {
+      const [tab, setTab] = useState('timer');
+      usePanelRequest(['sounds'], () => setTab('timer'), { take: false });
+      return (
+        <>
+          <button onClick={() => setTab('next')}>Next</button>
+          {tab === 'timer' ? <SoundsTab /> : <NextTab />}
+        </>
+      );
+    }
+    const { getByText, queryByText } = render(<Shell />);
+    act(() => getByText('Next').click());
+    expect(queryByText('next tab')).toBeNull();
     expect(getByText('sounds sheet')).toBeInTheDocument();
     expect(peekPanelRequest()).toBeNull();
   });
