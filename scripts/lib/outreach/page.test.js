@@ -1,5 +1,5 @@
 import { request as httpRequest } from 'node:http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coldPause, createCampaign, draftsToReview, approveDrafts, dueMessages, markSent, pickClub, resumeCold } from './campaigns.mjs';
 import { clubHistory, getClub, lastWrittenTo, listClubs, listContacts, listEvidence, mergeClubs, suppressedAddresses, upsertClub } from './ledger.mjs';
 import { listen, pageServer } from './page.mjs';
@@ -232,6 +232,27 @@ describe('what it changes', () => {
     expect(getClub(db, id).status).toBe('replied');
     const { history } = await get(`/api/clubs/${id}`);
     expect(history.map(({ at }) => at.slice(0, 10))).toEqual(['2026-12-15', '2026-12-17']);
+  });
+
+  describe('takes an answer that is written down the next day', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+      ['in the morning', '2026-12-22T15:00:00Z', '2026-12-22'],
+      ['in the evening, when it is tomorrow in UTC', '2026-12-22T01:00:00Z', '2026-12-21'],
+    ])('as one to the message sent %s of the day it is dated', async (_, sentAt, on) => {
+      vi.stubEnv('TZ', 'America/Toronto');
+      const id = coldClub(db, 'Riverbend Speakers');
+      const now = new Date(sentAt);
+      createCampaign(db, { id: 'pilot', kind: 'cold', steps: [STEPS[1]] }, now);
+      pickClub(db, 'pilot', id, { hook: HOOK }, now);
+      approveDrafts(db, 'pilot', { shown: draftsToReview(db, 'pilot', now), by: 'Sam' }, now);
+      markSent(db, dueMessages(db, 'pilot', now).ready[0].id, now);
+      expect(lastWrittenTo(db, id).answered).toBe(false);
+      clock = daysAgo(-1, now);
+      expect((await post(`/api/clubs/${id}/event`, { what: 'replied', note: 'Want a demo', on })).status).toBe(200);
+      expect(lastWrittenTo(db, id)).toEqual({ at: now.toISOString(), answered: true });
+    });
   });
 
   it('pauses cold messages for a spam report found today, also when it is dated before the last resume', async () => {

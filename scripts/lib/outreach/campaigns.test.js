@@ -393,6 +393,149 @@ describe('what may go today', () => {
   });
 });
 
+describe('the wait before a warm message', () => {
+  const justBefore = (date) => new Date(date.getTime() - 1);
+
+  /** A ledger with two open warm campaigns: "earlier", and "friends" with two follow-ups. */
+  function warmCampaigns() {
+    const db = testLedger();
+    createCampaign(db, { id: 'earlier', kind: 'warm', steps: [STEPS[1]] }, NOW);
+    createCampaign(db, { id: 'friends', kind: 'warm', steps: [STEPS[1], STEPS[1], STEPS[1]] }, NOW);
+    return db;
+  }
+
+  /** A club that uses the timer and said yes to hearing from us. */
+  function friend(db, name = 'Our Friends', { kind = 'club_inbox', address = 'us@friends.example' } = {}) {
+    const id = referenceClub(db, { name });
+    setBasis(db, addContact(db, id, { kind, address, source: 'they wrote' }, NOW).id, { basis: 'express', note: 'asked for news', on: dateOf(NOW) });
+    return id;
+  }
+
+  const FORM = { kind: 'form', address: 'https://friends.example/contact' };
+  const WAYS = [
+    ['in a campaign', {}, (db, club) => send(db, club, 'earlier')],
+    ['in a campaign, through their web form', FORM, (db, club) => send(db, club, 'earlier')],
+    ['by email, logged by hand weeks later', {}, (db, club) => logTouch(db, club, { channel: 'email', note: 'by hand', at: NOW }, inDays(20))],
+    ['through their web form, logged by hand weeks later', FORM, (db, club) => logTouch(db, club, { channel: 'form', note: 'by hand', at: NOW }, inDays(20))],
+  ];
+
+  describe.each(WAYS)('after a message %s', (_, contact, write) => {
+    it.each([['180 days when the club has not answered', false, 180], ['30 days when it has', true, 30]])('is %s', (__, answered, days) => {
+      const db = warmCampaigns();
+      const club = friend(db, 'Our Friends', contact);
+      write(db, club);
+      if (answered) recordOutcome(db, club, { kind: 'replied', at: inDays(2) }, inDays(21));
+      expect(() => pick(db, club, 'friends', justBefore(inDays(days)))).toThrow(`written to on 2026-12-22, less than ${days} days ago`);
+      expect(send(db, club, 'friends', inDays(days))).toHaveLength(3);
+    });
+  });
+
+  it.each(['replied', 'referred', 'demo_booked'])('is the short one after the answer "%s"', (kind) => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    send(db, club, 'earlier');
+    recordOutcome(db, club, { kind }, inDays(1));
+    expect(pick(db, club, 'friends', inDays(30))).toHaveLength(3);
+  });
+
+  it.each(['bounced', 'installed', 'first_timer_start', 'activated', 'pro_started'])('stays the long one after "%s", which is no answer', (kind) => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    send(db, club, 'earlier');
+    recordOutcome(db, club, { kind, address: kind === 'bounced' ? 'old@friends.example' : null }, inDays(1));
+    expect(() => pick(db, club, 'friends', justBefore(inDays(180)))).toThrow('less than 180 days ago, and no answer is recorded since');
+    expect(pick(db, club, 'friends', inDays(180))).toHaveLength(3);
+  });
+
+  it.each(['complained', 'opted_out', 'declined'])('never ends after "%s", also when the club had answered', (kind) => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    send(db, club, 'earlier');
+    recordOutcome(db, club, { kind: 'replied' }, inDays(1));
+    recordOutcome(db, club, { kind }, inDays(2));
+    for (const days of [31, 181, 400]) expect(() => pick(db, club, 'friends', inDays(days))).toThrow('do-not-write list');
+    // With an address nobody stopped, the club itself is still left alone.
+    setBasis(db, addContact(db, club, { kind: 'club_inbox', address: 'new@friends.example', source: 'given' }, NOW).id, { basis: 'express', note: 'on a list', on: dateOf(NOW) });
+    for (const days of [31, 181, 400]) expect(() => pick(db, club, 'friends', inDays(days))).toThrow(`do not contact (${kind}`);
+  });
+
+  it('starts again with every message: an answer to the one before does not count', () => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    send(db, club, 'earlier');
+    recordOutcome(db, club, { kind: 'replied' }, inDays(1));
+    logTouch(db, club, { channel: 'email', note: 'thanked them', at: inDays(2) }, inDays(2));
+    expect(() => pick(db, club, 'friends', inDays(181))).toThrow('written to on 2026-12-24, less than 180 days ago, and no answer is recorded since');
+    recordOutcome(db, club, { kind: 'replied' }, inDays(181));
+    expect(pick(db, club, 'friends', inDays(181))).toHaveLength(3);
+  });
+
+  it('is checked again when a message is approved and when it is sent', () => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    const [id] = pick(db, club, 'friends');
+    logTouch(db, club, { channel: 'email', note: 'by hand', at: NOW }, NOW);
+    const silence = 'written to on 2026-12-22, less than 180 days ago, and no answer is recorded since';
+    expect(() => approveAll(db, 'friends', inDays(31))).toThrow(silence);
+
+    approveAll(db, 'friends', inDays(180));
+    for (const now of [inDays(31), justBefore(inDays(180))]) {
+      expect(dueMessages(db, 'friends', now)).toMatchObject({ ready: [], waiting: [{ id, why: [silence] }, {}, {}] });
+      expect(() => markSent(db, id, now)).toThrow(silence);
+    }
+    markSent(db, id, inDays(180));
+  });
+
+  it('is one for clubs with the same address: an answer from either shortens it, when drafted and when sent', () => {
+    const db = warmCampaigns();
+    const [river, hill] = ['River Friends', 'Hill Friends'].map((name) => friend(db, name, { address: 'both@friends.example' }));
+    const [id] = pick(db, hill, 'friends');
+    approveAll(db, 'friends');
+    send(db, river, 'earlier');
+    expect(() => markSent(db, id, inDays(31))).toThrow('no answer is recorded since');
+    unpickClub(db, 'friends', hill);
+    expect(() => pick(db, hill, 'friends', inDays(31))).toThrow('no answer is recorded since');
+
+    recordOutcome(db, river, { kind: 'replied' }, inDays(3));
+    expect(() => pick(db, hill, 'friends', justBefore(inDays(30)))).toThrow('less than 30 days ago');
+    expect(send(db, hill, 'friends', inDays(30))).toHaveLength(3);
+  });
+
+  it('starts when a message is sent, not when it was drafted', () => {
+    const db = warmCampaigns();
+    const [river, hill] = ['River Friends', 'Hill Friends'].map((name) => friend(db, name, { address: 'both@friends.example' }));
+    const hours = (count) => new Date(NOW.getTime() + count * 3_600_000);
+    const [id] = pick(db, hill, 'earlier');
+    approveAll(db, 'earlier');
+    // An answer from the other club leaves this message in line, and it goes out after that answer.
+    recordOutcome(db, river, { kind: 'replied' }, hours(1));
+    markSent(db, id, hours(2));
+    expect(() => pick(db, river, 'friends', inDays(31))).toThrow('no answer is recorded since');
+  });
+
+  it('does not hold up the follow-ups of a campaign nobody answered yet', () => {
+    const db = warmCampaigns();
+    const club = friend(db);
+    logTouch(db, club, { channel: 'email', note: 'by hand', at: daysAgo(40) }, daysAgo(40));
+    recordOutcome(db, club, { kind: 'replied' }, daysAgo(39));
+    const [, second, third] = send(db, club, 'friends');
+    approveAll(db, 'friends');
+    expect(() => markSent(db, second, justBefore(inDays(7)))).toThrow('follow-ups wait 7 days');
+    markSent(db, second, inDays(7));
+    markSent(db, third, inDays(14));
+  });
+
+  it('leaves cold messages as they were: 180 days, answered or not', () => {
+    const db = coldCampaign();
+    const club = coldClub(db, 'River Speakers', { verified_on: dateOf(inDays(170)) });
+    setBasis(db, listContacts(db, club)[0].id, { basis: 'express', note: 'said yes', on: dateOf(NOW) });
+    logTouch(db, club, { channel: 'email', note: 'by hand', at: NOW }, NOW);
+    recordOutcome(db, club, { kind: 'replied' }, inDays(1));
+    expect(() => pick(db, club, 'pilot', justBefore(inDays(180)))).toThrow('message 1: written to on 2026-12-22, less than 180 days ago.');
+    expect(pick(db, club, 'pilot', inDays(180))).toHaveLength(2);
+  });
+});
+
 describe('what came back', () => {
   it('drops the follow-ups at any answer', () => {
     const db = coldCampaign();

@@ -74,11 +74,23 @@ describe('clubProblems', () => {
     expect(problems({ usage: 'active' }, { kind: 'warm' })).toEqual([]);
   });
 
-  it('leaves time between campaigns, longer when cold', () => {
-    const at = (days) => ({ lastOtherOutreachAt: daysAgo(days).toISOString() });
-    expect(problems({}, at(LIMITS.coldCooldownDays - 1))).toHaveLength(1);
-    expect(problems({}, at(LIMITS.coldCooldownDays))).toEqual([]);
-    expect(problems({}, { ...at(LIMITS.warmCooldownDays), kind: 'warm' })).toEqual([]);
+  it.each([
+    ['cold', false, 180, ''],
+    ['cold', true, 180, ''],
+    ['warm', false, 180, ', and no answer is recorded since'],
+    ['warm', true, 30, ''],
+  ])('leaves time after the last message: %s, answered since: %s, %i days', (kind, answered, days, silence) => {
+    const sent = daysAgo(days);
+    const on = (now) => problems({}, { kind, lastOther: { at: sent.toISOString(), answered }, now });
+    expect(on(new Date(NOW.getTime() - 1))).toEqual([`written to on ${dateOf(sent)}, less than ${days} days ago${silence}`]);
+    expect(on(NOW)).toEqual([]);
+  });
+
+  it('lets a stop win over an answer, however long ago the last message was', () => {
+    const stopped = { do_not_contact_on: '2026-12-01', do_not_contact_reason: 'opted_out' };
+    for (const days of [31, 400]) {
+      expect(problems(stopped, { kind: 'warm', lastOther: { at: daysAgo(days).toISOString(), answered: true } })).toEqual(['do not contact (opted_out, 2026-12-01)']);
+    }
   });
 });
 

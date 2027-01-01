@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,7 @@ import { approveDrafts, coldPause, createCampaign, draftsToReview, dueMessages, 
 import { DatabaseSync } from 'node:sqlite';
 import { backupLedger, ledgerPath, migrate, openLedger, plainly } from './db.mjs';
 import {
-  addContact, addEvidence, applyAppRecords, clubHistory, changeClubFromPage, earlierMerge, findClub, getClub, getContact, listClubs, listContacts, listEvidence,
+  addContact, addEvidence, applyAppRecords, clubHistory, changeClubFromPage, earlierMerge, findClub, getClub, getContact, lastWrittenTo, listClubs, listContacts, listEvidence,
   listMerged, mergeClubs, mergePreview, mergedAway, recordEarlierMerge, setBasis, stopClub, suppress, suppressedAddresses, updateClub, upsertClub,
 } from './ledger.mjs';
 import { contactProblems } from './rules.mjs';
@@ -555,6 +555,84 @@ describe('two rows that are one club', () => {
     pickClub(db, 'pilot', cold, { hook: HOOK }, NOW);
     for (const id of [reference, cold]) expect(() => mergeClubs(db, id, a)).toThrow('is part of campaign pilot');
     expect(listClubs(db)).toHaveLength(4);
+  });
+});
+
+describe('the last message to a club', () => {
+  const time = (text) => new Date(`2026-${text}:00Z`);
+  const wrote = (db, club, happened, recorded = happened) => logTouch(db, club, { channel: 'email', note: 'by hand', at: time(happened) }, time(recorded));
+  const answers = (db, club, happened, recorded = happened) => recordOutcome(db, club, { kind: 'replied', at: time(happened) }, time(recorded));
+  const isAnswered = (db, club) => lastWrittenTo(db, club).answered;
+
+  it('is none before the first one, whatever else happened', () => {
+    const db = testLedger();
+    const club = coldClub(db, 'River Speakers');
+    logTouch(db, club, { channel: 'visit', note: 'sat in', at: NOW }, NOW);
+    recordOutcome(db, club, { kind: 'replied' }, NOW);
+    expect(lastWrittenTo(db, club)).toBeNull();
+  });
+
+  // What is written down by hand has only its day and is kept as noon UTC of it.
+  describe.each(['UTC', 'America/Toronto'])('is answered only by what came after it, where it is %s', (zone) => {
+    beforeEach(() => vi.stubEnv('TZ', zone));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+      ['an answer of a later day', ['12-01T12:00', '12-01T16:00'], ['12-02T16:00'], true],
+      ['an answer of an earlier day', ['12-02T12:00', '12-02T16:00'], ['12-01T16:00'], false],
+      ['an answer of an earlier day, written down later', ['12-02T12:00', '12-02T16:00'], ['12-01T12:00', '12-10T16:00'], false],
+      ['a message of an earlier day, written down after the answer', ['12-01T12:00', '12-10T16:00'], ['12-03T16:00'], true],
+      ['a message of a later day than the answer, both written down afterwards', ['12-05T12:00', '12-10T16:00'], ['12-03T12:00', '12-10T16:05'], false],
+      ['one day for both, the message written down first', ['12-01T12:00', '12-10T16:00'], ['12-01T12:00', '12-10T16:05'], true],
+      ['one day for both, the answer written down first', ['12-01T12:00', '12-10T16:05'], ['12-01T12:00', '12-10T16:00'], false],
+      ['a message logged before noon and answered before noon', ['12-01T12:00', '12-01T08:00'], ['12-01T09:00'], true],
+      ['a message logged in the evening, when it is tomorrow in UTC', ['12-02T12:00', '12-02T01:00'], ['12-02T03:00'], true],
+    ])('%s', (_, message, answer, expected) => {
+      const db = testLedger();
+      const club = coldClub(db, 'River Speakers');
+      wrote(db, club, ...message);
+      answers(db, club, ...answer);
+      expect(isAnswered(db, club)).toBe(expected);
+    });
+  });
+
+  it('is not answered by what the club said to an earlier one', () => {
+    const db = testLedger();
+    const club = coldClub(db, 'River Speakers');
+    wrote(db, club, '11-01T12:00');
+    answers(db, club, '11-02T12:00');
+    expect(lastWrittenTo(db, club)).toEqual({ at: '2026-11-01T12:00:00.000Z', answered: true });
+    wrote(db, club, '11-05T12:00');
+    expect(lastWrittenTo(db, club)).toEqual({ at: '2026-11-05T12:00:00.000Z', answered: false });
+  });
+
+  it('is the one to any club with the same address, and so is the answer', () => {
+    const db = testLedger();
+    const [river, hill, lake] = ['River Speakers', 'Hill Speakers', 'Lake Speakers'].map((name) => coldClub(db, name));
+    for (const id of [river, hill]) addContact(db, id, { kind: 'club_inbox', address: 'both@example.org', source: 'given' }, NOW);
+    answers(db, hill, '11-01T12:00');
+    wrote(db, river, '11-05T12:00');
+    for (const id of [river, hill]) expect(lastWrittenTo(db, id)).toEqual({ at: '2026-11-05T12:00:00.000Z', answered: false });
+    // No address in common, so nothing it says is their answer.
+    answers(db, lake, '11-06T12:00');
+    expect(isAnswered(db, river)).toBe(false);
+    answers(db, hill, '11-07T12:00');
+    for (const id of [river, hill]) expect(isAnswered(db, id)).toBe(true);
+    expect(lastWrittenTo(db, lake)).toBeNull();
+  });
+
+  it.each([
+    ['the message and the kept one the answer', 'twin', 'kept'],
+    ['the answer and the kept one the message', 'kept', 'twin'],
+  ])('is found after a merge when the row merged away had %s', (_, writtenTo, answering) => {
+    for (const [answeredOn, expected] of [['11-07T12:00', true], ['11-01T12:00', false]]) {
+      const db = testLedger();
+      const rows = { kept: coldClub(db, 'River Speakers'), twin: coldClub(db, 'Les Orateurs') };
+      wrote(db, rows[writtenTo], '11-05T12:00');
+      answers(db, rows[answering], answeredOn);
+      mergeClubs(db, rows.twin, rows.kept, NOW);
+      expect(lastWrittenTo(db, rows.kept)).toEqual({ at: '2026-11-05T12:00:00.000Z', answered: expected });
+    }
   });
 });
 

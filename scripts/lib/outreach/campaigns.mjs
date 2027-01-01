@@ -141,7 +141,7 @@ function namesWithoutPermission(db, text, recipientId) {
 export function messageProblems(db, message, campaign, { suppressed = suppressedAddresses(db), now = new Date() } = {}) {
   const club = getClub(db, message.club_id);
   const contact = message.contact_id ? getContact(db, message.contact_id) : null;
-  const problems = clubProblems(club, { kind: campaign.kind, lastOtherOutreachAt: lastWrittenTo(db, club.id, { exceptCampaign: campaign.id }), now });
+  const problems = clubProblems(club, { kind: campaign.kind, lastOther: lastWrittenTo(db, club.id, { exceptCampaign: campaign.id }), now });
   if (campaign.kind === 'cold') problems.push(...verificationProblems(club, now));
   // Permission can be taken back after a campaign has begun, and a stop takes it back too.
   if (campaign.reference_club_id && namesReference(campaign.steps)) {

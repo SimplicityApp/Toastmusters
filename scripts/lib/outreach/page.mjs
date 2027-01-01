@@ -19,7 +19,7 @@ import {
 } from './ledger.mjs';
 import { sameClub } from './listings.mjs';
 import { leadsByClub } from './nearby.mjs';
-import { hostOf, isoDate, placeOf } from './normalize.mjs';
+import { hostOf, isoDate, localDay, placeOf } from './normalize.mjs';
 import { clubProblems, contactProblems } from './rules.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'outreach', 'page');
@@ -52,9 +52,6 @@ class Refused extends Error {
   }
 }
 
-/** The day it is where the owner is, which in the evening is not the day in UTC. */
-const localDay = (now) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
 /** When something happened: now, or noon of an earlier day. */
 function timeOf(on, now) {
   const today = localDay(now);
@@ -85,7 +82,7 @@ function overview(db, now) {
 function clubPage(db, club, now) {
   const suppressed = suppressedAddresses(db);
   return {
-    problems: clubProblems(club, { kind: 'cold', lastOtherOutreachAt: lastWrittenTo(db, club.id), now }),
+    problems: clubProblems(club, { kind: 'cold', lastOther: lastWrittenTo(db, club.id), now }),
     contacts: listContacts(db, club.id).map((contact) => ({ ...contact, problems: contactProblems(contact, club, { suppressed, now }) })),
     evidence: listEvidence(db, club.id),
     history: clubHistory(db, club.id),

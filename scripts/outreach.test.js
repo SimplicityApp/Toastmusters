@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCampaign, draftsToReview, pickClub } from './lib/outreach/campaigns.mjs';
 import { openLedger } from './lib/outreach/db.mjs';
-import { getClub, listClubs, listMerged, mergeClubs, setSetting, updateClub, upsertClub } from './lib/outreach/ledger.mjs';
-import { HOOK, coldClub, dateOf } from './lib/outreach/test-ledger.mjs';
+import { getClub, listClubs, listContacts, listMerged, mergeClubs, setBasis, setSetting, updateClub, upsertClub } from './lib/outreach/ledger.mjs';
+import { HOOK, coldClub, dateOf, daysAgo } from './lib/outreach/test-ledger.mjs';
 
 const COMMAND = fileURLToPath(new URL('./outreach.mjs', import.meta.url));
 // What it asks, it asks a person: tell it that this pipe is one.
@@ -55,12 +55,17 @@ function outreach(args, { answer = null, meanwhile = async () => {} } = {}) {
 }
 const backups = () => (existsSync(join(dir, 'backups')) ? readdirSync(join(dir, 'backups')) : []);
 
+/** Who the messages are from. */
+function setSender(db) {
+  const settings = { sender_name: 'Sam Sender', business_name: 'Example Inc.', postal_address: '1 Main St', sender_address: 'sam@example.com', cold_sender_address: 'sam@outreach.example' };
+  for (const [name, value] of Object.entries(settings)) setSetting(db, name, value);
+}
+
 describe('approve', () => {
   const pilot = () =>
     ledger((db) => {
       const now = new Date();
-      const settings = { sender_name: 'Sam Sender', business_name: 'Example Inc.', postal_address: '1 Main St', sender_address: 'sam@example.com', cold_sender_address: 'sam@outreach.example' };
-      for (const [name, value] of Object.entries(settings)) setSetting(db, name, value);
+      setSender(db);
       const club = coldClub(db, 'River Speakers', { verified_on: dateOf(now) });
       createCampaign(db, { id: 'pilot', kind: 'cold', steps: [{ subject: 'Shown subject', body: '{hook}' }] }, now);
       return pickClub(db, 'pilot', club, { hook: HOOK }, now)[0];
@@ -83,6 +88,29 @@ describe('approve', () => {
     expect((await outreach(['approve', 'pilot', '--by', 'Sam'], { answer: '2' })).out).toContain('Not approved.');
     expect(await outreach(['approve', 'pilot', '--by', 'Sam'], { answer: '1' })).toEqual({ code: 0, out: expect.stringContaining('Approved 1 message(s).') });
     ledger((db) => expect(draftsToReview(db, 'pilot')).toEqual([]));
+  });
+});
+
+describe('a warm message', () => {
+  it('is refused while the last one has no answer, when it is drafted and when it is sent', async () => {
+    const now = new Date();
+    const earlier = dateOf(daysAgo(40, now));
+    ledger((db) => {
+      setSender(db);
+      const club = coldClub(db, 'River Speakers', { usage: 'active' });
+      setBasis(db, listContacts(db, club)[0].id, { basis: 'express', note: 'asked for news', on: dateOf(now) });
+      createCampaign(db, { id: 'news', kind: 'warm', steps: [{ subject: 'News', body: '{hook}' }] }, now);
+    });
+    const pick = () => outreach(['pick', 'news', 'River Speakers', '--hook', HOOK]);
+    await outreach(['log', 'River Speakers', '--channel', 'email', '--note', 'by hand', '--on', earlier]);
+    expect(await pick()).toEqual({ code: 1, out: `River Speakers, message 1: written to on ${earlier}, less than 180 days ago, and no answer is recorded since.\n` });
+
+    await outreach(['outcome', 'River Speakers', 'replied', '--note', 'glad to hear more']);
+    expect((await pick()).code).toBe(0);
+    expect((await outreach(['approve', 'news', '--by', 'Sam'], { answer: '1' })).code).toBe(0);
+    const [id] = ledger((db) => db.prepare("SELECT id FROM messages WHERE status = 'approved'").all().map((row) => String(row.id)));
+    await outreach(['log', 'River Speakers', '--channel', 'email', '--note', 'thanked them']);
+    expect(await outreach(['sent', id])).toEqual({ code: 1, out: expect.stringContaining('less than 180 days ago, and no answer is recorded since') });
   });
 });
 
