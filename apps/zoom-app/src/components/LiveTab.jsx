@@ -60,7 +60,6 @@ export default memo(function LiveTab({ onStartTour }) {
     customRules,
     breakSeconds,
     timeInputMode,
-    setTimeInputMode,
     showEditRulesModal,
     setShowEditRulesModal,
     showCardImagesModal,
@@ -401,7 +400,7 @@ export default memo(function LiveTab({ onStartTour }) {
         <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold text-gray-700">Break Length</h3>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
           <div className="flex justify-center gap-2">
             {BREAK_QUICK_PICKS.map((seconds) => (
@@ -430,7 +429,7 @@ export default memo(function LiveTab({ onStartTour }) {
         <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold text-gray-700">Custom Timing Rules</h3>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
           <div className="flex flex-col items-center gap-2">
             <TimeInput layout="inline" label="Green" value={customRules.green} onChange={(v) => handleCustomRuleChange('green', v)} />

@@ -91,6 +91,9 @@ every shot (1, 2, 3, 5, 8 and 25 s) and Zoom raised no prompt. BV-01, BV-02 and 
 test-runs/2026-12-30-camera-size-346/run.md.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
+  min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the badge is unchanged;
+  no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
 - Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): `zoomSdk.js` now
   takes the camera's size from `config()`'s reply on every load, not only from `onMyMediaChange`. The badge rides the same foreground
   layer in Timer + Camera, so it too is drawn for the right size from the first card; how it is drawn is unchanged. No step

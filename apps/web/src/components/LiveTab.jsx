@@ -8,13 +8,14 @@ const EditRulesModal = lazy(() => import('./EditRulesModal'));
 const CardImagesModal = lazy(() => import('./CardImagesModal'));
 const SoundsModal = lazy(() => import('./SoundsModal'));
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { parseSpeakerFromSearch, stripSpeakerParams } from '../utils/speakerDeepLink';
 import { getCardImageUrl, preloadCardImages } from '../utils/cardArtwork';
 import { trackEvent } from '../utils/posthog';
 import { useClub } from '../hooks/useClub';
 import { SOUNDS_LOCK_MESSAGES, useSoundsAccess } from '../hooks/useSounds';
+import { useTimeInputMode } from '../hooks/useTimeInputMode';
 import { clubBadgePlacement } from '@toastmaster-timer/shared';
 
 /** Who is on the clock, as far as the name field and role picker care: the row, the name and the role. */
@@ -86,7 +87,7 @@ export default memo(function LiveTab({ onTimerStart }) {
   const [speakerInsertPosition, setSpeakerInsertPosition] = useState(loadSpeakerInsertPosition);
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
   const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const [showEditRulesModal, setShowEditRulesModal] = useState(false);
   const [showCardImagesModal, setShowCardImagesModal] = useState(false);
   const [showSoundsModal, setShowSoundsModal] = useState(false);
@@ -498,7 +499,7 @@ export default memo(function LiveTab({ onTimerStart }) {
         <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold text-gray-700">Custom Timing Rules</h3>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
           <div className="flex flex-col items-center gap-2">
             <TimeInput layout="inline" label="Green" value={customRules.green} onChange={(v) => handleCustomRuleChange('green', v)} />

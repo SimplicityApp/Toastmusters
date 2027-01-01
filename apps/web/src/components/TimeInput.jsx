@@ -1,4 +1,5 @@
-import { loadTimeInputMode, secondsArrowProps, timeFieldControl } from '@toastmaster-timer/shared';
+import { secondsArrowProps, timeFieldControl } from '@toastmaster-timer/shared';
+import { useTimeInputMode } from '../hooks/useTimeInputMode';
 
 export function TimeInputModeToggle({ mode, onModeChange }) {
   return (
@@ -24,7 +25,7 @@ export function TimeInputModeToggle({ mode, onModeChange }) {
 }
 
 export default function TimeInput({ value, onChange, label, layout = 'stacked' }) {
-  const mode = loadTimeInputMode();
+  const mode = useTimeInputMode();
 
   if (layout === 'inline') {
     if (mode === 'seconds') {

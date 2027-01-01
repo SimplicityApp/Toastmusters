@@ -105,3 +105,63 @@ export async function expectRulesFieldsApart(page) {
     }
   }
 }
+
+/** A block with a min:sec | seconds switch and its time fields: both are in this format. */
+async function expectFormat(block, format, fields) {
+  const other = format === 'seconds' ? 'min:sec' : 'seconds';
+  await expect(block.getByRole('button', { name: format, exact: true })).toHaveClass(/bg-blue-500/);
+  await expect(block.getByRole('button', { name: other, exact: true })).not.toHaveClass(/bg-blue-500/);
+  await expect(block.locator('input[type="number"]')).toHaveCount(format === 'seconds' ? fields : fields * 2);
+}
+
+/**
+ * The time format is one choice (#348): changed in the Edit Timing Rules window,
+ * on the Timer tab or in the Agenda tab's form, it changes in all three. The same
+ * in the web app and the Zoom app's old look. Needs the Timer tab open.
+ */
+export async function expectOneTimeFormat(page) {
+  const custom = page.locator('div.bg-gray-50').filter({ has: page.getByRole('heading', { name: 'Custom Timing Rules' }) });
+  const rules = page.locator('div.max-w-2xl').filter({ has: page.getByRole('heading', { name: 'Edit Timing Rules' }) });
+  const pick = (block, format) => block.getByRole('button', { name: format, exact: true }).click();
+  const openRules = () => page.getByRole('link', { name: 'Edit timing rules' }).click();
+  const closeRules = () => rules.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // Custom is in the window too, with the same four times as the tab.
+  const ROLES = 8;
+
+  await page.locator('select').selectOption('Custom');
+  await expectFormat(custom, 'min:sec', 4);
+
+  // The window tells the tab under it at once, and Cancel does not take it back.
+  await openRules();
+  await pick(rules, 'seconds');
+  await expectFormat(rules, 'seconds', ROLES * 4);
+  await expectFormat(custom, 'seconds', 4);
+  await closeRules();
+  await expectFormat(custom, 'seconds', 4);
+
+  // The tab tells the window.
+  await pick(custom, 'min:sec');
+  await expectFormat(custom, 'min:sec', 4);
+  await openRules();
+  await expectFormat(rules, 'min:sec', ROLES * 4);
+  await pick(rules, 'seconds');
+  await closeRules();
+
+  // And the Agenda tab's form, both ways.
+  await page.getByRole('button', { name: 'AGENDA' }).click();
+  await page.getByRole('button', { name: 'Add Item' }).click();
+  await page.locator('.fixed select').selectOption('Custom');
+  await expectFormat(custom, 'seconds', 4);
+  await pick(custom, 'min:sec');
+  await expectFormat(custom, 'min:sec', 4);
+  await page.locator('.fixed').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'LIVE' }).click();
+  await page.locator('select').selectOption('Custom');
+  await expectFormat(custom, 'min:sec', 4);
+
+  // Remembered after a reload.
+  await pick(custom, 'seconds');
+  await page.reload();
+  await page.locator('select').selectOption('Custom');
+  await expectFormat(custom, 'seconds', 4);
+}

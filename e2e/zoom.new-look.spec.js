@@ -544,6 +544,65 @@ test('report: empty, then a speech to copy; the rules sheet edits a role', async
   await expect(page.getByRole('option', { name: /Ice Breaker/ })).toContainText('3:30 · 5:00 · 6:00');
 });
 
+test('the time format changes in the rules sheet, on the Timer tab and in the Agenda tab together (#348)', async ({ page }) => {
+  await openPanel(page);
+  const expectFormat = async (block, format, green) => {
+    const other = format === 'seconds' ? 'min:sec' : 'seconds';
+    await expect(block.getByRole('button', { name: format, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(block.getByRole('button', { name: other, exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(block.getByLabel('Green')).toHaveValue(green);
+  };
+  const pick = (block, format) => block.getByRole('button', { name: format, exact: true }).click();
+  const custom = page.locator('div.rounded-xl').filter({ has: page.getByText('Custom times', { exact: true }) });
+  const rules = page.getByRole('dialog', { name: 'Roles & timing rules' });
+  const openRules = async () => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Roles & timing rules' }).click();
+    await rules.getByRole('button', { name: /^Short Roles/ }).click();
+  };
+  const pickCustom = async () => {
+    await page.getByRole('button', { name: /Timing role/ }).click();
+    await page.getByRole('listbox', { name: 'Timing role' }).getByRole('option', { name: /^Custom/ }).click();
+  };
+
+  await pickCustom();
+  await expectFormat(custom, 'min:sec', '0:30');
+
+  // The sheet tells the tab under it at once, and closing without Save does not take it back.
+  await openRules();
+  await pick(rules, 'seconds');
+  await expectFormat(rules, 'seconds', '30');
+  await expectFormat(custom, 'seconds', '30');
+  await closeSheetWithEscape(page, rules);
+  await expectFormat(custom, 'seconds', '30');
+
+  // The tab tells the sheet.
+  await pick(custom, 'min:sec');
+  await expectFormat(custom, 'min:sec', '0:30');
+  await openRules();
+  await expectFormat(rules, 'min:sec', '0:30');
+  await pick(rules, 'seconds');
+  await closeSheetWithEscape(page, rules);
+
+  // And the Agenda tab's form, both ways.
+  await tab(page, 'Agenda').click();
+  await page.getByRole('button', { name: 'Add a speaker' }).click();
+  await page.getByRole('dialog').getByRole('combobox', { name: 'Role' }).selectOption('Custom');
+  await expectFormat(custom, 'seconds', '30');
+  await pick(custom, 'min:sec');
+  await expectFormat(custom, 'min:sec', '0:30');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await tab(page, 'Timer').click();
+  await pickCustom();
+  await expectFormat(custom, 'min:sec', '0:30');
+
+  // Remembered after a reload.
+  await pick(custom, 'seconds');
+  await page.reload();
+  await pickCustom();
+  await expectFormat(custom, 'seconds', '30');
+});
+
 // ── Phase 3: Pro, notices, stage ─────────────────────────────────────────
 
 test('the top banner says the new look is in; no announcement strip says it too', async ({ page }) => {

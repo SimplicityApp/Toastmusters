@@ -321,16 +321,41 @@ export function loadStageClockHidden() {
   }
 }
 
+const timeInputModeListeners = new Set();
+// The mode while it could not be written (storage full or blocked): the switch
+// still works until the next load.
+let unsavedTimeInputMode = null;
+
 /**
- * Save time input mode to localStorage
+ * Save time input mode to localStorage and notify subscribers
  * @param {string} mode - 'minsec' or 'seconds'
  */
 export function saveTimeInputMode(mode) {
   try {
     persist(STORAGE_KEYS.TIME_INPUT_MODE, mode);
+    unsavedTimeInputMode = null;
   } catch (error) {
     console.error('Failed to save time input mode:', error);
+    unsavedTimeInputMode = mode;
   }
+  for (const listener of timeInputModeListeners) {
+    try {
+      listener();
+    } catch {
+      // One bad subscriber must not stop the others hearing about it.
+    }
+  }
+}
+
+/**
+ * Every switch and time field on screen shows the same mode, so each reads it
+ * through this and loadTimeInputMode (useSyncExternalStore), not a copy (#348).
+ * @param {() => void} listener
+ * @returns {() => void} unsubscribe
+ */
+export function subscribeTimeInputMode(listener) {
+  timeInputModeListeners.add(listener);
+  return () => timeInputModeListeners.delete(listener);
 }
 
 /**
@@ -338,6 +363,7 @@ export function saveTimeInputMode(mode) {
  * @returns {string} 'minsec' or 'seconds' (defaults to 'minsec')
  */
 export function loadTimeInputMode() {
+  if (unsavedTimeInputMode) return unsavedTimeInputMode;
   try {
     return localStorage.getItem(STORAGE_KEYS.TIME_INPUT_MODE) || 'minsec';
   } catch (error) {
