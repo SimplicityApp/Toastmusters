@@ -102,12 +102,15 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 
 ## Not covered
 - Reviewed against the Open buttons while a tab is loading (#373, 2027-01-01): in
-  `utils/panelRequests.js` the shell now hears a request before the Timer tab can take it, so Open
-  on Your own cards and Sounds also works while Report, Agenda or Poll is still loading in design B.
-  PH-01 and PH-02 read the same: their steps and expected results don't change. Panel state only,
-  not the Zoom-only surface: `e2e/zoom.pro-help.spec.js` (`design B: "Open Your own cards" opens its
-  sheet while the Report tab is still loading` and its five siblings) and `panelRequests.test.jsx`
-  stand in, in Chromium and WebKit. Not rerun in Zoom.
+  `utils/panelRequests.js` the shell now hears a request before the Timer tab can take it, and a
+  tab stops listening as soon as it is off screen. So Open on Your own cards and Sounds also works
+  while Report, Agenda or Poll is still loading in design B, as its code arrives, and on today's
+  panel after a switch to the new look and back. PH-01 and PH-02 read the same: their steps and
+  expected results don't change. Panel state only, not the Zoom-only surface:
+  `e2e/zoom.pro-help.spec.js` (`design B: "Open Your own cards" opens its sheet while the Report tab
+  is still loading` and its five siblings; `today's panel, back from the new look: Open works while
+  the REPORT tab is still loading`) and `panelRequests.test.jsx` stand in, in Chromium and WebKit.
+  Not rerun in Zoom.
 - Reviewed (`seo/pro-page-in-search`, 2026-12-24): `pro.html` loses its `noindex` now that Pro is
   out, and gains New Look Guide and Timer Pro in its footer. PH-06's Expect and Evidence are
   updated. Website only, not the Zoom-only surface: `apps/web/src/proPage.test.js` stands in.
