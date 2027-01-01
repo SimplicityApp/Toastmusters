@@ -397,3 +397,9 @@ controls, and a row's unsaved edit kept across the swap.
   Not covered).
 - The web app's Bulk edit roles: its own `EditRulesModal.jsx`, with
   `apps/web/src/components/EditRulesModal.test.jsx` and `e2e/web.roles-bulk-edit.spec.js`.
+- Reviewed against the preset-switch rename (`fix/rename-preset-switch-functions`, 2027-01-01):
+  `useRulesEditor.js` now calls `switchToClubPresets` and `switchToPersonalPresets` (renamed from
+  `useClubPresets` and `usePersonalPresets` in `clubPresets.js`; plain functions, never hooks)
+  from the same two handlers behind the club / Mine tabs. Nothing the editor shows or stores
+  moves, so no step moves; not rerun. `apps/zoom-app/src/components/EditRulesModal.test.jsx`
+  "moves between the two lists without losing either" stands in.

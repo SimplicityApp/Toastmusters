@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useTimer } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, applyRoleListDiff, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, useClubPresets, usePersonalPresets } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, DEFAULT_CUSTOM_RULES, BREAK_ROLE, applyRoleListDiff, activeClubName, canPublishPresets, lapsedClubName, clubPresetsAvailable, clubPresetsLive, ensureForked, loadClub, loadClubPresets, presetSource, publishPresets, resetToClub, resolveActiveRules, switchToClubPresets, switchToPersonalPresets } from '@toastmaster-timer/shared';
 import { trackEvent } from '../utils/posthog';
 import { getSessionToken } from '../utils/zoomIdentity';
 import { useTimeInputMode } from './useTimeInputMode';
@@ -98,12 +98,12 @@ export function useRulesEditor({ isOpen, onClose }) {
   };
 
   const handleUseClubPresets = () => {
-    useClubPresets();
+    switchToClubPresets();
     showLiveList();
   };
 
   const handleUseMyPresets = () => {
-    usePersonalPresets();
+    switchToPersonalPresets();
     showLiveList();
   };
 

@@ -23,8 +23,8 @@ import {
   resolveActiveRoleOrder,
   forkFromClub,
   resetToClub,
-  useClubPresets,
-  usePersonalPresets,
+  switchToClubPresets,
+  switchToPersonalPresets,
   ensureForked,
   publishPresets,
 } from '../clubPresets.js';
@@ -161,7 +161,7 @@ describe('which list a device opens on', () => {
     expect(resolveActiveHiddenBuiltins()).not.toContain('Standard Speech');
     expect(resolveActiveRoleOrder()).toEqual(['Contest Speech']);
 
-    usePersonalPresets();
+    switchToPersonalPresets();
     expect(resolveActiveHiddenBuiltins()).toEqual([]);
     expect(resolveActiveRoleOrder()).toEqual([]);
   });
@@ -233,7 +233,7 @@ describe('the fork guard', () => {
 
   it('does not ask at all on a device already running its own list', async () => {
     seedClubDevice();
-    usePersonalPresets();
+    switchToPersonalPresets();
     const confirm = vi.fn();
 
     expect(await ensureForked(confirm)).toBe(true);
@@ -272,7 +272,7 @@ describe('a publish arriving on a device', () => {
   // behind the toggle.
   it('never moves the switch', async () => {
     seedClubDevice();
-    usePersonalPresets();
+    switchToPersonalPresets();
 
     await refreshClub({
       now: NOW,
@@ -296,7 +296,7 @@ describe('a publish arriving on a device', () => {
 
   it('takes the club\'s list off the device when it leaves', () => {
     seedClubDevice();
-    usePersonalPresets();
+    switchToPersonalPresets();
     localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Mine: { green: 1, yellow: 2, red: 3 } }));
 
     forgetClub();

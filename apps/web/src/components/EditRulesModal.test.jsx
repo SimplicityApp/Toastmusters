@@ -452,3 +452,38 @@ describe('Bulk edit roles (#241)', () => {
     });
   });
 });
+
+/**
+ * The club / Mine tabs in the banner move this device between the two lists
+ * by writing the preset source only; neither list is copied or cleared. The
+ * Zoom app's EditRulesModal.test.jsx has the same check for its editor.
+ */
+describe('the club / Mine tabs', () => {
+  beforeEach(() => {
+    setFlags({ pro: true });
+  });
+
+  it('switch the preset source between club and personal without touching either list', async () => {
+    const user = userEvent.setup();
+    const mine = { 'Standard Speech': { green: 10, yellow: 20, red: 30 } };
+    localStorage.setItem('toastmaster_role_rules', JSON.stringify(mine));
+    joinClub();
+    renderEditor();
+
+    // A device with its own presets opens on them.
+    expect(screen.getByText(/^My presets$/)).toBeInTheDocument();
+    expect(localStorage.getItem(PRESET_SOURCE_STORAGE_KEY)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Downtown Speakers' }));
+    expect(await screen.findByText(/Downtown Speakers presets/)).toBeInTheDocument();
+    expect(localStorage.getItem(PRESET_SOURCE_STORAGE_KEY)).toBe('club');
+
+    await user.click(screen.getByRole('button', { name: 'Mine' }));
+    expect(await screen.findByText(/^My presets$/)).toBeInTheDocument();
+    expect(localStorage.getItem(PRESET_SOURCE_STORAGE_KEY)).toBe('personal');
+
+    // Neither list was written over by the switch.
+    expect(loadRoleRules()).toEqual(mine);
+    expect(loadClubPresets().rules).toEqual(CLUB_RULES);
+  });
+});
