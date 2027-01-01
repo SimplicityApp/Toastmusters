@@ -308,10 +308,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
             <CustomTimesPanel
               rules={a.customRules}
               mode={a.timeInputMode}
-              onModeChange={(mode) => {
-                saveTimeInputMode(mode);
-                a.setTimeInputMode(mode);
-              }}
+              onModeChange={saveTimeInputMode}
               onChange={a.handleCustomRuleChange}
             />
           )}

@@ -182,6 +182,9 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
+  min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the cues and the break music are unchanged;
+  no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): `LiveTab.jsx`'s buttons, Sounds among them, get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
@@ -303,3 +306,7 @@ Still stale for those. Log: test-runs/2026-12-07-sounds-voice-music/run.md.
   SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
   `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). A cue follows the threshold, not the card's arrival, so no step moves; on a computer the card now lands closer to the cue. Not rerun.
+- Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
+  can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
+  count-up and the callbacks at load are the same, in the same order. Nothing about the sounds changes, so no step moves.
+  `LiveTab.firstPick.test.jsx` (both looks) stands in. Not rerun.

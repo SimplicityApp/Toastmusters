@@ -572,6 +572,10 @@ video turned green, yellow and red on time. IM-18 was skipped: no club. The othe
 so `verified_at`, `verified_on` and `status` stay as they are.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `AgendaTab.jsx` and
+  `useAgendaEditor.js` read min:sec or seconds for the add form's Custom times from the shared setting
+  instead of a copy of their own. Import and Create roles are unchanged; no step moves.
+  `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the Agenda tab's buttons, Paste agenda among them, and the add form's fields get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.

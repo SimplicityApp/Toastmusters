@@ -9,18 +9,21 @@ import crypto from 'node:crypto';
 import { isEmailish } from '../../../worker/email.js';
 import { inTransaction } from './db.mjs';
 import {
-  clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, setSetting, stopClub, suppress, suppressedAddresses, updateClub,
+  clubsSharingAddress, getClub, getContact, getSetting, lastWrittenTo, listClubs, listContacts, listIdentities, setSetting, stopClub, suppress, suppressedAddresses,
+  updateClub,
 } from './ledger.mjs';
-import { foldText } from './normalize.mjs';
-import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, pauseReason, usesTheTimer, verificationProblems, wordingProblems } from './rules.mjs';
+import { foldText, placeOf, townOf } from './normalize.mjs';
+import { DISCLAIMER, LIMITS, clubProblems, contactProblems, daysSince, knowsTheTimer, namingProblem, pauseReason, usesTheTimer, usesTheTimerNow, verificationProblems, wordingProblems } from './rules.mjs';
 
-/** What every message says about its sender. All four are required (CASL, CAN-SPAM). */
+/** What every message says about its sender. All of it is required (CASL, CAN-SPAM). */
 export const SENDER_SETTINGS = Object.freeze({
   sender_name: 'who signs the messages',
   business_name: 'the business it is sent for',
   postal_address: 'its mailing address',
-  sender_address: 'the address it is sent from, which must answer',
+  sender_address: 'the address warm messages are sent from, which must answer',
+  cold_sender_address: 'the address cold messages are sent from, not on toastmusters.com, which must answer',
 });
+export const SENDER_ADDRESSES = Object.freeze({ warm: 'sender_address', cold: 'cold_sender_address' });
 
 // Cold mail that draws complaints must not touch the domain that sends club
 // admin links and announcements.
@@ -31,12 +34,17 @@ const PRODUCT_DOMAIN = /(^|\.)toastmusters\.com$/i;
 const CAMPAIGN_ID = /^[a-z0-9][a-z0-9-]{1,38}$/;
 const WRITTEN = "('email', 'form')";
 
+/** The address a campaign's messages come from: cold ones have their own. */
+export const senderAddress = (db, kind) => getSetting(db, SENDER_ADDRESSES[kind]);
+
 export function senderProblems(db, kind) {
+  const setting = SENDER_ADDRESSES[kind];
+  const isOtherKind = (name) => name !== setting && Object.values(SENDER_ADDRESSES).includes(name);
   const problems = Object.entries(SENDER_SETTINGS)
-    .filter(([name]) => !getSetting(db, name))
+    .filter(([name]) => !isOtherKind(name) && !getSetting(db, name))
     .map(([name, what]) => `the setting ${name} is missing (${what})`);
-  const address = getSetting(db, 'sender_address');
-  if (address && !isEmailish(address)) problems.push(`sender_address must be an address alone, like sam@example.com: ${address}`);
+  const address = senderAddress(db, kind);
+  if (address && !isEmailish(address)) problems.push(`${setting} must be an address alone, like sam@example.com: ${address}`);
   if (kind === 'cold' && address && PRODUCT_DOMAIN.test(address.split('@')[1] ?? '')) {
     problems.push(`cold messages can't come from ${address.split('@')[1]}: it carries club admin links and announcements`);
   }
@@ -61,9 +69,10 @@ export function createCampaign(db, { id, name, kind, referenceClubId = null, ste
   if (referenceClubId !== null) {
     const reference = getClub(db, referenceClubId);
     if (!reference || !usesTheTimer(reference)) throw new Error('A reference club must be one that uses the timer.');
-    if (names && reference.reference_status !== 'approved') {
-      throw new Error(`The template names the reference club, and ${reference.name} has not agreed to be named to other clubs.`);
-    }
+    // One that wants no part in this, or is gone, can't introduce anyone either.
+    if (reference.do_not_contact_on || reference.closed_on) throw new Error(`${reference.name} can't be a reference club: it ${namingProblem(reference)}.`);
+    if (names && namingProblem(reference)) throw new Error(`The template names the reference club, and ${reference.name} ${namingProblem(reference)} to other clubs.`);
+    if (names && !usesTheTimerNow(reference)) throw new Error(`The template says the reference club uses the timer, and ${reference.name} has stopped.`);
   } else if (names) throw new Error('The template names a reference club, and this campaign has none.');
   db.prepare('INSERT INTO campaigns (id, name, kind, reference_club_id, template, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
     id, name || id, kind, referenceClubId, JSON.stringify(steps), now.toISOString()
@@ -74,8 +83,6 @@ export function createCampaign(db, { id, name, kind, referenceClubId = null, ste
 // ---------------------------------------------------------------------------
 // The words
 // ---------------------------------------------------------------------------
-
-const place = (club) => [club.city, club.region].filter(Boolean).join(', ');
 
 /** Why this club is getting the message, for its footer. */
 function whyThem(contact) {
@@ -88,10 +95,10 @@ function whyThem(contact) {
 }
 
 /** Who sends it, why them, and how to stop: every message ends with this, word for word. */
-function footerFor(db, contact) {
+function footerFor(db, contact, kind) {
   return [
     '--',
-    `${getSetting(db, 'sender_name')}, ${getSetting(db, 'business_name')}, ${getSetting(db, 'postal_address')}, ${getSetting(db, 'sender_address')}`,
+    `${getSetting(db, 'sender_name')}, ${getSetting(db, 'business_name')}, ${getSetting(db, 'postal_address')}, ${senderAddress(db, kind)}`,
     DISCLAIMER,
     `${whyThem(contact)} Reply "stop" and I won't write to your club again.`,
   ].join('\n');
@@ -101,44 +108,47 @@ function render(db, campaign, step, club, contact, hook) {
   const reference = campaign.reference_club_id ? getClub(db, campaign.reference_club_id) : null;
   const values = {
     club: club.name,
-    city: club.city ?? '',
+    city: townOf(club).city,
     hook,
     reference: reference?.name ?? '',
-    reference_place: reference ? place(reference) : '',
+    reference_place: reference ? placeOf(reference) : '',
     sender: getSetting(db, 'sender_name') ?? '',
     link: `https://www.toastmusters.com/?source=outreach_${campaign.id}`,
   };
   // An empty value stays a visible {placeholder}, which approval refuses.
   const fill = (text) => text.replace(/\{([a-z_]+)\}/g, (whole, name) => values[name]?.trim() || whole);
-  return { subject: fill(step.subject).trim(), body: `${fill(step.body).trim()}\n\n${footerFor(db, contact)}` };
+  return { subject: fill(step.subject).trim(), body: `${fill(step.body).trim()}\n\n${footerFor(db, contact, campaign.kind)}` };
 }
 
 /** What was approved, exactly: change the address or a word and it no longer matches. */
 export const messageHash = (address, subject, body) => crypto.createHash('sha256').update(JSON.stringify([address, subject, body])).digest('hex');
 
-// Clubs a message may not name: they use or added the timer and never agreed to it. The
-// full name always counts. The short one ("Harbour Lights") does too, unless it
-// is a common word: a few letters ("Up Club") or the club's own town.
+// Clubs a message may not name: they use or added the timer and never agreed to
+// it, or their yes has ended. The full name always counts, also one the club had
+// before a merge. The short one ("Harbour Lights") does too, unless it is a
+// common word: a few letters ("Up Club") or the club's own town.
 function namesWithoutPermission(db, text, recipientId) {
   const words = ` ${foldText(text)} `;
   const says = (name) => words.includes(` ${name} `);
-  const isCommon = (club) => club.name_key.length <= 3 || ` ${foldText(place(club))} `.includes(` ${club.name_key} `);
+  const isCommon = (row) => row.name_key.length <= 3 || ` ${foldText(placeOf(row))} `.includes(` ${row.name_key} `);
+  const named = new Set(listIdentities(db).filter((row) => says(foldText(row.name)) || (!isCommon(row) && says(row.name_key))).map((row) => row.id));
   return listClubs(db)
-    .filter((club) => knowsTheTimer(club) && club.reference_status !== 'approved' && club.id !== recipientId)
-    .filter((club) => says(foldText(club.name)) || (!isCommon(club) && says(club.name_key)))
-    .map((club) => `it seems to name ${club.name}, which has not agreed to be named`);
+    .filter((club) => named.has(club.id) && club.id !== recipientId && (knowsTheTimer(club) || club.reference_status === 'approved') && namingProblem(club))
+    .map((club) => `it seems to name ${club.name}, which ${namingProblem(club)}`);
 }
 
 /** Everything against sending one message, checked again every time it matters. */
 export function messageProblems(db, message, campaign, { suppressed = suppressedAddresses(db), now = new Date() } = {}) {
   const club = getClub(db, message.club_id);
   const contact = message.contact_id ? getContact(db, message.contact_id) : null;
-  const problems = clubProblems(club, { kind: campaign.kind, lastOtherOutreachAt: lastWrittenTo(db, club.id, { exceptCampaign: campaign.id }), now });
+  const problems = clubProblems(club, { kind: campaign.kind, lastOther: lastWrittenTo(db, club.id, { exceptCampaign: campaign.id }), now });
   if (campaign.kind === 'cold') problems.push(...verificationProblems(club, now));
-  // Permission can be taken back after a campaign has begun.
+  // Permission can be taken back after a campaign has begun, and a stop takes it back too.
   if (campaign.reference_club_id && namesReference(campaign.steps)) {
     const reference = getClub(db, campaign.reference_club_id);
     if (reference.reference_status !== 'approved') problems.push(`the campaign names ${reference.name}, which no longer agrees to be named`);
+    else if (namingProblem(reference)) problems.push(`the campaign names ${reference.name}, which ${namingProblem(reference)}`);
+    if (!usesTheTimerNow(reference)) problems.push(`the campaign says ${reference.name} uses the timer, and it has stopped`);
   }
   // Two clubs in the ledger with one inbox are one reader.
   for (const other of clubsSharingAddress(db, club.id)) {
@@ -151,7 +161,7 @@ export function messageProblems(db, message, campaign, { suppressed = suppressed
     // A stop under any of the club's addresses counts for the club; a bounce only for its own address.
     const stopped = (other) => suppressed.has(other.address) && suppressed.get(other.address) !== 'bounced';
     if (listContacts(db, club.id).some((other) => stopped(other) && other.id !== contact.id)) problems.push('another address of this club is on the do-not-write list');
-    const footer = footerFor(db, contact);
+    const footer = footerFor(db, contact, campaign.kind);
     if (message.body.endsWith(footer)) written = message.body.slice(0, -footer.length);
     else problems.push('its last lines (who sends it, why them, how to stop) are missing or out of date; take the club out and pick it again');
     problems.push(...contactProblems(contact, club, { suppressed, now }));
@@ -214,28 +224,38 @@ const messagesOf = (db, campaignId, status) =>
     )
     .all(campaignId, status);
 
-/** The drafts waiting for approval, each with what stands against it. */
+/** The drafts waiting for approval, each with its hash and what stands against it. */
 export function draftsToReview(db, campaignId, now = new Date()) {
   const campaign = getCampaign(db, campaignId);
   const suppressed = suppressedAddresses(db);
-  return messagesOf(db, campaignId, 'draft').map((message) => ({ ...message, problems: messageProblems(db, message, campaign, { suppressed, now }) }));
+  return messagesOf(db, campaignId, 'draft').map((message) => ({
+    ...message, hash: messageHash(message.address, message.subject, message.body), problems: messageProblems(db, message, campaign, { suppressed, now }),
+  }));
 }
 
-/** Approve exactly these drafts, as they read now. One problem stops them all. */
-export function approveDrafts(db, campaignId, { ids, by }, now = new Date()) {
+/**
+ * Approve exactly the drafts a person was shown. While they read, another
+ * command can change a message, or put another one in its place: then nothing
+ * is approved. One problem stops them all too.
+ *
+ * @param {{shown: Array<{id: number, hash: string}>, by: string}} approval
+ *   shown: the messages as draftsToReview gave them when they were shown
+ */
+export function approveDrafts(db, campaignId, { shown, by }, now = new Date()) {
   if (!String(by ?? '').trim()) throw new Error('An approval needs the name of the person who gave it.');
-  const drafts = draftsToReview(db, campaignId, now).filter((message) => ids.includes(message.id));
-  if (drafts.length !== ids.length) throw new Error('Some of these messages are not drafts of this campaign any more. Review it again.');
-  const bad = drafts.filter((message) => message.problems.length);
-  if (bad.length) throw new Error(`Not approved. ${bad.map((message) => `${message.club_name}: ${message.problems.join('; ')}`).join('. ')}.`);
-  inTransaction(db, () => {
+  return inTransaction(db, () => {
+    const hashes = new Map(shown.map((message) => [message.id, message.hash]));
+    const drafts = draftsToReview(db, campaignId, now).filter((message) => hashes.has(message.id));
+    if (drafts.length !== shown.length) throw new Error('Not approved. Some of these messages are not drafts of this campaign any more. Review it again.');
+    const changed = drafts.filter((message) => message.hash !== hashes.get(message.id));
+    if (changed.length) throw new Error(`Not approved. Message ${changed.map((message) => message.id).join(' and ')} changed after it was shown. Review it again.`);
+    const bad = drafts.filter((message) => message.problems.length);
+    if (bad.length) throw new Error(`Not approved. ${bad.map((message) => `${message.club_name}: ${message.problems.join('; ')}`).join('. ')}.`);
     for (const message of drafts) {
-      db.prepare("UPDATE messages SET status = 'approved', approved_hash = ?, approved_by = ?, approved_at = ? WHERE id = ?").run(
-        messageHash(message.address, message.subject, message.body), by.trim(), now.toISOString(), message.id
-      );
+      db.prepare("UPDATE messages SET status = 'approved', approved_hash = ?, approved_by = ?, approved_at = ? WHERE id = ?").run(message.hash, by.trim(), now.toISOString(), message.id);
     }
+    return drafts.length;
   });
-  return drafts.length;
 }
 
 /**
@@ -254,7 +274,7 @@ export function editMessage(db, id, { subject, body }) {
 function withFooter(db, message, body) {
   const contact = getContact(db, message.contact_id);
   if (!contact) throw new Error("This message's contact is gone.");
-  const footer = footerFor(db, contact);
+  const footer = footerFor(db, contact, getCampaign(db, message.campaign_id).kind);
   const text = body.trim();
   return text.endsWith(footer) ? text : `${text}\n\n${footer}`;
 }
@@ -343,13 +363,14 @@ const STOPPED_AS = { complained: 'complained', opted_out: 'opted_out', declined:
 const USAGE_AFTER = { installed: 'signed_up', first_timer_start: 'active', activated: 'active', pro_started: 'active' };
 
 /**
- * Why all cold outreach is stopped, or null. Worked out from what came back
+ * Why all cold outreach is stopped, or null. Worked out from what was recorded
  * since a person last resumed it, across every cold campaign: they share a
- * sender, so a new campaign can't step around a pause.
+ * sender, so a new campaign can't step around a pause. The day it happened
+ * doesn't count here: a report found today and dated last week is news.
  */
 export function coldPause(db) {
   const since = getSetting(db, 'cold_resumed_at') ?? '';
-  const rows = db.prepare("SELECT o.kind, COUNT(*) AS n FROM outcomes o JOIN campaigns c ON c.id = o.campaign_id WHERE c.kind = 'cold' AND o.at > ? GROUP BY o.kind").all(since);
+  const rows = db.prepare("SELECT o.kind, COUNT(*) AS n FROM outcomes o JOIN campaigns c ON c.id = o.campaign_id WHERE c.kind = 'cold' AND coalesce(o.recorded_at, o.at) > ? GROUP BY o.kind").all(since);
   return pauseReason(Object.fromEntries(rows.map((row) => [row.kind, row.n])));
 }
 
@@ -357,9 +378,12 @@ export function coldPause(db) {
  * Record what a club did, and act on it: a stop is honoured for good, and the
  * rest of the sequence is dropped.
  *
+ * @param {{kind: string, note?: string, messageId?: number, address?: string, at?: Date}} outcome
+ *   at: when it happened, if that is not now, when it is written down
  * @returns {{paused: string|null}} why cold outreach is now paused, if it is
  */
-export function recordOutcome(db, clubId, { kind, note = null, messageId = null, address = null }, now = new Date()) {
+export function recordOutcome(db, clubId, { kind, note = null, messageId = null, address = null, at = null }, now = new Date()) {
+  const happened = at ?? now;
   const club = getClub(db, clubId);
   // The message it answers: the one named, else the last one sent to the club.
   const message = messageId
@@ -368,8 +392,8 @@ export function recordOutcome(db, clubId, { kind, note = null, messageId = null,
   if (messageId && !message) throw new Error(`Message ${messageId} did not go to ${club.name}.`);
 
   return inTransaction(db, () => {
-    db.prepare('INSERT INTO outcomes (club_id, message_id, campaign_id, kind, note, at) VALUES (?, ?, ?, ?, ?, ?)').run(
-      clubId, message?.id ?? null, message?.campaign_id ?? null, kind, note, now.toISOString()
+    db.prepare('INSERT INTO outcomes (club_id, message_id, campaign_id, kind, note, at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      clubId, message?.id ?? null, message?.campaign_id ?? null, kind, note, happened.toISOString(), now.toISOString()
     );
     // Whatever came back, a person answers it now, not the next message in line.
     db.prepare("UPDATE messages SET status = 'dropped' WHERE club_id = ? AND status IN ('draft', 'approved')").run(clubId);
@@ -378,11 +402,11 @@ export function recordOutcome(db, clubId, { kind, note = null, messageId = null,
       const contact = message?.contact_id ? getContact(db, message.contact_id) : null;
       const target = address ?? (contact && contact.kind !== 'form' ? contact.address : null);
       if (!target) throw new Error('Say which address bounced, with --address.');
-      suppress(db, target, { reason: 'bounced', note }, now);
+      suppress(db, target, { reason: 'bounced', note }, happened);
     }
     if (kind === 'complained' || kind === 'opted_out' || kind === 'declined') {
-      if (address) suppress(db, address, { reason: STOPPED_AS[kind], note }, now);
-      stopClub(db, clubId, { reason: kind, suppressAs: STOPPED_AS[kind], note }, now);
+      if (address) suppress(db, address, { reason: STOPPED_AS[kind], note }, happened);
+      stopClub(db, clubId, { reason: kind, suppressAs: STOPPED_AS[kind], note }, happened);
     }
     // Adding the app says nothing new about a club that already used it.
     const usage = USAGE_AFTER[kind];

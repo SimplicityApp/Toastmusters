@@ -4,9 +4,7 @@ One email, sent by hand, to every stored Zoom contact who has email updates on (
 [stored yes](#asking-for-a-yes)) and has not opted out, or to a [segment](#segments) of them. The command leaves everyone else
 out by itself, because Resend allows mail only to people who opted in
 ([Consent](#consent)). The first
-use was the Pro launch on Sunday 2026-12-20 (moved from Wednesday 2026-12-23), sent the same day once the December
-Marketplace version (whose listing discloses Pro pricing) is active and the `pro` flag is on
-in production.
+use was the Pro launch email (#260), sent in two parts, on 2026-12-22 and 2026-12-30.
 
 - Control page: `npm run email` (`scripts/announce-ui.mjs`, the page in
   `scripts/announce-ui.html`, its server in `scripts/lib/announce-server.mjs`).
@@ -49,7 +47,8 @@ and [Sending](#sending)):
 
 3. Send it to yourself (`--send --only <your address>`, with the three variables in
    [Sending](#sending) set), then press its unsubscribe link to check the link works.
-4. Send it to everyone (`--send`, plus `--limit 100` a day on Resend Free). It asks you to
+4. Send it to everyone (`--send`, plus `--limit 20` a day on Resend Free: see **Quota** in
+   [Sending path](#sending-path-resend-for-this-and-the-club-admin-link)). It asks you to
    type the recipient count first. To have it delivered later instead, add `--at` with a
    time, such as `--at 2027-01-05T09:00-05:00` ([Scheduling](#scheduling)).
 5. Watch bounces and complaints in the Resend dashboard ([Bounces and complaints](#bounces-and-complaints)).
@@ -110,10 +109,11 @@ Service carries neither:
 
 What sharing one account costs, accepted by the owner on 2026-12-21:
 
-- **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for both together. A
-  campaign run with `--limit 100` uses up the day, and no admin link goes out until midnight
-  UTC: the Worker logs "Club magic link not sent: Resend's daily quota is used up". On a day
-  that matters, send `--limit 90` to leave room, or move to Resend Pro.
+- **Quota.** Resend Free is 100 emails a UTC day and 3,000 a month for the whole account, and
+  a campaign is not the only mail in it. Send at most `--limit 20` a day, so the emails people
+  are waiting for still go out, or move to Resend Pro. With the day used up, no admin link goes
+  out until midnight UTC: the Worker logs "Club magic link not sent: Resend's daily quota is
+  used up".
 - **Reputation.** A campaign that draws complaints hurts the domain the admin link is sent
   from too. Suppressions are per team: an address that hard-bounced or marked an
   announcement as spam is skipped for the admin link as well. Resend accepts the call and
@@ -139,8 +139,8 @@ uninstall with everything else, and Resend only sees each address at the moment 
 | Batch call | up to 100 messages, all or nothing | same |
 | Rate | 10 requests a second per team | same |
 
-About 170 contacts (production, 2026-12-16) is two UTC days on Free (`--limit 100`, then the
-same command the next day), or one run on Pro for a month.
+About 170 contacts (production, 2026-12-16) is nine UTC days on Free (`--limit 20`, then the
+same command each day), or one run on Pro for a month.
 
 Sending from a subdomain (`updates.toastmusters.com`) keeps the reputation of this mail apart
 from the apex `toastmusters.com`, which receives mail for hello@ (Cloudflare Email Routing).
@@ -154,7 +154,7 @@ All in the `PROFILES` KV namespace, per Zoom user id:
 | Key | Value | Written by | Deleted |
 |---|---|---|---|
 | `contact:zoom:<uid>` | `{ email, firstName, lastName, updatedAt }` | the three capture doors (`worker/contact.js`) | on uninstall |
-| `optin:zoom:<uid>` | `{ optedInAt, wording }` | turning the switch on in the Zoom app (`worker/email-updates.js`) | on uninstall |
+| `optin:zoom:<uid>` | `{ optedInAt, wording, default? }` | by default (`default: true`) when the address is first stored (`worker/contact.js`) or the app next sees the person without one (`worker/email-updates.js`), and turning the switch on in the Zoom app ([Asking for a yes](#asking-for-a-yes)) | on uninstall |
 | `optout:zoom:<uid>` | `{ optedOutAt, reason?, own? }` | `/unsubscribe`, turning the switch off in the Zoom app, and `/api/resend/webhook` with the reason `complained`, `bounced` or `suppressed` (`own`: the person opted out themselves as well) | on uninstall |
 | `maillog:zoom:<uid>` | `{ <campaignId>: { at, to, id } }` | the send command only | on uninstall |
 
@@ -273,8 +273,8 @@ A campaign is one JSON file. The command checks it and names any field that is w
 The command adds the rest itself: "Hi <first name>," (or "Hi," without one) unless the campaign
 has its own `greeting`, and a footer
 with why the person is getting it, the privacy policy link, the unsubscribe link, and
-`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "you
-turned on emails about new features in Toastmusters Timer". The email is text and one
+`sender.name`, the postal address and `sender.contactEmail`. The "why" line is fixed: "emails about
+new features are on in Toastmusters Timer", and how to turn them off. The email is text and one
 optional button: no images, no tracking.
 
 ### Segments
@@ -338,12 +338,11 @@ export ANNOUNCE_POSTAL_ADDRESS="<your mailing address>"
 4. **Send.** It asks you to type the recipient count before the first batch:
 
    ```bash
-   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --limit 100
+   node scripts/announce.mjs --env production --campaign scripts/announcements/2027-01-pro-launch.json --send --limit 20
    ```
 
-   On Resend Free, run the same command again after midnight UTC for the rest (a test send
-   that day used one of the 100; the run just stops at the quota). Drop `--limit` on a paid
-   plan.
+   On Resend Free, run the same command again each day after midnight UTC until everyone has
+   it (a run that hits the quota just stops). Drop `--limit` on a paid plan.
 5. **Afterwards,** look at the bounce and complaint rates in the Resend dashboard the same day
    and the next ([Bounces and complaints](#bounces-and-complaints)). Answer the replies: anyone
    who asks to stop in words, opt out by hand (above).
@@ -365,7 +364,7 @@ the time.
 - **Opt-outs are checked when you run the command, not at delivery.** Someone who
   unsubscribes after you schedule still gets this one email (CASL allows 10 business days).
   Keep the gap short: a day or two, not weeks.
-- **On Resend Free, schedule at most 100 a day** (`--limit 100`). Resend's docs don't say
+- **On Resend Free, schedule at most 20 a day** (`--limit 20`). Resend's docs don't say
   whether a scheduled email counts against the daily quota when you schedule it or when it
   goes out; a run that hits the quota stops, and the same command the next day schedules
   the rest for the same time if it is still ahead.
@@ -439,7 +438,6 @@ them by), with no address, name or message:
 | `announcement_email_sent` | the command or the page, per message Resend accepted | `campaign`, `scheduled`, `scheduled_for`, `test` (a `--only` / "Send test" send), `provider`, `environment`, `$host` |
 | `announcement_email_cancelled` | the command or the page, per scheduled message called back | `campaign`, `environment`, `$host` |
 | `email_unsubscribed` | the Worker, when `/unsubscribe` records a new opt-out | `campaign` (from the link's `c`), `method` (`one-click` from the mail app's button, `page` from ours), `$host` |
-
 | `email_bounced`, `email_complained`, `email_suppressed` | the Worker, when Resend reports one | `campaign`, `lasting` (`false` for a passing bounce), `$host` |
 
 Sends and cancels are recorded only when the command has the public project key
@@ -496,7 +494,8 @@ implied consent (#260).
 **Resend's [Acceptable Use Policy](https://resend.com/legal/acceptable-use)**, as updated on
 2026-12-09, accepts only people who "explicitly opted in", and says it does so even where the
 law asks for less. It can suspend an account without notice, and the club admin links go through
-the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this.
+the same account. On 2026-12-22 the owner put the rest of the launch email on hold for this. It
+went out on 2026-12-30, once every contact who had not opted out had a yes on record (below).
 
 So a campaign goes only to people with a yes on record (`optin:zoom:<uid>`). Since 2026-12-29 a
 contact gets that record by default when we store their address, as the owner chose (below). There is no option
@@ -518,7 +517,7 @@ sends them and how to stop, with the same choice.
 sees them without one (`readEmailUpdates`), and for the contacts stored before that by the one-off
 `node scripts/backfill-default-optin.mjs --env production [--write]` (a dry run without `--write`).
 Never over an opt-out, and never over a spam report. `default: true` tells it from a yes the person
-pressed (`wording: 2026-12`). Release the privacy policy change first. Resend's policy asks for an
+pressed, which has no `default`. Release the privacy policy change first. Resend's policy asks for an
 explicit opt-in; this is the owner's decision, made knowing that.
 
 - **Who sees it.** Someone signed in to Zoom whose email we already have

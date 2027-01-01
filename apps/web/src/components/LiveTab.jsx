@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo, lazy, Suspense } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
 import { Play, Square, RotateCcw, Image, Volume2, Lock } from 'lucide-react';
@@ -8,13 +8,14 @@ const EditRulesModal = lazy(() => import('./EditRulesModal'));
 const CardImagesModal = lazy(() => import('./CardImagesModal'));
 const SoundsModal = lazy(() => import('./SoundsModal'));
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { parseSpeakerFromSearch, stripSpeakerParams } from '../utils/speakerDeepLink';
 import { getCardImageUrl, preloadCardImages } from '../utils/cardArtwork';
 import { trackEvent } from '../utils/posthog';
 import { useClub } from '../hooks/useClub';
 import { SOUNDS_LOCK_MESSAGES, useSoundsAccess } from '../hooks/useSounds';
+import { useTimeInputMode } from '../hooks/useTimeInputMode';
 import { clubBadgePlacement } from '@toastmaster-timer/shared';
 
 /** Who is on the clock, as far as the name field and role picker care: the row, the name and the role. */
@@ -86,7 +87,7 @@ export default memo(function LiveTab({ onTimerStart }) {
   const [speakerInsertPosition, setSpeakerInsertPosition] = useState(loadSpeakerInsertPosition);
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
   const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const [showEditRulesModal, setShowEditRulesModal] = useState(false);
   const [showCardImagesModal, setShowCardImagesModal] = useState(false);
   const [showSoundsModal, setShowSoundsModal] = useState(false);
@@ -124,7 +125,10 @@ export default memo(function LiveTab({ onTimerStart }) {
   // wins when nothing is loaded yet and the timer is idle; otherwise the
   // default role applies. A speaker that is already there (restored state)
   // is left alone. Either way the link params are consumed off the URL.
-  useEffect(() => {
+  //
+  // A layout effect, so it runs before anyone can use the picker. As a plain
+  // effect it ran a moment after the draw and replaced a role picked in between.
+  useLayoutEffect(() => {
     if (initializedRef.current || !selectedRole || !roleRules || Object.keys(roleRules).length === 0) return;
     if (!currentSpeaker) {
       const linked = isRunning ? null : parseSpeakerFromSearch(window.location.search, roleOptions);
@@ -498,7 +502,7 @@ export default memo(function LiveTab({ onTimerStart }) {
         <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold text-gray-700">Custom Timing Rules</h3>
-            <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+            <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
           </div>
           <div className="flex flex-col items-center gap-2">
             <TimeInput layout="inline" label="Green" value={customRules.green} onChange={(v) => handleCustomRuleChange('green', v)} />

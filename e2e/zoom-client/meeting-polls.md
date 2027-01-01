@@ -218,6 +218,11 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): MP-01 (B free: POLL🔒, 'Running a poll is a Pro feature. Voting is free…', setup greyed, Upgrade to Pro opens the guest Upgrade dialog; `upgrade_prompt_shown` `polls`; the direct 402 not checked), MP-15 (Invite everyone: a second press while Zoom's prompt was open showed 'Could not send the invitation…'; Allow sent it; B found the poll and LIVE showed 'A poll is open in this meeting. Vote now'), MP-17 (B voted as a guest: A's split 'guest 1'; `poll_vote_cast` `guest`) and MP-08 (Show on Stage → 'The winners are on the Stage…' toast and Hide from Stage; the Full-Screen stage showed the winners over the art; Screenshare → B's screen showed it; back on POLL at setup the 'The poll winners are on the Stage.' bar, and Hide from Stage removed it) passed. `poll_invite_sent` is still never recorded (#197). MP-16 needs B to approve the dev app: not possible on dev. Seen: closing the Full-Screen stage left A in Timer Only, not Timer + Camera.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
+  min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: nothing about polls or the chat calls changes;
+  no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
+- Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): in `zoomSdk.js` only what
+  is done with the camera size in `config()`'s reply changes. Nothing about polls or the chat calls does; no step moves. Not rerun.
 - Reviewed against naming the clicked control (`Shuhao/analytics-capture-which-control-rage-clicks-hit`, 2026-12-29, #255): the tabs, POLL among them, get a
   `data-ph-capture-attribute-control` attribute, which only posthog-js reads. Nothing on screen, no
   handler and no SDK call changes; no step moves. `e2e/zoom.click-capture.spec.js` stands in. Not rerun.
@@ -358,3 +363,7 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
   SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
   `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). Nothing about polls or the chat calls changes, so no step moves. Not rerun.
+- Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
+  can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
+  count-up and the callbacks at load are the same, in the same order. Nothing about polls changes, so no step moves.
+  `LiveTab.firstPick.test.jsx` (both looks) stands in. Not rerun.

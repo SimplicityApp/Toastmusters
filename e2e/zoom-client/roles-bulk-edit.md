@@ -21,6 +21,7 @@ automated:
   - worker/roles-import.test.js
   - e2e/zoom.roles-bulk-edit.spec.js
   - e2e/web.roles-bulk-edit.spec.js
+  - e2e/zoom.time-fields.spec.js
 needs:
   - dev deployed from this branch, with origin/dev merged first
   - FLAGS_FORCE as committed for dev, "1,new_look=0,polls_zoom=0" (`pro` and `roles_ai` on, today's panel); RB-12 needs `new_look` on, "1,polls_zoom=0", and the device on design B (press "Try the new look", or set `localStorage.toastmaster_new_look_choice` to "new" and Refresh app); put the committed value back after
@@ -64,7 +65,8 @@ a Worker that keeps or logs what it read.
 ### RB-01 · auto · Bulk edit roles sits beside Add role and opens on the editor's roles, in the format (AC-1, AC-2)
 Do: Live tab → "Edit timing rules". Take the screenshot of the rows from `needs`. Scroll to the
 end of the rows and press "Bulk edit roles", right of "Add role".
-Expect: a "Bulk edit roles" dialog over Edit Timing Rules, with an X ("Close bulk edit"), that
+Expect: at the panel's width each row has Green and Yellow on one line and Red and Grace on the
+next, with every time field whole. Then a "Bulk edit roles" dialog over Edit Timing Rules, with an X ("Close bulk edit"), that
 fits the panel with no sideways scroll. Its first line reads "One role per line: name, then
 green / yellow / red. Add + and a time for grace after red. Edit, paste over it, or upload a
 file. Nothing changes until you review and save." The box holds one line per row of the editor,
@@ -315,6 +317,16 @@ Evidence: screenshots of both sheets. PostHog `roles_bulk_edit_opened` (`surface
 controls, and a row's unsaved edit kept across the swap.
 
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `EditRulesModal.jsx`
+  and `useRulesEditor.js` read min:sec or seconds from the shared setting, so the switch in Edit Timing
+  Rules also changes the Timer tab. The rows, the bulk edit and its text (always m:ss) are unchanged; no
+  step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)")
+  stand in. Not rerun.
+- Reviewed against the overlapping time fields (`fix/347-timing-rules-fields-overlap`, 2026-12-31,
+  #347): `EditRulesModal.jsx` puts a role's four times two to a line in a window under 640 px, where
+  four in a row overlapped in min:sec. Layout only, not the Zoom-only surface: RB-01 now says how
+  the rows look, and `e2e/zoom.time-fields.spec.js` "the time fields in Edit Timing Rules are apart
+  on a …px Zoom panel (#347)" stands in, in Chromium and WebKit. No other step moves; not rerun.
 - Reviewed against #241's Create these roles (`feat/241-create-roles`, 2026-12-15): `roleListText.js`
   exports the times check it already ran (`roleTimesProblem`, same messages) and gains
   `parseSlotLength`, which the agenda reader and the agenda AI read use for a slot's length. The

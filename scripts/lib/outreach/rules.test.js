@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DISCLAIMER, LIMITS, PAUSE_AT, clubProblems, contactProblems, pauseReason, verificationProblems, wordingProblems } from './rules.mjs';
+import { DISCLAIMER, LIMITS, PAUSE_AT, clubProblems, contactProblems, namingProblem, pauseReason, verificationProblems, wordingProblems } from './rules.mjs';
 import { NOW, dateOf, daysAgo } from './test-ledger.mjs';
 
 const club = (fields = {}) => ({ country: 'CA', usage: 'unknown', do_not_contact_on: null, closed_on: null, verified_on: dateOf(daysAgo(1)), ...fields });
@@ -39,6 +39,13 @@ describe('contactProblems', () => {
     expect(why({ source: 'https://mytoastmasters.org.example/contact' })).toEqual([]);
   });
 
+  it('takes nothing from a FreeToastHost page, whose footer refuses solicitation', () => {
+    expect(why({ source: 'https://1234.toastmastersclubs.org/contact/' })).toEqual([expect.stringContaining('footer refuses solicitation')]);
+    expect(why({ kind: 'form', address: 'https://1234.toastmastersclubs.org/contact/' })).toHaveLength(1);
+    expect(why({ address: 'a.name-1234@toastmastersclubs.org' })).toHaveLength(1);
+    expect(why({ source: 'https://1234.toastmastersclubs.org/contact/', basis: 'express' })).toEqual([]);
+  });
+
   it('forgets a page looked at too long ago, a purchase and an inquiry', () => {
     const old = (days) => dateOf(daysAgo(days));
     expect(why({ basis_on: old(LIMITS.checkedWithinDays + 1) })).toEqual([expect.stringContaining('look again')]);
@@ -67,11 +74,32 @@ describe('clubProblems', () => {
     expect(problems({ usage: 'active' }, { kind: 'warm' })).toEqual([]);
   });
 
-  it('leaves time between campaigns, longer when cold', () => {
-    const at = (days) => ({ lastOtherOutreachAt: daysAgo(days).toISOString() });
-    expect(problems({}, at(LIMITS.coldCooldownDays - 1))).toHaveLength(1);
-    expect(problems({}, at(LIMITS.coldCooldownDays))).toEqual([]);
-    expect(problems({}, { ...at(LIMITS.warmCooldownDays), kind: 'warm' })).toEqual([]);
+  it.each([
+    ['cold', false, 180, ''],
+    ['cold', true, 180, ''],
+    ['warm', false, 180, ', and no answer is recorded since'],
+    ['warm', true, 30, ''],
+  ])('leaves time after the last message: %s, answered since: %s, %i days', (kind, answered, days, silence) => {
+    const sent = daysAgo(days);
+    const on = (now) => problems({}, { kind, lastOther: { at: sent.toISOString(), answered }, now });
+    expect(on(new Date(NOW.getTime() - 1))).toEqual([`written to on ${dateOf(sent)}, less than ${days} days ago${silence}`]);
+    expect(on(NOW)).toEqual([]);
+  });
+
+  it('lets a stop win over an answer, however long ago the last message was', () => {
+    const stopped = { do_not_contact_on: '2026-12-01', do_not_contact_reason: 'opted_out' };
+    for (const days of [31, 400]) {
+      expect(problems(stopped, { kind: 'warm', lastOther: { at: daysAgo(days).toISOString(), answered: true } })).toEqual(['do not contact (opted_out, 2026-12-01)']);
+    }
+  });
+});
+
+describe('namingProblem', () => {
+  it('allows a club that said yes, until it asks to be left alone or closes', () => {
+    expect(namingProblem(club({ reference_status: 'approved' }))).toBeNull();
+    for (const reference_status of ['unknown', 'not_asked', 'declined']) expect(namingProblem(club({ reference_status }))).toBe('has not agreed to be named');
+    expect(namingProblem(club({ reference_status: 'approved', do_not_contact_on: '2026-12-01' }))).toContain('asked to be left alone');
+    expect(namingProblem(club({ reference_status: 'approved', closed_on: '2026-12-01' }))).toBe('has closed');
   });
 });
 

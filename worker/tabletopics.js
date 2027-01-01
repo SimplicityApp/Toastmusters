@@ -39,9 +39,17 @@ export function basePathFor(pathname) {
 
 export const isLegacyTableTopicsHost = (hostname) => LEGACY_HOST_PATTERN.test(hostname);
 
-/** The main-site URL for a request to the old tabletopics.toastmusters.com host. */
+/**
+ * A page's address ends in a slash ("/tabletopics/topics/humor/"); the assets'
+ * auto-trailing-slash answers the bare form with a 307. A file ("sitemap.xml")
+ * and the API keep their path.
+ */
+const withTrailingSlash = (pathname) =>
+  /\.[^/]*$|\/$|\/api\//.test(pathname) ? pathname : `${pathname}/`;
+
+/** The main-site URL for a request to the old tabletopics.toastmusters.com host. One hop to the final address. */
 export function legacyTableTopicsTarget(url, rootOrigin) {
-  const target = new URL(basePathFor(url.pathname), rootOrigin);
+  const target = new URL(withTrailingSlash(basePathFor(url.pathname)), rootOrigin);
   target.search = url.search;
   return target.toString();
 }

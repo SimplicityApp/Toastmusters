@@ -85,7 +85,19 @@ FLAGS_FORCE "1,new_look=0"; `readout_lane` on): BV-03 passes. After ⋯ → Refr
 with its logo is on the video in every shot (1, 2, 3, 4, 6, 9 and 14 s) and Zoom raised no prompt. BV-01, BV-02
 and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
 
+Run 2026-12-30 (bab41ca, the camera size read from `config()`, #346; dev 67768600 with FLAGS_FORCE "1,new_look=0"): BV-03
+passes. After ⋯ → Refresh app in Timer + Camera the badge with its logo is on the video, at the same size and place, in
+every shot (1, 2, 3, 5, 8 and 25 s) and Zoom raised no prompt. BV-01, BV-02 and BV-04 were not rerun. Log:
+test-runs/2026-12-30-camera-size-346/run.md.
+
 ## Not covered
+- Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
+  min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the badge is unchanged;
+  no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.
+- Reviewed against the camera size read from `config()` (`Shuhao/count-up-is-the-wrong-size-on-the-video-when-the`, 2026-12-30, #346): `zoomSdk.js` now
+  takes the camera's size from `config()`'s reply on every load, not only from `onMyMediaChange`. The badge rides the same foreground
+  layer in Timer + Camera, so it too is drawn for the right size from the first card; how it is drawn is unchanged. No step
+  moves. BV-03 rerun the same day (above); [timer-core](timer-core.md) TC-31 has the check for a wrong saved size.
 - Reviewed against the count-up's size buttons (`Shuhao/time-fields-and-count-up-size-buttons-take-too-m`, 2026-12-30, #335): the count-up's − and + now move by 0.09 of the frame's height, up to 0.45 instead of 0.33. The
   badge's own buttons, size and place are untouched; a larger count-up can sit over the badge only where the user drags it. No step
   moves. timer-core TC-29 has the check.
@@ -139,3 +151,7 @@ and BV-04 were not rerun. Log: test-runs/2026-12-22-pr-271-281-mac/run.md.
   SDK call changes; no step moves. `speakersTimed.test.js`, `LiveTab.test.jsx`, `TimerContext.test.jsx` and
   `useAgendaEditor.test.jsx` stand in. Not rerun.
 - Reviewed against `feat/card-pixels` (#266, 2026-12-22): on Windows and Mac a built-in card goes to Zoom as 640x360 pixels instead of by address in Timer + Camera, with the address as the fallback; phones and tablets keep the address (`zoomSdk.js`, `sendsCardsAsPixels`). The badge rides the foreground layer, which is unchanged, so no step moves. `zoomSdk.test.js` "still pushes built-in cards by fileUrl with a club active" now covers phones and tablets. Not rerun; [timer-core](timer-core.md) TC-20 covers the new way.
+- Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
+  can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
+  count-up and the callbacks at load are the same, in the same order. The badge and the card go to the video as before, so no step moves.
+  `LiveTab.firstPick.test.jsx` (both looks) stands in. Not rerun.

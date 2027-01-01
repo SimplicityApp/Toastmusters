@@ -19,11 +19,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, loadTimeInputMode, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport, rolesToCreate, checkRolesToCreate, clubPresetsLive, ensureForked, loadClub } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, saveTimeInputMode, agendaItemNeedsRole, agendaReadRoles, agendaReadRoleTimes, readAgendaText, readAgendaForImport, rolesToCreate, checkRolesToCreate, clubPresetsLive, ensureForked, loadClub } from '@toastmaster-timer/shared';
 import AgendaImportPanel, { useAgendaImport } from '@toastmaster-timer/ui/AgendaImport';
 import CreateRolesPanel, { CreateRolesOffer, useCreateRoles } from '@toastmaster-timer/ui/CreateRolesPanel';
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
 import { useAgendaAiAccess } from '../hooks/useAgendaAi';
+import { useTimeInputMode } from '../hooks/useTimeInputMode';
 
 import { trackEvent } from '../utils/posthog';
 
@@ -74,7 +75,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [newSpeakerRole, setNewSpeakerRole] = useState(defaultRole);
   const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
-  const [timeInputMode, setTimeInputMode] = useState(loadTimeInputMode);
+  const timeInputMode = useTimeInputMode();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteItemId, setDeleteItemId] = useState(null);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
@@ -323,7 +324,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
                 <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="text-sm font-semibold text-gray-700">Custom Timing Rules</h3>
-                    <TimeInputModeToggle mode={timeInputMode} onModeChange={(m) => { saveTimeInputMode(m); setTimeInputMode(m); }} />
+                    <TimeInputModeToggle mode={timeInputMode} onModeChange={saveTimeInputMode} />
                   </div>
                   <div className="flex flex-col items-center gap-2">
                     <TimeInput layout="inline" label="Green" value={customRules.green} onChange={(v) => handleCustomRuleChange('green', v)} />

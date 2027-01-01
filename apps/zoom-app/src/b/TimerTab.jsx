@@ -131,11 +131,6 @@ export default function TimerTab({ clearRequest = 0, onGoToAgenda, onOpenRules }
     }
   };
 
-  const changeTimeMode = (mode) => {
-    saveTimeInputMode(mode);
-    t.setTimeInputMode(mode);
-  };
-
   const upNext = useMemo(() => nextAgendaRow(t.agenda, t.activeSpeakerId), [t.agenda, t.activeSpeakerId]);
   // Recomputed when the artwork changes (the hook bumps cardImagesGeneration)
   // and when the club's set comes or goes.
@@ -244,7 +239,7 @@ export default function TimerTab({ clearRequest = 0, onGoToAgenda, onOpenRules }
           seconds={t.breakSeconds}
           explanation={t.breakExplanation}
           mode={t.timeInputMode}
-          onModeChange={changeTimeMode}
+          onModeChange={saveTimeInputMode}
           onChange={t.handleBreakDurationChange}
         />
       )}
@@ -253,7 +248,7 @@ export default function TimerTab({ clearRequest = 0, onGoToAgenda, onOpenRules }
         <CustomTimesPanel
           rules={{ ...DEFAULT_CUSTOM_RULES, ...t.customRules }}
           mode={t.timeInputMode}
-          onModeChange={changeTimeMode}
+          onModeChange={saveTimeInputMode}
           onChange={t.handleCustomRuleChange}
         />
       )}

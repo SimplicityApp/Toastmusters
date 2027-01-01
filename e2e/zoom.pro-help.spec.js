@@ -127,8 +127,10 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(proSheet(page)).toHaveCount(0);
   await closeSheetWithEscape(page, page.getByRole('dialog', { name: /^Sounds/ }));
 
-  // From another tab, too: the panel goes to the Timer tab and opens Cards.
+  // From another tab, too: the panel goes to the Timer tab and opens Cards. Report has loaded
+  // here; a tab still loading has its own tests below.
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Report' }).click();
+  await expect(page.getByRole('heading', { name: 'Timing report' })).toBeVisible();
   await proButton(page).click();
   await expect(proSheet(page).getByRole('button', { name: 'Open Your own cards' })).toBeVisible();
   await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
@@ -145,6 +147,99 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(page.getByTestId('timer-card')).toBeVisible();
 });
 
+/** Hold back a tab's code. Returns what lets it through, and waits until it has run. */
+async function holdBack(page, file) {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  let ask;
+  const asked = new Promise((resolve) => { ask = resolve; });
+  await page.route(`**/src/${file}*`, async (route) => {
+    ask(route.request().url());
+    await released;
+    await route.continue();
+  });
+  return async () => {
+    release();
+    await page.evaluate((module) => import(module), await asked);
+  };
+}
+
+const revertToOldLook = (page) => page.getByTestId('new-look-banner').getByRole('button', { name: 'Revert to old look' }).click();
+
+// #373: while a tab's code loads, React keeps the Timer tab mounted but hidden. It still heard
+// the Pro sheet's request, before the panel did, and took it: the panel never went back to it.
+for (const { tab, file } of [
+  { tab: 'Report', file: 'b/ReportTabB.jsx' },
+  { tab: 'Agenda', file: 'b/AgendaTabB.jsx' },
+  { tab: 'Poll', file: 'components/PollTab.jsx' },
+]) {
+  for (const { open, sheet } of [
+    { open: 'Open Your own cards', sheet: /^Cards/ },
+    { open: 'Open Sounds', sheet: /^Sounds/ },
+  ]) {
+    test(`design B: "${open}" opens its sheet while the ${tab} tab is still loading`, async ({ page }) => {
+      await page.setViewportSize({ width: 400, height: 860 });
+      await knownDevice(page, { newLook: true, toured: true });
+      await session(page);
+      const letThrough = await holdBack(page, file);
+      await page.goto('/zoom/');
+      await expect(page.getByTestId('timer-card')).toBeVisible();
+      // To the old look and back. The Timer tab's code is here now, so the tab mounts together with
+      // the panel and listens before it, which is what the bug needed. On a first open that depends
+      // on how fast the code comes, so a slow run would pass with the bug still there.
+      await revertToOldLook(page);
+      await page.getByRole('button', { name: 'Use the new look' }).click();
+      await expect(page.getByTestId('timer-card')).toBeVisible();
+      // Once before, so the Pro sheet's own code is not what is late.
+      await proButton(page).click();
+      await closeSheetWithEscape(page, proSheet(page));
+
+      const tabs = page.getByRole('navigation', { name: 'Sections' });
+      await tabs.getByRole('button', { name: tab }).click();
+      await expect(page.getByTestId('timer-card')).toBeHidden();
+
+      await proButton(page).click();
+      await proSheet(page).getByRole('button', { name: open }).click();
+      await expect(proSheet(page)).toHaveCount(0);
+      const opened = page.getByRole('dialog', { name: sheet });
+      await expect(opened).toBeVisible();
+
+      // Still there once the tab's code has arrived.
+      await letThrough();
+      await expect(tabs.getByRole('button', { name: 'Timer' })).toHaveAttribute('aria-current', 'page');
+      await closeSheetWithEscape(page, opened);
+      await expect(page.getByTestId('timer-card')).toBeVisible();
+    });
+  }
+}
+
+// The same in today's panel. On a first open it mounts before its LIVE tab, and Open worked; back
+// from the new look, LIVE mounts first here too.
+test("today's panel, back from the new look: Open works while the REPORT tab is still loading", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 860 });
+  await knownDevice(page, { toured: true });
+  await session(page);
+  const letThrough = await holdBack(page, 'components/ReportTab.jsx');
+  await page.goto('/zoom/');
+  const live = page.locator('[data-tour="speaker"]');
+  await expect(live).toBeVisible();
+  await page.getByRole('button', { name: 'Try the new look' }).click();
+  await revertToOldLook(page);
+  await expect(live).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'REPORT' }).click();
+  await expect(live).toBeHidden();
+  await proButton(page).click();
+  await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
+  const cards = page.getByRole('heading', { name: 'Card Images' });
+  await expect(cards).toBeVisible();
+
+  await letThrough();
+  await expect(live).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await expect(cards).toHaveCount(0);
+});
+
 test("today's panel: Open goes to the LIVE tab's dialogs, and the Pro tour walks its buttons", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 860 });
   await knownDevice(page, { toured: true });
@@ -153,6 +248,7 @@ test("today's panel: Open goes to the LIVE tab's dialogs, and the Pro tour walks
   await expect(page.getByRole('navigation', { name: 'Tabs' })).toBeVisible();
 
   await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'AGENDA' }).click();
+  await expect(page.getByRole('button', { name: 'Import Text' })).toBeVisible();
   await proButton(page).click();
   await proSheet(page).getByRole('button', { name: 'Open Your own cards' }).click();
   await expect(page.getByRole('heading', { name: 'Card Images' })).toBeVisible();

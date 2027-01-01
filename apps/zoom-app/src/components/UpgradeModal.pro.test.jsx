@@ -135,7 +135,7 @@ describe('the Pro sheet for someone on Pro', () => {
     setEntitlement(GRANT);
     setFlags({ pro: true, sounds: true, agenda_ai: true, polls: true });
     const heard = vi.fn();
-    subscribePanelRequests(heard);
+    subscribePanelRequests(heard, { watch: true });
     const { onClose } = renderModal();
     await user.click(screen.getByRole('button', { name }));
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * Ask the panel to open one of its own parts from anywhere: chiefly the Pro
@@ -9,16 +9,25 @@ import { useEffect, useRef } from 'react';
  * part that handles it takes it, and the shell only switches to the right tab
  * on the way.
  *
+ * The shell hears a request before any part can take it, whatever order they
+ * mounted in, and a tab hears it only while it is on screen. React keeps a tab
+ * hidden while the next one's code loads, and cleans up its plain effects a
+ * moment after the next one is drawn. If that tab took the request, the shell
+ * would never switch back to it, or the sheet would be lost with it (#373).
+ *
  * Parts: 'sounds', 'cards', 'rules', 'agenda', 'poll', 'pro-tour'.
  */
 
 let pending = null;
+/** Act on a request and leave it waiting: the shells. They hear it first. */
+const watchers = new Set();
+/** May take the request. */
 const listeners = new Set();
 
 /** Ask for a part of the panel. A newer request replaces one not yet taken. */
 export function requestPanel(part) {
   pending = part;
-  [...listeners].forEach((listener) => {
+  [...watchers, ...listeners].forEach((listener) => {
     try {
       listener(part);
     } catch (error) {
@@ -40,13 +49,16 @@ export function peekPanelRequest() {
   return pending;
 }
 
-export function subscribePanelRequests(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+/** `watch: true` for a listener that never takes the request, so it hears it first. */
+export function subscribePanelRequests(listener, { watch = false } = {}) {
+  const group = watch ? watchers : listeners;
+  group.add(listener);
+  return () => group.delete(listener);
 }
 
 export function resetPanelRequestsForTests() {
   pending = null;
+  watchers.clear();
   listeners.clear();
 }
 
@@ -56,21 +68,24 @@ export function resetPanelRequestsForTests() {
  *
  * @param {string[]} parts
  * @param {(part: string) => void} onRequest
- * @param {{ take?: boolean }} [options] - `take: false` acts but leaves the
- *   request for the part that opens it (a shell switching to the Timer tab for
+ * @param {{ take?: boolean }} [options] - `take: false` acts first and leaves
+ *   the request for the part that opens it (a shell switching to the Timer tab for
  *   the Sounds sheet the tab will open)
  */
 export function usePanelRequest(parts, onRequest, { take = true } = {}) {
   const handler = useRef(onRequest);
   handler.current = onRequest;
   const key = parts.join(',');
-  useEffect(() => {
+  // A layout effect, because React drops it as it hides or removes the tab. A
+  // plain one goes on listening while the tab is hidden, and for a moment after
+  // it is gone, and would take the request from the tab that can show it (#373).
+  useLayoutEffect(() => {
     const list = key.split(',');
     const run = () => {
       const part = take ? takePanelRequest(list) : list.includes(peekPanelRequest()) ? peekPanelRequest() : null;
       if (part) handler.current(part);
     };
     run();
-    return subscribePanelRequests(run);
+    return subscribePanelRequests(run, { watch: !take });
   }, [key, take]);
 }

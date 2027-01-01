@@ -153,39 +153,8 @@ So neither "change a capability" nor "add a scope" is a way to reach
 
 ## Reaching the `authenticated` state deliberately (guest-mode testing)
 
-There is no link, listing or deeplink that opens the app for a non-owner
-without adding it — deeplinks fall back to the install page, and Local Test →
-Add App authorizes. The only door is **another signed-in Zoom account in the
-same meeting**, which needs two concurrent sessions (a phone, or a second
-desktop instance per [Zoom's testing guide](https://developers.zoom.us/docs/zoom-apps/guides/testing/)).
-
-Setup (unpublished app; owner **A**, guest **B** = a free account that never
-adds the app):
-
-1. Marketplace → the dev app → **Features**: enable **Guest Mode** *and*
-   **Guest Mode Testing**.
-2. On any Mac that will be B: `defaults write ZoomChat enableGuestModeTesting true`,
-   then fully quit Zoom. On Windows (machine B, 2026-12-03): with Zoom quit, add
-   `enableGuestModeTesting=true` under `[ZoomChat]` in
-   `%APPDATA%\Zoom\data\Zoom.us.ini`. With the flag **off**, a dev app refuses guests
-   outright: *"You are not allowed to use this Zoom App in guest mode…"*
-   ([Zoom staff: required until the app is published](https://devforum.zoom.us/t/guest-mode-error-in-unpublished-app/77031)).
-3. A starts a meeting and opens the timer; B joins signed in.
-
-Which door B uses decides the state, and it is not the same on every client:
-
-| B opens the app… | Desktop 7.2.x (flag on) | iPhone |
-|---|---|---|
-| from A's **in-meeting invitation** (`invitationId` in the config log) | `unauthenticated`, basic mode, `promptAuthorize` refused | `authenticated` |
-| from the **App Launcher / Apps panel** (no `invitationId`) | `authenticated`, `promptAuthorize` granted | `authenticated` |
-
-Zoom also caches the auth state for the meeting session: signing in or out
-mid-meeting is not seen until leave-and-rejoin
-([forum](https://devforum.zoom.us/t/recently-signed-out-users-unable-to-access-guest-mode-until-they-rejoin-the-meeting/71147)).
-Sign in **before** joining.
-
-To re-run the flow after B has approved once, remove the app from B's account
-(Marketplace → Manage → Added Apps) and reopen from the launcher.
+The steps are the appendix of [ZOOM_TEST_PLAN.md](ZOOM_TEST_PLAN.md#appendix-reaching-the-authenticated-state-guest-mode-testing):
+Zoom's reviewers need them too, and they read only that plan.
 
 ## Known dev-only quirk: in-client consent on the dev app lands on production
 
