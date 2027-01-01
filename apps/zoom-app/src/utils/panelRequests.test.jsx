@@ -63,4 +63,13 @@ describe('panel requests', () => {
     expect(getByText('sounds sheet')).toBeInTheDocument();
     expect(peekPanelRequest()).toBeNull();
   });
+
+  it('reaches the shell first, even when the tab that takes it mounted before (#373)', () => {
+    const order = [];
+    render(<Taker parts={['sounds', 'cards']} onRequest={(part) => order.push(`tab ${part}`)} />);
+    render(<Switcher onRequest={(part) => order.push(`shell ${part}`)} />);
+    act(() => requestPanel('sounds'));
+    expect(order).toEqual(['shell sounds', 'tab sounds']);
+    expect(peekPanelRequest()).toBeNull();
+  });
 });

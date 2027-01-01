@@ -145,6 +145,55 @@ test("design B: the Pro sheet says what is in Pro, and each Open goes straight t
   await expect(page.getByTestId('timer-card')).toBeVisible();
 });
 
+// #373: while a tab's code loads, React keeps the Timer tab mounted but hidden, and
+// it still hears the Pro sheet's request. The panel has to go back to it all the same.
+for (const { tab, file } of [
+  { tab: 'Report', file: 'b/ReportTabB.jsx' },
+  { tab: 'Agenda', file: 'b/AgendaTabB.jsx' },
+  { tab: 'Poll', file: 'components/PollTab.jsx' },
+]) {
+  for (const { open, sheet } of [
+    { open: 'Open Your own cards', sheet: /^Cards/ },
+    { open: 'Open Sounds', sheet: /^Sounds/ },
+  ]) {
+    test(`design B: "${open}" opens its sheet while the ${tab} tab is still loading`, async ({ page }) => {
+      await page.setViewportSize({ width: 400, height: 860 });
+      await knownDevice(page, { newLook: true, toured: true });
+      await session(page);
+      let release;
+      const released = new Promise((resolve) => { release = resolve; });
+      await page.route(`**/src/${file}*`, async (route) => {
+        await released;
+        await route.continue();
+      });
+      await page.goto('/zoom/');
+      await expect(page.getByTestId('timer-card')).toBeVisible();
+      // Once before, so the Pro sheet's own code is not what is late.
+      await proButton(page).click();
+      await closeSheetWithEscape(page, proSheet(page));
+
+      const tabs = page.getByRole('navigation', { name: 'Sections' });
+      const held = page.waitForRequest((request) => request.url().includes(`/src/${file}`));
+      await tabs.getByRole('button', { name: tab }).click();
+      const url = (await held).url();
+      await expect(page.getByTestId('timer-card')).toBeHidden();
+
+      await proButton(page).click();
+      await proSheet(page).getByRole('button', { name: open }).click();
+      await expect(proSheet(page)).toHaveCount(0);
+      const opened = page.getByRole('dialog', { name: sheet });
+      await expect(opened).toBeVisible();
+
+      // Still there once the tab's code has arrived.
+      release();
+      await page.evaluate((module) => import(module), url);
+      await expect(tabs.getByRole('button', { name: 'Timer' })).toHaveAttribute('aria-current', 'page');
+      await closeSheetWithEscape(page, opened);
+      await expect(page.getByTestId('timer-card')).toBeVisible();
+    });
+  }
+}
+
 test("today's panel: Open goes to the LIVE tab's dialogs, and the Pro tour walks its buttons", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 860 });
   await knownDevice(page, { toured: true });
