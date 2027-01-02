@@ -70,7 +70,6 @@ export function TimerProvider({ children }) {
   // half-typed time changes a colour. Times out of order stay here until they are
   // in order; the speech keeps those it has (#384).
   const [typedTimes, setTypedTimes] = useState(null);
-  const typedTimesDue = typedTimes && timesInOrder(typedTimes) ? typedTimes : null;
   const speakerDraftRef = useRef(null);
   const rememberSpeakerDraft = useCallback((draft) => { speakerDraftRef.current = draft; }, []);
   const recallSpeakerDraft = useCallback(() => speakerDraftRef.current, []);
@@ -95,6 +94,12 @@ export function TimerProvider({ children }) {
   const [hiddenBuiltinRoles, setHiddenBuiltinRoles] = useState(() => resolveActiveHiddenBuiltins());
 
   const [roleRules, setRoleRules] = useState(() => resolveActiveRules());
+
+  // The typed times as the speech will carry them, null while they are out of order.
+  const typedTiming = useMemo(
+    () => (typedTimes && timesInOrder(typedTimes) ? timingFor({ role: 'Custom', rules: typedTimes }, roleRules) : null),
+    [typedTimes, roleRules],
+  );
 
   const [customRoleOrder, setCustomRoleOrder] = useState(() => resolveActiveRoleOrder());
 
@@ -461,8 +466,8 @@ export function TimerProvider({ children }) {
   const finishCurrentSpeech = useCallback(() => {
     if (currentSpeaker && elapsedTime > 0) {
       // Times typed a moment ago count, though the card was still waiting for them.
-      const rules = typedTimesDue ?? currentSpeaker.rules;
-      const color = typedTimesDue ? calculateStatus(elapsedTime, rules) : currentStatus;
+      const rules = typedTiming?.rules ?? currentSpeaker.rules;
+      const color = typedTiming ? calculateStatus(elapsedTime, rules) : currentStatus;
       const grace = rules ? (rules.graceAfterRed ?? getDefaultGraceAfterRed(currentSpeaker.role)) : 30;
       const disqualified = rules ? elapsedTime > rules.red + grace : false;
       let comment = '';
@@ -486,7 +491,7 @@ export function TimerProvider({ children }) {
       resetTimer();
       releaseSpeaker();
     }
-  }, [currentSpeaker, typedTimesDue, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, releaseSpeaker, formatPassedRedComment, formatBeforeGreenComment]);
+  }, [currentSpeaker, typedTiming, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, releaseSpeaker, formatPassedRedComment, formatBeforeGreenComment]);
 
   // An idle speaker shows the rules START will use, as in the Zoom app: after an
   // edit of the saved rules, wherever it was made, the copy they carry is old. A
@@ -496,24 +501,29 @@ export function TimerProvider({ children }) {
     if (idle) setCurrentSpeaker((prev) => withRoleRules(prev, roleRules));
   }, [idle, roleRules]);
 
-  // The speech under way takes the times typed for it, its clock untouched, and
-  // shows the colour they give: past a new time, or back before it.
+  // The speech under way takes the times typed for it, its clock untouched. Returns
+  // the colour they give when it is another one: past a new time, or back before it.
+  const takeTypedTimes = useCallback(() => {
+    if (!typedTiming) return null;
+    setTypedTimes(null);
+    setCurrentSpeaker((prev) => ({ ...prev, ...typedTiming }));
+    // Here as well: a tick before the next render would put the old colour back.
+    currentSpeakerRef.current = { ...currentSpeakerRef.current, ...typedTiming };
+    const status = calculateStatus(liveElapsedRef.current, typedTiming.rules);
+    if (status === previousStatusRef.current) return null;
+    previousStatusRef.current = status;
+    setCurrentStatus(status);
+    return status;
+  }, [typedTiming]);
+
   useEffect(() => {
-    if (!typedTimesDue) return undefined;
+    if (!typedTiming) return undefined;
     const pause = setTimeout(() => {
-      const timing = timingFor({ role: 'Custom', rules: typedTimesDue }, roleRules);
-      setTypedTimes(null);
-      setCurrentSpeaker((prev) => ({ ...prev, ...timing }));
-      // Here as well: a tick before the next render would put the old colour back.
-      currentSpeakerRef.current = { ...currentSpeakerRef.current, ...timing };
-      const status = calculateStatus(liveElapsedRef.current, timing.rules);
-      if (status === previousStatusRef.current) return;
-      previousStatusRef.current = status;
-      setCurrentStatus(status);
-      setPageBackgroundFromStatus(status);
+      const status = takeTypedTimes();
+      if (status) setPageBackgroundFromStatus(status);
     }, TYPING_PAUSE_MS);
     return () => clearTimeout(pause);
-  }, [typedTimesDue, roleRules]);
+  }, [typedTiming, takeTypedTimes]);
 
   const updateRoleRules = useCallback((role, rules) => {
     setRoleRules(prev => {
@@ -622,6 +632,7 @@ export function TimerProvider({ children }) {
     setTimesByHand,
     typedTimes,
     setTypedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,
@@ -661,6 +672,7 @@ export function TimerProvider({ children }) {
     waitingSpeakerIds,
     timesByHand,
     typedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,

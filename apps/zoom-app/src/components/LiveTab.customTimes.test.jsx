@@ -561,6 +561,45 @@ describe("the times of a Custom speech under way, today's look (#384)", () => {
     expect([phase(), onVideo()]).toEqual(['Green phase (ends at 00:45)', 'green']);
   });
 
+  it('typed right before a swatch is pressed in a pause, they show once it is released', () => {
+    speakFor(20);
+    press('stop');
+    look.set('green', 15);
+    fireEvent.click(control('preview-red'));
+    typingPauses();
+    expect(phase()).toBe('Red phase');
+    // Red only: the video never has the speech's own colour while the swatch is held.
+    expect(new Set(applyOverlay.mock.calls.map(([url]) => url))).toEqual(new Set(['/backgrounds/red.png']));
+    fireEvent.click(control('preview-red'));
+    expect([phase(), onVideo()]).toEqual(['Green phase (ends at 00:45)', 'green']);
+  });
+
+  it('typed right before the app closes, they come back with the speech', () => {
+    speakFor(20);
+    setTimes({ green: 15, red: 90 });
+    view.unmount();
+    view = render(panel('today'));
+    expect(fields()).toEqual([15, 45, 90]);
+    expect([ctx.isRunning, phase(), onVideo()]).toEqual([true, 'Green phase (ends at 00:45)', 'green']);
+  });
+
+  it('out of order when the app closes, the speech comes back with the times it had', () => {
+    speakFor(20);
+    setTimes({ red: 90, green: 200 });
+    view.unmount();
+    view = render(panel('today'));
+    expect(fields()).toEqual([30, 45, 60]);
+    expect([ctx.isRunning, phase()]).toEqual([true, 'Blue phase (ends at 00:30)']);
+  });
+
+  it('with Green at 0, the panel says why the speech does not take them', () => {
+    speakFor(20);
+    look.set('green', 0);
+    typingPauses();
+    expect(document.body).toHaveTextContent('Green must be greater than 0');
+    expect([fields(), phase()]).toEqual([[0, 45, 60], 'Blue phase (ends at 00:30)']);
+  });
+
   it('changed during a pause, they are there after RESET, for the next speech', () => {
     speakFor(20);
     press('stop');

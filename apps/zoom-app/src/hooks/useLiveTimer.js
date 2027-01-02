@@ -52,6 +52,7 @@ export function useLiveTimer() {
     setTimesByHand,
     typedTimes,
     setTypedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -863,8 +864,10 @@ export function useLiveTimer() {
 
   // Just the state: the overlay effect pushes the swatch and, when it is toggled
   // back off, takes it down again. Pushing from here as well used to fight that
-  // effect, which reapplied the timer's own status a render later.
+  // effect, which reapplied the timer's own status a render later. Times typed a
+  // moment ago go on the clock first, or their colour would cover the swatch.
   const handlePreviewColor = (color) => {
+    takeTypedTimes();
     setPreviewColor((held) => (held === color ? null : color));
   };
 

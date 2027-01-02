@@ -32,3 +32,16 @@ test('a Custom time changed during the speech applies to it, and the clock runs 
   await page.goto('/zoom/');
   await expectCustomChangeKeepsSpeech(page);
 });
+
+test('a Custom time typed right before the app reloads comes back with the speech (#384)', async ({ page }) => {
+  const red = page.locator('[data-ph-capture-attribute-control="time-red-seconds"]');
+  await page.goto('/zoom/');
+  await page.locator('select').selectOption('Custom');
+  await page.getByRole('button', { name: 'seconds', exact: true }).click();
+  await page.getByRole('button', { name: 'START' }).click();
+  await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+  await red.fill('90');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+  await expect(red).toHaveValue('90');
+});

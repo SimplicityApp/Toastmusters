@@ -157,7 +157,7 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 ## Not covered
 - Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
   and no longer stops the clock, in `useLiveTimer.js`. It adds a card push when the new times change the colour, the same push as at START:
-  the cards are the same, each at its time;
+  the cards are the same, each at its time. A swatch pressed right after the typing is the only card pushed;
   no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
   It only changes which times a Custom speech has: the cards are the same, each at its time;

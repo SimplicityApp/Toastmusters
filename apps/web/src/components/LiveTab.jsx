@@ -54,6 +54,7 @@ export default memo(function LiveTab({ onTimerStart }) {
     setTimesByHand,
     typedTimes,
     setTypedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -435,9 +436,11 @@ export default memo(function LiveTab({ onTimerStart }) {
   }, [roleOnClock, roleRules]);
 
   const handlePreviewColor = (color) => {
+    // Times typed a moment ago go on the clock first, or their colour would cover the swatch.
+    takeTypedTimes();
     if (color === previewColor) {
       setPreviewColor(null);
-      setPageBackgroundFromStatus('blue');
+      setPageBackgroundFromStatus(currentStatus);
     } else {
       setPreviewColor(color);
       setPageBackgroundFromStatus(color);
@@ -534,8 +537,8 @@ export default memo(function LiveTab({ onTimerStart }) {
             <TimeInput layout="inline" label="Red" value={customRules.red} onChange={(v) => handleCustomRuleChange('red', v)} />
             <TimeInput layout="inline" label="Grace" value={customRules.graceAfterRed ?? DEFAULT_CUSTOM_RULES.graceAfterRed} onChange={(v) => handleCustomRuleChange('graceAfterRed', v)} />
           </div>
-          {(customRules.yellow <= customRules.green || customRules.red <= customRules.yellow) && (
-            <div className="text-xs text-red-600">Yellow &gt; Green, Red &gt; Yellow</div>
+          {!timesInOrder(customRules) && (
+            <div className="text-xs text-red-600">Green &gt; 0, Yellow &gt; Green, Red &gt; Yellow</div>
           )}
         </div>
       )}

@@ -574,7 +574,7 @@ so `verified_at`, `verified_on` and `status` stay as they are.
 ## Not covered
 - Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
   and no longer stops the clock, in `TimerContext.jsx`. A Custom row's own times stay with the row when they are changed during its speech.
-  What an import reads and how many rows it adds are the same;
+  The saved session has a valid time typed right before the app closed. What an import reads and how many rows it adds are the same;
   no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): an imported row whose role is Custom follows a later edit of
   the saved Custom times until someone sets others on it, and the Agenda tab's form starts on the saved Custom times. What an

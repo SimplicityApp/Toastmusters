@@ -518,6 +518,25 @@ describe('web Live tab: the times of a Custom speech under way (#384)', () => {
     expect([phase(), onPage()]).toEqual(['Green phase (ends at 00:45)', 'green']);
   });
 
+  it('typed right before a swatch is pressed in a pause, they show once it is released', () => {
+    speakFor(20);
+    press('stop');
+    set('green', 15);
+    fireEvent.click(control('preview-red'));
+    typingPauses();
+    expect([phase(), onPage()]).toEqual(['Red phase', 'red']);
+    fireEvent.click(control('preview-red'));
+    expect([phase(), onPage()]).toEqual(['Green phase (ends at 00:45)', 'green']);
+  });
+
+  it('with Green at 0, the panel says why the speech does not take them', () => {
+    speakFor(20);
+    set('green', 0);
+    typingPauses();
+    expect(document.body).toHaveTextContent('Green > 0, Yellow > Green, Red > Yellow');
+    expect([fields(), phase()]).toEqual([[0, 45, 60], 'Blue phase (ends at 00:30)']);
+  });
+
   it('changed during a pause, they are there after RESET, for the next speech', () => {
     speakFor(20);
     press('stop');

@@ -219,7 +219,8 @@ Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom f
 
 ## Not covered
 - Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
-  and no longer stops the clock, in `useLiveTimer.js`. Nothing about polls or the chat calls changes;
+  and no longer stops the clock, in `useLiveTimer.js`, and a preview swatch puts a time typed right before it on the clock. Nothing about
+  polls or the chat calls changes;
   no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
   Nothing about polls or the chat calls changes;
