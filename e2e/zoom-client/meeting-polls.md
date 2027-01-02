@@ -218,6 +218,9 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): MP-01 (B free: POLL🔒, 'Running a poll is a Pro feature. Voting is free…', setup greyed, Upgrade to Pro opens the guest Upgrade dialog; `upgrade_prompt_shown` `polls`; the direct 402 not checked), MP-15 (Invite everyone: a second press while Zoom's prompt was open showed 'Could not send the invitation…'; Allow sent it; B found the poll and LIVE showed 'A poll is open in this meeting. Vote now'), MP-17 (B voted as a guest: A's split 'guest 1'; `poll_vote_cast` `guest`) and MP-08 (Show on Stage → 'The winners are on the Stage…' toast and Hide from Stage; the Full-Screen stage showed the winners over the art; Screenshare → B's screen showed it; back on POLL at setup the 'The poll winners are on the Stage.' bar, and Hide from Stage removed it) passed. `poll_invite_sent` is still never recorded (#197). MP-16 needs B to approve the dev app: not possible on dev. Seen: closing the Full-Screen stage left A in Timer Only, not Timer + Camera.
 
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
+  Nothing about polls or the chat calls changes;
+  no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
   min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: nothing about polls or the chat calls changes;
   no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.

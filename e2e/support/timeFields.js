@@ -165,3 +165,28 @@ export async function expectOneTimeFormat(page) {
   await page.locator('select').selectOption('Custom');
   await expectFormat(custom, 'seconds', 4);
 }
+
+/**
+ * Times set by hand for the Custom role stay after another tab was open (#379):
+ * in the fields, on the card before START, and for the speech START begins. The
+ * same in the web app and the Zoom app's old look. Needs the Timer tab open.
+ * `showPanel` brings the panel back after START, which puts it away on the web.
+ */
+export async function expectCustomTimesStay(page, showPanel = async () => {}) {
+  const times = { Green: '15', Yellow: '30', Red: '45' };
+  const card = page.getByText('Blue phase (ends at 00:15)');
+  await page.locator('select').selectOption('Custom');
+  await page.getByRole('button', { name: 'seconds', exact: true }).click();
+  for (const [label, seconds] of Object.entries(times)) await row(page, label).fill(seconds);
+
+  await page.getByRole('button', { name: 'REPORT' }).click();
+  await expect(page.locator('select')).toHaveCount(0);
+  await page.getByRole('button', { name: 'LIVE' }).click();
+
+  for (const [label, seconds] of Object.entries(times)) await expect(row(page, label)).toHaveValue(seconds);
+  await expect(card).toBeVisible();
+  await page.getByRole('button', { name: 'START' }).click();
+  await showPanel();
+  await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+  await expect(card).toBeVisible();
+}

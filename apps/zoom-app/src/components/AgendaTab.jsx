@@ -145,6 +145,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
     setNewSpeakerRole,
     customRules,
     setCustomRules,
+    roleRules,
     timeInputMode,
     showDeleteConfirm,
     setShowDeleteConfirm,
@@ -183,7 +184,7 @@ export default memo(function AgendaTab({ onSwitchToLive }) {
             setEditItem(null);
             setNewSpeakerName('');
             setNewSpeakerRole(defaultRole);
-            setCustomRules({ ...DEFAULT_CUSTOM_RULES });
+            setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...roleRules.Custom });
             setShowAddModal(true);
           }}
           className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors"

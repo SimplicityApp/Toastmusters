@@ -3,7 +3,7 @@ import { AlertTriangle, Check, ClipboardList, GripVertical, Info, Pencil, Plus, 
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode } from '@toastmaster-timer/shared';
+import { AGENDA_FILE_ACCEPT, DEFAULT_CUSTOM_RULES, saveTimeInputMode, withRoleRules } from '@toastmaster-timer/shared';
 import AgendaImportPanel from '@toastmaster-timer/ui/AgendaImport';
 import CreateRolesPanel, { CreateRolesOffer } from '@toastmaster-timer/ui/CreateRolesPanel';
 import { useTimer } from '../context/TimerContext';
@@ -21,7 +21,7 @@ const SECONDARY = 'flex items-center justify-center gap-2 rounded-xl border bord
 /** One agenda row (board B-G02): drag dots, the name, what the row is set to, and edit / remove on hover. */
 function AgendaRow({ item, isActive, needsRole, done, roleOptions, roleRules, onPickRole, onEdit, onDelete, onClick }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
-  const rules = roleRules[item.role] || item.rules;
+  const { rules } = withRoleRules(item, roleRules);
   const roleText = item.role === 'Short Roles' && item.originalShortRole ? `Short Roles - ${item.originalShortRole}` : item.role;
 
   return (
@@ -133,7 +133,7 @@ export default memo(function AgendaTabB({ onSwitchToLive }) {
     a.setEditItem(null);
     a.setNewSpeakerName('');
     a.setNewSpeakerRole(a.defaultRole);
-    a.setCustomRules({ ...DEFAULT_CUSTOM_RULES });
+    a.setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...roleRules.Custom });
     a.setShowAddModal(true);
   };
   const closeAdd = () => {

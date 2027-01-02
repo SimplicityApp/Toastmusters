@@ -24,6 +24,7 @@ automated:
   - apps/zoom-app/src/utils/zoomSdk.test.js
   - apps/zoom-app/src/components/LiveTab.test.jsx
   - apps/zoom-app/src/components/LiveTab.firstPick.test.jsx
+  - apps/zoom-app/src/components/LiveTab.customTimes.test.jsx
   - apps/zoom-app/src/hooks/useLiveTimer.test.jsx
   - e2e/zoom.speaker-entry.spec.js
   - apps/zoom-app/src/components/LiveTab.speakerEntry.test.jsx
@@ -450,7 +451,39 @@ Expect:
 - `card_color_applied` has that size in `camera_width` and `camera_height`, and `camera_size_source: reported`.
 Evidence: a screenshot of the video for each part; the saved size before and after each refresh; the event's properties.
 
+### TC-32 · auto · Times set for the Custom role stay, and the card shows the times START uses (#379)
+Needs Custom in the role dropdown; a club's list may leave it out, so use a device on a list that has it. Today's panel,
+Timer + Camera, count-up shown, "seconds", the saved Custom times at 30, 45 and 60.
+Do:
+1. Role Custom: set Green 15, Yellow 30, Red 45. Open Report, then Live. Press START, let it pass 0:45, Finish.
+2. Edit timing rules, set Custom's Green to 20, Save. Pick any other role, then Custom again.
+3. Agenda tab, Add Item `Own Times`, role Custom; look at the times, set 15, 30, 45 and add. Pick them on Live, change the
+   name to `Own Times 2`, press Return. Press START, Finish after about 3 s.
+4. Agenda tab, Add Item `Staged`, any role but Custom. Pick them on Live, pick Custom, set Green 10, open Report, then Live.
+   Press "Update Staged on the agenda".
+5. Set Custom's saved Green back to 30.
+6. Role Custom: set 15, 30, 45 again. Add a speaker `Run 1` on Live, press START, add `Run 2` during the speech, Finish. Do the
+   same with `Run 2` on the clock and `Run 3` added.
+Expect:
+- 1: after Report the fields still read 15, 30, 45 and the phase line "Blue phase (ends at 00:15)". On the video green comes at
+  0:15, yellow at 0:30 and red at 0:45, not at 0:30, 0:45 and 1:00. After Finish the fields keep those times.
+- 2: after Save the fields still read 15, 30, 45: they were set by hand. After the other role they read 20, 45, 60 and the
+  phase line says 00:20.
+- 3: the form starts on 20, 45, 60, the saved times. On Live the fields read 15, 30, 45 and the phase line 00:15, before the
+  new name and after it. After Finish they read 20, 45, 60 and 00:20: an agenda row's own times go with its speaker.
+- 4: after Report the role is still Custom with Green 10 and "Unsaved changes"; only Update puts 00:10 on the phase line.
+- 6: `Run 2` and `Run 3` both come up with 15, 30, 45 in the fields and 00:15 on the phase line.
+Evidence: a screenshot of the tab after each part, and of the video at 0:16, 0:31 and 0:46 in part 1.
+Then: delete the five agenda rows.
+
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): Custom's times live with the speaker on the clock instead of in the
+  Live tab, which a tab switch takes down. TC-32 is new for it. No SDK call is added or moved, but the thresholds START uses can
+  differ from before, so TC-32 part 1 wants a real run; not run yet. Stand-ins: `LiveTab.customTimes.test.jsx` (both looks) and
+  "times set for the Custom role stay after another tab was open (#379)" in `e2e/zoom.time-fields.spec.js`, Chromium and WebKit. Also, a
+  row loaded after a rules edit shows the edited times on the phase line at once, where it showed its old copy until START
+  (`TimerContext.test.jsx`). "Switch to quick timing" before a speech leaves a Custom row's own times with the row, and a new name given on
+  the Agenda tab no longer changes the times of a speech under way. TC-14 and TC-15 read the same as before. Not rerun.
 - Reviewed against #374 (`fix/374-role-picked-at-load`, 2027-01-01): `useLiveTimer.js` sets the default role before the panel
   can be used instead of a moment after it is drawn, so a role picked in that moment stays. The SDK calls that set the card, the
   count-up and the callbacks at load are the same, in the same order. Every step that picks a role (TC-02 on) picks it long after the panel is drawn, so no step moves.

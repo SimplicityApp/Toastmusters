@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { PANEL_WIDTHS, expectOneTimeFormat, expectQuickTimeFields, expectRulesFieldsApart } from './support/timeFields.js';
+import { PANEL_WIDTHS, expectCustomTimesStay, expectOneTimeFormat, expectQuickTimeFields, expectRulesFieldsApart } from './support/timeFields.js';
 
 test('the arrows of a time field move the seconds by 15, and any second can be typed (#335)', async ({ page }) => {
   await page.goto('/zoom/');
@@ -20,4 +20,9 @@ for (const width of PANEL_WIDTHS) {
 test('the time format changes in the rules window, on the Timer tab and in the Agenda tab together (#348)', async ({ page }) => {
   await page.goto('/zoom/');
   await expectOneTimeFormat(page);
+});
+
+test('times set for the Custom role stay after another tab was open (#379)', async ({ page }) => {
+  await page.goto('/zoom/');
+  await expectCustomTimesStay(page);
 });

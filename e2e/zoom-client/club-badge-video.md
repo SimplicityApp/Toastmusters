@@ -91,6 +91,9 @@ every shot (1, 2, 3, 5, 8 and 25 s) and Zoom raised no prompt. BV-01, BV-02 and 
 test-runs/2026-12-30-camera-size-346/run.md.
 
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
+  It only changes which times a Custom speech has: the badge is unchanged;
+  no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): `useLiveTimer.js` reads
   min:sec or seconds from the shared setting instead of a copy of its own. It only says how times are typed: the badge is unchanged;
   no step moves. `e2e/zoom.time-fields.spec.js` and `e2e/zoom.new-look.spec.js` ("… together (#348)") stand in. Not rerun.

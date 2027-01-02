@@ -93,6 +93,22 @@ test('Try the new look keeps design B across reloads; ⋯ → Back to the old lo
   await expect(page.getByTestId('timer-card')).toBeVisible();
 });
 
+test('times set for the Custom role stay when the panel changes look (#379)', async ({ page }) => {
+  await openPanel(page);
+  await page.locator('select').selectOption('Custom');
+  await page.getByRole('button', { name: 'seconds', exact: true }).click();
+  for (const [field, seconds] of [['green', '15'], ['yellow', '30'], ['red', '45']]) {
+    await page.locator(`[data-ph-capture-attribute-control="time-${field}-seconds"]`).fill(seconds);
+  }
+  await offer(page).getByRole('button', { name: 'Try the new look' }).click();
+
+  const card = page.getByTestId('timer-card');
+  await expect(card).toContainText('Ready · green at 0:15');
+  await expect(page.getByLabel('Green', { exact: true })).toHaveValue('15');
+  await card.getByRole('button', { name: 'Start' }).click();
+  await expect(card).toContainText('Blue · green at 0:15');
+});
+
 test('turning new_look off sends a device that tried it back to today\'s panel', async ({ page }) => {
   await openPanel(page);
   await offer(page).getByRole('button', { name: 'Try the new look' }).click();

@@ -104,6 +104,17 @@ describe('the new-look Agenda tab', () => {
     expect(within(sheet).getByRole('button', { name: 'Add speakers' })).toBeDisabled();
   });
 
+  it('shows the own times of a Custom speaker, and starts a new one on the saved times (#379)', () => {
+    localStorage.setItem('toastmaster_role_rules', JSON.stringify({ Custom: { green: 90, yellow: 120, red: 150, graceAfterRed: 15 } }));
+    seedAgenda([{ id: 'c', name: 'Cy', role: 'Custom', rules: { green: 15, yellow: 30, red: 45, graceAfterRed: 15 }, completed: false }]);
+    wrap(<AgendaTabB />);
+    expect(screen.getByRole('button', { name: 'Put Cy on the timer' })).toHaveTextContent('Custom · 0:15 · 0:30 · 0:45');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Role' }), { target: { value: 'Custom' } });
+    expect(screen.getByRole('textbox', { name: 'Green' })).toHaveValue('1:30');
+  });
+
   it('reads a table of roles and names and counts it before adding it', () => {
     wrap(<AgendaTabB />);
     fireEvent.click(screen.getByRole('button', { name: 'Paste your agenda' }));

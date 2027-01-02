@@ -555,6 +555,60 @@ describe('TimerContext', () => {
     });
   });
 
+  it.each([
+    ['a paste', (timer) => timer.importAgendaText('Alice (Custom)\nBob (Standard Speech)')],
+    ['an AI read', (timer) => timer.importAgendaItems([{ name: 'Alice', role: 'Custom' }])],
+  ])('a Custom speaker from %s follows an edit of the saved times: nobody set others by hand (#379)', (_, importRows) => {
+    const edited = { green: 20, yellow: 50, red: 70, graceAfterRed: 30 };
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    act(() => { importRows(result.current); });
+    act(() => { result.current.updateRoleRules('Custom', edited); });
+    act(() => { result.current.loadSpeakerFromAgenda(result.current.agenda[0].id); });
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Alice', role: 'Custom', rules: edited });
+  });
+
+  it.each([
+    ['a role at its saved rules', { name: 'Alice', role: 'Ice Breaker' }, null],
+    ['Custom at the saved times', { name: 'Alice', role: 'Custom' }, null],
+    ['Custom with times set by hand on the timer', { name: 'Alice', role: 'Custom' }, { green: 15, yellow: 30, red: 45, graceAfterRed: 15 }],
+  ])('a new name from the Agenda tab leaves the times of a speech under way: %s (#379)', (_, speaker, byHand) => {
+    const edited = { green: 90, yellow: 120, red: 150, graceAfterRed: 30 };
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    let id;
+    act(() => { id = result.current.addToAgenda(speaker, { activate: true }); });
+    if (byHand) act(() => { result.current.setCurrentSpeaker({ ...speaker, rules: byHand }); });
+    const started = result.current.currentSpeaker.rules;
+    act(() => { result.current.startTimer(); });
+    act(() => { result.current.updateRoleRules(speaker.role, edited); });
+
+    // The form sends the times it shows for Custom, which are the edited ones now.
+    act(() => { result.current.updateAgendaItem(id, { ...speaker, name: 'Alicia', ...(speaker.role === 'Custom' && { rules: edited }) }); });
+    expect(result.current.agenda[0].name).toBe('Alicia');
+    expect(result.current.currentSpeaker).toMatchObject({ name: 'Alicia', rules: started });
+
+    // New times are meant for the speech under way too.
+    const longer = { green: 200, yellow: 220, red: 240, graceAfterRed: 30 };
+    act(() => { result.current.updateAgendaItem(id, { name: 'Alicia', role: 'Custom', rules: longer }); });
+    expect(result.current.currentSpeaker).toMatchObject({ role: 'Custom', rules: longer });
+    expect(result.current.isRunning).toBe(true);
+  });
+
+  it('a Custom row with times of its own keeps them on the clock, even if they are the saved ones when it is loaded (#379)', () => {
+    const own = { id: 'c', name: 'Cy', role: 'Custom', rules: DEFAULT_ROLE_RULES.Custom, completed: false };
+    localStorage.setItem('toastmaster_agenda', JSON.stringify([own, { ...own, id: 'd', name: 'Dee', savedTimes: true }]));
+    const edited = { green: 90, yellow: 120, red: 150, graceAfterRed: 30 };
+    const { result } = renderHook(() => useAllTimer(), { wrapper });
+    for (const [id, saved, now] of [['c', edited, own.rules], ['d', own.rules, own.rules], ['d', edited, edited]]) {
+      act(() => { result.current.loadSpeakerFromAgenda(id); });
+      act(() => { result.current.updateRoleRules('Custom', saved); });
+      expect(result.current.currentSpeaker.rules).toEqual(now);
+      // Picked again, the row says the same.
+      act(() => { result.current.loadSpeakerFromAgenda(id); });
+      expect(result.current.currentSpeaker.rules).toEqual(now);
+      act(() => { result.current.updateRoleRules('Custom', own.rules); });
+    }
+  });
+
   // ---------------------------------------------------------------------------
   // importAgendaText
   // ---------------------------------------------------------------------------

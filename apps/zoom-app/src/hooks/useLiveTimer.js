@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, OVERLAY_TIME_SCALE_MIN, OVERLAY_TIME_SCALE_MAX, OVERLAY_TIME_SCALE_STEP, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
@@ -48,6 +48,8 @@ export function useLiveTimer() {
     releasedRowId,
     waitingSpeakerIds,
     setReleasedRowId,
+    timesByHand,
+    setTimesByHand,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -83,7 +85,14 @@ export function useLiveTimer() {
   // field. Synced settings, shared by both looks and the web Live tab.
   const [speakerInsertPosition, setSpeakerInsertPosition] = useState(loadSpeakerInsertPosition);
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
-  const [customRules, setCustomRules] = useState({ ...DEFAULT_CUSTOM_RULES });
+  // Custom's times: the speaker's own once Custom is on the clock, so that the
+  // fields, the card and START say the same, and a tab switch, which unmounts this
+  // tab, loses none (#379). Otherwise those set by hand for a Custom role staged on
+  // the loaded row, which only Update gives to the speaker, or the role's saved ones.
+  const customRules = {
+    ...DEFAULT_CUSTOM_RULES,
+    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
+  };
   // Break Time counts down from this. Not persisted: 10 minutes is the meeting
   // norm, and a club that broke for 5 yesterday should not silently break for
   // 5 forever.
@@ -393,7 +402,7 @@ export function useLiveTimer() {
     }
   }, [roleRules, selectedRole, currentSpeaker, setCurrentSpeaker]); // Include all dependencies
 
-  // Update local state when currentSpeaker changes (but preserve custom rules if Custom role).
+  // Update local state when currentSpeaker changes.
   // START sets the loaded speaker again (a new object, same row, name and role),
   // which must not wipe an edit staged for Update; any other change refills the
   // fields. Seeded so a draft restored on mount survives the first run.
@@ -413,29 +422,16 @@ export function useLiveTimer() {
         setSelectedRole(currentSpeaker.role);
       }
       isLocalNameEdit.current = false;
-      // If custom role and has custom rules, update local state (merge so missing graceAfterRed is filled)
-      if (currentSpeaker.role === 'Custom' && currentSpeaker.rules) {
-        setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...currentSpeaker.rules });
-      }
       // A break loaded from the agenda carries its length in its rules; the
       // picker has to show that length, not whatever was picked last.
       if (currentSpeaker.role === BREAK_ROLE && currentSpeaker.rules?.red) {
         setBreakSeconds(currentSpeaker.rules.red);
       }
-      // If switching to Custom role but no rules yet, keep current customRules (don't reset)
     } else {
       setSpeakerName('');
       setSelectedRole(defaultRole);
-      // Don't reset custom rules here - they should persist until explicitly changed
     }
   }, [currentSpeaker]);
-
-  // When switching to Custom role for the first time, use the default from roleRules (merge for graceAfterRed)
-  useEffect(() => {
-    if (selectedRole === 'Custom' && roleRules['Custom']) {
-      setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...roleRules['Custom'] });
-    }
-  }, [selectedRole, roleRules]);
 
   // Set up log callback for zoomSdk
   useEffect(() => {
@@ -621,13 +617,13 @@ export function useLiveTimer() {
       loadSpeakerFromAgenda(item.id);
       return;
     }
-    const rules = item.role === 'Custom' ? customRules : undefined;
+    const rules = item.role === 'Custom' ? rulesFor('Custom') : undefined;
     setCurrentSpeaker({ name: item.name, role: item.role, ...(rules && { rules }) });
   };
 
-  /** The rules a role carries on the speaker: Custom's by hand, Break's from its length. */
+  /** The rules a role carries on the speaker: Custom's if set by hand here, Break's from its length. */
   const rulesFor = (role) =>
-    role === 'Custom' ? customRules : role === BREAK_ROLE ? deriveBreakRules(breakSeconds) : undefined;
+    role === 'Custom' ? (selectedRole === 'Custom' && timesByHand) || undefined : role === BREAK_ROLE ? deriveBreakRules(breakSeconds) : undefined;
 
   /**
    * Put a speaker on the agenda from the add panel (or "Save to the agenda", or
@@ -702,8 +698,8 @@ export function useLiveTimer() {
     if (!changes) return;
     const name = changes.name ?? loadedRow.name;
     const role = changes.role ?? loadedRow.role;
-    // A rename keeps the row's own rules (a break's length, a custom set).
-    const rules = changes.role ? rulesFor(role) : loadedRow.rules;
+    // A rename brings no rules, which leaves the row's own and those on the clock alone.
+    const rules = changes.role && rulesFor(role);
     updateAgendaItem(loadedRow.id, { name, role, ...(rules && { rules }) });
     showToast(`Updated ${name} on the agenda`, 'success');
   };
@@ -743,9 +739,14 @@ export function useLiveTimer() {
   const handleSwitchToQuickTiming = () => {
     if (!loadedRow) return;
     setReleasedRowId(loadedRow.id);
-    clearActiveSpeaker();
     setSpeakerName('');
-    updateSpeakerName('');
+    // Before a speech, the row's own times stay with the row.
+    if (speechActive) {
+      clearActiveSpeaker();
+      updateSpeakerName('');
+    } else {
+      releaseSpeaker();
+    }
     (window.requestIdleCallback || setTimeout)(() => trackEvent('quick_timing_switched', { overlay_mode: overlayMode }));
   };
 
@@ -777,6 +778,7 @@ export function useLiveTimer() {
   const handleRoleChange = (role) => {
     const previousRole = selectedRole;
     setSelectedRole(role);
+    if (previousRole !== role) setTimesByHand(null);
     // Custom and Break carry their rules on the speaker: Custom's are edited by
     // hand, Break's are derived from the length picked below.
     const rules = rulesFor(role);
@@ -811,8 +813,8 @@ export function useLiveTimer() {
 
   const handleCustomRuleChange = (field, value) => {
     const newRules = { ...customRules, [field]: value };
-    setCustomRules(newRules);
-
+    // Typed back to the saved times, none are set by hand.
+    setTimesByHand(timingFor({ role: 'Custom', rules: newRules }, roleRules).savedTimes ? null : newRules);
     // If Custom is on the clock, update immediately (name is optional). A Custom
     // role staged for a loaded row takes these rules on Update instead.
     if (selectedRole === 'Custom' && (!loadedRow || currentSpeaker?.role === 'Custom')) {

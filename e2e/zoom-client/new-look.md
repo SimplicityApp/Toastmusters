@@ -33,6 +33,7 @@ automated:
   - apps/zoom-app/src/b/TopBar.test.jsx
   - apps/zoom-app/src/b/Sheet.test.jsx
   - apps/zoom-app/src/b/AgendaReport.test.jsx
+  - apps/zoom-app/src/components/LiveTab.customTimes.test.jsx
   - apps/zoom-app/src/b/Phase3.test.jsx
   - apps/zoom-app/src/hooks/useNewLook.test.js
   - e2e/zoom.new-look.speakers.spec.js
@@ -623,7 +624,28 @@ Evidence: screenshot of the menu; PostHog `new_look_tried`, then `new_look_resto
 `toastmaster_new_look_try_closed` and `toastmaster_old_look_note_closed`. Not run in the real
 client when added (2026-12-24): see the first note under Not covered.
 
+### NL-34 · auto · Times set for the Custom role stay across tabs and looks, and the card shows them (#379)
+Needs Custom in the role list, as timer-core TC-32, with its saved times at 0:30, 0:45 and 1:00. Timer + Camera.
+Do:
+1. Timer tab, role Custom: Green 0:15, Yellow 0:30, Red 0:45. Open Report, then Timer. Read the card, press Start, let it pass
+   0:45, Finish.
+2. ⋯ → Back to the old look, read the fields, set Green to 0:20 there, then "Use the new look".
+3. Agenda tab, add `Own Times`, role Custom; look at the times, set Green 0:25 and add. Read the row.
+Expect:
+- 1: after Report the fields still read 0:15, 0:30, 0:45 and the card "Ready · green at 0:15". On the video green comes at 0:15,
+  yellow at 0:30 and red at 0:45.
+- 2: today's panel shows the same three times; back in the new look the card says "Ready · green at 0:20".
+- 3: the form starts on the saved 0:30, 0:45, 1:00. The row shows its own 0:25, not the saved 0:30.
+Evidence: screenshots of the card after each part, and of the video at 0:16, 0:31 and 0:46 in part 1.
+Then: delete the agenda row.
+
 ## Not covered
+- Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): Custom's times live with the speaker on the clock instead of in the
+  Timer tab, so a tab visit or a change of look loses none, and the card and Start read the same ones. An agenda row shows
+  its own Custom times, and the Agenda tab's form starts on the saved ones. NL-34 is new for it; its part 1 wants a real run, as the
+  thresholds Start uses can differ from before; not run yet. Stand-ins: `e2e/zoom.new-look.spec.js` and
+  `e2e/zoom.new-look.try.spec.js` ("… (#379)"), in Chromium and WebKit, `LiveTab.customTimes.test.jsx` (both looks) and
+  `b/AgendaReport.test.jsx`.
 - Reviewed against one time format (`fix/348-shared-time-format`, 2027-01-01, #348): the Timer tab,
   the rules sheet and the Agenda tab's form read min:sec or seconds from one shared setting, where each
   kept its own copy. NL-16 gains a last part for it. No SDK call changes, so not the Zoom-only surface:
