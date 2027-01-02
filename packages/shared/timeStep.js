@@ -1,6 +1,9 @@
 /** How many seconds one press of a time field's arrows moves the time (#335). */
 export const SECONDS_ARROW_STEP = 15;
 
+/** How long the time fields rest before a speech under way takes what was typed (#384). */
+export const TYPING_PAUSE_MS = 1000;
+
 const TYPED_STEP = 1;
 
 const setStep = (step) => (event) => {

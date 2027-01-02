@@ -91,6 +91,10 @@ every shot (1, 2, 3, 5, 8 and 25 s) and Zoom raised no prompt. BV-01, BV-02 and 
 test-runs/2026-12-30-camera-size-346/run.md.
 
 ## Not covered
+- Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
+  and no longer stops the clock, in `useLiveTimer.js`. It adds a card push when the new times change the colour, the same push as at START:
+  the badge is drawn on it as on any other. A swatch pressed right after the typing is the only card pushed;
+  no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
   It only changes which times a Custom speech has: the badge is unchanged;
   no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.

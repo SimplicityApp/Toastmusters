@@ -116,6 +116,11 @@ export function keepsTiming(row, { role, rules }, roleRules) {
   return row?.role === role && (!rules || sameTimes(rules, timingFor(withRoleRules(row, roleRules), roleRules).rules));
 }
 
+/** Whether these times can time a speech: green after 0:00, yellow after green, red after yellow. */
+export function timesInOrder({ green, yellow, red }) {
+  return green > 0 && yellow > green && red > yellow;
+}
+
 /** Default grace (sec) after red before disqualification: 15 for short/table-topics-eval, 30 otherwise */
 export function getDefaultGraceAfterRed(role) {
   return role === 'Short Roles' || role === 'Table Topics Evaluation' ? 15 : 30;

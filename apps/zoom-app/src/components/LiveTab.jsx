@@ -437,6 +437,11 @@ export default memo(function LiveTab({ onStartTour }) {
             <TimeInput layout="inline" label="Red" value={customRules.red} onChange={(v) => handleCustomRuleChange('red', v)} />
             <TimeInput layout="inline" label="Grace" value={customRules.graceAfterRed ?? DEFAULT_CUSTOM_RULES.graceAfterRed} onChange={(v) => handleCustomRuleChange('graceAfterRed', v)} />
           </div>
+          {customRules.green <= 0 && (
+            <div className="text-xs text-red-600 mt-2">
+              Green must be greater than 0
+            </div>
+          )}
           {customRules.yellow <= customRules.green && (
             <div className="text-xs text-red-600 mt-2">
               Yellow must be greater than Green

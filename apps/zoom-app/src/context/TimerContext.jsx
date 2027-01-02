@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, withRoleRules, keepsTiming, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, getDefaultGraceAfterRed, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, withRoleRules, keepsTiming, timesInOrder, TYPING_PAUSE_MS, agendaItemNeedsRole, readAgendaText, readAgendaLines } from '@toastmaster-timer/shared';
 import { calculateStatus, formatTime, getDisplaySeconds } from '@toastmaster-timer/shared';
 import { saveAgenda, loadAgenda, saveReports, loadReports, saveRoleRules, saveRoleOrder, saveHiddenBuiltinRoles, clearAgenda, clearReports, loadRevealFaceWhenIdle, saveTimerSession, loadTimerSession, clearTimerSession } from '@toastmaster-timer/shared';
 import { applyOverlay, removeOverlay, getBackgroundUrl, isOverlayActive, getOverlayMode, isVideoOverlayMode, setOverlayTimeLabel, OVERLAY_MODE_CARD } from '../utils/zoomSdk';
@@ -139,6 +139,11 @@ export function TimerProvider({ children }) {
   // They go on for the next speech and for a speaker added there until another role
   // or an agenda row with other times is picked. A row's own never get here (#379).
   const [timesByHand, setTimesByHand] = useState(null);
+  // Custom's times typed during a Custom speech, null while there are none: in the
+  // fields already, but not on the clock until the typing pauses, so that no
+  // half-typed time changes a colour. Times out of order stay here until they are
+  // in order; the speech keeps those it has (#384).
+  const [typedTimes, setTypedTimes] = useState(null);
   const speakerDraftRef = useRef(null);
   const rememberSpeakerDraft = useCallback((draft) => { speakerDraftRef.current = draft; }, []);
   const recallSpeakerDraft = useCallback(() => speakerDraftRef.current, []);
@@ -169,6 +174,12 @@ export function TimerProvider({ children }) {
     merged[BREAK_ROLE] = deriveBreakRules(DEFAULT_BREAK_SECONDS);
     return merged;
   });
+
+  // The typed times as the speech will carry them, null while they are out of order.
+  const typedTiming = useMemo(
+    () => (typedTimes && timesInOrder(typedTimes) ? timingFor({ role: 'Custom', rules: typedTimes }, roleRules) : null),
+    [typedTimes, roleRules],
+  );
 
   const [customRoleOrder, setCustomRoleOrder] = useState(() => resolveActiveRoleOrder());
 
@@ -302,7 +313,8 @@ export function TimerProvider({ children }) {
       return;
     }
     saveTimerSession({
-      speaker: currentSpeaker,
+      // With the times typed a moment ago: a panel closed now comes back with them.
+      speaker: { ...currentSpeaker, ...typedTiming },
       activeSpeakerId,
       running: isRunning,
       baseElapsed: isRunning ? baseElapsedRef.current : liveElapsedRef.current,
@@ -310,7 +322,7 @@ export function TimerProvider({ children }) {
       savedAt: Date.now(),
     });
     sessionPersistedRef.current = true;
-  }, [isRunning, currentSpeaker, activeSpeakerId]);
+  }, [isRunning, currentSpeaker, typedTiming, activeSpeakerId]);
 
   // --- pick the card back up after a restore ---
   // A fresh webview has pushed nothing, whatever the tile is still showing from
@@ -374,6 +386,7 @@ export function TimerProvider({ children }) {
     setElapsedTime(0);
     setCurrentStatus('blue');
     previousStatusRef.current = 'blue';
+    setTypedTimes(null);
     // Explicitly, because a paused speech being reset changes none of the state
     // the persistence effect watches: isRunning was already false.
     if (sessionPersistedRef.current) {
@@ -525,6 +538,7 @@ export function TimerProvider({ children }) {
       return;
     }
     const timing = timingFor(speaker, roleRules);
+    if (activeSpeakerId === id) setTypedTimes(null);
     setAgenda(prev => prev.map(item => (item.id === id ? { ...item, name: speaker.name, role: speaker.role, ...timing } : item)));
     setCurrentSpeaker(prev => (prev && activeSpeakerId === id ? { ...prev, name: speaker.name, role: speaker.role, ...timing } : prev));
   }, [agenda, roleRules, activeSpeakerId, renameAgendaSpeaker]);
@@ -691,7 +705,9 @@ export function TimerProvider({ children }) {
 
   const finishCurrentSpeech = useCallback(() => {
     if (currentSpeaker && elapsedTime > 0) {
-      const rules = currentSpeaker.rules;
+      // Times typed a moment ago count, though the card was still waiting for them.
+      const rules = typedTiming?.rules ?? currentSpeaker.rules;
+      const color = typedTiming ? calculateStatus(elapsedTime, rules) : currentStatus;
       const grace = rules ? (rules.graceAfterRed ?? getDefaultGraceAfterRed(currentSpeaker.role)) : 30;
       // A break has no disqualification and no under/over commentary: nobody
       // "runs over" a break, the meeting just resumes.
@@ -705,12 +721,12 @@ export function TimerProvider({ children }) {
           comment = formatBeforeGreenComment(elapsedTime, rules.green);
         }
       }
-      const record = addReport({ name: currentSpeaker.name, role: currentSpeaker.role, duration: elapsedTime, color: currentStatus, comments: comment, disqualified });
+      const record = addReport({ name: currentSpeaker.name, role: currentSpeaker.role, duration: elapsedTime, color, comments: comment, disqualified });
       // Queued, not awaited: FINISH hands the timer back to the organizer at
       // once, and a club that cannot be reached right now is a retry rather
       // than anything anybody has to see. A device with no club queues nothing.
       recordSpeech(record, { getToken: getSessionToken });
-      trackEvent('speech_finished', { role: currentSpeaker.role, duration: elapsedTime, final_status: currentStatus });
+      trackEvent('speech_finished', { role: currentSpeaker.role, duration: elapsedTime, final_status: color });
       // Drives the periodic prompt cadence (see PeriodicPrompts); a speech on
       // design B also counts towards the new look's question.
       recordSpeechFinished({ newLook: isNewLookDrawn() });
@@ -719,7 +735,7 @@ export function TimerProvider({ children }) {
       // A next agenda speaker loaded right after this replaces it outright.
       releaseSpeaker();
     }
-  }, [currentSpeaker, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, releaseSpeaker, formatPassedRedComment, formatBeforeGreenComment]);
+  }, [currentSpeaker, typedTiming, elapsedTime, currentStatus, activeSpeakerId, addReport, markCompleted, resetTimer, releaseSpeaker, formatPassedRedComment, formatBeforeGreenComment]);
 
   // An idle speaker shows the rules START will use. Their copy of the role's
   // rules was taken when they were picked, and START looks the role up again,
@@ -731,6 +747,30 @@ export function TimerProvider({ children }) {
     if (isRunning || liveElapsedRef.current > 0) return;
     setCurrentSpeaker((prev) => withRoleRules(prev, roleRules));
   }, [roleRules, isRunning]);
+
+  // The speech under way takes the times typed for it, its clock untouched. Returns
+  // the colour they give when it is another one: past a new time, or back before it.
+  const takeTypedTimes = useCallback(() => {
+    if (!typedTiming) return null;
+    setTypedTimes(null);
+    setCurrentSpeaker((prev) => ({ ...prev, ...typedTiming }));
+    // Here as well: a tick before the next render would put the old colour back.
+    currentSpeakerRef.current = { ...currentSpeakerRef.current, ...typedTiming };
+    const status = calculateStatus(liveElapsedRef.current, typedTiming.rules);
+    if (status === previousStatusRef.current) return null;
+    previousStatusRef.current = status;
+    setCurrentStatus(status);
+    return status;
+  }, [typedTiming]);
+
+  useEffect(() => {
+    if (!typedTiming) return undefined;
+    const pause = setTimeout(() => {
+      const status = takeTypedTimes();
+      if (status) applyOverlay(getBackgroundUrl(status));
+    }, TYPING_PAUSE_MS);
+    return () => clearTimeout(pause);
+  }, [typedTiming, takeTypedTimes]);
 
   const updateRoleRules = useCallback((role, rules) => {
     setRoleRules(prev => {
@@ -843,6 +883,9 @@ export function TimerProvider({ children }) {
     setReleasedRowId,
     timesByHand,
     setTimesByHand,
+    typedTimes,
+    setTypedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,
@@ -882,6 +925,8 @@ export function TimerProvider({ children }) {
     releasedRowId,
     waitingSpeakerIds,
     timesByHand,
+    typedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
     reports,

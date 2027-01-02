@@ -1,9 +1,12 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { DEFAULT_ROLE_RULES } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, resetEntitlementForTests, resetFlagsForTests, resetSoundSettingsForTests, setEntitlement, setFlags, updateSoundSettings } from '@toastmaster-timer/shared';
 import { ToastProvider } from '../context/ToastContext';
 import { TimerProvider, useTimer, useTimerTick } from '../context/TimerContext';
+import { soundEngine } from '../hooks/useSounds';
+import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import LiveTab from './LiveTab';
+import TimerSounds from './TimerSounds';
 
 /**
  * #379 on the web, as in the Zoom app (LiveTab.customTimes.test.jsx there): the
@@ -31,7 +34,7 @@ const fieldValue = (field) => Number(control(`time-${field}-min`).value) * 60 + 
 const ctx = {};
 function Shell({ tab }) {
   Object.assign(ctx, useTimer(), useTimerTick());
-  return tab === 'live' ? <LiveTab /> : null;
+  return <>{tab === 'live' && <LiveTab />}<TimerSounds /></>;
 }
 const page = (tab) => (
   <MemoryRouter>
@@ -352,5 +355,264 @@ describe('web Live tab: FINISH and RESET let go of the speaker', () => {
     expect(nameField()).toHaveValue('');
     expect(ctx.activeSpeakerId).toBeNull();
     expect(ctx.agenda[0].completed).toBe(button === 'finish');
+  });
+});
+
+/**
+ * #384: a Custom time changed while its speech is under way. The clock runs on and
+ * the speech takes the new times, once the typing pauses and if they are in order.
+ * As in the Zoom app's old look (LiveTab.customTimes.test.jsx there).
+ */
+describe('web Live tab: the times of a Custom speech under way (#384)', () => {
+  const BEA = { id: 'b', name: 'Bea', role: 'Ice Breaker', rules: DEFAULT_ROLE_RULES['Ice Breaker'], completed: false };
+  let view;
+  const press = (button) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${button}`, 'i') }));
+  const wait = (seconds) => act(() => { vi.advanceTimersByTime(seconds * 1000); });
+  /** Long enough for the speech to take the times, and for its clock to tick after that. */
+  const typingPauses = () => wait(1.5);
+  const setTimes = (times) => Object.entries(times).forEach(([field, seconds]) => set(field, seconds));
+  const fields = () => ['green', 'yellow', 'red'].map(fieldValue);
+  const phase = () => document.body.textContent.match(/(Blue|Green|Yellow|Red) phase( \(ends at [\d:]+\))?/)[0];
+  /** The colour the page behind the panel was last given: what the meeting sees of a shared screen. */
+  const onPage = () => setPageBackgroundFromStatus.mock.lastCall[0];
+  /** A Custom speech this many seconds in, at the saved 0:30, 0:45 and 1:00 or as the row with this id. */
+  const speakFor = (seconds, { agenda = [], row } = {}) => {
+    localStorage.setItem('toastmaster_agenda', JSON.stringify(agenda));
+    view = render(page('live'));
+    if (row) act(() => ctx.loadSpeakerFromAgenda(row));
+    else pick('Custom');
+    press('start');
+    wait(seconds);
+    setPageBackgroundFromStatus.mockClear();
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    resetEntitlementForTests();
+    resetFlagsForTests();
+    resetSoundSettingsForTests();
+  });
+
+  it('changed, they apply to the fields, the card, the page and the report row, and the clock runs on', () => {
+    speakFor(20);
+    fireEvent.change(screen.getByPlaceholderText('Type speaker name...'), { target: { value: 'Ana' } });
+    setTimes({ green: 5, yellow: 10, red: 15, grace: 2 });
+    expect(ctx.isRunning).toBe(true);
+    typingPauses();
+    expect(fields()).toEqual([5, 10, 15]);
+    expect(ctx.currentStatus).toBe('red');
+    expect(phase()).toBe('Red phase');
+    expect(setPageBackgroundFromStatus.mock.calls).toEqual([['red']]);
+    expect(ctx.elapsedTime).toBeCloseTo(21.5, 1);
+    wait(4);
+    press('finish');
+    expect(ctx.reports).toMatchObject([
+      { name: 'Ana', role: 'Custom', duration: '00:25', color: 'red', comments: 'Passed red by 10 seconds (Disqualified)', disqualified: true },
+    ]);
+  });
+
+  it('later than the time spoken, they turn the card back, and the colours come at them', () => {
+    speakFor(50);
+    expect(phase()).toBe('Yellow phase (ends at 01:00)');
+    setTimes({ red: 120, yellow: 90, green: 60 });
+    typingPauses();
+    expect([phase(), onPage()]).toEqual(['Blue phase (ends at 01:00)', 'blue']);
+    wait(9);
+    expect([phase(), onPage()]).toEqual(['Green phase (ends at 01:30)', 'green']);
+    press('finish');
+    expect(ctx.reports).toMatchObject([{ duration: '01:00', color: 'green', comments: '', disqualified: false }]);
+  });
+
+  it('half typed, they change no colour', () => {
+    speakFor(20);
+    fireEvent.click(screen.getByRole('button', { name: 'seconds' }));
+    const seen = [];
+    for (const typed of ['0', '2', '25']) {
+      fireEvent.change(control('time-green-seconds'), { target: { value: typed } });
+      wait(0.4);
+      seen.push(ctx.currentStatus, phase());
+    }
+    expect(control('time-green-seconds')).toHaveValue(25);
+    expect(new Set(seen)).toEqual(new Set(['blue', 'Blue phase (ends at 00:30)']));
+    typingPauses();
+    expect(phase()).toBe('Blue phase (ends at 00:25)');
+    expect(setPageBackgroundFromStatus).not.toHaveBeenCalled();
+  });
+
+  it('out of order, they wait in the fields and the speech keeps the times it had', () => {
+    speakFor(20);
+    set('green', 90);
+    typingPauses();
+    expect(fields()).toEqual([90, 45, 60]);
+    expect(document.body).toHaveTextContent('Yellow > Green, Red > Yellow');
+    expect(phase()).toBe('Blue phase (ends at 00:30)');
+    // Another tab and back: still there.
+    view.rerender(page('report'));
+    view.rerender(page('live'));
+    expect(fields()).toEqual([90, 45, 60]);
+    wait(10);
+    expect(phase()).toBe('Green phase (ends at 00:45)');
+    press('stop');
+    press('continue');
+    expect(ctx.isRunning).toBe(true);
+    setTimes({ yellow: 100, red: 110 });
+    typingPauses();
+    expect([phase(), onPage()]).toEqual(['Blue phase (ends at 01:30)', 'blue']);
+    expect(document.body).not.toHaveTextContent('Yellow > Green');
+  });
+
+  it('out of order at FINISH, the report row has the times the speech had, and START asks for an order', () => {
+    speakFor(40);
+    set('green', 90);
+    press('finish');
+    expect(ctx.reports).toMatchObject([{ duration: '00:40', color: 'green', comments: '', disqualified: false }]);
+    expect(fields()).toEqual([90, 45, 60]);
+    press('start');
+    expect(ctx.isRunning).toBe(false);
+    expect(document.body).toHaveTextContent('Invalid timing rules');
+  });
+
+  it('out of order, they end with their speech: the next Custom speaker on the agenda has their own', () => {
+    const DEE = { ...CY, id: 'd', name: 'Dee', rules: { green: 20, yellow: 40, red: 50, graceAfterRed: 5 } };
+    speakFor(20, { agenda: [CY, DEE], row: 'c' });
+    set('green', 200);
+    press('finish');
+    expect(ctx.currentSpeaker.name).toBe('Dee');
+    expect(fields()).toEqual([20, 40, 50]);
+  });
+
+  it('typed right before FINISH, they count in the report row', () => {
+    speakFor(20);
+    set('green', 15);
+    press('finish');
+    expect(ctx.reports).toMatchObject([{ duration: '00:20', color: 'green', comments: '', disqualified: false }]);
+  });
+
+  it('changed during a pause, they show the right colour at once and the speech goes on from there', () => {
+    speakFor(20);
+    press('stop');
+    setTimes({ green: 5, yellow: 10 });
+    typingPauses();
+    expect(ctx.isRunning).toBe(false);
+    expect([phase(), onPage()]).toEqual(['Yellow phase (ends at 01:00)', 'yellow']);
+    expect(ctx.elapsedTime).toBe(20);
+    press('continue');
+    wait(10);
+    expect(phase()).toBe('Yellow phase (ends at 01:00)');
+    press('finish');
+    expect(ctx.reports).toMatchObject([{ duration: '00:30', color: 'yellow', comments: '' }]);
+  });
+
+  it('changed while a swatch is held up in a pause, they take it down', () => {
+    speakFor(20);
+    press('stop');
+    fireEvent.click(control('preview-red'));
+    expect([phase(), onPage()]).toEqual(['Red phase', 'red']);
+    set('green', 15);
+    expect([phase(), onPage()]).toEqual(['Blue phase (ends at 00:30)', 'blue']);
+    typingPauses();
+    expect([phase(), onPage()]).toEqual(['Green phase (ends at 00:45)', 'green']);
+  });
+
+  it('typed right before a swatch is pressed in a pause, they show once it is released', () => {
+    speakFor(20);
+    press('stop');
+    set('green', 15);
+    fireEvent.click(control('preview-red'));
+    typingPauses();
+    expect([phase(), onPage()]).toEqual(['Red phase', 'red']);
+    fireEvent.click(control('preview-red'));
+    expect([phase(), onPage()]).toEqual(['Green phase (ends at 00:45)', 'green']);
+  });
+
+  it('with Green at 0, the panel says why the speech does not take them', () => {
+    speakFor(20);
+    set('green', 0);
+    typingPauses();
+    expect(document.body).toHaveTextContent('Green > 0, Yellow > Green, Red > Yellow');
+    expect([fields(), phase()]).toEqual([[0, 45, 60], 'Blue phase (ends at 00:30)']);
+  });
+
+  it('changed during a pause, they are there after RESET, for the next speech', () => {
+    speakFor(20);
+    press('stop');
+    set('green', 15);
+    press('reset');
+    typingPauses();
+    expect(ctx.elapsedTime).toBe(0);
+    expect(fields()).toEqual([15, 45, 60]);
+    expect(phase()).toBe('Blue phase (ends at 00:15)');
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('changed for an agenda speaker, they time the speech and leave the row as it is, which FINISH ticks off', () => {
+    speakFor(20, { agenda: [CY, BEA], row: 'c' });
+    setTimes({ green: 10, yellow: 15 });
+    typingPauses();
+    expect([phase(), ctx.activeSpeakerId]).toEqual(['Yellow phase (ends at 02:30)', 'c']);
+    press('finish');
+    expect(ctx.reports).toMatchObject([{ name: 'Cy', role: 'Custom', duration: '00:21', color: 'yellow', comments: '' }]);
+    expect(ctx.agenda).toMatchObject([{ name: 'Cy', rules: EDITED, completed: true }, { name: 'Bea', completed: false }]);
+    expect(ctx.currentSpeaker).toMatchObject({ name: 'Bea', role: 'Ice Breaker', rules: BEA.rules });
+  });
+
+  it('changed, they are set by hand: for a speaker added during the speech, and for the next one', () => {
+    speakFor(5);
+    setTimes({ green: 15, yellow: 30, red: 45 });
+    typingPauses();
+    act(() => ctx.updateRoleRules('Custom', EDITED));
+    fireEvent.click(screen.getByRole('button', { name: /^Add a speaker/ }));
+    fireEvent.change(screen.getByLabelText('New speaker’s name'), { target: { value: 'Dan' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Add Dan/ }));
+    expect(ctx.agenda).toMatchObject([{ name: 'Dan', role: 'Custom', rules: SET }]);
+    press('finish');
+    expect(fields()).toEqual([15, 30, 45]);
+    expect(ctx.currentSpeaker).toMatchObject({ name: '', role: 'Custom', rules: SET });
+  });
+
+  it('typed back to the saved ones, they follow an edit of the saved rules after the speech', () => {
+    speakFor(5);
+    set('green', 15);
+    typingPauses();
+    set('green', SAVED.green);
+    typingPauses();
+    act(() => ctx.updateRoleRules('Custom', EDITED));
+    expect(phase()).toBe('Blue phase (ends at 00:30)');
+    press('finish');
+    expect(fields()).toEqual([90, 120, 150]);
+  });
+
+  it('do not reach a role the speaker is given while they are typed', () => {
+    speakFor(20, { agenda: [CY], row: 'c' });
+    set('green', 10);
+    pick('Ice Breaker');
+    fireEvent.click(screen.getByRole('button', { name: /^Update .* on the agenda$/ }));
+    typingPauses();
+    expect(ctx.currentSpeaker).toMatchObject({ role: 'Ice Breaker', rules: DEFAULT_ROLE_RULES['Ice Breaker'] });
+    expect([ctx.isRunning, phase()]).toEqual([true, 'Blue phase (ends at 04:00)']);
+  });
+
+  it('typed right before another tab is opened, they reach the speech and the page', () => {
+    speakFor(20);
+    set('green', 15);
+    view.rerender(page('report'));
+    typingPauses();
+    expect([ctx.currentStatus, onPage()]).toEqual(['green', 'green']);
+  });
+
+  it('already passed, they sound the colour they give', () => {
+    setFlags({ sounds: true, pro: true });
+    setEntitlement({ plan: 'pro', status: 'active', entitled: true, source: 'subscription' });
+    updateSoundSettings({ cues: true });
+    const playCue = vi.spyOn(soundEngine, 'playCue').mockReturnValue(true);
+    speakFor(20);
+    set('green', 15);
+    typingPauses();
+    expect(playCue.mock.calls.map(([cue]) => cue)).toEqual(['green']);
+    playCue.mockRestore();
   });
 });

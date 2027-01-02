@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { useTimer, useTimerTick } from '../context/TimerContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, BREAK_ROLE, DEFAULT_BREAK_SECONDS, deriveBreakRules, timingFor, timesInOrder, getDisplaySeconds, initCardImages, subscribeCardImages, customCardSetsLocked, customCardSetsPending, CUSTOM_CARD_HOLD_MS, notifyCardImages, subscribeEntitlement, subscribeFlags, subscribeClub, agendaItemNeedsRole, formatTime, saveOverlayMode, saveStageClockHidden, loadStageClockHidden, saveRevealFaceWhenIdle, loadRevealFaceWhenIdle, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, getStageWinners, subscribeStageWinners, clubBadgeState, badgeUnchanged, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { getVideoState, setVideoState, applyOverlay, removeOverlay, clearVideoPipelines, isOverlayActive, getBackgroundUrl, getSdkStatus, setLogCallback, getOverlayMode, setOverlayMode, getOverlayTimePosition, setOverlayTimePosition, getOverlayTimeScale, setOverlayTimeScale, OVERLAY_TIME_SCALE_MIN, OVERLAY_TIME_SCALE_MAX, OVERLAY_TIME_SCALE_STEP, isOverlayTimeVisible, setOverlayTimeVisible, setOverlayTimeLabel, setPopoutChangeCallback, setShareChangeCallback, setAppShare, setAppPopout, isAppShareActive, isAppPoppedOut, isVideoOverlayMode, getClubBadgePlacement, setClubBadgePlacement, resetClubBadgePlacement, getZoomParticipants, OVERLAY_MODE_STAGE, notifyCardImagesChanged, preloadBackgroundImages, repaintClubBadge } from '../utils/zoomSdk';
 import { useClub } from './useClub';
 import { useSoundsAccess } from './useSounds';
@@ -50,6 +50,9 @@ export function useLiveTimer() {
     setReleasedRowId,
     timesByHand,
     setTimesByHand,
+    typedTimes,
+    setTypedTimes,
+    takeTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -87,11 +90,12 @@ export function useLiveTimer() {
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
   // Custom's times: the speaker's own once Custom is on the clock, so that the
   // fields, the card and START say the same, and a tab switch, which unmounts this
-  // tab, loses none (#379). Otherwise those set by hand for a Custom role staged on
+  // tab, loses none (#379); during the speech, first those typed for it that it has
+  // not taken yet (#384). Otherwise those set by hand for a Custom role staged on
   // the loaded row, which only Update gives to the speaker, or the role's saved ones.
   const customRules = {
     ...DEFAULT_CUSTOM_RULES,
-    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
+    ...(currentSpeaker?.role === 'Custom' ? typedTimes || currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
   };
   // Break Time counts down from this. Not persisted: 10 minutes is the meeting
   // norm, and a club that broke for 5 yesterday should not silently break for
@@ -817,7 +821,13 @@ export function useLiveTimer() {
     setTimesByHand(timingFor({ role: 'Custom', rules: newRules }, roleRules).savedTimes ? null : newRules);
     // If Custom is on the clock, update immediately (name is optional). A Custom
     // role staged for a loaded row takes these rules on Update instead.
-    if (selectedRole === 'Custom' && (!loadedRow || currentSpeaker?.role === 'Custom')) {
+    if (selectedRole !== 'Custom' || (loadedRow && currentSpeaker?.role !== 'Custom')) return;
+    if (speechActive) {
+      // Setting the speaker would end their speech (#384). A swatch held up in a
+      // pause gives way, as on CONTINUE: what shows is the speech's own colour.
+      setTypedTimes(newRules);
+      setPreviewColor(null);
+    } else {
       setCurrentSpeaker({
         name: (loadedRow ? currentSpeaker?.name : speakerName) || '',
         role: 'Custom',
@@ -854,8 +864,10 @@ export function useLiveTimer() {
 
   // Just the state: the overlay effect pushes the swatch and, when it is toggled
   // back off, takes it down again. Pushing from here as well used to fight that
-  // effect, which reapplied the timer's own status a render later.
+  // effect, which reapplied the timer's own status a render later. Times typed a
+  // moment ago go on the clock first, or their colour would cover the swatch.
   const handlePreviewColor = (color) => {
+    takeTypedTimes();
     setPreviewColor((held) => (held === color ? null : color));
   };
 
@@ -881,7 +893,7 @@ export function useLiveTimer() {
     // Speaker name is optional, but validate custom rules if Custom role is selected
     if (role === 'Custom') {
       // Validate custom rules
-      if (customRules.green <= 0 || customRules.yellow <= customRules.green || customRules.red <= customRules.yellow) {
+      if (!timesInOrder(customRules)) {
         showToast('Invalid timing rules. Green must be > 0, Yellow must be > Green, and Red must be > Yellow.', 'error');
         return;
       }

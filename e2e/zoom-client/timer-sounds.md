@@ -182,6 +182,11 @@ changes the track name; Stop music reads "Break music stopped" and Next goes awa
 Evidence: screenshots before and after Next.
 
 ## Not covered
+- Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
+  and no longer stops the clock, in `useLiveTimer.js`. The cues follow the colours as before: one cue when a new time is already passed
+  while the clock runs, none when the card goes back. In a pause the card takes the colour with no cue, and CONTINUE does not play it
+  later. A colour that comes in the second after the last key plays its cue, though the new times may take the colour back;
+  no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
   It only changes which times a Custom speech has: the cues follow the colours as before;
   no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
