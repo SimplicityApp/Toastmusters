@@ -8,7 +8,7 @@ const EditRulesModal = lazy(() => import('./EditRulesModal'));
 const CardImagesModal = lazy(() => import('./CardImagesModal'));
 const SoundsModal = lazy(() => import('./SoundsModal'));
 import TimeInput, { TimeInputModeToggle } from './TimeInput';
-import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, timingFor, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
+import { DEFAULT_ROLE_RULES, DEFAULT_CUSTOM_RULES, timingFor, timesInOrder, saveTimeInputMode, initCardImages, subscribeCardImages, agendaItemNeedsRole, loadSpeakerInsertPosition, saveSpeakerInsertPosition, loadSpeakerEnterAction, saveSpeakerEnterAction, addPlan, afterQueue, pendingChanges, findOnAgenda, nameFieldAction, actionLabels, countSpeakerTimed } from '@toastmaster-timer/shared';
 import { setPageBackgroundFromStatus } from '../utils/pageBackground';
 import { parseSpeakerFromSearch, stripSpeakerParams } from '../utils/speakerDeepLink';
 import { getCardImageUrl, preloadCardImages } from '../utils/cardArtwork';
@@ -52,6 +52,8 @@ export default memo(function LiveTab({ onTimerStart }) {
     setReleasedRowId,
     timesByHand,
     setTimesByHand,
+    typedTimes,
+    setTypedTimes,
     rememberSpeakerDraft,
     recallSpeakerDraft,
   } = useTimer();
@@ -91,11 +93,12 @@ export default memo(function LiveTab({ onTimerStart }) {
   const [speakerEnterAction, setSpeakerEnterAction] = useState(loadSpeakerEnterAction);
   // Custom's times: the speaker's own once Custom is on the clock, so that the
   // fields, the card and START say the same, and a tab switch, which unmounts this
-  // tab, loses none (#379). Otherwise those set by hand for a Custom role staged on
+  // tab, loses none (#379); during the speech, first those typed for it that it has
+  // not taken yet (#384). Otherwise those set by hand for a Custom role staged on
   // the loaded row, which only Update gives to the speaker, or the role's saved ones.
   const customRules = {
     ...DEFAULT_CUSTOM_RULES,
-    ...(currentSpeaker?.role === 'Custom' ? currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
+    ...(currentSpeaker?.role === 'Custom' ? typedTimes || currentSpeaker.rules : (selectedRole === 'Custom' && timesByHand) || roleRules['Custom']),
   };
   const timeInputMode = useTimeInputMode();
   const [showEditRulesModal, setShowEditRulesModal] = useState(false);
@@ -404,7 +407,16 @@ export default memo(function LiveTab({ onTimerStart }) {
     // Typed back to the saved times, none are set by hand.
     setTimesByHand(timingFor({ role: 'Custom', rules: newRules }, roleRules).savedTimes ? null : newRules);
     // A Custom role staged for a loaded row takes these rules on Update instead.
-    if (selectedRole === 'Custom' && (!loadedRow || currentSpeaker?.role === 'Custom')) {
+    if (selectedRole !== 'Custom' || (loadedRow && currentSpeaker?.role !== 'Custom')) return;
+    if (speechActive) {
+      // Setting the speaker would end their speech (#384). A swatch held up in a
+      // pause gives way, as on CONTINUE: what shows is the speech's own colour.
+      setTypedTimes(newRules);
+      if (previewColor) {
+        setPreviewColor(null);
+        setPageBackgroundFromStatus(currentStatus);
+      }
+    } else {
       setCurrentSpeaker({ name: (loadedRow ? currentSpeaker?.name : speakerName) || '', role: 'Custom', rules: newRules });
     }
   };
@@ -439,7 +451,7 @@ export default memo(function LiveTab({ onTimerStart }) {
     const name = (loadedRow ? currentSpeaker?.name : speakerName) || '';
     const role = loadedRow && currentSpeaker ? currentSpeaker.role : selectedRole;
     if (role === 'Custom') {
-      if (customRules.green <= 0 || customRules.yellow <= customRules.green || customRules.red <= customRules.yellow) {
+      if (!timesInOrder(customRules)) {
         showToast('Invalid timing rules. Green must be > 0, Yellow must be > Green, and Red must be > Yellow.', 'error');
         return;
       }

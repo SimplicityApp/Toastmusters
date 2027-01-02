@@ -476,7 +476,37 @@ Expect:
 Evidence: a screenshot of the tab after each part, and of the video at 0:16, 0:31 and 0:46 in part 1.
 Then: delete the five agenda rows.
 
+### TC-33 · auto · A Custom time changed during the speech applies to it, and the clock runs on (#384)
+Needs Custom in the role dropdown, as TC-32, with its saved times at 30, 45 and 60. Today's panel, Timer + Camera, count-up
+shown, "seconds", no agenda row loaded. The speech takes what is typed about a second after the last key.
+Do:
+1. Role Custom, name `Change Times`, START. At about 0:20 set Green 10.
+2. Before 0:40: Yellow 90, then Red 120, one after the other.
+3. Before 1:10: set Green 200 and wait 5 s. Set it back to 10.
+4. Press STOP. Set Yellow 15. Wait 3 s, press CONTINUE, let it run 5 s, Finish.
+5. Agenda tab, Add Item `Row Times`, role Custom, 30, 45, 60. Pick them on Live, START, at about 0:10 set Green 5, Finish after
+   about 3 s.
+Expect:
+- 1: the clock runs on from 0:20, STOP stays. Panel and video turn green together within about 2 s of the last key, once, with
+  the count-up still on.
+- 2: they stay green. The phase line ends at "(ends at 01:30)"; the count-up never goes back.
+- 3: "Yellow must be greater than Green" under the fields, which keep 200. The card, the video and the phase line stay as they
+  were, and the clock runs on.
+- 4: in the pause panel and video turn yellow within about 2 s, and the elapsed time does not move. After CONTINUE it goes on from
+  there, still yellow. Finish clears the video. The Report tab has one `Change Times` row: the whole time, Yellow, no comment.
+  Back on Live the fields read 10, 15, 120, and so does the next START.
+- 5: green within about 2 s. The Report tab has a `Row Times` row, Green. On the Agenda tab the row is ticked off and its times
+  are still 30, 45, 60.
+Evidence: screenshots of panel and video before and after each change, and of the Report tab.
+Then: delete the agenda row, and the two report rows if the tab held nothing before.
+
 ## Not covered
+- Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech no longer
+  stops the clock. TC-33 is new for it. The speech pushes a card when a new time is already passed, or not passed any more, outside
+  the threshold tick and in a pause too, so TC-33 parts 1 to 4 want a real run; not run yet. Stand-ins: "the times of a Custom
+  speech under way (#384)" in `LiveTab.customTimes.test.jsx`, and "a Custom time changed during the speech applies to it, and the
+  clock runs on (#384)" in `e2e/zoom.time-fields.spec.js`, Chromium and WebKit. That push has no threshold to be late for, so it
+  sends no `card_color_applied`. No other step changes a time during a speech, so none moves. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): Custom's times live with the speaker on the clock instead of in the
   Live tab, which a tab switch takes down. TC-32 is new for it. No SDK call is added or moved, but the thresholds START uses can
   differ from before, so TC-32 part 1 wants a real run; not run yet. Stand-ins: `LiveTab.customTimes.test.jsx` (both looks) and

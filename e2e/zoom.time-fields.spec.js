@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { PANEL_WIDTHS, expectCustomTimesStay, expectOneTimeFormat, expectQuickTimeFields, expectRulesFieldsApart } from './support/timeFields.js';
+import { PANEL_WIDTHS, expectCustomChangeKeepsSpeech, expectCustomTimesStay, expectOneTimeFormat, expectQuickTimeFields, expectRulesFieldsApart } from './support/timeFields.js';
 
 test('the arrows of a time field move the seconds by 15, and any second can be typed (#335)', async ({ page }) => {
   await page.goto('/zoom/');
@@ -25,4 +25,10 @@ test('the time format changes in the rules window, on the Timer tab and in the A
 test('times set for the Custom role stay after another tab was open (#379)', async ({ page }) => {
   await page.goto('/zoom/');
   await expectCustomTimesStay(page);
+});
+
+test('a Custom time changed during the speech applies to it, and the clock runs on (#384)', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/zoom/');
+  await expectCustomChangeKeepsSpeech(page);
 });

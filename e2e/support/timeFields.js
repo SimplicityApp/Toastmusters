@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { elapse } from './clock.js';
 
 // The time fields of a Custom speech (#335), the same in the web app and the
 // Zoom sidebar. The arrows are the browser's own, so they are clicked where the
@@ -189,4 +190,49 @@ export async function expectCustomTimesStay(page, showPanel = async () => {}) {
   await showPanel();
   await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
   await expect(card).toBeVisible();
+}
+
+/**
+ * A Custom time changed during its speech (#384): the clock runs on, the card takes
+ * the new times once the typing pauses, never half-typed or out-of-order ones, and
+ * the report row has them. The same in the web app and the Zoom app's old look.
+ * Needs `page.clock.install()` and the Timer tab open. `showPanel` as above.
+ */
+export async function expectCustomChangeKeepsSpeech(page, showPanel = async () => {}) {
+  const phase = page.getByText(/^(Blue|Green|Yellow|Red) phase/);
+  const type = async (label, seconds) => {
+    await row(page, label).selectText();
+    await row(page, label).pressSequentially(seconds, { delay: 200 });
+  };
+  await page.locator('select').selectOption('Custom');
+  await page.getByRole('button', { name: 'seconds', exact: true }).click();
+  await page.getByPlaceholder('Type speaker name...').fill('Ana');
+  await page.getByRole('button', { name: 'START' }).click();
+  await showPanel();
+  await elapse(page, 20_000);
+  await expect(phase).toHaveText('Blue phase (ends at 00:30)');
+
+  // Every text the card shows from here on. 2, on the way to 25, is already passed.
+  await phase.evaluate((card) => {
+    window.__phases = [];
+    new MutationObserver(() => window.__phases.push(card.textContent)).observe(card, { characterData: true, childList: true, subtree: true });
+  });
+  await type('Green', '25');
+  await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+  await expect(phase).toHaveText('Blue phase (ends at 00:25)');
+  expect(await page.evaluate(() => window.__phases)).toEqual(['Blue phase (ends at 00:25)']);
+
+  // Yellow before Green waits in its field; with Green before it, both are passed.
+  await type('Yellow', '10');
+  await elapse(page, 1500);
+  await expect(row(page, 'Yellow')).toHaveValue('10');
+  await expect(phase).toHaveText('Blue phase (ends at 00:25)');
+  await type('Green', '5');
+  await expect(phase).toHaveText('Yellow phase (ends at 01:00)');
+
+  await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+  await page.getByRole('button', { name: 'FINISH' }).click();
+  const reports = await page.evaluate(() => JSON.parse(localStorage.getItem('toastmaster_reports')));
+  expect(reports).toMatchObject([{ name: 'Ana', role: 'Custom', color: 'yellow', comments: '', disqualified: false }]);
+  expect(reports[0].duration).toMatch(/^00:[23]\d$/);
 }

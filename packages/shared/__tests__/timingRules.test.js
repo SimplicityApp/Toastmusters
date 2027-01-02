@@ -7,8 +7,22 @@ import {
   timingFor,
   withRoleRules,
   keepsTiming,
+  timesInOrder,
   BREAK_ROLE,
 } from '../timingRules.js';
+
+describe('timesInOrder', () => {
+  it.each([
+    [30, 45, 60, true],
+    [0, 45, 60, false],
+    [45, 45, 60, false],
+    [90, 45, 60, false],
+    [30, 60, 60, false],
+    [30, 75, 60, false],
+  ])('%i, %i, %i: %s', (green, yellow, red, inOrder) => {
+    expect(timesInOrder({ green, yellow, red })).toBe(inOrder);
+  });
+});
 
 describe('DEFAULT_ROLE_RULES', () => {
   it('contains exactly 8 roles', () => {

@@ -155,6 +155,10 @@ Run 2026-12-16, Mac only (dev 5e028e6 with the debug panel, Zoom for Mac; log: t
 Run 2026-12-17, the machine B half (dev 5e028e6, the committed build; A = Zoom for Mac, B = Zoom for Windows, a guest of the dev app; log: test-runs/2026-12-17-pro-release-check-pc/run.md): CC-10 not run: it needs a custom card set saved on B, and B is a free guest of the dev app, where custom sets are Pro.
 
 ## Not covered
+- Reviewed against #384 (`fix/384-custom-time-during-speech`, 2027-01-01): a Custom time changed during the speech applies to it
+  and no longer stops the clock, in `useLiveTimer.js`. It adds a card push when the new times change the colour, the same push as at START:
+  the cards are the same, each at its time;
+  no step moves. timer-core TC-33 covers it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
 - Reviewed against #379 (`fix/379-custom-times-stay`, 2027-01-01): times set by hand for the Custom role stay after a tab visit, in `useLiveTimer.js`.
   It only changes which times a Custom speech has: the cards are the same, each at its time;
   no step moves. timer-core TC-32 and new-look NL-34 cover it, `LiveTab.customTimes.test.jsx` stands in. Not rerun.
